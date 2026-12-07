@@ -1,0 +1,267 @@
+package com.yourfinanceapp.app.core
+
+import com.yourfinanceapp.app.core.db.OutboxState
+import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.core.net.ApiClient
+import com.yourfinanceapp.app.core.net.ApiEndpoint
+import com.yourfinanceapp.app.core.sync.ChangeDownloader
+import com.yourfinanceapp.app.core.sync.ChangeFeedApi
+import com.yourfinanceapp.app.core.sync.ChangePage
+import com.yourfinanceapp.app.core.sync.CommandResult
+import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
+import com.yourfinanceapp.app.core.sync.OutboxUploader
+import com.yourfinanceapp.app.core.sync.RemoteChange
+import com.yourfinanceapp.app.core.sync.RemoteTombstone
+import com.yourfinanceapp.app.core.sync.UploadOutcome
+import com.yourfinanceapp.app.support.DatabaseTest
+import com.yourfinanceapp.app.support.FakeCommandApi
+import com.yourfinanceapp.app.support.RecordingNotifier
+import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Downloading the server's changes and giving up rejected ones (ADR-0002, BR-XCT-005), without a network. */
+class ChangeDownloadTest : DatabaseTest() {
+    /** The server as a list of versioned rows; answers pages of [pageSize]. */
+    private class FakeFeed(var pageSize: Int = 100) : ChangeFeedApi {
+        val rows = mutableListOf<RemoteChange>()
+        val gone = mutableListOf<RemoteTombstone>()
+        val asked = mutableListOf<Long>()
+        var reachable = true
+
+        override suspend fun changes(since: Long): ChangePage? {
+            asked += since
+            if (!reachable) return null
+            val versions = (rows.map { it.version } + gone.map { it.version }).filter { it > since }.sorted()
+            val taken = versions.take(pageSize)
+            val last = taken.lastOrNull() ?: since
+            return ChangePage(rows.filter { it.version in taken }, gone.filter { it.version in taken }, last, versions.size > pageSize)
+        }
+
+        fun row(table: String, version: Long, json: String) {
+            rows += RemoteChange(table, version, Json.parseToJsonElement(json).jsonObject)
+        }
+    }
+
+    private val feed = FakeFeed()
+    private val api = FakeCommandApi()
+    private val uploader by lazy { OutboxUploader(db, api, RecordingNotifier()) }
+    private val downloader by lazy { ChangeDownloader(db, feed) }
+
+    private fun accountRow(id: String, name: String, balance: Long, lastSequence: Long, version: Long) = feed.row(
+        "account", version,
+        """{"id":"$id","name":"$name","description":"$name","type":"cash","currency":"COP","color":"#2E7D32","initial_balance_minor":1000000,
+            "balance_minor":$balance,"excluded_from_statistics":false,"min_alert_enabled":false,"min_alert_threshold_minor":null,
+            "max_alert_enabled":false,"max_alert_threshold_minor":null,"credit_limit_minor":null,"interest_rate":null,"rate_type":null,
+            "term_months":null,"last_sequence":$lastSequence,"version":$version}""",
+    )
+
+    private fun expenseRows(id: String, accountId: String, amount: Long, sequence: Long, balanceAfter: Long, version: Long, tags: String = "") {
+        feed.row(
+            "transaction", version,
+            """{"id":"$id","type":"expense","amount_minor":$amount,"currency":"COP","account_id":"$accountId","source_account_id":null,
+                "destination_account_id":null,"destination_amount_minor":null,"effective_rate":null,"category_id":"$restaurant","note":"Lunch",
+                "counterparty_id":null,"payment_method":"cash","warranty_months":null,"warranty_product":null,"gross_amount_minor":null,
+                "installments":1,"origin":"manual","recorded_at":"2026-03-10T15:01:00+00:00","recorded_zone":"America/Bogota",
+                "local_rate":"1.0000000000","deleted":false,"version":$version,"tag_ids":[$tags]}""",
+        )
+        feed.row(
+            "account_entry", version + 1,
+            """{"account_id":"$accountId","sequence":$sequence,"transaction_id":"$id","delta_minor":${-amount},"balance_after_minor":$balanceAfter,
+                "recorded_at":"2026-03-10T15:01:00+00:00","deleted":false,"version":${version + 1}}""",
+        )
+    }
+
+    private fun expense(accountId: String, amount: Long): String = runBlocking {
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amount, accountId = accountId, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+    }
+
+    @Test
+    fun `ADR-0002 a new device downloads what the user has, page by page`() = runBlocking {
+        feed.pageSize = 2
+        feed.row("category", 10, """{"id":"cat-rent","parent_id":null,"type":"expense","name":"Rent","default_key":null,"nature":"must","icon":"cat_home","visible":true,"version":10}""")
+        feed.row("tag", 11, """{"id":"tag-trip","name":"Trip","color":"#2E7D32","version":11}""")
+        accountRow("acc-1", "Wallet", 600_000, 1, 12)
+        expenseRows("trx-1", "acc-1", 400_000, 1, 600_000, 13, tags = "\"tag-trip\"")
+        feed.row("notification", 20, """{"id":"n-1","version":20}""")
+
+        assertTrue(downloader.download())
+        assertEquals("Rent", db.ledger().category("cat-rent")!!.name)
+        val account = db.ledger().account("acc-1")!!
+        assertEquals(600_000L, account.balanceMinor)
+        assertEquals(SyncState.SYNCED, account.syncState)
+        assertEquals(12L, account.version)
+        val transaction = db.ledger().transaction("trx-1")!!
+        assertEquals(400_000L, transaction.amountMinor)
+        assertEquals("Lunch", transaction.note)
+        assertEquals(listOf("tag-trip"), db.ledger().tagIds("trx-1"))
+        assertEquals("trx-1", db.ledger().latestEntry("acc-1")!!.transactionId)
+        // The cursor is kept, so the next time only what is new is asked for.
+        assertEquals(20L, db.sync().get()!!.cursor)
+        assertEquals(listOf(0L, 11L, 13L), feed.asked)
+        feed.asked.clear()
+        assertTrue(downloader.download())
+        assertEquals(listOf(20L), feed.asked)
+    }
+
+    @Test
+    fun `ADR-0002 an unreachable server leaves the device as it was`() = runBlocking {
+        val wallet = account("Wallet", balance = 1_000_000)
+        feed.reachable = false
+        assertFalse(downloader.download())
+        assertEquals(1_000_000L, balance(wallet))
+        assertEquals(0L, db.sync().get()?.cursor ?: 0L)
+    }
+
+    @Test
+    fun `ADR-0002 a row with a change still waiting is not overwritten by a download`() = runBlocking {
+        val wallet = account("Wallet", balance = 1_000_000)
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        val pending = expense(wallet, 100_000)
+        // The server knows the account as it was before the expense, and a transaction from another device.
+        accountRow(wallet, "Wallet", 1_000_000, 0, 30)
+        accountRow("acc-2", "Savings", 500_000, 0, 31)
+        assertTrue(downloader.download())
+        // The balance keeps the expense the server has not seen yet.
+        assertEquals(900_000L, balance(wallet))
+        assertEquals(500_000L, balance("acc-2"))
+        // The local expense is still there and numbered after what came.
+        assertNotNull(db.ledger().transaction(pending))
+        assertEquals(pending, db.ledger().latestEntry(wallet)!!.transactionId)
+        assertTrue(db.ledger().account(wallet)!!.lastSequence >= 1)
+
+        // While the account itself has a change waiting, the download leaves it alone.
+        val other = account("Trip fund", balance = 2_000_000)
+        accountRow(other, "Renamed elsewhere", 9, 0, 32)
+        assertTrue(downloader.download())
+        assertEquals("Trip fund", db.ledger().account(other)!!.name)
+        assertEquals(2_000_000L, balance(other))
+    }
+
+    @Test
+    fun `ADR-0002 an entry of another device takes its number and the waiting one moves after it`() = runBlocking {
+        val wallet = account("Wallet", balance = 1_000_000)
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        val mine = expense(wallet, 100_000)
+        expenseRows("trx-other", wallet, 400_000, 1, 600_000, 40)
+        assertTrue(downloader.download())
+        val entries = db.ledger().entriesOf("trx-other") + db.ledger().entriesOf(mine)
+        assertEquals(listOf(1L, 2L), entries.map { it.sequence })
+        assertEquals(mine, db.ledger().latestEntry(wallet)!!.transactionId)
+    }
+
+    @Test
+    fun `ADR-0002 a row deleted on the server is removed from the device`() = runBlocking {
+        accountRow("acc-1", "Wallet", 1_000_000, 0, 12)
+        feed.row("tag", 13, """{"id":"tag-trip","name":"Trip","color":"#2E7D32","version":13}""")
+        assertTrue(downloader.download())
+        feed.gone += RemoteTombstone("account", "acc-1", 14)
+        feed.gone += RemoteTombstone("tag", "tag-trip", 15)
+        feed.gone += RemoteTombstone("budget", "b-1", 16)
+        assertTrue(downloader.download())
+        assertNull(db.ledger().account("acc-1"))
+        assertEquals(0, db.ledger().tagsFound(listOf("tag-trip")))
+        assertEquals(16L, db.sync().get()!!.cursor)
+    }
+
+    @Test
+    fun `BR-XCT-005 discarding a rejected transaction undoes it and lets the queue continue`() = runBlocking {
+        val wallet = account("Wallet", balance = 1_000_000)
+        val rejected = expense(wallet, 300_000)
+        val next = expense(wallet, 50_000)
+        api.willAnswer(CommandResult.Accepted, CommandResult.Rejected("BR-TRX-005", "error.br_trx_005"))
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        val stopped = outbox().first()
+        assertEquals(OutboxState.FAILED, stopped.state)
+
+        uploader.discard(stopped.position)
+        assertNull(db.ledger().transaction(rejected))
+        assertTrue(db.ledger().entriesOf(rejected).isEmpty())
+        assertEquals(950_000L, balance(wallet))
+        assertEquals(listOf(next), outbox().map { it.entityId })
+        assertTrue(db.sync().get()!!.resyncNeeded)
+        // The queue continues with the following change.
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(3, api.sent.size)
+        assertTrue(outbox().isEmpty())
+    }
+
+    @Test
+    fun `BR-XCT-005 only a stopped change can be discarded`() = runBlocking {
+        val wallet = account("Wallet", balance = 1_000_000)
+        val waiting = expense(wallet, 300_000)
+        uploader.discard(outbox().last().position)
+        assertNotNull(db.ledger().transaction(waiting))
+        assertEquals(2, outbox().size)
+        assertFalse(db.sync().get()?.resyncNeeded ?: false)
+    }
+
+    @Test
+    fun `BR-XCT-005 after a discard the device returns to what the server has`() = runBlocking {
+        // The account never reached the server: its creation was rejected and the user gives it up.
+        val ghost = account("Ghost", balance = 1_000_000)
+        val onGhost = expense(ghost, 10_000)
+        api.willAnswer(CommandResult.Rejected("BR-ACC-001", "error.br_acc_001.duplicate"))
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        uploader.discard(outbox().first().position)
+        assertNull(db.ledger().account(ghost))
+
+        // The expense that depended on it is rejected and discarded too.
+        api.willAnswer(CommandResult.Rejected("BR-TRX-003", "error.br_trx_003"))
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        // A download while something still waits does not reload.
+        accountRow("acc-1", "Wallet", 600_000, 1, 12)
+        expenseRows("trx-1", "acc-1", 400_000, 1, 600_000, 13)
+        assertTrue(downloader.download())
+        assertTrue(db.sync().get()!!.resyncNeeded)
+        uploader.discard(outbox().first().position)
+        assertNull(db.ledger().transaction(onGhost))
+
+        // Nothing waits now: everything is asked again from the start and only the server's rows remain.
+        feed.asked.clear()
+        assertTrue(downloader.download())
+        assertEquals(0L, feed.asked.first())
+        assertFalse(db.sync().get()!!.resyncNeeded)
+        assertEquals(600_000L, balance("acc-1"))
+        assertEquals("trx-1", db.ledger().latestEntry("acc-1")!!.transactionId)
+        assertEquals(1, db.ledger().entryCount("acc-1"))
+        assertEquals(13L + 1, db.sync().get()!!.cursor)
+    }
+
+    @Test
+    fun `ADR-0002 the change feed is read as the server sends it`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse().setBody(
+                """{"changes":[{"table":"tag","version":11,"row":{"id":"tag-trip","name":"Trip","color":"#2E7D32","version":11}}],
+                    "tombstones":[{"table":"account","id":"acc-9","version":12}],"cursor":12,"more":true}""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.start()
+        val http = HttpChangeFeedApi(ApiClient(OkHttpClient(), ApiEndpoint(server.url("/").toString().trimEnd('/')), { "token-1" }, clock))
+        val page = http.changes(7)!!
+        val request = server.takeRequest()
+        assertEquals("/v1/changes?since=7", request.path)
+        assertEquals("Bearer token-1", request.getHeader("Authorization"))
+        assertEquals("tag", page.changes.single().table)
+        assertEquals(RemoteTombstone("account", "acc-9", 12), page.tombstones.single())
+        assertEquals(12L, page.cursor)
+        assertTrue(page.more)
+        assertNull(http.changes(12))
+        server.shutdown()
+    }
+}

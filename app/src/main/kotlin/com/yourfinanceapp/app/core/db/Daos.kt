@@ -1,0 +1,123 @@
+package com.yourfinanceapp.app.core.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface LedgerDao {
+    // ---- accounts ----
+    @Insert suspend fun insertAccount(account: AccountEntity)
+    @Update suspend fun updateAccount(account: AccountEntity)
+
+    @Query("delete from account where id = :id") suspend fun deleteAccount(id: String)
+    @Query("select * from account where id = :id") suspend fun account(id: String): AccountEntity?
+    @Query("select * from account order by nameKey") fun observeAccounts(): Flow<List<AccountEntity>>
+    @Query("select count(*) from account where nameKey = :nameKey and id <> :exceptId") suspend fun accountsNamed(nameKey: String, exceptId: String): Int
+    @Query("update account set syncState = :state where id = :id") suspend fun setAccountSync(id: String, state: SyncState)
+
+    /** Any transaction, even a deleted one (BR-ACC-008, BR-ACC-009). */
+    @Query("select count(*) from account_entry where accountId = :accountId") suspend fun entryCount(accountId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAccount(account: AccountEntity)
+    @Query("select max(sequence) from account_entry where accountId = :accountId") suspend fun maxSequence(accountId: String): Long?
+    @Query("delete from account where version = 0") suspend fun deleteUnsyncedAccounts()
+
+    // ---- categories and tags ----
+    @Query("delete from category where id = :id") suspend fun deleteCategory(id: String)
+    @Query("delete from tag where id = :id") suspend fun deleteTag(id: String)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCategory(category: CategoryEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTag(tag: TagEntity)
+
+    @Query("select * from category where id = :id") suspend fun category(id: String): CategoryEntity?
+    @Query("select * from category where id <> :id and type = :type and parentId is :parentId") suspend fun siblings(id: String, type: String, parentId: String?): List<CategoryEntity>
+    @Query("select * from `transaction` where id in (:ids)") suspend fun transactions(ids: List<String>): List<TransactionEntity>
+    @Query("select count(*) from tag where id in (:ids)") suspend fun tagsFound(ids: List<String>): Int
+
+    // ---- transactions ----
+    @Insert suspend fun insertTransaction(transaction: TransactionEntity)
+    @Update suspend fun updateTransaction(transaction: TransactionEntity)
+    @Insert suspend fun insertTags(tags: List<TransactionTagEntity>)
+
+    @Query("select * from `transaction` where id = :id") suspend fun transaction(id: String): TransactionEntity?
+    @Query("select tagId from transaction_tag where transactionId = :transactionId order by tagId") suspend fun tagIds(transactionId: String): List<String>
+    @Query("delete from transaction_tag where transactionId = :transactionId") suspend fun deleteTags(transactionId: String)
+    @Query("update `transaction` set syncState = :state where id = :id") suspend fun setTransactionSync(id: String, state: SyncState)
+
+    /** History order: newest first, ties by recording order (BR-TRX-025). */
+    @Query("select * from `transaction` where not deleted order by recordedAt desc, rowid desc") fun observeHistory(): Flow<List<TransactionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTransaction(transaction: TransactionEntity)
+    @Query("delete from `transaction` where id = :id") suspend fun deleteTransactionRow(id: String)
+    @Query("delete from `transaction` where version = 0") suspend fun deleteUnsyncedTransactions()
+    @Query("delete from transaction_tag where transactionId not in (select id from `transaction`)") suspend fun deleteOrphanTags()
+
+    @Query("select * from `transaction` where origin = 'installment' and originRef = :occurrenceId and not deleted order by type desc") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
+    @Query("update `transaction` set syncState = :state where originRef = :originRef") suspend fun setTransactionSyncByOrigin(originRef: String, state: SyncState)
+    @Query("update `transaction` set syncState = :state where originRef is not null and originRef = (select originRef from `transaction` where id = :id)") suspend fun setSiblingSync(id: String, state: SyncState)
+    @Query("select id from category where defaultKey = :key") suspend fun categoryIdByKey(key: String): String?
+    @Query("select distinct transactionId from account_entry where accountId = :accountId") suspend fun transactionIdsOf(accountId: String): List<String>
+    @Query("select * from account_entry where accountId = :accountId") suspend fun entries(accountId: String): List<AccountEntryEntity>
+    /** Accounts whose balance holds the effect of a change that is not on the server yet. */
+    @Query("select distinct accountId from account_entry where transactionId in (select id from `transaction` where syncState <> 'SYNCED')") suspend fun accountsWithWaitingChanges(): List<String>
+
+    // ---- entries ----
+    @Query("select * from account_entry where accountId = :accountId and sequence = :sequence") suspend fun entryAt(accountId: String, sequence: Long): AccountEntryEntity?
+    @Query("select * from account_entry where transactionId = :transactionId") suspend fun entriesOf(transactionId: String): List<AccountEntryEntity>
+    @Query("update account_entry set sequence = :to where accountId = :accountId and sequence = :from") suspend fun moveEntry(accountId: String, from: Long, to: Long)
+    @Query("delete from account_entry where accountId = :accountId and transactionId = :transactionId") suspend fun deleteEntryRows(accountId: String, transactionId: String)
+    @Query("delete from account_entry where transactionId = :transactionId") suspend fun deleteEntriesOfTransaction(transactionId: String)
+    @Query("delete from account_entry where accountId = :accountId") suspend fun deleteEntriesOfAccount(accountId: String)
+    @Query("delete from account_entry where generation < :generation") suspend fun deleteStaleEntries(generation: Int)
+    @Insert suspend fun insertEntry(entry: AccountEntryEntity)
+
+    @Query("select * from account_entry where transactionId = :transactionId and not deleted") suspend fun activeEntries(transactionId: String): List<AccountEntryEntity>
+    @Query("select * from account_entry where accountId = :accountId and not deleted order by sequence desc limit 1") suspend fun latestEntry(accountId: String): AccountEntryEntity?
+    @Query("select exists (select 1 from account_entry where accountId = :accountId and not deleted and recordedAt > :recordedAt)") suspend fun hasNewerEntry(accountId: String, recordedAt: Long): Boolean
+    @Query("update account_entry set deltaMinor = :deltaMinor, balanceAfterMinor = :balanceAfterMinor where accountId = :accountId and transactionId = :transactionId and not deleted")
+    suspend fun updateEntry(accountId: String, transactionId: String, deltaMinor: Long, balanceAfterMinor: Long)
+    @Query("update account_entry set deleted = 1 where accountId = :accountId and transactionId = :transactionId and not deleted")
+    suspend fun deleteEntry(accountId: String, transactionId: String)
+    @Query("update account set balanceMinor = :balanceMinor, lastSequence = :lastSequence where id = :id") suspend fun setBalance(id: String, balanceMinor: Long, lastSequence: Long)
+}
+
+@Dao
+interface PlanDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertPayment(payment: PlannedPaymentEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertOccurrence(occurrence: OccurrenceEntity)
+    @Query("select * from planned_payment where id = :id") suspend fun payment(id: String): PlannedPaymentEntity?
+    @Query("select * from planned_payment where accountId = :accountId order by name") suspend fun paymentsOfAccount(accountId: String): List<PlannedPaymentEntity>
+    @Query("select * from occurrence where id = :id") suspend fun occurrence(id: String): OccurrenceEntity?
+    @Query("select * from occurrence where plannedPaymentId = :paymentId order by dueDate") suspend fun occurrencesOf(paymentId: String): List<OccurrenceEntity>
+    @Query("update planned_payment set name = :name where id = :id and nameAuto") suspend fun rename(id: String, name: String)
+    @Query("select * from planned_payment where nameAuto and installmentPlanId is not null") suspend fun automaticallyNamed(): List<PlannedPaymentEntity>
+    @Query("delete from planned_payment where id = :id") suspend fun deletePayment(id: String)
+    @Query("delete from occurrence where plannedPaymentId = :paymentId") suspend fun deleteOccurrencesOf(paymentId: String)
+    @Query("delete from occurrence where id = :id") suspend fun deleteOccurrence(id: String)
+    @Query("delete from planned_payment where version = 0") suspend fun deleteUnsyncedPayments()
+    @Query("delete from occurrence where version = 0 or plannedPaymentId not in (select id from planned_payment)") suspend fun deleteUnsyncedOccurrences()
+}
+
+@Dao
+interface OutboxDao {
+    @Insert suspend fun insert(command: OutboxEntity): Long
+    @Update suspend fun update(command: OutboxEntity)
+
+    /** The oldest command: the only one that may be uploaded (BR-XCT-005). */
+    @Query("select * from outbox order by position limit 1") suspend fun head(): OutboxEntity?
+    @Query("select * from outbox order by position") suspend fun all(): List<OutboxEntity>
+    @Query("select * from outbox where position = :position") suspend fun byPosition(position: Long): OutboxEntity?
+    @Query("delete from outbox where position = :position") suspend fun delete(position: Long)
+    @Query("select count(*) from outbox where entityId = :entityId") suspend fun pendingFor(entityId: String): Int
+    @Query("select count(*) from outbox") fun observeCount(): Flow<Int>
+    @Query("select count(*) from outbox") suspend fun count(): Int
+}
+
+@Dao
+interface SyncDao {
+    @Query("select * from sync_state where id = 1") suspend fun get(): SyncStateEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(state: SyncStateEntity)
+}

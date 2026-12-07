@@ -1,0 +1,156 @@
+package com.yourfinanceapp.app.accounts.domain
+
+import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
+import com.yourfinanceapp.app.core.time.RecordedTime
+import java.time.LocalDate
+import java.time.ZoneId
+import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.core.time.ServerClock
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.AccountDefinition
+import com.yourfinanceapp.rules.account.Accounts
+import com.yourfinanceapp.rules.interest.RateType
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.text.TextKey
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.math.BigDecimal
+import java.util.UUID
+
+/** An account as the user filled it. */
+data class AccountInput(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val description: String,
+    val type: AccountType,
+    val currency: String,
+    val color: String,
+    val initialBalanceMinor: Long = 0,
+    val excludedFromStatistics: Boolean = false,
+    val minAlertEnabled: Boolean = false,
+    val minAlertThresholdMinor: Long? = null,
+    val maxAlertEnabled: Boolean = false,
+    val maxAlertThresholdMinor: Long? = null,
+    val creditLimitMinor: Long? = null,
+    val interestRate: BigDecimal? = null,
+    val rateType: RateType? = null,
+    val termMonths: Int? = null,
+)
+
+/**
+ * Account changes (FR-ACC-001, FR-ACC-009, FR-ACC-010). Each one is checked with the shared rules and
+ * written together with its command in one local transaction; the server checks it again on upload.
+ */
+class AccountUseCases(
+    private val db: AppDatabase,
+    private val outbox: Outbox,
+    private val clock: ServerClock,
+    names: DefaultCategoryNames = DefaultCategoryNames { null },
+) {
+    private val schedules = InstallmentSchedules(db, names)
+
+    private fun RecordedTime.date(): LocalDate = instant.atZone(ZoneId.of(zone)).toLocalDate()
+
+    suspend fun create(input: AccountInput): RuleResult<String> {
+        val definition = when (val checked = Accounts.check(input.definition())) {
+            is RuleResult.Rejected -> return checked
+            is RuleResult.Ok -> checked.value
+        }
+        val time = clock.now()
+        return db.withTransaction {
+            if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
+            val account = entity(input, definition, balanceMinor = definition.initialBalanceMinor, lastSequence = 0, version = 0)
+            db.ledger().insertAccount(account)
+            // FR-ACC-015: a loan or mortgage created with a debt has its plan from the start.
+            schedules.replaceForAccount(account, time.date())
+            outbox.enqueue("CreateAccount", input.id, payload(input, definition), time)
+            RuleResult.ok(input.id)
+        }
+    }
+
+    suspend fun update(input: AccountInput): RuleResult<String> {
+        val time = clock.now()
+        return db.withTransaction {
+            val current = db.ledger().account(input.id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            // BR-ACC-008: any transaction, even a deleted one, locks currency, type and initial balance.
+            val locked = db.ledger().entryCount(input.id) > 0
+            val lockedFieldChanged = input.type.code != current.type || input.currency != current.currency ||
+                input.initialBalanceMinor != current.initialBalanceMinor
+            if (locked && lockedFieldChanged) return@withTransaction RuleResult.rejected("BR-ACC-008", "currency, type and initial balance are locked")
+            // A locked initial balance is history: only the current balance is held against a new credit limit.
+            val toCheck = if (locked) input.definition().copy(initialBalanceMinor = 0) else input.definition()
+            val definition = when (val checked = Accounts.check(toCheck)) {
+                is RuleResult.Rejected -> return@withTransaction checked
+                is RuleResult.Ok -> checked.value.copy(initialBalanceMinor = input.initialBalanceMinor)
+            }
+            val balance = if (locked) current.balanceMinor else definition.initialBalanceMinor
+            definition.creditLimitMinor?.let { limit ->
+                Accounts.checkCreditLimitChange(limit, balance).let { if (it is RuleResult.Rejected) return@withTransaction it }
+            }
+            if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
+            val account = entity(input, definition, balance, current.lastSequence, current.version)
+            db.ledger().updateAccount(account)
+            // Until the account has transactions its debt, rate and term can change, and the plan with them.
+            if (!locked) schedules.replaceForAccount(account, time.date())
+            outbox.enqueue("UpdateAccount", input.id, payload(input, definition), time)
+            RuleResult.ok(input.id)
+        }
+    }
+
+    /** BR-ACC-009: an account with transactions, even deleted ones, cannot be deleted. */
+    suspend fun delete(id: String): RuleResult<String> {
+        val time = clock.now()
+        return db.withTransaction {
+            db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (db.ledger().entryCount(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account has transactions")
+            schedules.removeForAccount(id)
+            db.ledger().deleteAccount(id)
+            outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    private fun duplicateName(): RuleResult<Nothing> = RuleResult.rejected("BR-ACC-001", "another account has this name")
+
+    private fun AccountInput.definition() = AccountDefinition(
+        name = name, description = description, type = type, color = color, initialBalanceMinor = initialBalanceMinor,
+        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths,
+        minAlertEnabled = minAlertEnabled, minAlertThresholdMinor = minAlertThresholdMinor,
+        maxAlertEnabled = maxAlertEnabled, maxAlertThresholdMinor = maxAlertThresholdMinor,
+    )
+
+    private fun entity(input: AccountInput, d: AccountDefinition, balanceMinor: Long, lastSequence: Long, version: Long) = AccountEntity(
+        id = input.id, name = d.name, nameKey = TextKey.of(d.name), description = d.description, type = d.type.code,
+        currency = input.currency, color = d.color, initialBalanceMinor = d.initialBalanceMinor, balanceMinor = balanceMinor,
+        excludedFromStatistics = input.excludedFromStatistics, minAlertEnabled = d.minAlertEnabled,
+        minAlertThresholdMinor = d.minAlertThresholdMinor, maxAlertEnabled = d.maxAlertEnabled,
+        maxAlertThresholdMinor = d.maxAlertThresholdMinor, creditLimitMinor = d.creditLimitMinor,
+        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths,
+        lastSequence = lastSequence, version = version,
+    )
+
+    /** The payload of `CreateAccount` and `UpdateAccount`: the whole account, as stored. */
+    private fun payload(input: AccountInput, d: AccountDefinition): JsonObject = buildJsonObject {
+        put("id", input.id)
+        put("name", d.name)
+        put("description", d.description)
+        put("type", d.type.code)
+        put("currency", input.currency)
+        put("color", d.color)
+        put("initialBalanceMinor", d.initialBalanceMinor)
+        put("excludedFromStatistics", input.excludedFromStatistics)
+        put("minAlertEnabled", d.minAlertEnabled)
+        put("minAlertThresholdMinor", d.minAlertThresholdMinor)
+        put("maxAlertEnabled", d.maxAlertEnabled)
+        put("maxAlertThresholdMinor", d.maxAlertThresholdMinor)
+        put("creditLimitMinor", d.creditLimitMinor)
+        put("interestRate", d.interestRate?.toPlainString())
+        put("rateType", d.rateType?.code)
+        put("termMonths", d.termMonths)
+    }
+}

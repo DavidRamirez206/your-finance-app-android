@@ -1,0 +1,327 @@
+package com.yourfinanceapp.app.planned
+
+import com.yourfinanceapp.app.accounts.domain.AccountInput
+import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.db.OccurrenceEntity
+import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.core.sync.ChangeDownloader
+import com.yourfinanceapp.app.core.sync.ChangePage
+import com.yourfinanceapp.app.core.sync.CommandResult
+import com.yourfinanceapp.app.core.sync.OutboxUploader
+import com.yourfinanceapp.app.core.sync.RemoteChange
+import com.yourfinanceapp.app.core.sync.RemoteTombstone
+import com.yourfinanceapp.app.core.sync.UploadOutcome
+import com.yourfinanceapp.app.support.DatabaseTest
+import com.yourfinanceapp.app.support.FakeCommandApi
+import com.yourfinanceapp.app.support.RecordingNotifier
+import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.rules.interest.PlanIds
+import com.yourfinanceapp.rules.interest.RateType
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Before
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.Instant
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Installments on the device, offline: plans, confirmation and deletion (FR-ACC-014, FR-ACC-015, FR-PLN-005). */
+class InstallmentsTest : DatabaseTest() {
+    private val interestCategory = "cat-interest"
+
+    @Before
+    fun categories() = runBlocking {
+        db.ledger().upsertCategory(CategoryEntity(interestCategory, null, "expense", null, "financial_expenses_loans_interest", "must", "cat_finance_loan_interest"))
+    }
+
+    /** The purchase of AC-ACC-014-01: 1,200,000.00 in 3 installments on a card at NAMV 24%. */
+    private fun purchase(card: String, note: String? = null, installments: Int = 3): String = runBlocking {
+        later()
+        ok(
+            transactions.record(
+                TransactionInput(
+                    type = TransactionType.EXPENSE, amountMinor = 120_000_000, accountId = card, categoryId = restaurant,
+                    paymentMethod = PaymentMethod.CREDIT_CARD, installments = installments, note = note,
+                ),
+            ),
+        )
+    }
+
+    private fun occurrences(accountId: String): List<OccurrenceEntity> = runBlocking {
+        db.plans().paymentsOfAccount(accountId).flatMap { db.plans().occurrencesOf(it.id) }
+    }
+
+    private fun confirm(occurrenceId: String, paying: String) = runBlocking {
+        later()
+        transactions.confirmInstallment(occurrenceId, paying)
+    }
+
+    private fun installmentTransactions(occurrenceId: String) = runBlocking { db.ledger().installmentTransactions(occurrenceId) }
+
+    @Test
+    fun `AC-ACC-014-01 constant principal with interest`() = runBlocking {
+        val card = visa()
+        val id = purchase(card, note = "Laptop")
+        val found = occurrences(card)
+        assertEquals(listOf("2026-04-10", "2026-05-10", "2026-06-10"), found.map { it.dueDate })
+        assertEquals(listOf(40_000_000L to 2_400_000L, 40_000_000L to 1_600_000L, 40_000_000L to 800_000L), found.map { it.principalMinor to it.interestMinor })
+        assertTrue(found.all { it.state == "pending" })
+        // The same ids the server derives, so its rows replace these ones.
+        val planId = PlanIds.forTransaction(id)
+        assertEquals(PlanIds.occurrence(planId, 1), found.first().id)
+        val payment = db.plans().payment(PlanIds.payment(planId))!!
+        // AC-ACC-014-08: named after the purchase; amount of the first installment.
+        assertEquals("Visa · Laptop", payment.name)
+        assertEquals(42_400_000L, payment.amountMinor)
+        assertEquals("bank_transfer", payment.paymentMethod)
+        assertEquals(interestCategory, payment.categoryId)
+        // The name follows the note.
+        ok(transactions.reclassify(id, "Work laptop", restaurant, emptyList()))
+        assertEquals("Visa · Work laptop", db.plans().payment(payment.id)!!.name)
+    }
+
+    @Test
+    fun `AC-ACC-014-03 single installment without interest`() {
+        val card = visa()
+        purchase(card, installments = 1)
+        assertTrue(occurrences(card).isEmpty())
+    }
+
+    @Test
+    fun `BR-PLN-011 the planned payment disappears when its purchase is deleted`() = runBlocking {
+        val card = visa()
+        val id = purchase(card)
+        assertEquals(3, occurrences(card).size)
+        ok(transactions.delete(id))
+        assertTrue(occurrences(card).isEmpty())
+        assertTrue(db.plans().paymentsOfAccount(card).isEmpty())
+    }
+
+    @Test
+    fun `AC-ACC-014-06 confirming an installment`() = runBlocking {
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        purchase(card)
+        val first = occurrences(card).first()
+        ok(confirm(first.id, checking))
+        assertEquals(57_600_000L, balance(checking))
+        assertEquals(-80_000_000L, balance(card))
+        // AC-PLN-005-04: a transfer of the principal and an expense of the interest in "Loans, interest".
+        val (transfer, interest) = installmentTransactions(first.id)
+        assertEquals(listOf("transfer", 40_000_000L, checking, card), listOf(transfer.type, transfer.amountMinor, transfer.sourceAccountId, transfer.destinationAccountId))
+        assertEquals(listOf("expense", 2_400_000L, checking, interestCategory), listOf(interest.type, interest.amountMinor, interest.accountId, interest.categoryId))
+        assertTrue(listOf(transfer, interest).all { it.origin == "installment" && it.originRef == first.id && it.syncState == SyncState.PENDING })
+        assertEquals(interest.id, db.ledger().latestEntry(checking)!!.transactionId)
+        val after = occurrences(card)
+        assertEquals(listOf("confirmed", "pending", "pending"), after.map { it.state })
+        assertEquals(transfer.id, after.first().transactionId)
+        // One command carries the occurrence, the paying account and the ids of both transactions.
+        val command = outbox().last()
+        assertEquals("ConfirmOccurrence", command.type)
+        val payload = Json.parseToJsonElement(command.payload).jsonObject
+        assertEquals(
+            listOf(first.id, checking, transfer.id, interest.id),
+            listOf("occurrenceId", "payingAccountId", "transferId", "interestId").map { payload.getValue(it).jsonPrimitive.content },
+        )
+        // Confirmed once.
+        assertEquals("FR-PLN-005", rule(confirm(first.id, checking)))
+    }
+
+    @Test
+    fun `AC-PLN-005-10 installment paid from an account in another currency`() = runBlocking {
+        val card = visa()
+        val dollars = account("Dollars", AccountType.SAVINGS, 100_000, currency = "USD")
+        purchase(card)
+        val first = occurrences(card).first()
+        assertEquals("BR-PLN-010", rule(confirm(first.id, dollars)))
+        later()
+        ok(transactions.confirmInstallment(first.id, dollars, paidPrincipalMinor = 10_000, paidInterestMinor = 600))
+        assertEquals(89_400L, db.ledger().account(dollars)!!.balanceMinor)
+        val (transfer, interest) = installmentTransactions(first.id)
+        assertEquals(listOf(10_000L, 40_000_000L, 600L), listOf(transfer.amountMinor, transfer.destinationAmountMinor, interest.amountMinor))
+        val payload = Json.parseToJsonElement(outbox().last().payload).jsonObject
+        assertEquals(listOf("10000", "600"), listOf("paidPrincipalMinor", "paidInterestMinor").map { payload.getValue(it).jsonPrimitive.content })
+    }
+
+    @Test
+    fun `AC-PLN-005-03 insufficient balance`() = runBlocking {
+        val card = visa()
+        // Enough for the principal and not for the interest: nothing is written.
+        val checking = account("Checking", AccountType.CHECKING, 41_000_000)
+        purchase(card)
+        val first = occurrences(card).first()
+        val commands = outbox().size
+        assertEquals("BR-ACC-004", rule(confirm(first.id, checking)))
+        assertEquals(41_000_000L, balance(checking))
+        assertEquals(-120_000_000L, balance(card))
+        assertEquals("pending", occurrences(card).first().state)
+        assertTrue(installmentTransactions(first.id).isEmpty())
+        assertEquals(commands, outbox().size)
+    }
+
+    @Test
+    fun `BR-XCT-007 an installment confirmed with the clock set back goes after the latest transaction of both accounts`() = runBlocking {
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        val id = purchase(card)
+        val purchaseTime = db.ledger().transaction(id)!!.recordedAt
+        deviceNow = Instant.parse("2026-03-01T08:00:00Z")
+        val first = occurrences(card).first()
+        ok(transactions.confirmInstallment(first.id, checking))
+        assertTrue(installmentTransactions(first.id).all { it.recordedAt == purchaseTime })
+        assertEquals(purchaseTime, outbox().last().recordedAt)
+    }
+
+    @Test
+    fun `AC-PLN-005-06 deleting a confirmed installment deletes both transactions`() = runBlocking {
+        for (pick in listOf(0, 1)) {
+            val card = visa()
+            val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+            purchase(card)
+            val first = occurrences(card).first()
+            ok(confirm(first.id, checking))
+            val pair = installmentTransactions(first.id)
+            ok(transactions.delete(pair[pick].id))
+            assertTrue(pair.all { db.ledger().transaction(it.id)!!.deleted })
+            assertEquals(100_000_000L, balance(checking))
+            assertEquals(-120_000_000L, balance(card))
+            val again = occurrences(card).first()
+            assertEquals("pending", again.state)
+            assertNull(again.transactionId)
+            assertEquals("DeleteTransaction", outbox().last().type)
+            assertEquals(pair[pick].id, outbox().last().entityId)
+            // It can be confirmed again.
+            ok(confirm(first.id, checking))
+            assertEquals(57_600_000L, balance(checking))
+            // A fresh database for the second case.
+            close()
+            open()
+            categories()
+        }
+    }
+
+    @Test
+    fun `AC-PLN-005-07 not the latest in an affected account`() = runBlocking {
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        purchase(card)
+        val first = occurrences(card).first()
+        ok(confirm(first.id, checking))
+        // Another transaction hits the card after the installment.
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 100_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD)))
+        val pair = installmentTransactions(first.id)
+        for (transaction in pair) assertEquals("BR-PLN-013", rule(transactions.delete(transaction.id)))
+        assertTrue(pair.none { db.ledger().transaction(it.id)!!.deleted })
+        assertEquals(57_600_000L, balance(checking))
+        assertEquals("confirmed", occurrences(card).first().state)
+        // AC-PLN-005-08: note, category and tags stay editable.
+        ok(transactions.reclassify(pair[1].id, "January interest", interestCategory, emptyList()))
+        assertEquals("January interest", db.ledger().transaction(pair[1].id)!!.note)
+        assertEquals("BR-XCT-008", rule(transactions.edit(TransactionInput(id = pair[1].id, type = TransactionType.EXPENSE, amountMinor = 1, accountId = checking, categoryId = interestCategory, paymentMethod = PaymentMethod.CASH))))
+    }
+
+    private fun loanInput(id: String? = null, debt: Long = 1_000_000_000, rate: String = "1.00", term: Int = 12) = AccountInput(
+        name = "Car loan", description = "Car loan", type = AccountType.LOAN, currency = "COP", color = "#2E7D32",
+        initialBalanceMinor = -debt, interestRate = BigDecimal(rate), rateType = RateType.MV, termMonths = term,
+    ).let { if (id == null) it else it.copy(id = id) }
+
+    @Test
+    fun `AC-ACC-015-01 fixed installment`() = runBlocking {
+        val loan = ok(accounts.create(loanInput()))
+        val found = occurrences(loan)
+        assertEquals(12, found.size)
+        assertEquals("2026-04-10", found.first().dueDate)
+        assertEquals(10_000_000L to 78_848_789L, found.first().interestMinor to found.first().principalMinor)
+        assertEquals(88_848_785L, found.last().principalMinor!! + found.last().interestMinor!!)
+        // AC-ACC-015-05: named after the account.
+        assertEquals("Car loan", db.plans().paymentsOfAccount(loan).single().name)
+        // The plan follows the debt until the account has transactions, keeping its start, and goes with the account.
+        later(86_400 * 40)
+        ok(accounts.update(loanInput(loan, debt = 600_000_000, rate = "0.00", term = 6)))
+        val changed = occurrences(loan)
+        assertEquals(6, changed.size)
+        assertEquals("2026-04-10", changed.first().dueDate)
+        assertTrue(changed.all { it.principalMinor == 100_000_000L && it.interestMinor == 0L })
+        ok(accounts.delete(loan))
+        assertTrue(occurrences(loan).isEmpty())
+    }
+
+    @Test
+    fun `AC-ACC-015-04 recording an installment`() = runBlocking {
+        val loan = ok(accounts.create(loanInput()))
+        val checking = account("Checking", AccountType.CHECKING, 200_000_000)
+        ok(confirm(occurrences(loan).first().id, checking))
+        assertEquals(200_000_000L - 78_848_789L - 10_000_000L, balance(checking))
+        assertEquals(-1_000_000_000L + 78_848_789L, balance(loan))
+    }
+
+    @Test
+    fun `BR-XCT-005 discarding a rejected confirmation undoes both transactions`() = runBlocking {
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        purchase(card)
+        val first = occurrences(card).first()
+        ok(confirm(first.id, checking))
+        val api = FakeCommandApi()
+        val uploader = OutboxUploader(db, api, RecordingNotifier())
+        api.willAnswer(CommandResult.Accepted, CommandResult.Accepted, CommandResult.Accepted, CommandResult.Rejected("BR-ACC-004", "error.br_acc_004"))
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        assertTrue(installmentTransactions(first.id).all { it.syncState == SyncState.FAILED })
+        uploader.discard(outbox().single().position)
+        assertTrue(installmentTransactions(first.id).isEmpty())
+        assertEquals(100_000_000L, balance(checking))
+        assertEquals(-120_000_000L, balance(card))
+        assertEquals("pending", occurrences(card).first().state)
+    }
+
+    @Test
+    fun `ADR-0002 an accepted confirmation leaves both transactions in step with the server`() = runBlocking {
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        purchase(card)
+        val first = occurrences(card).first()
+        ok(confirm(first.id, checking))
+        assertEquals(UploadOutcome.DONE, OutboxUploader(db, FakeCommandApi(), RecordingNotifier()).upload())
+        assertTrue(installmentTransactions(first.id).all { it.syncState == SyncState.SYNCED })
+    }
+
+    @Test
+    fun `ADR-0002 planned payments and occurrences are downloaded, also when a plan is replaced`() = runBlocking {
+        fun change(table: String, version: Long, json: String) = RemoteChange(table, version, Json.parseToJsonElement(json).jsonObject)
+        val payment = """{"id":"pp-1","type":"expense","name":"Visa · Laptop","category_id":"$interestCategory","account_id":"acc-1","amount_minor":42400000,
+            "currency":"COP","payment_method":"bank_transfer","frequency":"one_time","payment_date":"2026-02-15","installment_plan_id":"plan-1"}"""
+        fun occurrence(id: String, due: String, state: String = "pending", transaction: String? = null) =
+            """{"id":"$id","planned_payment_id":"pp-1","due_date":"$due","state":"$state","transaction_id":${transaction?.let { "\"$it\"" }},"principal_minor":40000000,"interest_minor":2400000}"""
+        // The purchase was edited on another device: its plan was deleted and created again with the same ids.
+        val page = ChangePage(
+            changes = listOf(change("planned_payment", 20, payment), change("occurrence", 21, occurrence("occ-1", "2026-02-15")), change("occurrence", 22, occurrence("occ-2", "2026-03-15"))),
+            tombstones = listOf(RemoteTombstone("planned_payment", "pp-1", 10), RemoteTombstone("occurrence", "occ-1", 11)),
+            cursor = 22, more = false,
+        )
+        var served = page
+        val downloader = ChangeDownloader(db) { since -> served.takeIf { since < it.cursor } ?: ChangePage(emptyList(), emptyList(), since, false) }
+        assertTrue(downloader.download())
+        assertEquals("Visa · Laptop", db.plans().payment("pp-1")!!.name)
+        assertEquals(listOf("occ-1", "occ-2"), db.plans().occurrencesOf("pp-1").map { it.id })
+        assertEquals(20L, db.plans().payment("pp-1")!!.version)
+
+        // A confirmation from another device, then the deletion of the whole plan.
+        served = ChangePage(listOf(change("occurrence", 30, occurrence("occ-1", "2026-02-15", "confirmed", "trx-9"))), emptyList(), 30, false)
+        assertTrue(downloader.download())
+        assertEquals("confirmed", db.plans().occurrence("occ-1")!!.state)
+        assertEquals("trx-9", db.plans().occurrence("occ-1")!!.transactionId)
+        served = ChangePage(emptyList(), listOf(RemoteTombstone("planned_payment", "pp-1", 40)), 40, false)
+        assertTrue(downloader.download())
+        assertNull(db.plans().payment("pp-1"))
+        assertTrue(db.plans().occurrencesOf("pp-1").isEmpty())
+        assertEquals(40L, db.sync().get()!!.cursor)
+    }
+}

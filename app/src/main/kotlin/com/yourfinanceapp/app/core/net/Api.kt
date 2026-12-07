@@ -1,0 +1,88 @@
+package com.yourfinanceapp.app.core.net
+
+import android.content.SharedPreferences
+import com.yourfinanceapp.app.core.sync.TokenSource
+import com.yourfinanceapp.app.core.time.ServerClock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.time.Instant
+
+/**
+ * Where the backend is. The address comes from the build (`YFA_API_URL`); a debug build can replace it
+ * at run time, for a phone that reaches the developer's machine over the local network.
+ */
+class ApiEndpoint(private val default: String, private val overrides: SharedPreferences? = null) {
+    fun url(): String = overrides?.getString(KEY, null)?.takeIf { it.isNotBlank() } ?: default
+
+    /** Sets the address used instead of the build's, or removes it with null. False when it is not an address. */
+    fun override(url: String?): Boolean {
+        val prefs = overrides ?: return false
+        val clean = url?.trim()?.trimEnd('/')
+        if (clean.isNullOrEmpty()) {
+            prefs.edit().remove(KEY).apply()
+            return true
+        }
+        if (!ADDRESS.matches(clean)) return false
+        prefs.edit().putString(KEY, clean).apply()
+        return true
+    }
+
+    companion object {
+        const val PREFERENCES = "debug-settings"
+        private const val KEY = "api-url"
+        private val ADDRESS = Regex("https?://[A-Za-z0-9.\\-]+(:\\d{1,5})?(/.*)?")
+    }
+}
+
+/** Answer of the backend, or why there is none. */
+data class ApiAnswer(val code: Int, val body: String) {
+    companion object {
+        const val NETWORK = -1
+        const val SIGNED_OUT = -2
+    }
+}
+
+/** Authenticated calls to the backend. Every answer also measures the server clock (ADR-0004). */
+class ApiClient(
+    private val client: OkHttpClient,
+    private val endpoint: ApiEndpoint,
+    private val tokens: TokenSource,
+    private val clock: ServerClock,
+) {
+    suspend fun get(path: String): ApiAnswer = call(path, null)
+
+    suspend fun post(path: String, json: String): ApiAnswer = call(path, json)
+
+    private suspend fun call(path: String, json: String?): ApiAnswer {
+        val token = tokens.idToken() ?: return ApiAnswer(ApiAnswer.SIGNED_OUT, "")
+        val request = Request.Builder().url(endpoint.url() + path).header("Authorization", "Bearer $token")
+            .apply { if (json != null) post(json.toRequestBody(JSON)) }
+            .build()
+        return withContext(Dispatchers.IO) {
+            try {
+                val sentAt = Instant.now()
+                client.newCall(request).execute().use { response ->
+                    response.header(SERVER_TIME)?.let { header ->
+                        runCatching { Instant.parse(header) }.getOrNull()?.let { clock.measured(it, sentAt) }
+                    }
+                    ApiAnswer(response.code, response.body?.string().orEmpty())
+                }
+            } catch (e: IOException) {
+                ApiAnswer(ApiAnswer.NETWORK, "")
+            } catch (e: IllegalArgumentException) {
+                // The configured address is not usable.
+                ApiAnswer(ApiAnswer.NETWORK, "")
+            }
+        }
+    }
+
+    companion object {
+        const val SERVER_TIME = "Server-Time"
+        private val JSON = "application/json".toMediaType()
+    }
+}

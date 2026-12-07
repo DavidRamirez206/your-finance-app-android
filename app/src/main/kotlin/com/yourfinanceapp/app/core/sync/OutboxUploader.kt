@@ -1,0 +1,134 @@
+package com.yourfinanceapp.app.core.sync
+
+import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.OutboxEntity
+import com.yourfinanceapp.app.core.db.OutboxState
+import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.core.db.SyncStateEntity
+
+/** How an upload pass ended. */
+enum class UploadOutcome {
+    /** Nothing left to upload. */
+    DONE,
+
+    /** A technical failure: try again later, with a longer wait each time. */
+    RETRY,
+
+    /** The oldest command failed for good; the rest wait until the user retries or discards it. */
+    BLOCKED,
+}
+
+/**
+ * Uploads the outbox one command at a time, in the order the changes were made (BR-XCT-005). A
+ * business rejection stops at once; a technical failure is retried up to [MAX_ATTEMPTS] times
+ * (BR-XCT-006). Either way the following commands wait.
+ */
+class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, private val notifier: SyncNotifier) {
+
+    suspend fun upload(): UploadOutcome {
+        while (true) {
+            val head = db.outbox().head() ?: return UploadOutcome.DONE
+            if (head.state == OutboxState.FAILED) return UploadOutcome.BLOCKED
+            when (val result = api.send(head)) {
+                CommandResult.Accepted -> accepted(head)
+                is CommandResult.Rejected -> {
+                    failed(head.copy(failureRuleId = result.ruleId, failureMessageKey = result.messageKey))
+                    notifier.rejected(head, result.ruleId, result.messageKey)
+                    return UploadOutcome.BLOCKED
+                }
+                is CommandResult.TechnicalFailure -> {
+                    val attempts = head.attempts + 1
+                    if (attempts < MAX_ATTEMPTS) {
+                        db.outbox().update(head.copy(attempts = attempts))
+                        return UploadOutcome.RETRY
+                    }
+                    failed(head.copy(attempts = attempts, failureRuleId = null, failureMessageKey = UPLOAD_FAILED))
+                    notifier.uploadFailed(head)
+                    return UploadOutcome.BLOCKED
+                }
+            }
+        }
+    }
+
+    /** The user asks to try a stopped command again (BR-XCT-005). */
+    suspend fun retry(position: Long) {
+        db.withTransaction {
+            val command = db.outbox().byPosition(position) ?: return@withTransaction
+            if (command.state != OutboxState.FAILED) return@withTransaction
+            db.outbox().update(command.copy(state = OutboxState.PENDING, attempts = 0, failureRuleId = null, failureMessageKey = null))
+            mark(command.entityId, SyncState.PENDING)
+        }
+    }
+
+    /**
+     * The user gives up a stopped change (BR-XCT-005), so the queue continues. What only this device had
+     * is removed at once; anything else returns to what the server has when the device reloads its data,
+     * as soon as nothing is left waiting.
+     */
+    suspend fun discard(position: Long) {
+        db.withTransaction {
+            val command = db.outbox().byPosition(position) ?: return@withTransaction
+            if (command.state != OutboxState.FAILED) return@withTransaction
+            db.outbox().delete(position)
+            when (command.type) {
+                "RecordTransaction" -> {
+                    for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
+                        val account = db.ledger().account(entry.accountId) ?: continue
+                        db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
+                    }
+                    db.ledger().deleteEntriesOfTransaction(command.entityId)
+                    db.ledger().deleteTags(command.entityId)
+                    db.ledger().deleteTransactionRow(command.entityId)
+                }
+                "ConfirmOccurrence" -> {
+                    // In reverse order: the interest, then the transfer.
+                    for (transaction in db.ledger().installmentTransactions(command.entityId).reversed()) {
+                        for (entry in db.ledger().entriesOf(transaction.id).filter { !it.deleted }) {
+                            val account = db.ledger().account(entry.accountId) ?: continue
+                            db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
+                        }
+                        db.ledger().deleteEntriesOfTransaction(transaction.id)
+                        db.ledger().deleteTransactionRow(transaction.id)
+                    }
+                    db.plans().occurrence(command.entityId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null)) }
+                }
+                "CreateAccount" -> {
+                    db.ledger().deleteEntriesOfAccount(command.entityId)
+                    db.ledger().deleteAccount(command.entityId)
+                }
+            }
+            val state = db.sync().get() ?: SyncStateEntity()
+            db.sync().save(state.copy(resyncNeeded = true))
+        }
+    }
+
+    private suspend fun accepted(command: OutboxEntity) {
+        db.withTransaction {
+            db.outbox().delete(command.position)
+            // The row is in step with the server once none of its changes is waiting.
+            if (db.outbox().pendingFor(command.entityId) == 0) mark(command.entityId, SyncState.SYNCED)
+        }
+    }
+
+    private suspend fun failed(command: OutboxEntity) {
+        db.withTransaction {
+            db.outbox().update(command.copy(state = OutboxState.FAILED))
+            mark(command.entityId, SyncState.FAILED)
+        }
+    }
+
+    private suspend fun mark(entityId: String, state: SyncState) {
+        db.ledger().setAccountSync(entityId, state)
+        db.ledger().setTransactionSync(entityId, state)
+        // The two transactions of an installment go together: by their occurrence, or by one of them.
+        db.ledger().setTransactionSyncByOrigin(entityId, state)
+        db.ledger().setSiblingSync(entityId, state)
+    }
+
+    companion object {
+        /** BR-XCT-006. */
+        const val MAX_ATTEMPTS = 5
+        const val UPLOAD_FAILED = "error.upload_failed"
+    }
+}

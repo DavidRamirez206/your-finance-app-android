@@ -1,0 +1,179 @@
+package com.yourfinanceapp.app.core.db
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** Where a local row stands against the server (ADR-0002). */
+enum class SyncState { PENDING, SYNCED, FAILED }
+
+/** State of an outbox command: waiting to be uploaded, or stopped until the user retries or discards it. */
+enum class OutboxState { PENDING, FAILED }
+
+@Entity(tableName = "account", indices = [Index("nameKey")])
+data class AccountEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    /** Name without letter case or accents (BR-ACC-001). */
+    val nameKey: String,
+    val description: String,
+    val type: String,
+    val currency: String,
+    val color: String,
+    val initialBalanceMinor: Long,
+    val balanceMinor: Long,
+    val excludedFromStatistics: Boolean = false,
+    val minAlertEnabled: Boolean = false,
+    val minAlertThresholdMinor: Long? = null,
+    val maxAlertEnabled: Boolean = false,
+    val maxAlertThresholdMinor: Long? = null,
+    val creditLimitMinor: Long? = null,
+    /** Percentage as typed, kept as text so it is never a floating point number (ADR-0003). */
+    val interestRate: String? = null,
+    val rateType: String? = null,
+    val termMonths: Int? = null,
+    /** Highest sequence used by this account's entries. */
+    val lastSequence: Long = 0,
+    val version: Long = 0,
+    val syncState: SyncState = SyncState.PENDING,
+)
+
+@Entity(tableName = "category")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val parentId: String?,
+    val type: String,
+    val name: String?,
+    val defaultKey: String?,
+    val nature: String = "none",
+    val icon: String,
+    val visible: Boolean = true,
+    val version: Long = 0,
+)
+
+@Entity(tableName = "tag")
+data class TagEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val nameKey: String,
+    val color: String,
+    val version: Long = 0,
+)
+
+@Entity(tableName = "transaction", indices = [Index("accountId"), Index("sourceAccountId"), Index("destinationAccountId"), Index("recordedAt")])
+data class TransactionEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val amountMinor: Long,
+    val currency: String,
+    val accountId: String? = null,
+    val sourceAccountId: String? = null,
+    val destinationAccountId: String? = null,
+    val destinationAmountMinor: Long? = null,
+    val effectiveRate: String? = null,
+    val categoryId: String? = null,
+    val note: String? = null,
+    val counterpartyId: String? = null,
+    val paymentMethod: String,
+    val warrantyMonths: Int? = null,
+    val warrantyProduct: String? = null,
+    val grossAmountMinor: Long? = null,
+    val installments: Int = 1,
+    val origin: String = "manual",
+    /** What created a transaction that is not manual: for an installment, its occurrence. */
+    val originRef: String? = null,
+    /** UTC instant in milliseconds; set by the system, never by the user (BR-TRX-007). */
+    val recordedAt: Long,
+    /** IANA time zone of the device when it was recorded; informational (ADR-0004). */
+    val recordedZone: String,
+    val localRate: String? = null,
+    val deleted: Boolean = false,
+    val version: Long = 0,
+    val syncState: SyncState = SyncState.PENDING,
+)
+
+@Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
+data class TransactionTagEntity(val transactionId: String, val tagId: String)
+
+/**
+ * A planned payment. For now only those an installment plan produces (BR-PLN-011): one per plan, with one
+ * occurrence per installment. A row with version 0 exists only on this device.
+ */
+@Entity(tableName = "planned_payment", indices = [Index("accountId"), Index("installmentPlanId")])
+data class PlannedPaymentEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val name: String,
+    val categoryId: String?,
+    val accountId: String,
+    val amountMinor: Long,
+    val currency: String,
+    val paymentMethod: String,
+    val frequency: String = "one_time",
+    /** ISO date. */
+    val paymentDate: String,
+    val installmentPlanId: String? = null,
+    /** True while the system writes the name (BR-PLN-014); false once the user edited it. */
+    val nameAuto: Boolean = false,
+    val version: Long = 0,
+)
+
+/** One due date of a planned payment; an installment carries its principal and interest. */
+@Entity(tableName = "occurrence", indices = [Index("plannedPaymentId")])
+data class OccurrenceEntity(
+    @PrimaryKey val id: String,
+    val plannedPaymentId: String,
+    /** ISO date. */
+    val dueDate: String,
+    val state: String = "pending",
+    val transactionId: String? = null,
+    val principalMinor: Long? = null,
+    val interestMinor: Long? = null,
+    val version: Long = 0,
+)
+
+/** One account's view of a transaction, in recording order (BR-TRX-009). */
+@Entity(tableName = "account_entry", primaryKeys = ["accountId", "sequence"], indices = [Index("transactionId")])
+data class AccountEntryEntity(
+    val accountId: String,
+    val sequence: Long,
+    val transactionId: String,
+    val deltaMinor: Long,
+    val balanceAfterMinor: Long,
+    val recordedAt: Long,
+    val deleted: Boolean = false,
+    /** Download round that last brought this entry from the server; 0 for an entry only this device has. */
+    val generation: Int = 0,
+)
+
+/** A change waiting to be uploaded, in the order the user made it (BR-XCT-005). */
+@Entity(tableName = "outbox", indices = [Index("commandId", unique = true), Index("entityId")])
+data class OutboxEntity(
+    @PrimaryKey(autoGenerate = true) val position: Long = 0,
+    val commandId: String,
+    val type: String,
+    /** Id of the row the command changes; rows with pending commands are not overwritten by downloads. */
+    val entityId: String,
+    /** The command payload as JSON, exactly as it is sent. */
+    val payload: String,
+    val recordedAt: Long,
+    val recordedZone: String,
+    val attempts: Int = 0,
+    val state: OutboxState = OutboxState.PENDING,
+    /** Rule id and message key of a rejection, or the technical reason after the last retry. */
+    val failureRuleId: String? = null,
+    val failureMessageKey: String? = null,
+)
+
+/** Single row: change-feed cursor and the measurements of the server clock offset (ADR-0004). */
+@Entity(tableName = "sync_state")
+data class SyncStateEntity(
+    @PrimaryKey val id: Int = 1,
+    val cursor: Long = 0,
+    /** Last offsets `server − device` in milliseconds, oldest first, separated by commas. */
+    val offsetSamples: String = "",
+    /** Set when a rejected change was discarded: the device reloads everything once the outbox is empty. */
+    val resyncNeeded: Boolean = false,
+    /** Number of the current download round (see [AccountEntryEntity.generation]). */
+    val generation: Int = 1,
+)

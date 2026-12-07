@@ -1,0 +1,28 @@
+package com.yourfinanceapp.app.core.db
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+
+/**
+ * The device database: the source of truth for everything the app shows (ADR-0002). It mirrors the
+ * user's server tables and adds the outbox and the sync state.
+ */
+@Database(
+    entities = [
+        AccountEntity::class, CategoryEntity::class, TagEntity::class, TransactionEntity::class, TransactionTagEntity::class,
+        AccountEntryEntity::class, PlannedPaymentEntity::class, OccurrenceEntity::class, OutboxEntity::class, SyncStateEntity::class,
+    ],
+    version = AppDatabase.VERSION,
+    exportSchema = true,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun ledger(): LedgerDao
+    abstract fun plans(): PlanDao
+    abstract fun outbox(): OutboxDao
+    abstract fun sync(): SyncDao
+
+    companion object {
+        const val NAME = "your-finance-app.db"
+        const val VERSION = 3
+    }
+}

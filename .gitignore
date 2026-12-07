@@ -1,0 +1,59 @@
+# ── Gradle / Kotlin ──────────────────────────────
+.gradle/
+.kotlin/
+build/
+out/
+!gradle/wrapper/gradle-wrapper.jar
+
+# ── IDEs ─────────────────────────────────────────
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.fleet/
+
+# ── Machine config and secrets (never committed) ─
+local.properties
+keystore.properties
+signing.properties
+.env
+.env.*
+!.env.example
+google-services.json
+!google-services.json.example
+*.jks
+*.keystore
+*.pem
+*.key
+*service-account*.json
+
+# ── Build artifacts ──────────────────────────────
+*.apk
+*.aab
+*.ap_
+*.dex
+*.aar
+*.hprof
+*.so
+app/release/
+app/debug/*.apk
+
+# ── Native / NDK / captures ──────────────────────
+.cxx/
+.externalNativeBuild/
+captures/
+
+# ── Logs and crashes ─────────────────────────────
+*.log
+hs_err_pid*
+
+# ── Test / lint output ───────────────────────────
+lint-report*.html
+lint-report*.xml
+
+# ── OS ───────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*~

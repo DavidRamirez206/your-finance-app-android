@@ -1,0 +1,232 @@
+package com.yourfinanceapp.app.core.sync
+
+import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.AccountEntryEntity
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.db.OccurrenceEntity
+import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
+import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.core.db.SyncStateEntity
+import com.yourfinanceapp.app.core.db.TagEntity
+import com.yourfinanceapp.app.core.db.TransactionEntity
+import com.yourfinanceapp.app.core.db.TransactionTagEntity
+import com.yourfinanceapp.app.core.net.ApiClient
+import com.yourfinanceapp.rules.text.TextKey
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.OffsetDateTime
+
+/** A row of the server created or changed after the cursor; [row] has the columns of its table. */
+data class RemoteChange(val table: String, val version: Long, val row: JsonObject)
+
+data class RemoteTombstone(val table: String, val id: String, val version: Long)
+
+data class ChangePage(val changes: List<RemoteChange>, val tombstones: List<RemoteTombstone>, val cursor: Long, val more: Boolean)
+
+/** `GET /v1/changes?since=<cursor>`; null when the server could not be reached. */
+fun interface ChangeFeedApi {
+    suspend fun changes(since: Long): ChangePage?
+}
+
+class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
+    override suspend fun changes(since: Long): ChangePage? {
+        val answer = api.get("/v1/changes?since=$since")
+        if (answer.code != 200) return null
+        return try {
+            val page = Json.parseToJsonElement(answer.body).jsonObject
+            ChangePage(
+                changes = page.getValue("changes").jsonArray.map { it.jsonObject }.map {
+                    RemoteChange(it.getValue("table").jsonPrimitive.content, it.getValue("version").jsonPrimitive.content.toLong(), it.getValue("row").jsonObject)
+                },
+                tombstones = page.getValue("tombstones").jsonArray.map { it.jsonObject }.map {
+                    RemoteTombstone(it.getValue("table").jsonPrimitive.content, it.getValue("id").jsonPrimitive.content, it.getValue("version").jsonPrimitive.content.toLong())
+                },
+                cursor = page.getValue("cursor").jsonPrimitive.content.toLong(),
+                more = page.getValue("more").jsonPrimitive.content.toBoolean(),
+            )
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+}
+
+/**
+ * Brings the server's changes into the device database (ADR-0002). A row with a change of its own still
+ * waiting in the outbox is left as the user has it: it comes again when that change is accepted. After
+ * the user discards a rejected change, and once nothing is waiting, everything is downloaded again and
+ * whatever only this device had is removed.
+ */
+class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedApi) {
+
+    /** True when the device has everything the server had; false when the server could not be reached. */
+    suspend fun download(): Boolean {
+        val reloading = db.withTransaction {
+            val state = db.sync().get() ?: SyncStateEntity()
+            val reload = state.resyncNeeded && db.outbox().count() == 0
+            if (reload) db.sync().save(state.copy(cursor = 0, generation = state.generation + 1))
+            reload
+        }
+        while (true) {
+            val state = db.sync().get() ?: SyncStateEntity()
+            val page = api.changes(state.cursor) ?: return false
+            db.withTransaction {
+                apply(page, state.generation)
+                db.sync().save((db.sync().get() ?: state).copy(cursor = page.cursor))
+            }
+            if (!page.more) break
+        }
+        if (reloading) {
+            db.withTransaction {
+                // If the user changed something meanwhile, the clean-up waits for the next quiet moment.
+                if (db.outbox().count() > 0) return@withTransaction
+                val state = db.sync().get() ?: SyncStateEntity()
+                db.ledger().deleteStaleEntries(state.generation)
+                db.ledger().deleteUnsyncedTransactions()
+                db.ledger().deleteUnsyncedAccounts()
+                db.ledger().deleteOrphanTags()
+                db.plans().deleteUnsyncedPayments()
+                db.plans().deleteUnsyncedOccurrences()
+                db.sync().save(state.copy(resyncNeeded = false))
+            }
+        }
+        return true
+    }
+
+    private suspend fun apply(page: ChangePage, generation: Int) {
+        val busy = db.outbox().all().map { it.entityId }.toSet()
+        val ledger = db.ledger()
+        val plans = db.plans()
+        // Their balance holds changes the server has not seen: it comes again when those are accepted.
+        val waiting = ledger.accountsWithWaitingChanges().toSet()
+        // In version order, rows and deletions together: a row deleted and created again with the same id stays.
+        val steps = page.changes.map { it.version to it as Any } + page.tombstones.map { it.version to it as Any }
+        for ((_, step) in steps.sortedBy { it.first }) {
+            if (step is RemoteTombstone) {
+                remove(step, busy)
+                continue
+            }
+            val change = step as RemoteChange
+            val row = change.row
+            when (change.table) {
+                "category" -> ledger.upsertCategory(
+                    CategoryEntity(
+                        id = row.text("id")!!, parentId = row.text("parent_id"), type = row.text("type")!!, name = row.text("name"),
+                        defaultKey = row.text("default_key"), nature = row.text("nature") ?: "none", icon = row.text("icon")!!,
+                        visible = row.flag("visible"), version = change.version,
+                    ),
+                )
+                "tag" -> ledger.upsertTag(TagEntity(row.text("id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("color")!!, change.version))
+                "account" -> {
+                    val id = row.text("id")!!
+                    if (id in busy) continue
+                    val local = ledger.account(id).takeIf { id in waiting }
+                    ledger.upsertAccount(
+                        AccountEntity(
+                            id = id, name = row.text("name")!!, nameKey = TextKey.of(row.text("name")!!), description = row.text("description").orEmpty(),
+                            type = row.text("type")!!, currency = row.text("currency")!!.trim(), color = row.text("color")!!,
+                            initialBalanceMinor = row.number("initial_balance_minor")!!, balanceMinor = local?.balanceMinor ?: row.number("balance_minor")!!,
+                            excludedFromStatistics = row.flag("excluded_from_statistics"), minAlertEnabled = row.flag("min_alert_enabled"),
+                            minAlertThresholdMinor = row.number("min_alert_threshold_minor"), maxAlertEnabled = row.flag("max_alert_enabled"),
+                            maxAlertThresholdMinor = row.number("max_alert_threshold_minor"), creditLimitMinor = row.number("credit_limit_minor"),
+                            interestRate = row.text("interest_rate"), rateType = row.text("rate_type"), termMonths = row.number("term_months")?.toInt(),
+                            // Entries of changes still waiting on this device may be numbered above the server's.
+                            lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
+                            version = change.version, syncState = SyncState.SYNCED,
+                        ),
+                    )
+                }
+                "transaction" -> {
+                    val id = row.text("id")!!
+                    if (id in busy) continue
+                    ledger.upsertTransaction(
+                        TransactionEntity(
+                            id = id, type = row.text("type")!!, amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(),
+                            accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
+                            destinationAccountId = row.text("destination_account_id"), destinationAmountMinor = row.number("destination_amount_minor"),
+                            effectiveRate = row.text("effective_rate"), categoryId = row.text("category_id"), note = row.text("note"),
+                            counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method")!!,
+                            warrantyMonths = row.number("warranty_months")?.toInt(), warrantyProduct = row.text("warranty_product"),
+                            grossAmountMinor = row.number("gross_amount_minor"), installments = row.number("installments")?.toInt() ?: 1,
+                            origin = row.text("origin") ?: "manual", originRef = row.text("origin_ref"), recordedAt = row.instant("recorded_at"), recordedZone = row.text("recorded_zone")!!,
+                            localRate = row.text("local_rate"), deleted = row.flag("deleted"), version = change.version, syncState = SyncState.SYNCED,
+                        ),
+                    )
+                    ledger.deleteTags(id)
+                    val tags = (row["tag_ids"] as? JsonArray).orEmpty().map { TransactionTagEntity(id, it.jsonPrimitive.content) }
+                    if (tags.isNotEmpty()) ledger.insertTags(tags)
+                }
+                "account_entry" -> {
+                    val transactionId = row.text("transaction_id")!!
+                    if (transactionId in busy) continue
+                    val accountId = row.text("account_id")!!
+                    val sequence = row.number("sequence")!!
+                    // The server's numbering wins: an entry this device numbered the same moves after the others.
+                    ledger.deleteEntryRows(accountId, transactionId)
+                    ledger.entryAt(accountId, sequence)?.let { local ->
+                        ledger.moveEntry(accountId, sequence, maxOf(ledger.maxSequence(accountId) ?: 0, sequence) + 1)
+                        ledger.account(local.accountId)?.let { account ->
+                            ledger.setBalance(account.id, account.balanceMinor, maxOf(account.lastSequence, ledger.maxSequence(accountId) ?: 0))
+                        }
+                    }
+                    ledger.insertEntry(
+                        AccountEntryEntity(
+                            accountId, sequence, transactionId, row.number("delta_minor")!!, row.number("balance_after_minor")!!,
+                            row.instant("recorded_at"), row.flag("deleted"), generation,
+                        ),
+                    )
+                }
+                "planned_payment" -> plans.upsertPayment(
+                    PlannedPaymentEntity(
+                        id = row.text("id")!!, type = row.text("type")!!, name = row.text("name")!!, categoryId = row.text("category_id"),
+                        accountId = row.text("account_id")!!, amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(),
+                        paymentMethod = row.text("payment_method")!!, frequency = row.text("frequency") ?: "one_time",
+                        paymentDate = row.text("payment_date")!!, installmentPlanId = row.text("installment_plan_id"),
+                        nameAuto = row.flag("name_auto"), version = change.version,
+                    ),
+                )
+                "occurrence" -> {
+                    val id = row.text("id")!!
+                    if (id in busy) continue
+                    plans.upsertOccurrence(
+                        OccurrenceEntity(
+                            id = id, plannedPaymentId = row.text("planned_payment_id")!!, dueDate = row.text("due_date")!!,
+                            state = row.text("state") ?: "pending", transactionId = row.text("transaction_id"),
+                            principalMinor = row.number("principal_minor"), interestMinor = row.number("interest_minor"), version = change.version,
+                        ),
+                    )
+                }
+                // Tables of features the device does not hold yet are skipped.
+            }
+        }
+    }
+
+    private suspend fun remove(gone: RemoteTombstone, busy: Set<String>) {
+        if (gone.id in busy) return
+        val ledger = db.ledger()
+        when (gone.table) {
+            "account" -> {
+                ledger.deleteEntriesOfAccount(gone.id)
+                ledger.deleteAccount(gone.id)
+            }
+            "category" -> ledger.deleteCategory(gone.id)
+            "tag" -> ledger.deleteTag(gone.id)
+            "planned_payment" -> {
+                db.plans().deleteOccurrencesOf(gone.id)
+                db.plans().deletePayment(gone.id)
+            }
+            "occurrence" -> db.plans().deleteOccurrence(gone.id)
+        }
+    }
+
+    private fun JsonObject.text(key: String): String? = this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+    private fun JsonObject.number(key: String): Long? = text(key)?.toLong()
+    private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
+    private fun JsonObject.instant(key: String): Long = OffsetDateTime.parse(text(key)!!).toInstant().toEpochMilli()
+}

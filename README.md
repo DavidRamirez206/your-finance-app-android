@@ -1,0 +1,96 @@
+# your-finance-app-android
+
+Android app of YourFinanceApp: Kotlin, Jetpack Compose, Room, WorkManager and Hilt. Requirements,
+specification and technical decisions live in the backend repository (`your-finance-app/docs`).
+
+```
+./gradlew test                 # unit tests of the data layer (JVM, no device)
+./gradlew :app:assembleDebug   # debug build
+```
+
+## Setup
+
+1. Check out the backend repository next to this one (`../your-finance-app`). Until the shared `rules`
+   library is published, it is built from there (`includeBuild` in `settings.gradle.kts`, which also
+   explains how to switch to the published version).
+2. `local.properties` with the Android SDK path: `sdk.dir=/home/<you>/Android/Sdk`. Never committed.
+3. Copy `.env.example` to `.env` and fill it in. Never committed; CI sets the same names as
+   environment variables.
+4. JDK 17 to run Gradle. The backend repository also needs JDK 21 installed, for its own module.
+5. `app/google-services.json`, the Firebase configuration of the app (next section). Never committed.
+
+## Firebase configuration
+
+Signing in uses Firebase Authentication. The file `app/google-services.json` identifies the app to the
+Firebase project and is not in the repository:
+
+1. Firebase console → the project → Project settings → Your apps → the Android app with package
+   `com.yourfinanceapp` → download `google-services.json` and place it in `app/`.
+2. For sign in with Google: Authentication → Sign-in method → enable Google. Then, in the same
+   Android app of Project settings, add the SHA-1 of the certificate that signs the build
+   (`./gradlew :app:signingReport` prints the one of the debug keystore) and download the file again:
+   only then does it contain the OAuth client the app needs.
+
+Without the file the app still builds and the tests run; signing in answers that it is not
+configured. The same happens with a file downloaded before Google was enabled.
+
+### Manual test: sign in with Google on a phone
+
+Checked on 2026-12-07 with a Galaxy A15 (Android 16) and the debug build.
+
+1. Start the backend: `./gradlew :backend:bootRun --args='--spring.profiles.active=local'` in the
+   backend repository.
+2. Connect the phone with USB debugging and run `adb reverse tcp:8080 tcp:8080`, then
+   `./gradlew :app:installDebug`.
+3. Open the app, enter `http://127.0.0.1:8080` as the backend address and save it.
+4. Choose "Sign in with Google" and pick an account. Expected: the account chooser of Google opens;
+   after choosing, the state reads `NeedsProfile` with the first and last name of the account.
+5. Enter country and currency (`CO`, `COP`) and create the account. Expected: the state reads
+   `SignedIn` with the generated username; "Sync now" ends with 0 pending changes.
+
+If step 4 fails with error `28444`, the SHA-1 of the signing certificate is not registered in Firebase
+or `google-services.json` was downloaded before registering it.
+
+## Running against a local backend
+
+The debug build talks to the address in `YFA_API_URL`, by default `http://10.0.2.2:8080`: the
+developer's machine as the emulator sees it. On a phone, the debug build has a field to enter
+`http://<address of the machine>:8080` (same network), kept until it is cleared.
+
+Plain HTTP is allowed only in the debug variant (`src/debug`, with its own network security
+configuration). Release builds refuse it and cannot change the address at run time.
+
+## Layout
+
+| Package `com.yourfinanceapp.app.` | Contents |
+|---|---|
+| `core.db` | Room database (the source of truth of the app), entities, DAOs, the key of the encrypted database |
+| `core.sync` | Outbox, upload of commands one at a time, download of the change feed, discarding rejected changes, the sync worker |
+| `core.net` | Address of the backend and authenticated calls |
+| `auth` | Session (Firebase Authentication), sign in with Google, completing the registration |
+| `core.time` | Device clock corrected by the offset to the server clock |
+| `core.di` | Dependency graph |
+| `accounts.domain` | Create, update and delete accounts |
+| `categories.domain` | Names of the default categories from the app's resources (`res/values*/categories.xml`, one text per default key, English and Spanish); editing a category |
+| `transactions.domain` | Record, edit, reclassify and delete transactions; confirm an installment and delete a confirmed one |
+| `planned.domain` | Planned payment and occurrences of installment plans, calculated on the device as the server does |
+
+Every change is checked with the `rules` library and written, in one local transaction, together with
+the command that uploads it. Nothing reads the network to show data.
+
+## Local database versions
+
+The Room schema of every version is exported to `app/schemas` and committed.
+
+- From the first version that reaches beta users, every change of `AppDatabase.VERSION` comes with its
+  migration and a test of it with `MigrationTestHelper`.
+- Only the debug variant may instead delete the local database and download it again
+  (`fallbackToDestructiveMigration`). Before that happens it writes to the log, tag `SchemaReset`,
+  whether changes that were never uploaded are being lost.
+- A release build without a migration for its version fails to open the database instead of deleting it.
+
+## Tests
+
+Tests run on the JVM against a real Room database in memory and never use the network; the server is a
+scripted fake or a local mock server. They are named after the acceptance criterion, rule or decision
+record they prove.

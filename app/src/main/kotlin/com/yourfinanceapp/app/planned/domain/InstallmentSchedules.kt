@@ -1,0 +1,116 @@
+package com.yourfinanceapp.app.planned.domain
+
+import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.OccurrenceEntity
+import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
+import com.yourfinanceapp.app.core.db.TransactionEntity
+import com.yourfinanceapp.rules.interest.Amortization
+import com.yourfinanceapp.rules.interest.Installment
+import com.yourfinanceapp.rules.interest.PlanIds
+import com.yourfinanceapp.rules.interest.PlanNames
+import com.yourfinanceapp.rules.interest.RateType
+import com.yourfinanceapp.rules.interest.Rates
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * The planned payment and occurrences of an installment plan, calculated on the device exactly as the
+ * server does (FR-ACC-014, FR-ACC-015, BR-PLN-011, BR-PLN-014), so they exist while offline. Callers run
+ * inside their own local transaction.
+ */
+class InstallmentSchedules(private val db: AppDatabase, private val names: DefaultCategoryNames) {
+
+    /** The plan of a credit card purchase or cash advance; with one installment there is none. */
+    suspend fun replaceForTransaction(transaction: TransactionEntity) {
+        val planId = PlanIds.forTransaction(transaction.id)
+        remove(planId)
+        if (transaction.installments <= 1 || transaction.deleted) return
+        val card = db.ledger().account((transaction.accountId ?: transaction.sourceAccountId)!!) ?: return
+        val monthlyRate = monthlyRate(card) ?: return
+        val start = Instant.ofEpochMilli(transaction.recordedAt).atZone(ZoneId.of(transaction.recordedZone)).toLocalDate()
+        write(planId, card, name(card, transaction), Amortization.constantPrincipal(transaction.amountMinor, transaction.installments, monthlyRate, start))
+    }
+
+    suspend fun removeForTransaction(transactionId: String) = remove(PlanIds.forTransaction(transactionId))
+
+    /** BR-PLN-014: the planned payment follows the note or category of its purchase. */
+    suspend fun renameForTransaction(transaction: TransactionEntity) {
+        val paymentId = PlanIds.payment(PlanIds.forTransaction(transaction.id))
+        val card = db.ledger().account((transaction.accountId ?: transaction.sourceAccountId) ?: return) ?: return
+        if (db.plans().payment(paymentId) != null) db.plans().rename(paymentId, name(card, transaction))
+    }
+
+    /** The plan of the debt a loan or mortgage account has before any transaction; [start] is used for a new plan. */
+    suspend fun replaceForAccount(account: AccountEntity, start: LocalDate) {
+        val planId = PlanIds.forAccount(account.id)
+        // An existing plan keeps its start: its first installment is one month after it.
+        val since = db.plans().occurrencesOf(PlanIds.payment(planId)).firstOrNull()?.let { LocalDate.parse(it.dueDate).minusMonths(1) } ?: start
+        remove(planId)
+        val type = AccountType.fromCode(account.type)
+        val debt = -account.initialBalanceMinor
+        if (type != AccountType.LOAN && type != AccountType.MORTGAGE || debt <= 0) return
+        val monthlyRate = monthlyRate(account) ?: return
+        write(planId, account, PlanNames.of(account.name), Amortization.fixedInstallment(debt, account.termMonths ?: return, monthlyRate, since))
+    }
+
+    suspend fun removeForAccount(accountId: String) = remove(PlanIds.forAccount(accountId))
+
+    private fun monthlyRate(account: AccountEntity): BigDecimal? {
+        val rate = account.interestRate?.let(::BigDecimal) ?: return null
+        val type = RateType.entries.firstOrNull { it.code == account.rateType } ?: return null
+        return Rates.monthly(rate, type)
+    }
+
+    /** The note or, without one, the name of the category: the catalog's in the current language for a default one. */
+    private suspend fun name(card: AccountEntity, transaction: TransactionEntity): String =
+        PlanNames.of(card.name, transaction.note ?: transaction.categoryId?.let { id -> db.ledger().category(id)?.let(names::nameOf) })
+
+    /**
+     * BR-PLN-014: writes again every automatic name, after something they are made of changed: the
+     * language, or the name of a category or an account. Names the user edited stay.
+     */
+    suspend fun refreshNames() {
+        for (payment in db.plans().automaticallyNamed()) {
+            val account = db.ledger().account(payment.accountId) ?: continue
+            val purchase = db.ledger().transactions(db.ledger().transactionIdsOf(payment.accountId)).firstOrNull { PlanIds.forTransaction(it.id) == payment.installmentPlanId }
+            val name = if (purchase == null) PlanNames.of(account.name) else name(account, purchase)
+            if (name != payment.name) db.plans().rename(payment.id, name)
+        }
+    }
+
+    private suspend fun remove(planId: String) {
+        val paymentId = PlanIds.payment(planId)
+        db.plans().deleteOccurrencesOf(paymentId)
+        db.plans().deletePayment(paymentId)
+    }
+
+    private suspend fun write(planId: String, account: AccountEntity, name: String, installments: List<Installment>) {
+        val first = installments.first()
+        val paymentId = PlanIds.payment(planId)
+        db.plans().upsertPayment(
+            PlannedPaymentEntity(
+                id = paymentId, type = "expense", name = name, categoryId = db.ledger().categoryIdByKey(INTEREST_CATEGORY), accountId = account.id,
+                amountMinor = first.principalMinor + first.interestMinor, currency = account.currency,
+                paymentMethod = PaymentMethod.BANK_TRANSFER.code, paymentDate = first.dueDate.toString(), installmentPlanId = planId, nameAuto = true,
+            ),
+        )
+        for (installment in installments) {
+            db.plans().upsertOccurrence(
+                OccurrenceEntity(
+                    id = PlanIds.occurrence(planId, installment.number), plannedPaymentId = paymentId, dueDate = installment.dueDate.toString(),
+                    principalMinor = installment.principalMinor, interestMinor = installment.interestMinor,
+                ),
+            )
+        }
+    }
+
+    companion object {
+        const val INTEREST_CATEGORY = "financial_expenses_loans_interest"
+    }
+}

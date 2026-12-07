@@ -1,0 +1,139 @@
+package com.yourfinanceapp.app.core.di
+
+import android.content.Context
+import androidx.room.Room
+import com.yourfinanceapp.app.BuildConfig
+import com.yourfinanceapp.app.accounts.domain.AccountUseCases
+import com.yourfinanceapp.app.auth.FirebaseIdentity
+import com.yourfinanceapp.app.auth.GoogleSignInFlow
+import com.yourfinanceapp.app.auth.ProfileApi
+import com.yourfinanceapp.app.categories.domain.CategoryUseCases
+import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.categories.domain.ResourceCategoryNames
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.SchemaReset
+import com.yourfinanceapp.app.core.net.ApiClient
+import com.yourfinanceapp.app.core.net.ApiEndpoint
+import com.yourfinanceapp.app.core.sync.ChangeDownloader
+import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
+import com.yourfinanceapp.app.core.db.DatabaseKey
+import com.yourfinanceapp.app.core.db.OutboxEntity
+import com.yourfinanceapp.app.core.sync.CommandApi
+import com.yourfinanceapp.app.core.sync.HttpCommandApi
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.core.sync.OutboxUploader
+import com.yourfinanceapp.app.core.sync.SyncNotifier
+import com.yourfinanceapp.app.core.sync.TokenSource
+import com.yourfinanceapp.app.core.time.ServerClock
+import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    /** The encrypted local database (ADR-0011). */
+    @Provides
+    @Singleton
+    fun database(@ApplicationContext context: Context): AppDatabase {
+        System.loadLibrary("sqlcipher")
+        val passphrase = DatabaseKey(context).passphrase()
+        val builder = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
+            .openHelperFactory(SupportOpenHelperFactory(passphrase))
+        // Only a debug build may start again from an empty database when the schema changes; every version
+        // that reaches users migrates (see README).
+        if (BuildConfig.DEBUG) {
+            SchemaReset.warnIfChangesWillBeLost(context, passphrase.copyOf())
+            // Only the tables of the schema: dropping every table trips on the table named `transaction`.
+            builder.fallbackToDestructiveMigration(dropAllTables = false)
+        }
+        return builder.build()
+    }
+
+    @Provides
+    @Singleton
+    fun httpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    @Provides
+    @Singleton
+    fun serverClock(db: AppDatabase): ServerClock = ServerClock(db.sync())
+
+    @Provides
+    @Singleton
+    fun identity(@ApplicationContext context: Context): FirebaseIdentity = FirebaseIdentity(context)
+
+    @Provides
+    @Singleton
+    fun tokenSource(identity: FirebaseIdentity): TokenSource = identity
+
+    /** Only a debug build can point the app at another backend at run time. */
+    @Provides
+    @Singleton
+    fun endpoint(@ApplicationContext context: Context): ApiEndpoint = ApiEndpoint(
+        BuildConfig.API_URL,
+        if (BuildConfig.DEBUG) context.getSharedPreferences(ApiEndpoint.PREFERENCES, Context.MODE_PRIVATE) else null,
+    )
+
+    @Provides
+    @Singleton
+    fun apiClient(client: OkHttpClient, endpoint: ApiEndpoint, tokens: TokenSource, clock: ServerClock): ApiClient =
+        ApiClient(client, endpoint, tokens, clock)
+
+    @Provides
+    @Singleton
+    fun signIn(api: ApiClient): GoogleSignInFlow = GoogleSignInFlow(ProfileApi(api))
+
+    @Provides
+    @Singleton
+    fun downloader(db: AppDatabase, api: ApiClient): ChangeDownloader = ChangeDownloader(db, HttpChangeFeedApi(api))
+
+    /** Silent until the notifications feature provides the real one. */
+    @Provides
+    @Singleton
+    fun syncNotifier(): SyncNotifier = object : SyncNotifier {
+        override fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?) = Unit
+        override fun uploadFailed(command: OutboxEntity) = Unit
+    }
+
+    @Provides
+    @Singleton
+    fun commandApi(api: ApiClient): CommandApi = HttpCommandApi(api)
+
+    @Provides
+    @Singleton
+    fun outbox(db: AppDatabase): Outbox = Outbox(db.outbox())
+
+    @Provides
+    @Singleton
+    fun uploader(db: AppDatabase, api: CommandApi, notifier: SyncNotifier): OutboxUploader = OutboxUploader(db, api, notifier)
+
+    @Provides
+    @Singleton
+    fun categoryNames(@ApplicationContext context: Context): DefaultCategoryNames = ResourceCategoryNames(context)
+
+    @Provides
+    @Singleton
+    fun categories(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): CategoryUseCases =
+        CategoryUseCases(db, outbox, clock, names)
+
+    @Provides
+    @Singleton
+    fun accounts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): AccountUseCases =
+        AccountUseCases(db, outbox, clock, names)
+
+    @Provides
+    @Singleton
+    fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): TransactionUseCases =
+        TransactionUseCases(db, outbox, clock, names)
+}
