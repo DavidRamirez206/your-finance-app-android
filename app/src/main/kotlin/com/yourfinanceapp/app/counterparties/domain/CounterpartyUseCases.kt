@@ -25,7 +25,7 @@ import java.util.UUID
 sealed interface LinkResult {
     data class Linked(val username: String) : LinkResult
 
-    /** Refused for [ruleId]; [reason] is the last part of the message key (`no_match`, `too_many_attempts`). */
+    /** Refused for [ruleId]; [reason] is the last part of the message key (`not_friend`). */
     data class Refused(val ruleId: String, val reason: String?) : LinkResult
 
     /** No connection or no answer: nothing changed, the user can try again. */
@@ -116,17 +116,17 @@ class CounterpartyUseCases(
     }
 
     /**
-     * FR-CPT-005: the exact username of another user (BR-CPT-003). Nothing is sent while the counterparty
-     * itself waits to be uploaded, so the server always knows it.
+     * FR-CPT-005: one of the user's friends, chosen from the friends list (BR-CPT-003, DEC-108). Nothing is
+     * sent while the counterparty itself waits to be uploaded, so the server always knows it.
      */
-    suspend fun link(id: String, username: String?): LinkResult {
-        val wanted = when (val checked = Counterparties.checkUsername(username)) {
-            is RuleResult.Rejected -> return LinkResult.Refused(checked.violation.ruleId, checked.violation.detail)
-            is RuleResult.Ok -> checked.value ?: return LinkResult.Refused("BR-CPT-003", "no_match")
+    suspend fun link(id: String, friendUserId: String): LinkResult {
+        val isFriend = db.social().isFriend(friendUserId)
+        (Counterparties.checkLinkTarget(isFriend) as? RuleResult.Rejected)?.let {
+            return LinkResult.Refused(it.violation.ruleId, it.violation.detail)
         }
         return try {
             if (db.outbox().pendingFor(id) > 0) return LinkResult.WaitingUpload
-            when (val answer = api.link(id, wanted)) {
+            when (val answer = api.link(id, friendUserId)) {
                 is LinkAnswer.Linked -> {
                     db.counterparties().setLinkedUsername(id, answer.username)
                     LinkResult.Linked(answer.username)

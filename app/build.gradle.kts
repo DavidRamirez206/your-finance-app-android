@@ -88,7 +88,7 @@ ksp {
 
 dependencies {
     // Business rules shared with the backend (ADR-0016); see settings.gradle.kts for where it comes from.
-    implementation("com.yourfinanceapp:rules:0.1.0")
+    implementation("com.yourfinanceapp:rules:0.2.0")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")

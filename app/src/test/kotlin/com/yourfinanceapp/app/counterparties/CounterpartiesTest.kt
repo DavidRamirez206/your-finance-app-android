@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.counterparties
 
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.counterparties.data.CounterpartyApi
+import com.yourfinanceapp.app.core.db.FriendEntity
 import com.yourfinanceapp.app.counterparties.data.LinkAnswer
 import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.counterparties.domain.LinkResult
@@ -21,20 +22,26 @@ import kotlin.test.assertTrue
 /** Counterparties on the device (FR-CPT-001 to FR-CPT-005). */
 class CounterpartiesTest : DatabaseTest() {
     /** The server: [users] are the usernames that exist. */
-    private class FakeLinks(val users: Set<String> = emptySet(), var reachable: Boolean = true) : CounterpartyApi {
+    /** The server's friends of the user: user id to username. */
+    private class FakeLinks(val friends: Map<String, String> = emptyMap(), var reachable: Boolean = true) : CounterpartyApi {
         val asked = mutableListOf<String>()
 
-        override suspend fun link(counterpartyId: String, username: String): LinkAnswer {
-            asked += username
+        override suspend fun link(counterpartyId: String, friendUserId: String): LinkAnswer {
+            asked += friendUserId
             return when {
                 !reachable -> LinkAnswer.NoConnection
-                username in users -> LinkAnswer.Linked(username)
-                else -> LinkAnswer.Refused("BR-CPT-003", "error.br_cpt_003.no_match")
+                friendUserId in friends -> LinkAnswer.Linked(friends.getValue(friendUserId))
+                else -> LinkAnswer.Refused("BR-CPT-003", "error.br_cpt_003.not_friend")
             }
         }
     }
 
-    private val links = FakeLinks(setOf("ana.p", "ana.perez"))
+    private val links = FakeLinks(mapOf("u-ana" to "ana.p"))
+
+    /** A friend as the change feed leaves it on the device. */
+    private fun friend(userId: String, username: String) = runBlocking {
+        db.social().upsertFriend(FriendEntity("f-$userId", userId, username, "Ana", "Pérez", "avatar_fox", null, 0))
+    }
     private val counterparties by lazy { CounterpartyUseCases(db, Outbox(db.outbox()), clock, links) }
 
     private fun create(first: String, last: String): String = runBlocking { ok(counterparties.create(first, last)) }
@@ -65,17 +72,6 @@ class CounterpartiesTest : DatabaseTest() {
         assertEquals("BR-CPT-001", rule(counterparties.create("Ana", "")))
         assertEquals(emptyList(), names())
         assertEquals(before, outbox().size)
-    }
-
-    @Test
-    fun `AC-CPT-001-03 unknown username`() = runBlocking {
-        val ana = create("Ana", "Pérez")
-        uploaded()
-        assertEquals(LinkResult.Refused("BR-CPT-003", "no_match"), counterparties.link(ana, "ana.q"))
-        // A text that cannot be a username gets the same answer without asking the server.
-        assertEquals(LinkResult.Refused("BR-CPT-003", "no_match"), counterparties.link(ana, "Ana Q!"))
-        assertEquals(listOf("ana.q"), links.asked)
-        assertNull(db.counterparties().counterparty(ana)!!.linkedUsername)
     }
 
     @Test
@@ -125,7 +121,8 @@ class CounterpartiesTest : DatabaseTest() {
     fun `AC-CPT-003-02 remove link`() = runBlocking {
         val ana = create("Ana", "Pérez")
         uploaded()
-        assertEquals(LinkResult.Linked("ana.p"), counterparties.link(ana, "Ana.P"))
+        friend("u-ana", "ana.p")
+        assertEquals(LinkResult.Linked("ana.p"), counterparties.link(ana, "u-ana"))
         ok(counterparties.unlink(ana))
         assertNull(db.counterparties().counterparty(ana)!!.linkedUsername)
         assertEquals("UnlinkCounterparty", outbox().last().type)
@@ -167,19 +164,23 @@ class CounterpartiesTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-CPT-005-01 no suggestions`() = runBlocking {
+    fun `AC-CPT-005-03 only friends`() = runBlocking {
         val ana = create("Ana", "Pérez")
         uploaded()
-        // Only the exact text goes to the server; "ana" does not match "ana.p" or "ana.perez".
-        assertEquals(LinkResult.Refused("BR-CPT-003", "no_match"), counterparties.link(ana, "ana"))
-        assertEquals(listOf("ana"), links.asked)
+        // Someone who is not a friend on this device is refused without asking the server.
+        assertEquals(LinkResult.Refused("BR-CPT-003", "not_friend"), counterparties.link(ana, "u-marta"))
+        assertEquals(emptyList(), links.asked)
+        friend("u-ana", "ana.p")
+        assertEquals(LinkResult.Linked("ana.p"), counterparties.link(ana, "u-ana"))
+        assertEquals(listOf("u-ana"), links.asked)
     }
 
     @Test
     fun `AC-CPT-005-02 nothing revealed`() = runBlocking {
         val ana = create("Ana", "Pérez")
         uploaded()
-        counterparties.link(ana, "ana.p")
+        friend("u-ana", "ana.p")
+        counterparties.link(ana, "u-ana")
         val saved = db.counterparties().counterparty(ana)!!
         assertEquals(listOf("Ana", "Pérez", "ana.p"), listOf(saved.firstName, saved.lastName, saved.linkedUsername))
     }
@@ -187,10 +188,11 @@ class CounterpartiesTest : DatabaseTest() {
     @Test
     fun `BR-XCT-009 linking waits for the upload and for a connection`() = runBlocking {
         val ana = create("Ana", "Pérez")
-        assertEquals(LinkResult.WaitingUpload, counterparties.link(ana, "ana.p"))
+        friend("u-ana", "ana.p")
+        assertEquals(LinkResult.WaitingUpload, counterparties.link(ana, "u-ana"))
         uploaded()
         links.reachable = false
-        assertEquals(LinkResult.NoConnection, counterparties.link(ana, "ana.p"))
+        assertEquals(LinkResult.NoConnection, counterparties.link(ana, "u-ana"))
         assertTrue(links.asked.size == 1)
     }
 }

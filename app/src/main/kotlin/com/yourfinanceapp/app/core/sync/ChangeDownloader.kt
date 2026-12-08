@@ -9,6 +9,9 @@ import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.BlockedUserEntity
+import com.yourfinanceapp.app.core.db.FriendEntity
+import com.yourfinanceapp.app.core.db.FriendRequestEntity
 import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.core.db.ProfileEntity
 import com.yourfinanceapp.app.auth.ProfileEditor
@@ -301,6 +304,35 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         )
                         }
                     }
+                    // SOC: the other user comes with public fields only (BR-SOC-002); without them the row is skipped.
+                    "friendship" -> row.other()?.let { other ->
+                        db.social().upsertFriend(
+                            FriendEntity(
+                                friendshipId = row.text("id")!!, userId = other.text("id")!!, username = other.text("username")!!,
+                                firstName = other.text("first_name")!!, lastName = other.text("last_name")!!, profileIcon = other.text("profile_icon")!!,
+                                photoVersion = other.number("profile_photo_version")?.toInt(), since = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    "friend_request" -> row.other()?.let { other ->
+                        db.social().upsertRequest(
+                            FriendRequestEntity(
+                                id = row.text("id")!!, incoming = row.text("sender_id") == other.text("id"), userId = other.text("id")!!,
+                                username = other.text("username")!!, firstName = other.text("first_name")!!, lastName = other.text("last_name")!!,
+                                profileIcon = other.text("profile_icon")!!, photoVersion = other.number("profile_photo_version")?.toInt(),
+                                state = row.text("state")!!, createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    "user_block" -> row.other()?.let { other ->
+                        db.social().upsertBlocked(
+                            BlockedUserEntity(
+                                blockId = row.text("id")!!, userId = other.text("id")!!, username = other.text("username")!!,
+                                firstName = other.text("first_name")!!, lastName = other.text("last_name")!!, profileIcon = other.text("profile_icon")!!,
+                                photoVersion = other.number("profile_photo_version")?.toInt(), version = change.version,
+                            ),
+                        )
+                    }
                     // Tables of features the device does not hold yet are skipped.
                 }
             } catch (e: NullPointerException) {
@@ -348,6 +380,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
             "occurrence" -> db.plans().deleteOccurrence(gone.id)
             "notification" -> db.notifications().delete(gone.id)
+            "friendship" -> db.social().deleteFriend(gone.id)
+            "friend_request" -> db.social().deleteRequest(gone.id)
+            "user_block" -> db.social().deleteBlocked(gone.id)
         }
     }
 
@@ -358,5 +393,6 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
     private fun JsonObject.text(key: String): String? = this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
     private fun JsonObject.number(key: String): Long? = text(key)?.toLong()
     private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
+    private fun JsonObject.other(): JsonObject? = this["other"]?.takeIf { it !is JsonNull }?.jsonObject
     private fun JsonObject.instant(key: String): Long = OffsetDateTime.parse(text(key)!!).toInstant().toEpochMilli()
 }
