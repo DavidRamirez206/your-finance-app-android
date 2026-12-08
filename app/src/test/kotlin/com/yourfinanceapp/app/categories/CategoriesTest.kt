@@ -33,7 +33,7 @@ class CategoriesTest : DatabaseTest() {
 
     /** The default catalog of the database script: key, English name, Spanish name. */
     private fun catalog(): List<Triple<String, String, String>> {
-        val script = File("../../your-finance-app/database/data.sql").readText()
+        val script = File("../../your-finance-app/src/backend/src/main/resources/db/data.sql").readText()
         val start = script.indexOf("insert into app.default_category")
         val block = script.substring(start, script.indexOf(";", start))
         val row = Regex("""\('([a-z0-9_]+)', (?:null|'[a-z0-9_]+'), '(?:income|expense)', '[a-z]+', '[a-z0-9_]+', '((?:[^']|'')*)', '((?:[^']|'')*)', \d+\)""")
@@ -83,6 +83,23 @@ class CategoriesTest : DatabaseTest() {
         // AC-CAT-004-02: a default sibling counts by the name shown in the current language.
         assertEquals("BR-CAT-003", rule(categories.update("cat-rides", names.of("transportation_public_transport")!!.uppercase(), "none", "cat_transport_bus")))
         assertEquals("Ride apps", db.ledger().category("cat-rides")!!.name)
+    }
+
+    @Test
+    fun `AC-CAT-003-06 default names count in both languages`() = runBlocking {
+        db.ledger().upsertCategory(CategoryEntity("cat-food", null, "expense", null, "food_drinks", "need", "cat_food_food"))
+        db.ledger().upsertCategory(CategoryEntity("cat-groceries", "cat-food", "expense", null, "food_drinks_groceries", "need", "cat_food_groceries"))
+        RuntimeEnvironment.setQualifiers("en")
+        assertEquals("BR-CAT-003", rule(categories.create("comestibles", "cat_food_groceries", parentId = "cat-food")))
+        assertEquals("BR-CAT-003", rule(categories.create("GROCERIES", "cat_food_groceries", parentId = "cat-food")))
+        assertTrue(outbox().isEmpty())
+        // AC-CAT-003-01: a subcategory takes the type of its category.
+        val snacks = ok(categories.create("Snacks", "cat_food_groceries", nature = "want", parentId = "cat-food"))
+        assertEquals(listOf("expense", "cat-food", "want"), db.ledger().category(snacks)!!.let { listOf(it.type, it.parentId, it.nature) })
+        assertEquals("CreateCategory", outbox().single().type)
+        // AC-CAT-003-02: no third level.
+        assertEquals("BR-CAT-002", rule(categories.create("Chips", "cat_food_groceries", parentId = snacks)))
+        assertEquals("BR-CAT-003", rule(categories.update(snacks, "Comestibles", "want", "cat_food_groceries")))
     }
 
     @Test

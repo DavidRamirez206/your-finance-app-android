@@ -5,6 +5,7 @@ import com.yourfinanceapp.app.core.net.ApiAnswer
 import com.yourfinanceapp.app.core.net.ApiClient
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -27,7 +28,8 @@ class HttpCommandApi(private val api: ApiClient) : CommandApi {
             200 -> CommandResult.Accepted
             422 -> try {
                 val rejection = Json.parseToJsonElement(answer.body).jsonObject
-                CommandResult.Rejected(rejection.getValue("ruleId").jsonPrimitive.content, rejection["messageKey"]?.jsonPrimitive?.content)
+                val details = (rejection["details"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
+                CommandResult.Rejected(rejection.getValue("ruleId").jsonPrimitive.content, rejection["messageKey"]?.jsonPrimitive?.content, details)
             } catch (e: SerializationException) {
                 CommandResult.TechnicalFailure("unreadable_answer")
             } catch (e: RuntimeException) {

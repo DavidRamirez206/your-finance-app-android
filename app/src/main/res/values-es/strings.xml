@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_name">Notificaciones</string>
+    <string name="notification_unsynced_title">Cambios sin sincronizar</string>
+    <string name="notification_unsynced_body">Un cambio no se pudo subir. Abre la app para revisarlo; los cambios posteriores esperan hasta entonces.</string>
+</resources>

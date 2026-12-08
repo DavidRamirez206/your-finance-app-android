@@ -10,6 +10,9 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.yourfinanceapp.app.core.guarded
+import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
@@ -21,24 +24,38 @@ class UploadWorker @AssistedInject constructor(
     @Assisted parameters: WorkerParameters,
     private val uploader: OutboxUploader,
     private val downloader: ChangeDownloader,
+    private val currencies: CurrencyRefresher,
+    private val notifications: NotificationSync,
 ) : CoroutineWorker(context, parameters) {
 
-    override suspend fun doWork(): Result = when (uploader.upload()) {
+    // An unexpected exception (a row the app cannot read, a full disk) is tried again with back-off instead of
+    // ending the sync for good.
+    override suspend fun doWork(): Result = guarded("sync", Result.retry()) { sync() }
+
+    private suspend fun sync(): Result = when (uploader.upload()) {
         UploadOutcome.RETRY -> Result.retry()
         // After the uploads, and also while a stopped change waits for the user, bring what changed on the server.
-        UploadOutcome.DONE, UploadOutcome.BLOCKED -> if (downloader.download()) Result.success() else Result.retry()
+        // Then the user's currencies and their latest rates, kept for offline conversions (FR-CUR-004), the
+        // notification settings, and this device's registration for pushes (ADR-0012).
+        UploadOutcome.DONE, UploadOutcome.BLOCKED ->
+            if (downloader.download() && currencies.refresh() && notifications.refreshPreferences() && notifications.registerDevice()) Result.success() else Result.retry()
     }
 
     companion object {
         private const val NAME = "upload-outbox"
 
-        /** Called after every local change and at app start; one upload chain at a time. */
+        /**
+         * Called after every local change, at app start and on "sync now"; one sync at a time. A new call
+         * replaces a sync that waits out the back-off of earlier failures (up to hours), so a change or a
+         * request of the user is never stuck behind it. Replacing a running sync is safe: commands are
+         * idempotent by command id (ADR-0002) and every download page is applied in one transaction.
+         */
         fun schedule(context: Context) {
             val request = OneTimeWorkRequestBuilder<UploadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

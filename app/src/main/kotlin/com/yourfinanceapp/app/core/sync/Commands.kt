@@ -12,7 +12,7 @@ sealed interface CommandResult {
     data object Accepted : CommandResult
 
     /** A business rule stops it: retrying cannot help (BR-XCT-006). */
-    data class Rejected(val ruleId: String, val messageKey: String?) : CommandResult
+    data class Rejected(val ruleId: String, val messageKey: String?, val details: Map<String, String> = emptyMap()) : CommandResult
 
     /** No answer, a server error or no session: worth retrying. */
     data class TechnicalFailure(val reason: String) : CommandResult
@@ -30,8 +30,8 @@ fun interface TokenSource {
 
 /** Tells the user about uploads that stopped (FR-XCT-007); the notifications feature provides it. */
 interface SyncNotifier {
-    fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?)
-    fun uploadFailed(command: OutboxEntity)
+    suspend fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?)
+    suspend fun uploadFailed(command: OutboxEntity)
 }
 
 /**

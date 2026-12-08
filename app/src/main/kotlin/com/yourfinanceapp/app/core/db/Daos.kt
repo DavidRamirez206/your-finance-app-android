@@ -55,7 +55,8 @@ interface LedgerDao {
     @Query("delete from `transaction` where version = 0") suspend fun deleteUnsyncedTransactions()
     @Query("delete from transaction_tag where transactionId not in (select id from `transaction`)") suspend fun deleteOrphanTags()
 
-    @Query("select * from `transaction` where origin = 'installment' and originRef = :occurrenceId and not deleted order by type desc") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
+    /** What confirmed an occurrence: the transfer and the interest of an installment, or the transaction of a planned payment. */
+    @Query("select * from `transaction` where origin in ('installment', 'planned_payment') and originRef = :occurrenceId and not deleted order by type desc") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
     @Query("update `transaction` set syncState = :state where originRef = :originRef") suspend fun setTransactionSyncByOrigin(originRef: String, state: SyncState)
     @Query("update `transaction` set syncState = :state where originRef is not null and originRef = (select originRef from `transaction` where id = :id)") suspend fun setSiblingSync(id: String, state: SyncState)
     @Query("select id from category where defaultKey = :key") suspend fun categoryIdByKey(key: String): String?
@@ -97,7 +98,16 @@ interface PlanDao {
     @Query("delete from planned_payment where id = :id") suspend fun deletePayment(id: String)
     @Query("delete from occurrence where plannedPaymentId = :paymentId") suspend fun deleteOccurrencesOf(paymentId: String)
     @Query("delete from occurrence where id = :id") suspend fun deleteOccurrence(id: String)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertOccurrenceIfMissing(occurrence: OccurrenceEntity): Long
+    @Query("select dueDate from occurrence where plannedPaymentId = :paymentId") suspend fun occurrenceDates(paymentId: String): List<String>
+    @Query("delete from occurrence where plannedPaymentId = :paymentId and state = 'pending' and dueDate >= :today") suspend fun deleteFuturePending(paymentId: String, today: String)
+    @Query("select * from occurrence where transactionId = :transactionId") suspend fun occurrenceOfTransaction(transactionId: String): OccurrenceEntity?
+    @Query("select * from planned_payment where frequency = 'recurring' and installmentPlanId is null order by id") suspend fun recurringPayments(): List<PlannedPaymentEntity>
+    @Query("select tagId from planned_payment_tag where plannedPaymentId = :paymentId order by tagId") suspend fun tagsOf(paymentId: String): List<String>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTags(tags: List<PlannedPaymentTagEntity>)
+    @Query("delete from planned_payment_tag where plannedPaymentId = :paymentId") suspend fun deleteTags(paymentId: String)
     @Query("delete from planned_payment where version = 0") suspend fun deleteUnsyncedPayments()
+    @Query("delete from planned_payment_tag where plannedPaymentId not in (select id from planned_payment)") suspend fun deleteOrphanTags()
     @Query("delete from occurrence where version = 0 or plannedPaymentId not in (select id from planned_payment)") suspend fun deleteUnsyncedOccurrences()
 }
 
@@ -120,4 +130,42 @@ interface OutboxDao {
 interface SyncDao {
     @Query("select * from sync_state where id = 1") suspend fun get(): SyncStateEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(state: SyncStateEntity)
+}
+
+@Dao
+interface CurrencyDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCurrencies(currencies: List<CurrencyEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertRates(rates: List<ExchangeRateEntity>)
+    @Query("delete from currency where code not in (:codes)") suspend fun keepOnly(codes: List<String>)
+    @Query("select * from currency where owned order by code") suspend fun owned(): List<CurrencyEntity>
+    @Query("select * from currency where owned order by code") fun observeOwned(): Flow<List<CurrencyEntity>>
+    @Query("select * from currency where isLocal limit 1") suspend fun local(): CurrencyEntity?
+    @Query("select * from currency where code = :code") suspend fun currency(code: String): CurrencyEntity?
+    @Query("update currency set owned = :owned where code = :code") suspend fun setOwned(code: String, owned: Boolean)
+    @Query("select name from account where currency = :code order by name limit 1") suspend fun accountUsing(code: String): String?
+    @Query("select name from planned_payment where currency = :code order by name limit 1") suspend fun plannedPaymentUsing(code: String): String?
+    @Query("select max(rateDate) from exchange_rate") suspend fun latestRateDate(): String?
+
+    /** The rate of [currency] in force on [date]: that day's, or the latest earlier one (FR-CUR-004). */
+    @Query("select * from exchange_rate where currency = :currency and rateDate <= :date order by rateDate desc limit 1")
+    suspend fun rateOn(currency: String, date: String): ExchangeRateEntity?
+}
+
+@Dao
+interface NotificationDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(notification: NotificationEntity)
+    @Query("select * from notification where id = :id") suspend fun notification(id: String): NotificationEntity?
+    @Query("delete from notification where id = :id") suspend fun delete(id: String)
+    @Query("select * from notification order by createdAt desc, id desc") fun observeInbox(): Flow<List<NotificationEntity>>
+    @Query("select * from notification order by createdAt desc, id desc") suspend fun inbox(): List<NotificationEntity>
+    @Query("select count(*) from notification where not read") fun observeUnreadCount(): Flow<Int>
+    @Query("update notification set read = 1 where id = :id") suspend fun markRead(id: String): Int
+    @Query("update notification set read = 1 where not read") suspend fun markAllRead(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePreferences(preferences: List<NotificationPreferenceEntity>)
+    @Query("select * from notification_preference order by position") fun observePreferences(): Flow<List<NotificationPreferenceEntity>>
+    @Query("select * from notification_preference order by position") suspend fun preferences(): List<NotificationPreferenceEntity>
+    @Query("select * from notification_preference where type = :type") suspend fun preference(type: String): NotificationPreferenceEntity?
+    @Query("update notification_preference set enabled = :enabled where type = :type") suspend fun setEnabled(type: String, enabled: Boolean)
+    @Query("update notification_preference set reminderTime = :time where type = :type") suspend fun setReminderTime(type: String, time: String)
 }

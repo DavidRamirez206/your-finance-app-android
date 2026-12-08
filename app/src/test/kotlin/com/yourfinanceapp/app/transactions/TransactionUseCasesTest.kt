@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.transactions
 
+import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.app.core.db.OutboxDao
 import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -310,7 +311,8 @@ class TransactionUseCasesTest : DatabaseTest() {
         }
         val interrupted = TransactionUseCases(db, Outbox(dying), clock)
         val input = expenseInput(wallet, 4_000_000)
-        assertFailsWith<IllegalStateException> { interrupted.record(input) }
+        // Nothing is thrown to the caller: the change is answered as not saved.
+        assertEquals("BR-XCT-008", (interrupted.record(input) as RuleResult.Rejected).violation.ruleId)
         assertEquals(10_000_000L, balance(wallet))
         assertNull(db.ledger().transaction(input.id))
         assertNull(latest(wallet))

@@ -1,0 +1,205 @@
+package com.yourfinanceapp.app.planned
+
+import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
+import com.yourfinanceapp.app.planned.domain.PlannedSchedules
+import com.yourfinanceapp.app.support.DatabaseTest
+import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.planned.RecurrenceSpec
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Test
+import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Planned payments on the device, offline (PLN, ADR-0024). The device clock starts on 2026-03-10 in Bogotá. */
+class PlannedPaymentsTest : DatabaseTest() {
+    private val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions) }
+    private val rent = "cat-rent"
+    private val monthly = RecurrenceSpec("month")
+
+    private fun d(text: String) = LocalDate.parse(text)
+
+    private fun input(account: String, date: String, name: String = "Rent", amount: Long = 150_000_000, recurrence: RecurrenceSpec? = null, currency: String = "COP", id: String? = null) =
+        PlannedPaymentInput(
+            id = id ?: java.util.UUID.randomUUID().toString(), type = TransactionType.EXPENSE, name = name, categoryId = rent, accountId = account,
+            amountMinor = amount, currency = currency, paymentMethod = PaymentMethod.BANK_TRANSFER, paymentDate = d(date), recurrence = recurrence,
+        )
+
+    private fun occurrences(id: String) = runBlocking { db.plans().occurrencesOf(id) }
+
+    private fun setUpRent() = runBlocking { db.ledger().upsertCategory(CategoryEntity(rent, null, "expense", null, "housing_rent", "must", "cat_home_rent")) }
+
+    @Test
+    fun `AC-PLN-001-01 one-time expense`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-20", "Insurance", 30_000_000)))
+        assertEquals(listOf("2026-03-20" to "pending"), occurrences(id).map { it.dueDate to it.state })
+        assertEquals("CreatePlannedPayment", outbox().last().type)
+        // AC-PLN-001-02 and AC-PLN-001-07.
+        assertEquals("BR-PLN-002", rule(planned.create(input(checking, "2026-03-09"))))
+        assertEquals("BR-PLN-001", rule(planned.create(input(checking, "2026-03-20", "A".repeat(31)))))
+    }
+
+    @Test
+    fun `ADR-0024 device and server derive the same occurrence ids`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING)
+        val id = ok(planned.create(input(checking, "2026-03-20", recurrence = monthly, id = "7f5d1c9e-2c4b-4c1e-9d2a-3b6f0a8e1d42")))
+        val found = occurrences(id)
+        // The values the server test expects for the same planned payment.
+        assertEquals("e52296e8-42a7-3dae-8570-6002f9bf15ad", found[0].id)
+        assertEquals("bb8ac384-8746-30ac-b310-545101aff586", found[1].id)
+        assertEquals(12, found.size)
+        // The command carries the completed recurrence the server stores.
+        val recurrence = Json.parseToJsonElement(outbox().last().payload).jsonObject.getValue("recurrence").jsonObject
+        assertEquals("20", recurrence.getValue("monthDay").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `ADR-0024 completing the horizon twice adds nothing twice`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING)
+        val id = ok(planned.create(input(checking, "2026-03-20", recurrence = RecurrenceSpec("week"))))
+        val schedules = PlannedSchedules(db)
+        assertTrue(schedules.extendAll(d("2026-06-25")) > 0)
+        assertEquals(0, schedules.extendAll(d("2026-06-25")))
+        val dates = occurrences(id).map { it.dueDate }
+        assertEquals(dates.distinct(), dates)
+        // When the app opens later, the horizon moves, once.
+        deviceNow = deviceNow.plusSeconds(200L * 24 * 3600)
+        val opened = planned.completeHorizon()
+        assertTrue(opened > 0)
+        assertEquals(0, planned.completeHorizon())
+        assertEquals(dates.size + opened, occurrences(id).size)
+    }
+
+    @Test
+    fun `AC-PLN-003-01 future only`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 1_000_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-15", recurrence = monthly)))
+        later()
+        ok(planned.confirm(occurrences(id)[0].id))
+        val march = db.ledger().transaction(occurrences(id)[0].transactionId!!)!!
+        later()
+        ok(planned.update(input(checking, "2026-03-15", amount = 160_000_000, recurrence = monthly, id = id)))
+        later()
+        ok(planned.confirm(occurrences(id)[1].id))
+        assertEquals(listOf(150_000_000L, 160_000_000L), listOf(march.amountMinor, db.ledger().transaction(occurrences(id)[1].transactionId!!)!!.amountMinor))
+        assertEquals("BR-PLN-001", rule(planned.update(input(checking, "2026-03-15", "", recurrence = monthly, id = id))))
+    }
+
+    @Test
+    fun `BR-PLN-009 a new schedule replaces only the future pending occurrences`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 1_000_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-10", recurrence = monthly)))
+        later()
+        ok(planned.confirm(occurrences(id)[0].id))
+        later()
+        ok(planned.update(input(checking, "2026-03-10", recurrence = RecurrenceSpec("month", monthDay = 15), id = id)))
+        val found = occurrences(id)
+        assertEquals("2026-03-10" to "confirmed", found[0].dueDate to found[0].state)
+        assertEquals(listOf("2026-03-15", "2026-04-15"), found.drop(1).take(2).map { it.dueDate })
+    }
+
+    @Test
+    fun `AC-PLN-004-01 confirmed remain`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 1_000_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-10", "Gym", 10_000_000, monthly)))
+        later()
+        ok(planned.confirm(occurrences(id)[0].id))
+        val transaction = occurrences(id)[0].transactionId!!
+        later()
+        ok(planned.delete(id))
+        assertEquals(emptyList(), occurrences(id))
+        assertEquals(false, db.ledger().transaction(transaction)!!.deleted)
+        assertEquals("DeletePlannedPayment", outbox().last().type)
+    }
+
+    @Test
+    fun `AC-PLN-005-01 confirm with adjusted amount`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 50_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-20", "Electricity", 12_000_000)))
+        later()
+        ok(planned.confirm(occurrences(id).single().id, 13_450_000))
+        assertEquals(36_550_000L, db.ledger().account(checking)!!.balanceMinor)
+        val occurrence = occurrences(id).single()
+        val transaction = db.ledger().transaction(occurrence.transactionId!!)!!
+        assertEquals(listOf("planned_payment", occurrence.id, "Electricity"), listOf(transaction.origin, transaction.originRef, transaction.note))
+        val payload = Json.parseToJsonElement(outbox().last().payload).jsonObject
+        assertEquals(listOf(occurrence.id, transaction.id, "13450000"), listOf("occurrenceId", "transactionId", "amountMinor").map { payload.getValue(it).jsonPrimitive.content })
+        assertEquals("FR-PLN-005", rule(planned.confirm(occurrence.id)))
+        // AC-PLN-005-05: while it is the latest it can be deleted, and the occurrence is pending again.
+        later()
+        ok(transactions.delete(transaction.id))
+        assertEquals("pending", occurrences(id).single().state)
+    }
+
+    @Test
+    fun `AC-PLN-005-03 insufficient balance`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 10_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-20")))
+        later()
+        assertEquals("BR-ACC-004", rule(planned.confirm(occurrences(id).single().id)))
+        assertEquals("pending", occurrences(id).single().state)
+    }
+
+    @Test
+    fun `AC-PLN-005-05 same rules as any transaction`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 1_000_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-20")))
+        later()
+        ok(planned.confirm(occurrences(id).single().id))
+        val confirmed = occurrences(id).single().transactionId!!
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 100_000, accountId = checking, categoryId = rent, paymentMethod = PaymentMethod.CASH)))
+        later()
+        assertEquals("BR-TRX-010", rule(transactions.delete(confirmed)))
+        assertEquals(confirmed, ok(transactions.reclassify(confirmed, "March rent", rent, emptyList())))
+    }
+
+    @Test
+    fun `AC-PLN-005-11 planned amount in another currency`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-20", "Hosting", 10_000, currency = "USD")))
+        later()
+        assertEquals("BR-PLN-010", rule(planned.confirm(occurrences(id).single().id)))
+        ok(planned.confirm(occurrences(id).single().id, 40_000_000))
+        assertEquals(60_000_000L, db.ledger().account(checking)!!.balanceMinor)
+        assertEquals(0, java.math.BigDecimal("0.00025").compareTo(java.math.BigDecimal(occurrences(id).single().effectiveRate)))
+    }
+
+    @Test
+    fun `AC-PLN-008-01 skip`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 1_000_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-10", "Water bill", 8_000_000, RecurrenceSpec("month", end = "after_count", count = 3))))
+        later()
+        ok(planned.confirm(occurrences(id)[0].id))
+        later()
+        ok(planned.skip(occurrences(id)[1].id))
+        assertEquals("FR-PLN-008", rule(planned.skip(occurrences(id)[1].id)))
+        // AC-PLN-008-02: one more remains.
+        assertEquals(listOf("confirmed", "skipped", "pending"), occurrences(id).map { it.state })
+        assertEquals("SkipOccurrence", outbox().last().type)
+        val tags = Json.parseToJsonElement(outbox().first { it.type == "CreatePlannedPayment" }.payload).jsonObject.getValue("tagIds").jsonArray
+        assertEquals(0, tags.size)
+    }
+}

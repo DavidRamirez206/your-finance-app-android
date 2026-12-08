@@ -90,13 +90,26 @@ class ChangeDownloadTest : DatabaseTest() {
     }
 
     @Test
+    fun `ADR-0002 a row the app cannot read is skipped and the download goes on`() = runBlocking {
+        // A tag without a name, and a count that is not a number: as a newer server could send.
+        feed.row("tag", 10, """{"id":"tag-broken","version":10}""")
+        feed.row("account", 11, """{"id":"acc-broken","initial_balance_minor":"many","version":11}""")
+        feed.row("category", 12, """{"id":"cat-rent","parent_id":null,"type":"expense","name":"Rent","default_key":null,"nature":"must","icon":"cat_home","visible":true,"version":12}""")
+        assertTrue(downloader.download())
+        assertEquals("Rent", db.ledger().category("cat-rent")!!.name)
+        assertNull(db.ledger().account("acc-broken"))
+        // The cursor moved past them: they are not asked for again.
+        assertEquals(12L, db.sync().get()!!.cursor)
+    }
+
+    @Test
     fun `ADR-0002 a new device downloads what the user has, page by page`() = runBlocking {
         feed.pageSize = 2
         feed.row("category", 10, """{"id":"cat-rent","parent_id":null,"type":"expense","name":"Rent","default_key":null,"nature":"must","icon":"cat_home","visible":true,"version":10}""")
         feed.row("tag", 11, """{"id":"tag-trip","name":"Trip","color":"#2E7D32","version":11}""")
         accountRow("acc-1", "Wallet", 600_000, 1, 12)
         expenseRows("trx-1", "acc-1", 400_000, 1, 600_000, 13, tags = "\"tag-trip\"")
-        feed.row("notification", 20, """{"id":"n-1","version":20}""")
+        feed.row("budget", 20, """{"id":"b-1","version":20}""")
 
         assertTrue(downloader.download())
         assertEquals("Rent", db.ledger().category("cat-rent")!!.name)
@@ -115,6 +128,30 @@ class ChangeDownloadTest : DatabaseTest() {
         feed.asked.clear()
         assertTrue(downloader.download())
         assertEquals(listOf(20L), feed.asked)
+    }
+
+    @Test
+    fun `ADR-0024 a planned payment arrives with its recurrence, tags and occurrences`() = runBlocking {
+        accountRow("acc-1", "Wallet", 600_000, 0, 1)
+        feed.row(
+            "planned_payment", 2,
+            """{"id":"pp-1","type":"expense","name":"Rent","description":"Flat","category_id":"$restaurant","account_id":"acc-1",
+                "amount_minor":10000,"currency":"USD","payment_method":"cash","counterparty_id":null,"frequency":"recurring",
+                "payment_date":"2026-03-20","reminder":"one_day","rec_unit":"week","rec_every":2,"rec_weekdays":34,"rec_monthly_mode":null,
+                "rec_month_day":null,"rec_ordinal":null,"rec_weekday":null,"rec_end":"after_count","rec_until":null,"rec_count":5,
+                "installment_plan_id":null,"name_auto":false,"version":2,"tag_ids":["tag-trip"]}""",
+        )
+        feed.row(
+            "occurrence", 3,
+            """{"id":"oc-1","planned_payment_id":"pp-1","due_date":"2026-03-20","state":"confirmed","transaction_id":null,
+                "principal_minor":null,"interest_minor":null,"effective_rate":"0.000250000000","reminder_sent":false,"version":3}""",
+        )
+        assertTrue(downloader.download())
+        val payment = db.plans().payment("pp-1")!!
+        assertEquals(listOf("Flat", "one_day", "week", "after_count"), listOf(payment.description, payment.reminder, payment.recUnit, payment.recEnd))
+        assertEquals(listOf(2, 34, 5), listOf(payment.recEvery, payment.recWeekdays, payment.recCount))
+        assertEquals(listOf("tag-trip"), db.plans().tagsOf("pp-1"))
+        assertEquals("0.000250000000", db.plans().occurrence("oc-1")!!.effectiveRate)
     }
 
     @Test

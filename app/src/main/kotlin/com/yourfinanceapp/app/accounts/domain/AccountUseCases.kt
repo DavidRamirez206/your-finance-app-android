@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.accounts.domain
 
+import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.core.time.RecordedTime
@@ -56,7 +57,7 @@ class AccountUseCases(
 
     private fun RecordedTime.date(): LocalDate = instant.atZone(ZoneId.of(zone)).toLocalDate()
 
-    suspend fun create(input: AccountInput): RuleResult<String> {
+    suspend fun create(input: AccountInput): RuleResult<String> = safely("accounts.create") {
         val definition = when (val checked = Accounts.check(input.definition())) {
             is RuleResult.Rejected -> return checked
             is RuleResult.Ok -> checked.value
@@ -73,7 +74,7 @@ class AccountUseCases(
         }
     }
 
-    suspend fun update(input: AccountInput): RuleResult<String> {
+    suspend fun update(input: AccountInput): RuleResult<String> = safely("accounts.update") {
         val time = clock.now()
         return db.withTransaction {
             val current = db.ledger().account(input.id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
@@ -103,7 +104,7 @@ class AccountUseCases(
     }
 
     /** BR-ACC-009: an account with transactions, even deleted ones, cannot be deleted. */
-    suspend fun delete(id: String): RuleResult<String> {
+    suspend fun delete(id: String): RuleResult<String> = safely("accounts.delete") {
         val time = clock.now()
         return db.withTransaction {
             db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")

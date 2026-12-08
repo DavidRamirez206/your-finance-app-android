@@ -1,0 +1,103 @@
+package com.yourfinanceapp.app.notifications.domain
+
+import com.yourfinanceapp.app.core.safely
+import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.core.db.NotificationPreferenceEntity
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.core.time.ServerClock
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.notification.NotificationType
+import com.yourfinanceapp.rules.notification.ReminderTimes
+import java.time.LocalTime
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+/** What opening an inbox entry leads to; [targetExists] is false when that record was deleted meanwhile. */
+data class OpenedNotification(val targetType: String?, val targetId: String?, val targetExists: Boolean)
+
+/**
+ * The inbox and the notification settings (FR-NOT-001 to FR-NOT-003), all usable without a connection:
+ * each change is written here and uploaded through the outbox.
+ */
+class NotificationUseCases(private val db: AppDatabase, private val outbox: Outbox, private val clock: ServerClock) {
+    /** FR-NOT-001: newest first. */
+    fun inbox(): Flow<List<NotificationEntity>> = db.notifications().observeInbox()
+
+    /** FR-NOT-002: the indicator is shown while this is above 0. */
+    fun unreadCount(): Flow<Int> = db.notifications().observeUnreadCount()
+
+    /** BR-NOT-004: opening an entry marks it read. Null when the entry no longer exists. */
+    suspend fun open(id: String): OpenedNotification? {
+        val time = clock.now()
+        return db.withTransaction {
+            val entry = db.notifications().notification(id) ?: return@withTransaction null
+            if (!entry.read) {
+                db.notifications().markRead(id)
+                // An unsynced-transactions entry exists only here (BR-NOT-006): nothing to upload.
+                if (entry.type != UnsyncedNotifier.TYPE.code) outbox.enqueue("MarkNotificationsRead", id, buildJsonObject { putJsonArray("ids") { add(id) } }, time)
+            }
+            OpenedNotification(entry.targetType, entry.targetId, targetExists(entry))
+        }
+    }
+
+    /** BR-NOT-004: "mark all as read". */
+    suspend fun markAllRead() {
+        val time = clock.now()
+        db.withTransaction {
+            if (db.notifications().markAllRead() > 0) {
+                outbox.enqueue("MarkNotificationsRead", ALL, buildJsonObject { put("all", true) }, time)
+            }
+        }
+    }
+
+    /** FR-NOT-003: every type with its state and, for reminder types, its time. */
+    fun preferences(): Flow<List<NotificationPreferenceEntity>> = db.notifications().observePreferences()
+
+    suspend fun setEnabled(type: String, enabled: Boolean): RuleResult<Unit> = safely("notifications.setEnabled") {
+        if (NotificationType.entries.none { it.code == type }) return RuleResult.rejected("BR-NOT-001", "unknown type")
+        val time = clock.now()
+        db.withTransaction {
+            db.notifications().setEnabled(type, enabled)
+            outbox.enqueue("UpdateNotificationPreferences", PREFERENCES, buildJsonObject { putJsonObject("preferences") { put(type, enabled) } }, time)
+        }
+        return RuleResult.ok(Unit)
+    }
+
+    /** BR-NOT-006: only scheduled types have a time; BR-NOT-005: on the hour. */
+    suspend fun setReminderTime(type: String, reminderTime: LocalTime): RuleResult<Unit> = safely("notifications.setReminderTime") {
+        val known = NotificationType.entries.firstOrNull { it.code == type } ?: return RuleResult.rejected("BR-NOT-001", "unknown type")
+        when (val checked = ReminderTimes.check(known, reminderTime)) {
+            is RuleResult.Rejected -> return checked
+            is RuleResult.Ok -> Unit
+        }
+        val text = reminderTime.toString().take(5)
+        val time = clock.now()
+        db.withTransaction {
+            db.notifications().setReminderTime(type, text)
+            outbox.enqueue("UpdateNotificationPreferences", PREFERENCES, buildJsonObject { putJsonObject("reminderTimes") { put(type, text) } }, time)
+        }
+        return RuleResult.ok(Unit)
+    }
+
+    private suspend fun targetExists(entry: NotificationEntity): Boolean {
+        val id = entry.targetId ?: return false
+        return when (entry.targetType) {
+            "account" -> db.ledger().account(id) != null
+            "occurrence" -> db.plans().occurrence(id) != null
+            UnsyncedNotifier.TARGET -> db.outbox().all().any { it.commandId == id }
+            else -> false
+        }
+    }
+
+    companion object {
+        /** Outbox entity ids of the changes that are not about one entry. */
+        const val ALL = "notifications"
+        const val PREFERENCES = "notification-preferences"
+    }
+}

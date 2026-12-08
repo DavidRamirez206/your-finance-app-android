@@ -115,8 +115,26 @@ data class PlannedPaymentEntity(
     val installmentPlanId: String? = null,
     /** True while the system writes the name (BR-PLN-014); false once the user edited it. */
     val nameAuto: Boolean = false,
+    val description: String? = null,
+    val counterpartyId: String? = null,
+    val reminder: String = "none",
+    /** The recurrence, as the columns of the server (`RecurrenceSpec`); null for a one-time planned payment. */
+    val recUnit: String? = null,
+    val recEvery: Int? = null,
+    val recWeekdays: Int? = null,
+    val recMonthlyMode: String? = null,
+    val recMonthDay: Int? = null,
+    val recOrdinal: Int? = null,
+    val recWeekday: Int? = null,
+    val recEnd: String? = null,
+    /** ISO date. */
+    val recUntil: String? = null,
+    val recCount: Int? = null,
     val version: Long = 0,
 )
+
+@Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])
+data class PlannedPaymentTagEntity(val plannedPaymentId: String, val tagId: String)
 
 /** One due date of a planned payment; an installment carries its principal and interest. */
 @Entity(tableName = "occurrence", indices = [Index("plannedPaymentId")])
@@ -129,6 +147,8 @@ data class OccurrenceEntity(
     val transactionId: String? = null,
     val principalMinor: Long? = null,
     val interestMinor: Long? = null,
+    /** Planned currency per unit of the paying account's currency, when they differ (BR-PLN-010). */
+    val effectiveRate: String? = null,
     val version: Long = 0,
 )
 
@@ -176,4 +196,49 @@ data class SyncStateEntity(
     val resyncNeeded: Boolean = false,
     /** Number of the current download round (see [AccountEntryEntity.generation]). */
     val generation: Int = 1,
+)
+
+/** A currency the app offers (BR-CUR-003); [owned] marks the user's currencies and [isLocal] the local one. */
+@Entity(tableName = "currency")
+data class CurrencyEntity(
+    @PrimaryKey val code: String,
+    val symbol: String,
+    val nameEn: String,
+    val nameEs: String,
+    val hasRates: Boolean,
+    val owned: Boolean,
+    val isLocal: Boolean,
+)
+
+/** A stored rate (FR-CUR-004): units of [currency] per 1 USD on [rateDate], kept for offline conversions. */
+@Entity(tableName = "exchange_rate", primaryKeys = ["rateDate", "currency"], indices = [Index("currency", "rateDate")])
+data class ExchangeRateEntity(
+    val rateDate: String,
+    val currency: String,
+    /** Decimal text, never a binary floating-point number. */
+    val unitsPerUsd: String,
+    val source: String,
+)
+
+/** An inbox entry (FR-NOT-001), written by the server in the user's language. */
+@Entity(tableName = "notification", indices = [Index("createdAt")])
+data class NotificationEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    val targetType: String? = null,
+    val targetId: String? = null,
+    val read: Boolean = false,
+    val createdAt: Long,
+    val version: Long = 0,
+)
+
+/** A notification type with its state and, for a scheduled type, its time `HH:mm` (BR-NOT-001, BR-NOT-005, BR-NOT-006). */
+@Entity(tableName = "notification_preference")
+data class NotificationPreferenceEntity(
+    @PrimaryKey val type: String,
+    val enabled: Boolean,
+    val reminderTime: String? = null,
+    val position: Int,
 )

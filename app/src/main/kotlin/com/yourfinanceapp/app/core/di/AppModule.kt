@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import android.content.Context
 import androidx.room.Room
 import com.yourfinanceapp.app.BuildConfig
@@ -15,9 +16,21 @@ import com.yourfinanceapp.app.core.db.SchemaReset
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
+import com.yourfinanceapp.app.currencies.data.HttpCurrencyApi
+import com.yourfinanceapp.app.notifications.data.HttpNotificationApi
+import com.yourfinanceapp.app.notifications.domain.NotificationSync
+import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.notifications.push.AndroidLocalPush
+import com.yourfinanceapp.app.notifications.push.FirebasePushIdentity
+import com.yourfinanceapp.app.notifications.push.ResourceUnsyncedTexts
+import com.yourfinanceapp.app.notifications.push.PreferencesDeviceMemo
+import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
+import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
 import com.yourfinanceapp.app.core.db.DatabaseKey
-import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.sync.CommandApi
 import com.yourfinanceapp.app.core.sync.HttpCommandApi
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -45,7 +58,8 @@ object AppModule {
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase {
         System.loadLibrary("sqlcipher")
-        val passphrase = DatabaseKey(context).passphrase()
+        // A passphrase that cannot be recovered leaves a database nobody can open: it is removed (ADR-0011).
+        val passphrase = DatabaseKey(context) { context.deleteDatabase(AppDatabase.NAME) }.passphrase()
         val builder = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
             .openHelperFactory(SupportOpenHelperFactory(passphrase))
         // Only a debug build may start again from an empty database when the schema changes; every version
@@ -83,6 +97,7 @@ object AppModule {
     fun endpoint(@ApplicationContext context: Context): ApiEndpoint = ApiEndpoint(
         BuildConfig.API_URL,
         if (BuildConfig.DEBUG) context.getSharedPreferences(ApiEndpoint.PREFERENCES, Context.MODE_PRIVATE) else null,
+        httpsOnly = !BuildConfig.DEBUG,
     )
 
     @Provides
@@ -98,13 +113,36 @@ object AppModule {
     @Singleton
     fun downloader(db: AppDatabase, api: ApiClient): ChangeDownloader = ChangeDownloader(db, HttpChangeFeedApi(api))
 
-    /** Silent until the notifications feature provides the real one. */
     @Provides
     @Singleton
-    fun syncNotifier(): SyncNotifier = object : SyncNotifier {
-        override fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?) = Unit
-        override fun uploadFailed(command: OutboxEntity) = Unit
-    }
+    fun currencyRefresher(db: AppDatabase, api: ApiClient): CurrencyRefresher = CurrencyRefresher(db, HttpCurrencyApi(api))
+
+    @Provides
+    @Singleton
+    fun deviceRates(db: AppDatabase): DeviceRates = DeviceRates(db)
+
+    @Provides
+    @Singleton
+    fun notifications(db: AppDatabase, outbox: Outbox, clock: ServerClock): NotificationUseCases = NotificationUseCases(db, outbox, clock)
+
+    @Provides
+    @Singleton
+    fun notificationSync(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient): NotificationSync =
+        NotificationSync(db, HttpNotificationApi(api), FirebasePushIdentity(context), PreferencesDeviceMemo(context))
+
+    @Provides
+    @Singleton
+    fun currencies(db: AppDatabase, api: CommandApi, refresher: CurrencyRefresher, clock: ServerClock): CurrencyUseCases =
+        CurrencyUseCases(db, api, refresher, clock)
+
+    @Provides
+    @Singleton
+    fun confirmationProposals(db: AppDatabase, clock: ServerClock, rates: DeviceRates): ConfirmationProposals = ConfirmationProposals(db, clock, rates)
+
+    @Provides
+    @Singleton
+    fun syncNotifier(@ApplicationContext context: Context, db: AppDatabase): SyncNotifier =
+        UnsyncedNotifier(db, AndroidLocalPush(context), ResourceUnsyncedTexts(context))
 
     @Provides
     @Singleton
@@ -136,4 +174,9 @@ object AppModule {
     @Singleton
     fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): TransactionUseCases =
         TransactionUseCases(db, outbox, clock, names)
+
+    @Provides
+    @Singleton
+    fun plannedPayments(db: AppDatabase, outbox: Outbox, clock: ServerClock, transactions: TransactionUseCases): PlannedPaymentUseCases =
+        PlannedPaymentUseCases(db, outbox, clock, transactions)
 }

@@ -46,11 +46,11 @@ class RecordingNotifier : SyncNotifier {
     val rejected = mutableListOf<Pair<String, String>>()
     val failed = mutableListOf<String>()
 
-    override fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?) {
+    override suspend fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?) {
         rejected += command.type to ruleId
     }
 
-    override fun uploadFailed(command: OutboxEntity) {
+    override suspend fun uploadFailed(command: OutboxEntity) {
         failed += command.type
     }
 }
