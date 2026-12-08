@@ -97,7 +97,10 @@ configuration). Release builds refuse it and cannot change the address at run ti
 | `core.di` | Dependency graph |
 | `accounts.domain` | Create, update and delete accounts |
 | `categories.domain` | Names of the default categories from the app's resources (`res/values*/categories.xml`, one text per default key, English and Spanish); editing a category |
-| `transactions.domain` | Record, edit, reclassify and delete transactions; confirm an installment and delete a confirmed one |
+| `transactions.domain` | Record, edit, reclassify and delete transactions; confirm an installment and delete a confirmed one; `LedgerWriter`, the effects on account balances shared by every feature that records transactions; the history filter, which keeps debt movements without category (BR-DBT-010) |
+| `counterparties.data` | `PUT /v1/counterparties/{id}/link` |
+| `counterparties.domain` | Payers, payees and debt parties: create, rename, unlink and delete offline; search while typing; linking to a user online only (FR-CPT-001 to FR-CPT-005) |
+| `debts.domain` | Debts with persons: lend, borrow, repay, increase, extend the due date and delete the latest movement, offline; active and closed lists with search by person (FR-DBT-001 to FR-DBT-009). Each change has a check that writes nothing, run before asking to confirm |
 | `currencies.data` | `GET /v1/currencies`: offered currencies, the user's ones and their stored rates |
 | `currencies.domain` | Refresh after each download; conversions and proposed amounts with the rate of the day, also offline (FR-CUR-004, BR-CUR-005); adding and removing currencies, online only (FR-CUR-002, BR-CUR-004) |
 | `notifications.data` | `GET /v1/notification-preferences`, `POST /v1/devices` |
