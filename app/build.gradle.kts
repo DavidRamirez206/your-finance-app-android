@@ -103,6 +103,8 @@ dependencies {
     implementation("androidx.sqlite:sqlite-ktx:2.4.0")
 
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // FR-XCT-012: sync each time the app comes to the foreground.
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     // ADR-0011: the system biometric prompt.
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.dagger:hilt-android:2.58")
@@ -130,6 +132,7 @@ dependencies {
     testImplementation("androidx.room:room-testing:2.7.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("androidx.work:work-testing:2.9.1")
 }
 
 // A release build without an HTTPS backend address would not work, or would talk in clear text: stop it.

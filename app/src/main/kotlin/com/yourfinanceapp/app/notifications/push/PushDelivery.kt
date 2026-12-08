@@ -16,6 +16,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.guarded
+import com.yourfinanceapp.app.core.sync.SyncTriggers
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.notifications.domain.DeviceMemo
 import com.yourfinanceapp.app.notifications.domain.LocalPush
@@ -47,6 +48,11 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // ADR-0029: a change notice has no text; it only starts the download (BR-NOT-008).
+        if (SyncTriggers.isChangeNotice(message.data)) {
+            UploadWorker.schedule(this)
+            return
+        }
         message.notification?.let { shown ->
             val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
