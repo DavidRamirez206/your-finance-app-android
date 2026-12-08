@@ -17,14 +17,14 @@ sealed interface LinkAnswer {
     data object NoConnection : LinkAnswer
 }
 
-/** The online link of a counterparty to a user (BR-XCT-009). */
+/** The online link of a counterparty to a friend (BR-XCT-009, DEC-108). */
 fun interface CounterpartyApi {
-    suspend fun link(counterpartyId: String, username: String): LinkAnswer
+    suspend fun link(counterpartyId: String, friendUserId: String): LinkAnswer
 }
 
 class HttpCounterpartyApi(private val api: ApiClient) : CounterpartyApi {
-    override suspend fun link(counterpartyId: String, username: String): LinkAnswer {
-        val answer = api.put("/v1/counterparties/$counterpartyId/link", buildJsonObject { put("username", username) }.toString())
+    override suspend fun link(counterpartyId: String, friendUserId: String): LinkAnswer {
+        val answer = api.put("/v1/counterparties/$counterpartyId/link", buildJsonObject { put("userId", friendUserId) }.toString())
         return try {
             when (answer.code) {
                 200 -> LinkAnswer.Linked(Json.parseToJsonElement(answer.body).jsonObject.getValue("username").jsonPrimitive.content)

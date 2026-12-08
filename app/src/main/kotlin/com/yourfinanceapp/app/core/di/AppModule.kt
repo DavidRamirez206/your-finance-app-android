@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.core.di
 
 import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
+import com.yourfinanceapp.app.social.data.HttpSocialApi
+import com.yourfinanceapp.app.social.domain.SocialUseCases
 import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
@@ -197,6 +199,11 @@ object AppModule {
     @Singleton
     fun counterparties(db: AppDatabase, outbox: Outbox, clock: ServerClock, api: ApiClient): CounterpartyUseCases =
         CounterpartyUseCases(db, outbox, clock, HttpCounterpartyApi(api))
+
+    @Provides
+    @Singleton
+    fun social(db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SocialUseCases =
+        SocialUseCases(db, HttpSocialApi(api)) { downloader.download() }
 
     @Provides
     @Singleton

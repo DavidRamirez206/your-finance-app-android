@@ -260,3 +260,24 @@ interface PreferencesDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(preferences: PreferencesEntity)
 }
 
+
+/** Friends, friend requests and blocks, as the change feed brings them (SOC). */
+@Dao
+interface SocialDao {
+    @Query("select * from friend order by firstName collate nocase, lastName collate nocase, username") fun observeFriends(): Flow<List<FriendEntity>>
+    @Query("select * from friend order by firstName collate nocase, lastName collate nocase, username") suspend fun friends(): List<FriendEntity>
+    @Query("select exists (select 1 from friend where userId = :userId)") suspend fun isFriend(userId: String): Boolean
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertFriend(friend: FriendEntity)
+    @Query("delete from friend where friendshipId = :friendshipId") suspend fun deleteFriend(friendshipId: String)
+
+    @Query("select * from friend_request where incoming = :incoming and state = 'pending' order by createdAt desc")
+    fun observePending(incoming: Boolean): Flow<List<FriendRequestEntity>>
+    @Query("select * from friend_request where id = :id") suspend fun request(id: String): FriendRequestEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertRequest(request: FriendRequestEntity)
+    @Query("delete from friend_request where id = :id") suspend fun deleteRequest(id: String)
+
+    @Query("select * from blocked_user order by firstName collate nocase, lastName collate nocase, username") fun observeBlocked(): Flow<List<BlockedUserEntity>>
+    @Query("select * from blocked_user") suspend fun blocked(): List<BlockedUserEntity>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertBlocked(blocked: BlockedUserEntity)
+    @Query("delete from blocked_user where blockId = :blockId") suspend fun deleteBlocked(blockId: String)
+}

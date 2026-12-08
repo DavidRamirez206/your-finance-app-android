@@ -343,3 +343,53 @@ data class ProfileEntity(
     val version: Long = 0,
 )
 
+
+/**
+ * A friend (FR-SOC-004): the friendship row of the server with the friend's public fields only (BR-SOC-002).
+ * The device never holds another user's email, country or money.
+ */
+@Entity(tableName = "friend", indices = [Index(value = ["userId"], unique = true)])
+data class FriendEntity(
+    @PrimaryKey val friendshipId: String,
+    val userId: String,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val profileIcon: String,
+    val photoVersion: Int?,
+    /** UTC milliseconds of the friendship. */
+    val since: Long,
+    val version: Long = 0,
+)
+
+/**
+ * A friend request the user sent ([incoming] false) or received (FR-SOC-003, FR-SOC-004). State: pending,
+ * accepted, cancelled, declined (only on the receiver's side) or closed (a decline, as the sender sees it).
+ */
+@Entity(tableName = "friend_request")
+data class FriendRequestEntity(
+    @PrimaryKey val id: String,
+    val incoming: Boolean,
+    val userId: String,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val profileIcon: String,
+    val photoVersion: Int?,
+    val state: String,
+    val createdAt: Long,
+    val version: Long = 0,
+)
+
+/** A user the profile blocked (FR-SOC-006), with the public fields needed to unblock them. */
+@Entity(tableName = "blocked_user", indices = [Index(value = ["userId"], unique = true)])
+data class BlockedUserEntity(
+    @PrimaryKey val blockId: String,
+    val userId: String,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val profileIcon: String,
+    val photoVersion: Int?,
+    val version: Long = 0,
+)
