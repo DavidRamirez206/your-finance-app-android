@@ -48,6 +48,8 @@ object UserMessages {
         "BR-SHR-008.declined_recently" to R.string.msg_shr_declined_recently,
         "BR-AUT-001.email" to R.string.msg_rule_aut_001_email,
         "BR-AUT-011.content" to R.string.msg_rule_aut_011_content,
+        "BR-XCT-020.line_break" to R.string.msg_rule_xct_020_line_break,
+        "BR-XCT-020.invisible" to R.string.msg_rule_xct_020_invisible,
         "BR-AUT-001.country" to R.string.msg_rule_aut_001_country,
         "BR-AUT-001.localCurrency" to R.string.msg_rule_aut_001_localcurrency,
         "BR-AUT-012.email" to R.string.msg_rule_aut_001_email,

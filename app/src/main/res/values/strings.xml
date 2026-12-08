@@ -77,6 +77,8 @@
     <string name="msg_rule_aut_004">The password needs 8 to 64 characters and at least one digit.</string>
     <string name="msg_rule_aut_006">The email or the password is not correct.</string>
     <string name="msg_rule_aut_007">The username has 3 to 30 characters: lowercase letters, digits, dots or underscores, and nobody else can have it.</string>
+    <string name="msg_rule_xct_020_line_break">A name fits on one line. Remove the line break.</string>
+    <string name="msg_rule_xct_020_invisible">The name has hidden characters that would make it look like another one. Type it again.</string>
     <string name="msg_rule_aut_011_content">That file is not an image. Choose a JPEG, PNG, WebP or HEIC photo.</string>
     <string name="msg_rule_xct_018">The text cannot contain code or web tags. Remove them and try again.</string>
     <string name="msg_rule_aut_011">The photo could not be used. Choose a JPEG, PNG, WebP or HEIC image of at most 10 MB.</string>

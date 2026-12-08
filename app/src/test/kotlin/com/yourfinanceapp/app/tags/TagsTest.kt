@@ -9,6 +9,7 @@ import com.yourfinanceapp.app.support.DatabaseTest
 import com.yourfinanceapp.app.tags.domain.TagUseCases
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.text.TextCases
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import java.time.LocalDate
@@ -31,6 +32,25 @@ class TagsTest : DatabaseTest() {
     private fun expense(wallet: String, tagIds: List<String>): String = runBlocking {
         later()
         ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH, tagIds = tagIds)))
+    }
+
+    @Test
+    fun `AC-XCT-010-03 the device accepts the same emoji and symbols as the server, and stores accents in NFC`() = runBlocking {
+        for ((i, text) in TextCases.acceptedNames.withIndex()) {
+            assertIs<RuleResult.Ok<*>>(tags.create("$i $text", "#2E7D32"), text)
+        }
+        val id = assertIs<RuleResult.Ok<String>>(tags.create(TextCases.CAFE_NFD, "#2E7D32")).value
+        assertEquals(TextCases.CAFE_NFC, db.ledger().tag(id)!!.name)
+        assertEquals("BR-TAG-001", assertIs<RuleResult.Rejected>(tags.create(TextCases.CAFE_NFC, "#2E7D32")).violation.ruleId)
+    }
+
+    @Test
+    fun `AC-XCT-010-05 AC-XCT-010-06 AC-XCT-010-07 AC-XCT-010-08 the device refuses code, line breaks and invisible characters in names, and blank names`() = runBlocking {
+        for (text in TextCases.code) assertEquals("BR-XCT-018", assertIs<RuleResult.Rejected>(tags.create(text, "#2E7D32")).violation.ruleId, text)
+        assertEquals("BR-XCT-020", assertIs<RuleResult.Rejected>(tags.create(TextCases.TWO_LINES, "#2E7D32")).violation.ruleId)
+        for (text in TextCases.invisibleInName) assertEquals("BR-XCT-020", assertIs<RuleResult.Rejected>(tags.create(text, "#2E7D32")).violation.ruleId, text)
+        for (text in TextCases.blankNames) assertEquals("BR-TAG-001", assertIs<RuleResult.Rejected>(tags.create(text, "#2E7D32")).violation.ruleId, text)
+        assertEquals(0, db.outbox().count())
     }
 
     @Test

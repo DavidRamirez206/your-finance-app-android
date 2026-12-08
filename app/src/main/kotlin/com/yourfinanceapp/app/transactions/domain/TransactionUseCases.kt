@@ -139,7 +139,7 @@ class TransactionUseCases(
             ),
         ).orStop()
         // FR-WAR-005: the product is named only on an expense with a warranty.
-        val product = TextLimits.checkOptional(input.warrantyProduct, TextLimits.NAME, "FR-WAR-005").orStop()
+        val product = TextLimits.checkOptional(input.warrantyProduct, TextLimits.NAME, "FR-WAR-005", com.yourfinanceapp.rules.text.TextKind.NAME).orStop()
         if (product != null && draft.warrantyMonths == null) stop("FR-WAR-005", "a product needs a warranty")
 
         val deltas = Transactions.effects(draft).associate { effect ->
