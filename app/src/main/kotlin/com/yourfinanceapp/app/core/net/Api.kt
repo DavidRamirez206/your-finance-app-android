@@ -6,6 +6,7 @@ import com.yourfinanceapp.app.core.time.ServerClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -16,8 +17,11 @@ import java.time.Instant
  * Where the backend is. The address comes from the build (`YFA_API_URL`); a debug build can replace it
  * at run time, for a phone that reaches the developer's machine over the local network.
  */
-class ApiEndpoint(private val default: String, private val overrides: SharedPreferences? = null) {
+class ApiEndpoint(private val default: String, private val overrides: SharedPreferences? = null, private val httpsOnly: Boolean = false) {
     fun url(): String = overrides?.getString(KEY, null)?.takeIf { it.isNotBlank() } ?: default
+
+    /** A release build talks to the backend over HTTPS only (NFR-SEC); any other address is refused. */
+    fun usable(): Boolean = !httpsOnly || url().startsWith("https://")
 
     /** Sets the address used instead of the build's, or removes it with null. False when it is not an address. */
     fun override(url: String?): Boolean {
@@ -59,8 +63,11 @@ class ApiClient(
     suspend fun post(path: String, json: String): ApiAnswer = call(path, json)
 
     private suspend fun call(path: String, json: String?): ApiAnswer {
+        if (!endpoint.usable()) return ApiAnswer(ApiAnswer.NETWORK, "")
         val token = tokens.idToken() ?: return ApiAnswer(ApiAnswer.SIGNED_OUT, "")
-        val request = Request.Builder().url(endpoint.url() + path).header("Authorization", "Bearer $token")
+        // An address that is not a URL is a failed call, never an exception.
+        val url = (endpoint.url() + path).toHttpUrlOrNull() ?: return ApiAnswer(ApiAnswer.NETWORK, "")
+        val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
             .apply { if (json != null) post(json.toRequestBody(JSON)) }
             .build()
         return withContext(Dispatchers.IO) {
@@ -76,6 +83,9 @@ class ApiClient(
                 ApiAnswer(ApiAnswer.NETWORK, "")
             } catch (e: IllegalArgumentException) {
                 // The configured address is not usable.
+                ApiAnswer(ApiAnswer.NETWORK, "")
+            } catch (e: IllegalStateException) {
+                // A closed client or an answer read twice: a failed call, tried again later.
                 ApiAnswer(ApiAnswer.NETWORK, "")
             }
         }

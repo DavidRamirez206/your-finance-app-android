@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.categories.domain
 
+import com.yourfinanceapp.app.core.safely
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CategoryEntity
@@ -34,7 +35,7 @@ class CategoryUseCases(
      * FR-CAT-002, FR-CAT-003: a category of [type], or a subcategory of [parentId], which takes the type
      * and the visibility of its category.
      */
-    suspend fun create(name: String, icon: String, nature: String = "none", type: String? = null, parentId: String? = null): RuleResult<String> {
+    suspend fun create(name: String, icon: String, nature: String = "none", type: String? = null, parentId: String? = null): RuleResult<String> = safely("categories.create") {
         val time = clock.now()
         val id = UUID.randomUUID().toString()
         return db.withTransaction {
@@ -68,7 +69,7 @@ class CategoryUseCases(
     }
 
     /** [name] is null for a default category: sending one is a rename, which is refused. */
-    suspend fun update(id: String, name: String?, nature: String, icon: String): RuleResult<String> {
+    suspend fun update(id: String, name: String?, nature: String, icon: String): RuleResult<String> = safely("categories.update") {
         val time = clock.now()
         return db.withTransaction {
             val current = db.ledger().category(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists")

@@ -37,6 +37,14 @@ android {
         buildConfigField("String", "API_URL", "\"${setting("YFA_API_URL", "http://10.0.2.2:8080").trimEnd('/')}\"")
     }
 
+    buildTypes {
+        getByName("release") {
+            // NFR-SEC: a release build talks to the backend over HTTPS only; YFA_RELEASE_API_URL is checked
+            // before it is built (task checkReleaseApiUrl).
+            buildConfigField("String", "API_URL", "\"${setting("YFA_RELEASE_API_URL", "").trimEnd('/')}\"")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -103,6 +111,7 @@ dependencies {
     // Sign-in (ADR-0010): Firebase Authentication, with the Google account chosen through the Credential Manager.
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
@@ -120,3 +129,12 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
+
+// A release build without an HTTPS backend address would not work, or would talk in clear text: stop it.
+val checkReleaseApiUrl by tasks.registering {
+    val url = setting("YFA_RELEASE_API_URL", "")
+    doLast {
+        require(url.startsWith("https://")) { "YFA_RELEASE_API_URL must be an https:// address for a release build" }
+    }
+}
+tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }.configureEach { dependsOn(checkReleaseApiUrl) }

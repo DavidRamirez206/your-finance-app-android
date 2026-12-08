@@ -150,3 +150,22 @@ interface CurrencyDao {
     @Query("select * from exchange_rate where currency = :currency and rateDate <= :date order by rateDate desc limit 1")
     suspend fun rateOn(currency: String, date: String): ExchangeRateEntity?
 }
+
+@Dao
+interface NotificationDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(notification: NotificationEntity)
+    @Query("select * from notification where id = :id") suspend fun notification(id: String): NotificationEntity?
+    @Query("delete from notification where id = :id") suspend fun delete(id: String)
+    @Query("select * from notification order by createdAt desc, id desc") fun observeInbox(): Flow<List<NotificationEntity>>
+    @Query("select * from notification order by createdAt desc, id desc") suspend fun inbox(): List<NotificationEntity>
+    @Query("select count(*) from notification where not read") fun observeUnreadCount(): Flow<Int>
+    @Query("update notification set read = 1 where id = :id") suspend fun markRead(id: String): Int
+    @Query("update notification set read = 1 where not read") suspend fun markAllRead(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun savePreferences(preferences: List<NotificationPreferenceEntity>)
+    @Query("select * from notification_preference order by position") fun observePreferences(): Flow<List<NotificationPreferenceEntity>>
+    @Query("select * from notification_preference order by position") suspend fun preferences(): List<NotificationPreferenceEntity>
+    @Query("select * from notification_preference where type = :type") suspend fun preference(type: String): NotificationPreferenceEntity?
+    @Query("update notification_preference set enabled = :enabled where type = :type") suspend fun setEnabled(type: String, enabled: Boolean)
+    @Query("update notification_preference set reminderTime = :time where type = :type") suspend fun setReminderTime(type: String, time: String)
+}

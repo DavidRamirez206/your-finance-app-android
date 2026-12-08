@@ -30,8 +30,8 @@ fun interface TokenSource {
 
 /** Tells the user about uploads that stopped (FR-XCT-007); the notifications feature provides it. */
 interface SyncNotifier {
-    fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?)
-    fun uploadFailed(command: OutboxEntity)
+    suspend fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?)
+    suspend fun uploadFailed(command: OutboxEntity)
 }
 
 /**

@@ -1,0 +1,55 @@
+package com.yourfinanceapp.app.notifications.domain
+
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.core.db.OutboxEntity
+import com.yourfinanceapp.app.core.sync.SyncNotifier
+import com.yourfinanceapp.rules.notification.Delivery
+import com.yourfinanceapp.rules.notification.NotificationType
+import java.util.UUID
+
+/** Title and body of the unsynced-transactions notification, in the app's language. */
+interface UnsyncedTexts {
+    fun title(): String
+    fun body(): String
+}
+
+/** Shows a notification on this device. */
+fun interface LocalPush {
+    fun show(id: String, title: String, body: String)
+}
+
+/**
+ * The unsynced-transactions notification (FR-XCT-007, AC-XCT-007-03) is an event notification (BR-NOT-006):
+ * it is raised on this device when a change stops uploading, which is when the server cannot be told. The
+ * uploader calls it once each time a change becomes failed, so a change retried and failed again notifies
+ * again. The entry lives only on this device: marking it read uploads nothing.
+ */
+class UnsyncedNotifier(
+    private val db: AppDatabase,
+    private val push: LocalPush,
+    private val texts: UnsyncedTexts,
+    private val now: () -> Long = System::currentTimeMillis,
+) : SyncNotifier {
+    override suspend fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?) = notifyStuck(command)
+
+    override suspend fun uploadFailed(command: OutboxEntity) = notifyStuck(command)
+
+    private suspend fun notifyStuck(command: OutboxEntity) {
+        val enabled = db.notifications().preference(TYPE.code)?.enabled ?: TYPE.enabledByDefault
+        if (!Delivery.shouldDeliver(enabled)) return
+        val entry = NotificationEntity(
+            id = UUID.randomUUID().toString(), type = TYPE.code, title = texts.title(), body = texts.body(),
+            targetType = TARGET, targetId = command.commandId, createdAt = now(),
+        )
+        db.notifications().upsert(entry)
+        push.show(entry.id, entry.title, entry.body)
+    }
+
+    companion object {
+        val TYPE = NotificationType.UNSYNCED
+
+        /** The target of the entry: the change that stopped, while it is still waiting. */
+        const val TARGET = "outbox"
+    }
+}

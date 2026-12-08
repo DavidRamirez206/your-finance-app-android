@@ -51,7 +51,32 @@ Checked on 2026-12-07 with a Galaxy A15 (Android 16) and the debug build.
 If step 4 fails with error `28444`, the SHA-1 of the signing certificate is not registered in Firebase
 or `google-services.json` was downloaded before registering it.
 
+### Manual test: notifications on a phone
+
+Steps 1 to 4 and 6 checked on 2026-12-07 with a Galaxy A15 (Android 16) and the debug build. Needs
+`google-services.json` (with Cloud Messaging) in the app and, in the backend,
+`GOOGLE_APPLICATION_CREDENTIALS` pointing to the Firebase service account key.
+
+1. Sign in as in the previous test. On Android 13 or later allow notifications for the app in the
+   system settings (the app asks for it once its screens exist), or run
+   `adb shell pm grant com.yourfinanceapp android.permission.POST_NOTIFICATIONS`.
+2. "Sync now". Expected: table `app.device` has a row for the user with a push token and the phone's time
+   zone, and `app.app_user.time_zone` is that zone.
+3. With the app open, choose "Balance alert test". Expected, within seconds: a notification "Minimum
+   balance reached"; the unread count reads 1 and the entry is listed.
+4. Turn off Wi-Fi and mobile data, choose "Mark all as read" (pending changes: 1, unread: 0), turn them
+   on again and "Sync now". Expected: pending changes 0; `app.notification.read` is true.
+5. "Reminder test", "Sync now", then call the hourly job as the backend README shows
+   (`POST /internal/jobs/hourly` with `X-Jobs-Token`). Expected: `"plannedPaymentReminders":1` and a
+   notification "Planned payment". Calling it again sends nothing. Afterwards set the planned-payment
+   reminder time back to 09:00.
+6. Choose "Balance alert test" and go to the home screen at once. Expected: the system shows the
+   notification while the app is in the background.
+
 ## Running against a local backend
+
+A release build talks only to `YFA_RELEASE_API_URL`, which must be an `https://` address: the build stops
+otherwise, and at run time the app refuses any other address.
 
 The debug build talks to the address in `YFA_API_URL`, by default `http://10.0.2.2:8080`: the
 developer's machine as the emulator sees it. On a phone, the debug build has a field to enter
@@ -75,6 +100,9 @@ configuration). Release builds refuse it and cannot change the address at run ti
 | `transactions.domain` | Record, edit, reclassify and delete transactions; confirm an installment and delete a confirmed one |
 | `currencies.data` | `GET /v1/currencies`: offered currencies, the user's ones and their stored rates |
 | `currencies.domain` | Refresh after each download; conversions and proposed amounts with the rate of the day, also offline (FR-CUR-004, BR-CUR-005); adding and removing currencies, online only (FR-CUR-002, BR-CUR-004) |
+| `notifications.data` | `GET /v1/notification-preferences`, `POST /v1/devices` |
+| `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
+| `notifications.push` | Firebase Cloud Messaging: the channel, the service that shows a push while the app is open and starts a download, the push token |
 | `planned.domain` | Planned payments: create, edit, delete, confirm and skip; their occurrences up to the 12-month horizon and those of installment plans, with the same ids the server derives (ADR-0024) |
 
 Every change is checked with the `rules` library and written, in one local transaction, together with

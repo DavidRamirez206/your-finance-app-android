@@ -90,13 +90,26 @@ class ChangeDownloadTest : DatabaseTest() {
     }
 
     @Test
+    fun `ADR-0002 a row the app cannot read is skipped and the download goes on`() = runBlocking {
+        // A tag without a name, and a count that is not a number: as a newer server could send.
+        feed.row("tag", 10, """{"id":"tag-broken","version":10}""")
+        feed.row("account", 11, """{"id":"acc-broken","initial_balance_minor":"many","version":11}""")
+        feed.row("category", 12, """{"id":"cat-rent","parent_id":null,"type":"expense","name":"Rent","default_key":null,"nature":"must","icon":"cat_home","visible":true,"version":12}""")
+        assertTrue(downloader.download())
+        assertEquals("Rent", db.ledger().category("cat-rent")!!.name)
+        assertNull(db.ledger().account("acc-broken"))
+        // The cursor moved past them: they are not asked for again.
+        assertEquals(12L, db.sync().get()!!.cursor)
+    }
+
+    @Test
     fun `ADR-0002 a new device downloads what the user has, page by page`() = runBlocking {
         feed.pageSize = 2
         feed.row("category", 10, """{"id":"cat-rent","parent_id":null,"type":"expense","name":"Rent","default_key":null,"nature":"must","icon":"cat_home","visible":true,"version":10}""")
         feed.row("tag", 11, """{"id":"tag-trip","name":"Trip","color":"#2E7D32","version":11}""")
         accountRow("acc-1", "Wallet", 600_000, 1, 12)
         expenseRows("trx-1", "acc-1", 400_000, 1, 600_000, 13, tags = "\"tag-trip\"")
-        feed.row("notification", 20, """{"id":"n-1","version":20}""")
+        feed.row("budget", 20, """{"id":"b-1","version":20}""")
 
         assertTrue(downloader.download())
         assertEquals("Rent", db.ledger().category("cat-rent")!!.name)

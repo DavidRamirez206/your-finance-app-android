@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.planned.domain
 
+import com.yourfinanceapp.app.core.safely
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
@@ -76,6 +77,11 @@ class PlannedPaymentUseCases(
             RuleResult.ok(db.withTransaction { block(time, today) })
         } catch (e: Rejection) {
             e.result
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Never thrown to the caller: see safely().
+            safely<String>("planned payments") { throw e }
         }
     }
 

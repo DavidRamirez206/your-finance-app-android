@@ -1,9 +1,12 @@
 package com.yourfinanceapp.app.core.sync
 
+import android.util.Log
+import java.time.format.DateTimeParseException
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
@@ -116,107 +119,131 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
             val change = step as RemoteChange
             val row = change.row
-            when (change.table) {
-                "category" -> ledger.upsertCategory(
-                    CategoryEntity(
-                        id = row.text("id")!!, parentId = row.text("parent_id"), type = row.text("type")!!, name = row.text("name"),
-                        defaultKey = row.text("default_key"), nature = row.text("nature") ?: "none", icon = row.text("icon")!!,
-                        visible = row.flag("visible"), version = change.version,
-                    ),
-                )
-                "tag" -> ledger.upsertTag(TagEntity(row.text("id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("color")!!, change.version))
-                "account" -> {
-                    val id = row.text("id")!!
-                    if (id in busy) continue
-                    val local = ledger.account(id).takeIf { id in waiting }
-                    ledger.upsertAccount(
-                        AccountEntity(
-                            id = id, name = row.text("name")!!, nameKey = TextKey.of(row.text("name")!!), description = row.text("description").orEmpty(),
-                            type = row.text("type")!!, currency = row.text("currency")!!.trim(), color = row.text("color")!!,
-                            initialBalanceMinor = row.number("initial_balance_minor")!!, balanceMinor = local?.balanceMinor ?: row.number("balance_minor")!!,
-                            excludedFromStatistics = row.flag("excluded_from_statistics"), minAlertEnabled = row.flag("min_alert_enabled"),
-                            minAlertThresholdMinor = row.number("min_alert_threshold_minor"), maxAlertEnabled = row.flag("max_alert_enabled"),
-                            maxAlertThresholdMinor = row.number("max_alert_threshold_minor"), creditLimitMinor = row.number("credit_limit_minor"),
-                            interestRate = row.text("interest_rate"), rateType = row.text("rate_type"), termMonths = row.number("term_months")?.toInt(),
-                            // Entries of changes still waiting on this device may be numbered above the server's.
-                            lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
-                            version = change.version, syncState = SyncState.SYNCED,
+            // A row this version of the app cannot read (a field missing or of another shape, for example from a
+            // newer server) is skipped and logged, so one row never stops every later download. The database
+            // constraints still stop the page, which is then tried again.
+            try {
+                when (change.table) {
+                    "category" -> ledger.upsertCategory(
+                        CategoryEntity(
+                            id = row.text("id")!!, parentId = row.text("parent_id"), type = row.text("type")!!, name = row.text("name"),
+                            defaultKey = row.text("default_key"), nature = row.text("nature") ?: "none", icon = row.text("icon")!!,
+                            visible = row.flag("visible"), version = change.version,
                         ),
                     )
-                }
-                "transaction" -> {
-                    val id = row.text("id")!!
-                    if (id in busy) continue
-                    ledger.upsertTransaction(
-                        TransactionEntity(
-                            id = id, type = row.text("type")!!, amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(),
-                            accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
-                            destinationAccountId = row.text("destination_account_id"), destinationAmountMinor = row.number("destination_amount_minor"),
-                            effectiveRate = row.text("effective_rate"), categoryId = row.text("category_id"), note = row.text("note"),
-                            counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method")!!,
-                            warrantyMonths = row.number("warranty_months")?.toInt(), warrantyProduct = row.text("warranty_product"),
-                            grossAmountMinor = row.number("gross_amount_minor"), installments = row.number("installments")?.toInt() ?: 1,
-                            origin = row.text("origin") ?: "manual", originRef = row.text("origin_ref"), recordedAt = row.instant("recorded_at"), recordedZone = row.text("recorded_zone")!!,
-                            localRate = row.text("local_rate"), deleted = row.flag("deleted"), version = change.version, syncState = SyncState.SYNCED,
-                        ),
-                    )
-                    ledger.deleteTags(id)
-                    val tags = (row["tag_ids"] as? JsonArray).orEmpty().map { TransactionTagEntity(id, it.jsonPrimitive.content) }
-                    if (tags.isNotEmpty()) ledger.insertTags(tags)
-                }
-                "account_entry" -> {
-                    val transactionId = row.text("transaction_id")!!
-                    if (transactionId in busy) continue
-                    val accountId = row.text("account_id")!!
-                    val sequence = row.number("sequence")!!
-                    // The server's numbering wins: an entry this device numbered the same moves after the others.
-                    ledger.deleteEntryRows(accountId, transactionId)
-                    ledger.entryAt(accountId, sequence)?.let { local ->
-                        ledger.moveEntry(accountId, sequence, maxOf(ledger.maxSequence(accountId) ?: 0, sequence) + 1)
-                        ledger.account(local.accountId)?.let { account ->
-                            ledger.setBalance(account.id, account.balanceMinor, maxOf(account.lastSequence, ledger.maxSequence(accountId) ?: 0))
-                        }
+                    "tag" -> ledger.upsertTag(TagEntity(row.text("id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("color")!!, change.version))
+                    "account" -> {
+                        val id = row.text("id")!!
+                        if (id in busy) continue
+                        val local = ledger.account(id).takeIf { id in waiting }
+                        ledger.upsertAccount(
+                            AccountEntity(
+                                id = id, name = row.text("name")!!, nameKey = TextKey.of(row.text("name")!!), description = row.text("description").orEmpty(),
+                                type = row.text("type")!!, currency = row.text("currency")!!.trim(), color = row.text("color")!!,
+                                initialBalanceMinor = row.number("initial_balance_minor")!!, balanceMinor = local?.balanceMinor ?: row.number("balance_minor")!!,
+                                excludedFromStatistics = row.flag("excluded_from_statistics"), minAlertEnabled = row.flag("min_alert_enabled"),
+                                minAlertThresholdMinor = row.number("min_alert_threshold_minor"), maxAlertEnabled = row.flag("max_alert_enabled"),
+                                maxAlertThresholdMinor = row.number("max_alert_threshold_minor"), creditLimitMinor = row.number("credit_limit_minor"),
+                                interestRate = row.text("interest_rate"), rateType = row.text("rate_type"), termMonths = row.number("term_months")?.toInt(),
+                                // Entries of changes still waiting on this device may be numbered above the server's.
+                                lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
+                                version = change.version, syncState = SyncState.SYNCED,
+                            ),
+                        )
                     }
-                    ledger.insertEntry(
-                        AccountEntryEntity(
-                            accountId, sequence, transactionId, row.number("delta_minor")!!, row.number("balance_after_minor")!!,
-                            row.instant("recorded_at"), row.flag("deleted"), generation,
-                        ),
-                    )
+                    "transaction" -> {
+                        val id = row.text("id")!!
+                        if (id in busy) continue
+                        ledger.upsertTransaction(
+                            TransactionEntity(
+                                id = id, type = row.text("type")!!, amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(),
+                                accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
+                                destinationAccountId = row.text("destination_account_id"), destinationAmountMinor = row.number("destination_amount_minor"),
+                                effectiveRate = row.text("effective_rate"), categoryId = row.text("category_id"), note = row.text("note"),
+                                counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method")!!,
+                                warrantyMonths = row.number("warranty_months")?.toInt(), warrantyProduct = row.text("warranty_product"),
+                                grossAmountMinor = row.number("gross_amount_minor"), installments = row.number("installments")?.toInt() ?: 1,
+                                origin = row.text("origin") ?: "manual", originRef = row.text("origin_ref"), recordedAt = row.instant("recorded_at"), recordedZone = row.text("recorded_zone")!!,
+                                localRate = row.text("local_rate"), deleted = row.flag("deleted"), version = change.version, syncState = SyncState.SYNCED,
+                            ),
+                        )
+                        ledger.deleteTags(id)
+                        val tags = (row["tag_ids"] as? JsonArray).orEmpty().map { TransactionTagEntity(id, it.jsonPrimitive.content) }
+                        if (tags.isNotEmpty()) ledger.insertTags(tags)
+                    }
+                    "account_entry" -> {
+                        val transactionId = row.text("transaction_id")!!
+                        if (transactionId in busy) continue
+                        val accountId = row.text("account_id")!!
+                        val sequence = row.number("sequence")!!
+                        // The server's numbering wins: an entry this device numbered the same moves after the others.
+                        ledger.deleteEntryRows(accountId, transactionId)
+                        ledger.entryAt(accountId, sequence)?.let { local ->
+                            ledger.moveEntry(accountId, sequence, maxOf(ledger.maxSequence(accountId) ?: 0, sequence) + 1)
+                            ledger.account(local.accountId)?.let { account ->
+                                ledger.setBalance(account.id, account.balanceMinor, maxOf(account.lastSequence, ledger.maxSequence(accountId) ?: 0))
+                            }
+                        }
+                        ledger.insertEntry(
+                            AccountEntryEntity(
+                                accountId, sequence, transactionId, row.number("delta_minor")!!, row.number("balance_after_minor")!!,
+                                row.instant("recorded_at"), row.flag("deleted"), generation,
+                            ),
+                        )
+                    }
+                    "planned_payment" -> {
+                        val id = row.text("id")!!
+                        plans.upsertPayment(
+                            PlannedPaymentEntity(
+                                id = id, type = row.text("type")!!, name = row.text("name")!!, categoryId = row.text("category_id"),
+                                accountId = row.text("account_id")!!, amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(),
+                                paymentMethod = row.text("payment_method")!!, frequency = row.text("frequency") ?: "one_time",
+                                paymentDate = row.text("payment_date")!!, installmentPlanId = row.text("installment_plan_id"),
+                                nameAuto = row.flag("name_auto"), description = row.text("description"), counterpartyId = row.text("counterparty_id"),
+                                reminder = row.text("reminder") ?: "none", recUnit = row.text("rec_unit"), recEvery = row.number("rec_every")?.toInt(),
+                                recWeekdays = row.number("rec_weekdays")?.toInt(), recMonthlyMode = row.text("rec_monthly_mode"),
+                                recMonthDay = row.number("rec_month_day")?.toInt(), recOrdinal = row.number("rec_ordinal")?.toInt(),
+                                recWeekday = row.number("rec_weekday")?.toInt(), recEnd = row.text("rec_end"), recUntil = row.text("rec_until"),
+                                recCount = row.number("rec_count")?.toInt(), version = change.version,
+                            ),
+                        )
+                        plans.deleteTags(id)
+                        val tags = (row["tag_ids"] as? JsonArray).orEmpty().map { PlannedPaymentTagEntity(id, it.jsonPrimitive.content) }
+                        if (tags.isNotEmpty()) plans.insertTags(tags)
+                    }
+                    "occurrence" -> {
+                        val id = row.text("id")!!
+                        if (id in busy) continue
+                        plans.upsertOccurrence(
+                            OccurrenceEntity(
+                                id = id, plannedPaymentId = row.text("planned_payment_id")!!, dueDate = row.text("due_date")!!,
+                                state = row.text("state") ?: "pending", transactionId = row.text("transaction_id"),
+                                principalMinor = row.number("principal_minor"), interestMinor = row.number("interest_minor"),
+                                effectiveRate = row.text("effective_rate"), version = change.version,
+                            ),
+                        )
+                    }
+                    "notification" -> {
+                        val id = row.text("id")!!
+                        // Read never turns unread again: a mark-read still waiting in the outbox is kept (BR-NOT-004).
+                        val readHere = db.notifications().notification(id)?.read == true
+                        db.notifications().upsert(
+                            NotificationEntity(
+                                id = id, type = row.text("type")!!, title = row.text("title")!!, body = row.text("body")!!,
+                                targetType = row.text("target_type"), targetId = row.text("target_id"), read = row.flag("read") || readHere,
+                                createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    // Tables of features the device does not hold yet are skipped.
                 }
-                "planned_payment" -> {
-                    val id = row.text("id")!!
-                    plans.upsertPayment(
-                        PlannedPaymentEntity(
-                            id = id, type = row.text("type")!!, name = row.text("name")!!, categoryId = row.text("category_id"),
-                            accountId = row.text("account_id")!!, amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(),
-                            paymentMethod = row.text("payment_method")!!, frequency = row.text("frequency") ?: "one_time",
-                            paymentDate = row.text("payment_date")!!, installmentPlanId = row.text("installment_plan_id"),
-                            nameAuto = row.flag("name_auto"), description = row.text("description"), counterpartyId = row.text("counterparty_id"),
-                            reminder = row.text("reminder") ?: "none", recUnit = row.text("rec_unit"), recEvery = row.number("rec_every")?.toInt(),
-                            recWeekdays = row.number("rec_weekdays")?.toInt(), recMonthlyMode = row.text("rec_monthly_mode"),
-                            recMonthDay = row.number("rec_month_day")?.toInt(), recOrdinal = row.number("rec_ordinal")?.toInt(),
-                            recWeekday = row.number("rec_weekday")?.toInt(), recEnd = row.text("rec_end"), recUntil = row.text("rec_until"),
-                            recCount = row.number("rec_count")?.toInt(), version = change.version,
-                        ),
-                    )
-                    plans.deleteTags(id)
-                    val tags = (row["tag_ids"] as? JsonArray).orEmpty().map { PlannedPaymentTagEntity(id, it.jsonPrimitive.content) }
-                    if (tags.isNotEmpty()) plans.insertTags(tags)
-                }
-                "occurrence" -> {
-                    val id = row.text("id")!!
-                    if (id in busy) continue
-                    plans.upsertOccurrence(
-                        OccurrenceEntity(
-                            id = id, plannedPaymentId = row.text("planned_payment_id")!!, dueDate = row.text("due_date")!!,
-                            state = row.text("state") ?: "pending", transactionId = row.text("transaction_id"),
-                            principalMinor = row.number("principal_minor"), interestMinor = row.number("interest_minor"),
-                            effectiveRate = row.text("effective_rate"), version = change.version,
-                        ),
-                    )
-                }
-                // Tables of features the device does not hold yet are skipped.
+            } catch (e: NullPointerException) {
+                unreadable(change, e)
+            } catch (e: IllegalArgumentException) {
+                // Includes NumberFormatException and the JSON library's errors.
+                unreadable(change, e)
+            } catch (e: DateTimeParseException) {
+                unreadable(change, e)
             }
         }
     }
@@ -237,7 +264,12 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.plans().deletePayment(gone.id)
             }
             "occurrence" -> db.plans().deleteOccurrence(gone.id)
+            "notification" -> db.notifications().delete(gone.id)
         }
+    }
+
+    private fun unreadable(change: RemoteChange, e: Exception) {
+        Log.w("YourFinanceApp", "skipped an unreadable row table=${change.table} version=${change.version} error=${e.javaClass.name}")
     }
 
     private fun JsonObject.text(key: String): String? = this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
