@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.notifications.domain
 
+import com.yourfinanceapp.app.core.safely
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.NotificationEntity
@@ -58,7 +59,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
     /** FR-NOT-003: every type with its state and, for reminder types, its time. */
     fun preferences(): Flow<List<NotificationPreferenceEntity>> = db.notifications().observePreferences()
 
-    suspend fun setEnabled(type: String, enabled: Boolean): RuleResult<Unit> {
+    suspend fun setEnabled(type: String, enabled: Boolean): RuleResult<Unit> = safely("notifications.setEnabled") {
         if (NotificationType.entries.none { it.code == type }) return RuleResult.rejected("BR-NOT-001", "unknown type")
         val time = clock.now()
         db.withTransaction {
@@ -69,7 +70,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
     }
 
     /** BR-NOT-006: only scheduled types have a time; BR-NOT-005: on the hour. */
-    suspend fun setReminderTime(type: String, reminderTime: LocalTime): RuleResult<Unit> {
+    suspend fun setReminderTime(type: String, reminderTime: LocalTime): RuleResult<Unit> = safely("notifications.setReminderTime") {
         val known = NotificationType.entries.firstOrNull { it.code == type } ?: return RuleResult.rejected("BR-NOT-001", "unknown type")
         when (val checked = ReminderTimes.check(known, reminderTime)) {
             is RuleResult.Rejected -> return checked

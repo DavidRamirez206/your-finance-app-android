@@ -75,6 +75,9 @@ Steps 1 to 4 and 6 checked on 2026-12-07 with a Galaxy A15 (Android 16) and the 
 
 ## Running against a local backend
 
+A release build talks only to `YFA_RELEASE_API_URL`, which must be an `https://` address: the build stops
+otherwise, and at run time the app refuses any other address.
+
 The debug build talks to the address in `YFA_API_URL`, by default `http://10.0.2.2:8080`: the
 developer's machine as the emulator sees it. On a phone, the debug build has a field to enter
 `http://<address of the machine>:8080` (same network), kept until it is cleared.

@@ -58,7 +58,8 @@ object AppModule {
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase {
         System.loadLibrary("sqlcipher")
-        val passphrase = DatabaseKey(context).passphrase()
+        // A passphrase that cannot be recovered leaves a database nobody can open: it is removed (ADR-0011).
+        val passphrase = DatabaseKey(context) { context.deleteDatabase(AppDatabase.NAME) }.passphrase()
         val builder = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
             .openHelperFactory(SupportOpenHelperFactory(passphrase))
         // Only a debug build may start again from an empty database when the schema changes; every version
@@ -96,6 +97,7 @@ object AppModule {
     fun endpoint(@ApplicationContext context: Context): ApiEndpoint = ApiEndpoint(
         BuildConfig.API_URL,
         if (BuildConfig.DEBUG) context.getSharedPreferences(ApiEndpoint.PREFERENCES, Context.MODE_PRIVATE) else null,
+        httpsOnly = !BuildConfig.DEBUG,
     )
 
     @Provides

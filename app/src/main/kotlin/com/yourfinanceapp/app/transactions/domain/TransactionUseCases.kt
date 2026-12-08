@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import com.yourfinanceapp.app.core.safely
 import java.time.ZoneId
 import com.yourfinanceapp.rules.planned.PlannedConfirmation
 import com.yourfinanceapp.app.planned.domain.PlannedSchedules
@@ -85,6 +86,11 @@ class TransactionUseCases(
             RuleResult.ok(db.withTransaction { block(time) })
         } catch (e: Rejection) {
             e.result
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Never thrown to the caller: see safely().
+            safely<String>("transactions") { throw e }
         }
     }
 
