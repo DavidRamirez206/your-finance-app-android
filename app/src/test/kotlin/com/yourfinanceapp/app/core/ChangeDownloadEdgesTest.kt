@@ -1,0 +1,169 @@
+package com.yourfinanceapp.app.core
+
+import com.yourfinanceapp.app.core.net.ApiClient
+import com.yourfinanceapp.app.core.net.ApiEndpoint
+import com.yourfinanceapp.app.core.sync.ChangeDownloader
+import com.yourfinanceapp.app.core.sync.ChangeFeedApi
+import com.yourfinanceapp.app.core.sync.ChangePage
+import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
+import com.yourfinanceapp.app.core.sync.RemoteChange
+import com.yourfinanceapp.app.core.sync.RemoteTombstone
+import com.yourfinanceapp.app.support.DatabaseTest
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The change feed with every kind of deletion, rows without their public parts and answers that cannot be read (ADR-0002). */
+class ChangeDownloadEdgesTest : DatabaseTest() {
+    private class OnePageFeed : ChangeFeedApi {
+        val rows = mutableListOf<RemoteChange>()
+        val gone = mutableListOf<RemoteTombstone>()
+        override suspend fun changes(since: Long): ChangePage {
+            val all = (rows.map { it.version } + gone.map { it.version }).filter { it > since }
+            return ChangePage(rows.filter { it.version > since }, gone.filter { it.version > since }, all.maxOrNull() ?: since, false)
+        }
+        fun row(table: String, version: Long, json: String) {
+            rows += RemoteChange(table, version, Json.parseToJsonElement(json).jsonObject)
+        }
+    }
+
+    private val feed = OnePageFeed()
+    private val downloader by lazy { ChangeDownloader(db, feed) }
+
+    private fun person(id: String) = """{"id":"$id","username":"$id.u","first_name":"F$id","last_name":"L$id","profile_icon":"avatar_fox","profile_photo_version":2}"""
+
+    @Test
+    fun `ADR-0030 social and sharing rows arrive with public parts, are skipped without them, and leave when deleted`() = runBlocking {
+        feed.row("friendship", 1, """{"id":"fr-1","created_at":"2026-03-10T15:00:00Z","other":${person("u2")}}""")
+        feed.row("friendship", 2, """{"id":"fr-2","created_at":"2026-03-10T15:00:00Z","other":null}""")
+        feed.row("friend_request", 3, """{"id":"rq-1","sender_id":"u3","state":"pending","created_at":"2026-03-10T15:00:00Z","other":${person("u3")}}""")
+        feed.row("friend_request", 4, """{"id":"rq-2","sender_id":"me","state":"pending","created_at":"2026-03-10T15:00:00Z","other":${person("u4")}}""")
+        feed.row("friend_request", 5, """{"id":"rq-3","sender_id":"me","state":"pending","created_at":"2026-03-10T15:00:00Z"}""")
+        feed.row("user_block", 6, """{"id":"bl-1","other":${person("u5")}}""")
+        feed.row("user_block", 7, """{"id":"bl-2"}""")
+        feed.row("membership", 8, """{"id":"m-1","kind":"list","thing_id":"l-1","user_id":"u2","role":"member","joined_at":"2026-03-10T15:00:00Z","member":${person("u2")}}""")
+        feed.row("membership", 9, """{"id":"m-2","kind":"group","thing_id":"g-1","user_id":"u2","role":"member","joined_at":"2026-03-10T15:00:00Z","member":${person("u2")}}""")
+        feed.row("membership", 10, """{"id":"m-3","kind":"list","thing_id":"l-1","user_id":"u9","role":"member","joined_at":"2026-03-10T15:00:00Z","member":null}""")
+        feed.row(
+            "invitation", 11,
+            """{"id":"in-1","kind":"list","thing_id":"l-1","thing_name":"Market","inviter_id":"me","invitee_id":"u3","state":"pending",
+               "created_at":"2026-03-10T15:00:00Z","other":${person("u3")}}""",
+        )
+        feed.row(
+            "invitation", 12,
+            """{"id":"in-2","kind":"group","thing_id":"g-1","thing_name":null,"inviter_id":"u4","invitee_id":"me","state":"pending",
+               "created_at":"2026-03-10T15:00:00Z","other":${person("u4")}}""",
+        )
+        feed.row("invitation", 13, """{"id":"in-3","kind":"list","thing_id":"l-1","inviter_id":"me","invitee_id":"u7","state":"pending","created_at":"2026-03-10T15:00:00Z"}""")
+        assertTrue(downloader.download())
+
+        assertEquals(listOf("u2"), db.social().friends().map { it.userId })
+        assertTrue(db.social().request("rq-1")!!.incoming)
+        assertFalse(db.social().request("rq-2")!!.incoming)
+        assertNull(db.social().request("rq-3"))
+        assertEquals(listOf("u5"), db.social().blocked().map { it.userId })
+        assertEquals(listOf("m-1"), db.sharing().members("list", "l-1").map { it.id })
+        assertEquals(2, db.sharing().members("list", "l-1").single().photoVersion)
+        assertFalse(db.sharing().invitation("in-1")!!.incoming)
+        assertTrue(db.sharing().invitation("in-2")!!.incoming)
+        assertNull(db.sharing().invitation("in-3"))
+
+        feed.gone += RemoteTombstone("friendship", "fr-1", 20)
+        feed.gone += RemoteTombstone("friend_request", "rq-1", 21)
+        feed.gone += RemoteTombstone("user_block", "bl-1", 22)
+        feed.gone += RemoteTombstone("invitation", "in-2", 23)
+        feed.gone += RemoteTombstone("membership", "m-2", 24)
+        // Leaving a list takes its members and the invitations the user sent; a group the same.
+        feed.gone += RemoteTombstone("shopping_list", "l-1", 25)
+        feed.gone += RemoteTombstone("grp", "g-1", 26)
+        assertTrue(downloader.download())
+        assertTrue(db.social().friends().isEmpty())
+        assertNull(db.social().request("rq-1"))
+        assertNotNull(db.social().request("rq-2"))
+        assertTrue(db.social().blocked().isEmpty())
+        assertTrue(db.sharing().members("list", "l-1").isEmpty())
+        assertTrue(db.sharing().members("group", "g-1").isEmpty())
+        assertNull(db.sharing().invitation("in-1"))
+        assertNull(db.sharing().invitation("in-2"))
+    }
+
+    @Test
+    fun `FR-DBT-005 records and due-date changes deleted on the server leave the device`() = runBlocking {
+        feed.row("counterparty", 1, """{"id":"cp-1","first_name":"Ana","last_name":"Pérez","linked_username":null,"version":1}""")
+        feed.row(
+            "debt", 2,
+            """{"id":"d-1","kind":"lent","source":"person","counterparty_id":"cp-1","account_id":"acc-1","currency":"COP","principal_minor":1000,
+              "outstanding_minor":600,"due_date":"2026-04-30","status":"active","origin_transaction_id":null,"created_at":"2026-03-10T15:00:00Z"}""",
+        )
+        feed.row(
+            "debt_record", 3,
+            """{"id":"r-1","debt_id":"d-1","action":"repay","account_id":"acc-1","amount_minor":400,"account_amount_minor":400,
+              "transaction_id":"t-2","created_at":"2026-03-11T15:00:00Z"}""",
+        )
+        feed.row("debt_due_date_change", 4, """{"id":"c-1","debt_id":"d-1","previous_due_date":"2026-03-31","new_due_date":"2026-04-30"}""")
+        assertTrue(downloader.download())
+        assertEquals(1, db.debts().records("d-1").size)
+        assertEquals(1, db.debts().dueDateChanges("d-1").size)
+        feed.gone += RemoteTombstone("debt_record", "r-1", 5)
+        feed.gone += RemoteTombstone("debt_due_date_change", "c-1", 6)
+        assertTrue(downloader.download())
+        assertTrue(db.debts().records("d-1").isEmpty())
+        assertTrue(db.debts().dueDateChanges("d-1").isEmpty())
+        assertNotNull(db.debts().debt("d-1"))
+        feed.gone += RemoteTombstone("debt", "d-1", 7)
+        assertTrue(downloader.download())
+        assertNull(db.debts().debt("d-1"))
+    }
+
+    @Test
+    fun `BR-NOT-004 a notification read on the device stays read when the server still says unread`() = runBlocking {
+        val unread = """{"id":"n-1","type":"budget_exceeded","title":"T","body":"B","target_type":null,"target_id":null,"read":false,"created_at":"2026-03-10T15:00:00Z"}"""
+        feed.row("notification", 1, unread)
+        assertTrue(downloader.download())
+        assertFalse(db.notifications().notification("n-1")!!.read)
+        db.notifications().markRead("n-1")
+        feed.row("notification", 2, unread)
+        assertTrue(downloader.download())
+        assertTrue(db.notifications().notification("n-1")!!.read)
+        feed.gone += RemoteTombstone("notification", "n-1", 3)
+        assertTrue(downloader.download())
+        assertNull(db.notifications().notification("n-1"))
+    }
+
+    @Test
+    fun `ADR-0002 a row with a date or a number the app cannot read is skipped`() = runBlocking {
+        feed.row("counterparty", 1, """{"id":"cp-1","first_name":"Ana","last_name":"Pérez","linked_username":null}""")
+        feed.row(
+            "debt", 2,
+            """{"id":"d-bad","kind":"lent","counterparty_id":"cp-1","account_id":"acc-1","currency":"COP","principal_minor":1000,
+              "outstanding_minor":600,"due_date":"2026-04-30","status":"active","created_at":"yesterday"}""",
+        )
+        feed.row("tag", 3, """{"id":"t-1","name":"Trip","color":"#2E7D32"}""")
+        assertTrue(downloader.download())
+        assertNull(db.debts().debt("d-bad"))
+        assertEquals(1, db.ledger().tagsFound(listOf("t-1")))
+    }
+
+    @Test
+    fun `ADR-0002 a feed answer that is not a page, or a refusal, counts as an unreachable server`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"changes":[]}"""))
+        server.enqueue(MockResponse().setBody("not json"))
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.start()
+        val http = HttpChangeFeedApi(ApiClient(OkHttpClient(), ApiEndpoint(server.url("/").toString().trimEnd('/')), { "token-1" }, clock))
+        assertNull(http.changes(0))
+        assertNull(http.changes(0))
+        assertNull(http.changes(0))
+        server.shutdown()
+    }
+}
