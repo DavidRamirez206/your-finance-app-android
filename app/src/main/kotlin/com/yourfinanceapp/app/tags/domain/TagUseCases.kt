@@ -56,8 +56,9 @@ class TagUseCases(private val db: AppDatabase, private val outbox: Outbox, priva
     }
 
     /**
-     * FR-TAG-004, BR-TAG-002: refused while a transaction on this device (deleted ones too) or a planned
-     * payment carries it. Budgets are checked by the server, which names them.
+     * FR-TAG-004, BR-TAG-002 (DEC-096): refused while a transaction on this device that is not deleted or
+     * a planned payment carries it; deleted transactions lose it. Budgets are checked by the server,
+     * which names them.
      */
     suspend fun delete(id: String): RuleResult<String> = safely("tags.delete") {
         val time = clock.now()
@@ -68,6 +69,7 @@ class TagUseCases(private val db: AppDatabase, private val outbox: Outbox, priva
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> Unit
             }
+            db.ledger().detachTag(id)
             db.ledger().deleteTag(id)
             outbox.enqueue("DeleteTag", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)

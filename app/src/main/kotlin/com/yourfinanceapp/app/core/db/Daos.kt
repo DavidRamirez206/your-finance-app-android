@@ -37,8 +37,10 @@ interface LedgerDao {
     @Query("select * from tag where id = :id") suspend fun tag(id: String): TagEntity?
     @Query("select nameKey from tag where id != :exceptId") suspend fun tagKeys(exceptId: String): List<String>
     @RawQuery(observedEntities = [TagEntity::class]) fun observeTagQuery(query: SupportSQLiteQuery): Flow<List<TagEntity>>
-    /** BR-TAG-002: deleted transactions count too. */
-    @Query("select count(*) from transaction_tag where tagId = :id") suspend fun transactionsWithTag(id: String): Long
+    /** BR-TAG-002 (DEC-096): deleted transactions do not count. */
+    @Query("select count(*) from transaction_tag tt join `transaction` t on t.id = tt.transactionId where tt.tagId = :id and not t.deleted") suspend fun transactionsWithTag(id: String): Long
+    /** DEC-096: deleted transactions lose a tag that is deleted. */
+    @Query("delete from transaction_tag where tagId = :id") suspend fun detachTag(id: String)
     @Query("select count(*) from planned_payment_tag where tagId = :id") suspend fun plannedPaymentsWithTag(id: String): Long
 
     @Query("select * from category where id = :id") suspend fun category(id: String): CategoryEntity?

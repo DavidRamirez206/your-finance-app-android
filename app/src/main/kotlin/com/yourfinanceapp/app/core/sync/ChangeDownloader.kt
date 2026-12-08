@@ -314,7 +314,10 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 ledger.deleteEntriesOfTransaction(gone.id)
                 ledger.deleteTransactionRow(gone.id)
             }
-            "tag" -> ledger.deleteTag(gone.id)
+            "tag" -> {
+                ledger.detachTag(gone.id)
+                ledger.deleteTag(gone.id)
+            }
             "counterparty" -> db.counterparties().delete(gone.id)
             "debt" -> {
                 db.debts().deleteRecordsOf(gone.id)
