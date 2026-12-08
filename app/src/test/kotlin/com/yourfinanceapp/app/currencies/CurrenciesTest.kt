@@ -5,7 +5,11 @@ import com.yourfinanceapp.app.core.db.CurrencyEntity
 import com.yourfinanceapp.app.core.db.ExchangeRateEntity
 import com.yourfinanceapp.app.currencies.data.CurrencyApi
 import com.yourfinanceapp.app.currencies.data.CurrencySnapshot
+import com.yourfinanceapp.app.currencies.domain.CurrencyChange
 import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
+import com.yourfinanceapp.app.core.sync.CommandResult
+import com.yourfinanceapp.app.support.FakeCommandApi
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
@@ -112,5 +116,43 @@ class CurrenciesTest : DatabaseTest() {
         later()
         ok(planned.confirm(occurrence.id, proposal.amountMinor))
         assertEquals(60_000_000L, db.ledger().account(checking)!!.balanceMinor)
+    }
+
+    private val server = FakeCommandApi()
+    private val currencies by lazy { CurrencyUseCases(db, server, CurrencyRefresher(db, CurrencyApi { null }), clock) }
+
+    @Test
+    fun `AC-CUR-002-04 unused currency removed`() = runBlocking {
+        colombian()
+        assertEquals(CurrencyChange.Done, currencies.add("eur"))
+        assertEquals(listOf("AddCurrency" to "{\"code\":\"EUR\"}"), server.sent.map { it.type to it.payload })
+        assertEquals(listOf("COP", "EUR", "USD"), db.currencies().owned().map { it.code })
+        assertEquals(CurrencyChange.Done, currencies.remove("EUR"))
+        assertEquals(listOf("COP", "USD"), db.currencies().owned().map { it.code })
+        // FR-CUR-003 A1: the provider has no rate, so the server refuses it.
+        server.willAnswer(CommandResult.Rejected("FR-CUR-003", "error.fr_cur_003.provider_unavailable"))
+        assertEquals(CurrencyChange.Refused("FR-CUR-003", "provider_unavailable"), currencies.add("CHF"))
+    }
+
+    @Test
+    fun `AC-CUR-002-03 currency in use cannot be removed`() = runBlocking {
+        colombian()
+        account("Dollars", AccountType.SAVINGS, currency = "USD")
+        // Refused on the device, also while the account waits to be uploaded, naming the account.
+        assertEquals(CurrencyChange.Refused("BR-CUR-004", "account", "Dollars"), currencies.remove("USD"))
+        assertEquals(CurrencyChange.Refused("BR-CUR-004", "local_currency"), currencies.remove("COP"))
+        // What only the server knows (a budget) comes back with the name it gives.
+        val sent = server.sent.size
+        server.willAnswer(CommandResult.Rejected("BR-CUR-004", "error.br_cur_004.budget", mapOf("name" to "Trip")))
+        assertEquals(CurrencyChange.Refused("BR-CUR-004", "budget", "Trip"), currencies.remove("EUR"))
+        assertEquals(sent + 1, server.sent.size)
+    }
+
+    @Test
+    fun `BR-XCT-009 changing the currencies needs a connection`() = runBlocking {
+        colombian()
+        server.willAnswer(CommandResult.TechnicalFailure("network"))
+        assertEquals(CurrencyChange.NoConnection, currencies.add("EUR"))
+        assertEquals(listOf("COP", "USD"), db.currencies().owned().map { it.code })
     }
 }

@@ -18,6 +18,7 @@ import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
 import com.yourfinanceapp.app.currencies.data.HttpCurrencyApi
 import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
@@ -110,6 +111,11 @@ object AppModule {
     @Provides
     @Singleton
     fun deviceRates(db: AppDatabase): DeviceRates = DeviceRates(db)
+
+    @Provides
+    @Singleton
+    fun currencies(db: AppDatabase, api: CommandApi, refresher: CurrencyRefresher, clock: ServerClock): CurrencyUseCases =
+        CurrencyUseCases(db, api, refresher, clock)
 
     @Provides
     @Singleton
