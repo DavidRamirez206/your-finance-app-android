@@ -1,5 +1,16 @@
 package com.yourfinanceapp.app.categories.domain
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.Flow
+import java.time.ZoneId
+import java.time.LocalDate
+import java.time.Instant
+import com.yourfinanceapp.rules.text.Search
+import com.yourfinanceapp.rules.category.CategoryUse
+import com.yourfinanceapp.rules.category.CategoryReferences
+import com.yourfinanceapp.app.core.db.SearchSql
+import com.yourfinanceapp.app.core.dryRun
+import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.core.safely
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -94,4 +105,78 @@ class CategoryUseCases(
             RuleResult.ok(id)
         }
     }
+
+    // ---- checks before asking to confirm (BR-XCT-010) ----
+
+    suspend fun checkCreate(name: String, icon: String, nature: String = "none", type: String? = null, parentId: String? = null): RuleResult<String> =
+        db.dryRun { create(name, icon, nature, type, parentId) }
+
+    suspend fun checkUpdate(id: String, name: String?, nature: String, icon: String): RuleResult<String> = db.dryRun { update(id, name, nature, icon) }
+
+    suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { delete(id) }
+
+    /** FR-CAT-005, BR-CAT-006: hiding a category hides its subcategories; a subcategory shows only under a visible category. */
+    suspend fun setVisibility(id: String, visible: Boolean): RuleResult<String> = safely("categories.visibility") {
+        val time = clock.now()
+        db.withTransaction {
+            val current = db.ledger().category(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists")
+            val parentVisible = current.parentId?.let { db.ledger().category(it)?.visible }
+            when (val checked = Categories.checkVisibility(visible, parentVisible)) {
+                is RuleResult.Rejected -> return@withTransaction checked
+                is RuleResult.Ok -> Unit
+            }
+            db.ledger().setCategoryVisible(id, visible)
+            if (!visible) db.ledger().hideSubcategories(id)
+            outbox.enqueue("SetCategoryVisibility", id, buildJsonObject { put("id", id); put("visible", visible) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /**
+     * FR-CAT-006, BR-CAT-004: refused while a transaction (deleted ones too) or planned payment on this
+     * device uses it, or while it has subcategories; the detail tells which, and hiding is the way out.
+     * Budgets are checked by the server.
+     */
+    suspend fun delete(id: String): RuleResult<String> = safely("categories.delete") {
+        val time = clock.now()
+        db.withTransaction {
+            db.ledger().category(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists")
+            val references = CategoryReferences(
+                transactions = db.ledger().transactionsWithCategory(id),
+                plannedPayments = db.ledger().plannedPaymentsWithCategory(id),
+                subcategories = db.ledger().subcategoryCount(id),
+            )
+            when (val checked = Categories.checkDelete(references)) {
+                is RuleResult.Rejected -> return@withTransaction checked
+                is RuleResult.Ok -> Unit
+            }
+            db.ledger().deleteCategory(id)
+            outbox.enqueue("DeleteCategory", id, buildJsonObject { put("id", id) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /**
+     * FR-CAT-007: for a new record of [type], the visible categories and subcategories whose name has every
+     * fragment of [query] (BR-XCT-012), and, while nothing is typed, up to 5 most frequent (BR-CAT-005).
+     * Hidden ones and those of the other type are never offered (BR-CAT-006, BR-CAT-008).
+     */
+    fun observeChoices(type: String, query: String = "", today: () -> LocalDate = { LocalDate.now() }, zone: () -> ZoneId = { ZoneId.systemDefault() }): Flow<CategoryChoices> =
+        db.ledger().observeCategoryQuery(
+            SearchSql.query(
+                "select c.* from category c left join category p on p.id = c.parentId", query, listOf(SearchSql.like("c.nameKey")),
+                extra = "c.type = ? and c.visible and (p.id is null or p.visible)", extraArgs = listOf(type),
+                orderBy = "coalesce(p.nameKey, c.nameKey), c.parentId is not null, c.nameKey",
+            ),
+        ).map { offered ->
+            if (Search.fragments(query).isNotEmpty()) return@map CategoryChoices(emptyList(), offered)
+            val day = today()
+            val since = day.minusDays(Categories.MOST_FREQUENT_DAYS - 1).atStartOfDay(zone()).toInstant().toEpochMilli()
+            val uses = db.ledger().categoryUses(since).map { CategoryUse(it.categoryId, Instant.ofEpochMilli(it.recordedAt).atZone(zone()).toLocalDate()) }
+            val byId = offered.associateBy { it.id }
+            CategoryChoices(Categories.mostFrequent(uses, byId.keys, day).mapNotNull(byId::get), offered)
+        }
 }
+
+/** The categories offered for a record: the most frequent first, then all (FR-CAT-007). */
+data class CategoryChoices(val mostFrequent: List<CategoryEntity>, val all: List<CategoryEntity>)

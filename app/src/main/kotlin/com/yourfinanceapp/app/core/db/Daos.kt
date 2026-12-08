@@ -4,6 +4,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -29,17 +31,30 @@ interface LedgerDao {
     // ---- categories and tags ----
     @Query("delete from category where id = :id") suspend fun deleteCategory(id: String)
     @Query("delete from tag where id = :id") suspend fun deleteTag(id: String)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCategory(category: CategoryEntity)
+    /** Written through [upsertCategory], which keeps the search key. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCategoryRow(category: CategoryEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTag(tag: TagEntity)
 
     @Query("select * from category where id = :id") suspend fun category(id: String): CategoryEntity?
+    @Query("select * from category") suspend fun categories(): List<CategoryEntity>
+    @Query("update category set visible = :visible where id = :id") suspend fun setCategoryVisible(id: String, visible: Boolean)
+    @Query("update category set visible = 0 where parentId = :parentId") suspend fun hideSubcategories(parentId: String)
+    @Query("select count(*) from category where parentId = :id") suspend fun subcategoryCount(id: String): Long
+    /** BR-CAT-004: deleted transactions count too. */
+    @Query("select count(*) from `transaction` where categoryId = :id") suspend fun transactionsWithCategory(id: String): Long
+    @Query("select count(*) from planned_payment where categoryId = :id") suspend fun plannedPaymentsWithCategory(id: String): Long
+    /** BR-CAT-005: category and time of the transactions recorded since [since], deleted ones left out. */
+    @Query("select categoryId, recordedAt from `transaction` where not deleted and categoryId is not null and recordedAt >= :since") suspend fun categoryUses(since: Long): List<CategoryUseRow>
+    @RawQuery(observedEntities = [CategoryEntity::class, TransactionEntity::class]) fun observeCategoryQuery(query: SupportSQLiteQuery): Flow<List<CategoryEntity>>
     @Query("select * from category where id <> :id and type = :type and parentId is :parentId") suspend fun siblings(id: String, type: String, parentId: String?): List<CategoryEntity>
     @Query("select * from `transaction` where id in (:ids)") suspend fun transactions(ids: List<String>): List<TransactionEntity>
     @Query("select count(*) from tag where id in (:ids)") suspend fun tagsFound(ids: List<String>): Int
 
     // ---- transactions ----
-    @Insert suspend fun insertTransaction(transaction: TransactionEntity)
-    @Update suspend fun updateTransaction(transaction: TransactionEntity)
+    /** Written through [insertTransaction] and [updateTransaction], which keep the search key and the recording order. */
+    @Insert suspend fun insertTransactionRow(transaction: TransactionEntity)
+    @Update suspend fun updateTransactionRow(transaction: TransactionEntity)
+    @Query("select max(recordSeq) from `transaction`") suspend fun maxRecordSeq(): Long?
     @Insert suspend fun insertTags(tags: List<TransactionTagEntity>)
 
     @Query("select * from `transaction` where id = :id") suspend fun transaction(id: String): TransactionEntity?
@@ -48,9 +63,17 @@ interface LedgerDao {
     @Query("update `transaction` set syncState = :state where id = :id") suspend fun setTransactionSync(id: String, state: SyncState)
 
     /** History order: newest first, ties by recording order (BR-TRX-025). */
-    @Query("select * from `transaction` where not deleted order by recordedAt desc, rowid desc") fun observeHistory(): Flow<List<TransactionEntity>>
+    @Query("select * from `transaction` where not deleted order by recordedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
+    @RawQuery(
+        observedEntities = [
+            TransactionEntity::class, CategoryEntity::class, AccountEntity::class, CounterpartyEntity::class, TransactionTagEntity::class,
+            TagEntity::class, AccountEntryEntity::class, OccurrenceEntity::class, PlannedPaymentEntity::class,
+        ],
+    )
+    fun observeHistoryQuery(query: SupportSQLiteQuery): Flow<List<TransactionEntity>>
+    @RawQuery(observedEntities = [AccountEntity::class]) fun observeAccountQuery(query: SupportSQLiteQuery): Flow<List<AccountEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTransaction(transaction: TransactionEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTransactionRow(transaction: TransactionEntity)
     @Query("delete from `transaction` where id = :id") suspend fun deleteTransactionRow(id: String)
     @Query("delete from `transaction` where version = 0") suspend fun deleteUnsyncedTransactions()
     @Query("delete from transaction_tag where transactionId not in (select id from `transaction`)") suspend fun deleteOrphanTags()
@@ -92,6 +115,7 @@ interface PlanDao {
     @Query("select * from planned_payment where id = :id") suspend fun payment(id: String): PlannedPaymentEntity?
     @Query("select * from planned_payment where accountId = :accountId order by name") suspend fun paymentsOfAccount(accountId: String): List<PlannedPaymentEntity>
     @Query("select * from occurrence where id = :id") suspend fun occurrence(id: String): OccurrenceEntity?
+    @Query("select * from occurrence where state = 'pending' and dueDate >= :from and dueDate <= :to order by dueDate") suspend fun pendingBetween(from: String, to: String): List<OccurrenceEntity>
     @Query("select * from occurrence where plannedPaymentId = :paymentId order by dueDate") suspend fun occurrencesOf(paymentId: String): List<OccurrenceEntity>
     @Query("update planned_payment set name = :name where id = :id and nameAuto") suspend fun rename(id: String, name: String)
     @Query("select * from planned_payment where nameAuto and installmentPlanId is not null") suspend fun automaticallyNamed(): List<PlannedPaymentEntity>
@@ -178,6 +202,7 @@ interface DebtDao {
     @Query("select * from debt where id = :id") suspend fun debt(id: String): DebtEntity?
     @Query("select * from debt where originTransactionId = :transactionId") suspend fun debtCreatedBy(transactionId: String): DebtEntity?
     @Query("select * from debt") fun observeAll(): Flow<List<DebtEntity>>
+    @RawQuery(observedEntities = [DebtEntity::class, CounterpartyEntity::class]) fun observeQuery(query: SupportSQLiteQuery): Flow<List<DebtEntity>>
     @Query("select * from debt_record where transactionId = :transactionId") suspend fun recordOf(transactionId: String): DebtRecordEntity?
     @Query("select * from debt_record where debtId = :debtId order by createdAt") suspend fun records(debtId: String): List<DebtRecordEntity>
     @Query("select * from debt_due_date_change where debtId = :debtId order by previousDueDate") suspend fun dueDateChanges(debtId: String): List<DebtDueDateChangeEntity>
@@ -195,14 +220,18 @@ interface DebtDao {
 
 @Dao
 interface CounterpartyDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(counterparty: CounterpartyEntity)
+    /** Written through [upsert], which keeps the search keys. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertRow(counterparty: CounterpartyEntity)
     @Query("select * from counterparty where id = :id") suspend fun counterparty(id: String): CounterpartyEntity?
     @Query("delete from counterparty where id = :id") suspend fun delete(id: String)
     @Query("select * from counterparty") fun observeAll(): Flow<List<CounterpartyEntity>>
+    @RawQuery(observedEntities = [CounterpartyEntity::class]) fun observeQuery(query: SupportSQLiteQuery): Flow<List<CounterpartyEntity>>
     @Query("select * from counterparty") suspend fun all(): List<CounterpartyEntity>
     @Query("update counterparty set linkedUsername = :username where id = :id") suspend fun setLinkedUsername(id: String, username: String?)
 
-    /** BR-CPT-004: deleted transactions count too. */
-    @Query("select count(*) from `transaction` where counterpartyId = :id") suspend fun transactionsUsing(id: String): Long
+    /** BR-CPT-004 (DEC-093): deleted transactions do not count. */
+    @Query("select count(*) from `transaction` where counterpartyId = :id and not deleted") suspend fun transactionsUsing(id: String): Long
+    /** DEC-093: deleted transactions keep no counterparty once it is deleted, as the server does. */
+    @Query("update `transaction` set counterpartyId = null where counterpartyId = :id") suspend fun forgetCounterparty(id: String)
     @Query("select name from planned_payment where counterpartyId = :id order by name") suspend fun plannedPaymentsUsing(id: String): List<String>
 }

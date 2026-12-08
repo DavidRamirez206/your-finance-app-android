@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.app.core.db.upsertTransaction
+import com.yourfinanceapp.app.core.db.upsertCategory
+import com.yourfinanceapp.app.core.db.upsert
 import android.util.Log
 import java.time.format.DateTimeParseException
 import androidx.room.withTransaction

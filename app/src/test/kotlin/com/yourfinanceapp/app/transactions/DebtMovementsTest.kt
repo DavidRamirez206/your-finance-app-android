@@ -1,9 +1,13 @@
 package com.yourfinanceapp.app.transactions
 
+import com.yourfinanceapp.app.core.db.upsertTransaction
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.support.DatabaseTest
-import com.yourfinanceapp.app.transactions.domain.HistoryFilter
+import com.yourfinanceapp.app.categories.domain.CategoryLabels
+import com.yourfinanceapp.app.transactions.domain.HistoryFilters
+import com.yourfinanceapp.app.transactions.domain.HistoryItem
 import com.yourfinanceapp.app.transactions.domain.TransactionHistory
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -12,7 +16,10 @@ import kotlin.test.assertNull
 /** BR-DBT-010 on the device: debt movements have no category or payment method. */
 class DebtMovementsTest : DatabaseTest() {
     private val names = mapOf("food_drinks_groceries" to "Groceries", "food_drinks_restaurant" to "Restaurant, fast food")
-    private val history = TransactionHistory { names[it] }
+    private val history by lazy { TransactionHistory(db) }
+
+    private suspend fun listed(filters: HistoryFilters): List<String> =
+        history.observe(filters).first().map { (it as HistoryItem.Recorded).transaction.id }
 
     private fun debtLoan(account: String, id: String = "trx-loan") = TransactionEntity(
         id = id, type = "expense", amountMinor = 10_000_000, currency = "COP", accountId = account, note = "Lent to Luis",
@@ -29,13 +36,12 @@ class DebtMovementsTest : DatabaseTest() {
         val wallet = account("Wallet", balance = 50_000_000)
         val loan = debtLoan(wallet)
         val food = groceriesExpense(wallet)
-        val categories = listOf(groceries, restaurant).associateWith { db.ledger().category(it)!! }
-        val all = listOf(food, loan)
-        assertEquals(all, history.filter(all, categories, HistoryFilter()))
-        assertEquals(listOf(food), history.filter(all, categories, HistoryFilter(query = "groceries")))
-        assertEquals(listOf(food), history.filter(all, categories, HistoryFilter(categoryIds = setOf(groceries))))
+        CategoryLabels(db) { names[it] }.refresh()
+        assertEquals(listOf(food.id, loan.id), listed(HistoryFilters()))
+        assertEquals(listOf(food.id), listed(HistoryFilters(query = "groceries")))
+        assertEquals(listOf(food.id), listed(HistoryFilters(categoryIds = setOf(groceries))))
         // The note of a debt movement is still searched.
-        assertEquals(listOf(loan), history.filter(all, categories, HistoryFilter(query = "luis")))
+        assertEquals(listOf(loan.id), listed(HistoryFilters(query = "luis")))
     }
 
     @Test
