@@ -16,6 +16,10 @@ import com.yourfinanceapp.app.core.db.SchemaReset
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
+import com.yourfinanceapp.app.currencies.data.HttpCurrencyApi
+import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
 import com.yourfinanceapp.app.core.db.DatabaseKey
 import com.yourfinanceapp.app.core.db.OutboxEntity
@@ -98,6 +102,18 @@ object AppModule {
     @Provides
     @Singleton
     fun downloader(db: AppDatabase, api: ApiClient): ChangeDownloader = ChangeDownloader(db, HttpChangeFeedApi(api))
+
+    @Provides
+    @Singleton
+    fun currencyRefresher(db: AppDatabase, api: ApiClient): CurrencyRefresher = CurrencyRefresher(db, HttpCurrencyApi(api))
+
+    @Provides
+    @Singleton
+    fun deviceRates(db: AppDatabase): DeviceRates = DeviceRates(db)
+
+    @Provides
+    @Singleton
+    fun confirmationProposals(db: AppDatabase, clock: ServerClock, rates: DeviceRates): ConfirmationProposals = ConfirmationProposals(db, clock, rates)
 
     /** Silent until the notifications feature provides the real one. */
     @Provides
