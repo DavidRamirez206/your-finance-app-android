@@ -103,6 +103,8 @@ dependencies {
     implementation("androidx.sqlite:sqlite-ktx:2.4.0")
 
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // ADR-0011: the system biometric prompt.
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.dagger:hilt-android:2.58")
     ksp("com.google.dagger:hilt-compiler:2.58")
     implementation("androidx.hilt:hilt-work:1.2.0")

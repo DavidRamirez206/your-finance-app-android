@@ -34,6 +34,12 @@ interface LedgerDao {
     /** Written through [upsertCategory], which keeps the search key. */
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCategoryRow(category: CategoryEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTag(tag: TagEntity)
+    @Query("select * from tag where id = :id") suspend fun tag(id: String): TagEntity?
+    @Query("select nameKey from tag where id != :exceptId") suspend fun tagKeys(exceptId: String): List<String>
+    @RawQuery(observedEntities = [TagEntity::class]) fun observeTagQuery(query: SupportSQLiteQuery): Flow<List<TagEntity>>
+    /** BR-TAG-002: deleted transactions count too. */
+    @Query("select count(*) from transaction_tag where tagId = :id") suspend fun transactionsWithTag(id: String): Long
+    @Query("select count(*) from planned_payment_tag where tagId = :id") suspend fun plannedPaymentsWithTag(id: String): Long
 
     @Query("select * from category where id = :id") suspend fun category(id: String): CategoryEntity?
     @Query("select * from category") suspend fun categories(): List<CategoryEntity>
@@ -148,6 +154,8 @@ interface OutboxDao {
     @Query("select count(*) from outbox where entityId = :entityId") suspend fun pendingFor(entityId: String): Int
     @Query("select count(*) from outbox") fun observeCount(): Flow<Int>
     @Query("select count(*) from outbox") suspend fun count(): Int
+    /** BR-SET-008: a deletion discards every change still waiting. */
+    @Query("delete from outbox") suspend fun deleteAll()
 }
 
 @Dao
@@ -235,3 +243,11 @@ interface CounterpartyDao {
     @Query("update `transaction` set counterpartyId = null where counterpartyId = :id") suspend fun forgetCounterparty(id: String)
     @Query("select name from planned_payment where counterpartyId = :id order by name") suspend fun plannedPaymentsUsing(id: String): List<String>
 }
+
+@Dao
+interface PreferencesDao {
+    @Query("select * from preferences where id = 0") suspend fun get(): PreferencesEntity?
+    @Query("select * from preferences where id = 0") fun observe(): Flow<PreferencesEntity?>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(preferences: PreferencesEntity)
+}
+

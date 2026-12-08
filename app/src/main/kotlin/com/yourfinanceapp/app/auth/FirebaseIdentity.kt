@@ -11,6 +11,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.yourfinanceapp.app.core.sync.TokenSource
@@ -31,6 +32,25 @@ class FirebaseIdentity(private val context: Context) : TokenSource {
     }
 
     fun current(): SignedInIdentity? = auth()?.currentUser?.let { SignedInIdentity(it.email, it.displayName) }
+
+    /**
+     * BR-SET-008, ADR-0025: signs in again with the password before a deletion; the next token carries
+     * the new sign-in time. A Google user signs in again with [signInWithGoogle].
+     */
+    suspend fun signInAgainWithPassword(password: String): Boolean {
+        val user = auth()?.currentUser ?: return false
+        val email = user.email ?: return false
+        return try {
+            user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+            user.getIdToken(true).await()
+            true
+        } catch (e: FirebaseException) {
+            false
+        }
+    }
+
+    /** True when the session uses a password; a Google user has none (DEC-094). */
+    fun hasPassword(): Boolean = auth()?.currentUser?.providerData?.any { it.providerId == EmailAuthProvider.PROVIDER_ID } == true
 
     fun signOut() {
         auth()?.signOut()

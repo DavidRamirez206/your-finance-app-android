@@ -309,3 +309,21 @@ data class NotificationPreferenceEntity(
 
 /** A category used by a transaction at [recordedAt] (BR-CAT-005). */
 data class CategoryUseRow(val categoryId: String, val recordedAt: Long)
+
+/**
+ * The user's preferences (BR-AUT-010): one row, from the profile on the server, changed here first and
+ * uploaded with `UpdatePreferences`. Defaults are those of a new user.
+ */
+@Entity(tableName = "preferences")
+data class PreferencesEntity(
+    @PrimaryKey val id: Int = 0,
+    val language: String = "en",
+    val theme: String = "neutral",
+    val appearanceMode: String = "automatic",
+    val hideAmounts: Boolean = false,
+    val numberFormat: String = "comma_dot",
+    val monthStartDay: Int = 1,
+    val emailOptOut: Boolean = false,
+    val version: Long = 0,
+)
+

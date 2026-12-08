@@ -107,6 +107,9 @@ configuration). Release builds refuse it and cannot change the address at run ti
 | `notifications.data` | `GET /v1/notification-preferences`, `POST /v1/devices` |
 | `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
 | `notifications.push` | Firebase Cloud Messaging: the channel, the service that shows a push while the app is open and starts a download, the push token |
+| `tags.domain` | Tags: create, rename, recolor and delete, listed by name and searched (FR-TAG-001 to FR-TAG-004) |
+| `settings.domain` | Preferences stored in the profile and applied at once (`SettingsUseCases`), the language of the names the app writes (`AppLanguage`), the app lock with a hashed PIN (`DeviceLock`), deleting all data or the profile after signing in again (`AccountDeletion`) |
+| `settings.data` | Secrets encrypted with an Android Keystore key; fingerprint support (ADR-0011) |
 | `planned.domain` | Planned payments: create, edit, delete, confirm and skip; their occurrences up to the 12-month horizon and those of installment plans, with the same ids the server derives (ADR-0024) |
 
 Every change is checked with the `rules` library and written, in one local transaction, together with
