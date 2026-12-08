@@ -157,3 +157,19 @@ from then on, every new version ships with a real migration from the previous on
 Tests run on the JVM against a real Room database in memory and never use the network; the server is a
 scripted fake or a local mock server. They are named after the acceptance criterion, rule or decision
 record they prove.
+
+### Code coverage pending until the real services exist
+
+`./gradlew jacocoUnitTestReport` measures every class except generated code (ADR-0031). The classes below
+need Firebase, Google Play services or the Android system itself, which unit tests replace with fakes of
+the same interfaces; they stay counted as not covered and are checked by hand on a phone (see the manual
+tests above) until instrumented tests with a Firebase project for tests exist.
+
+| Class | File | Why no unit test runs it |
+|---|---|---|
+| `FirebaseIdentity` | `auth/FirebaseIdentity.kt` | Firebase Authentication: tokens, sign-in, sign-up, password changes |
+| `FirebasePushIdentity`, `PushService` | `notifications/push/PushDelivery.kt` | Firebase Cloud Messaging token and incoming messages |
+| `AndroidLocalPush`, `ResourceUnsyncedTexts`, `PreferencesDeviceMemo` | `notifications/push/PushDelivery.kt` | System notifications and preferences, shown on a phone |
+| `DebugActivity` | `DebugActivity.kt` | Debug-only page to try the data layer by hand before the screens phase |
+| `KeystoreSecretStore`, `DatabaseKey` | `settings/data/`, `core/db/` | Android Keystore, absent from the JVM |
+
