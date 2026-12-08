@@ -6,4 +6,33 @@
     <string name="notification_unsynced_body">A change could not be uploaded. Open the app to review it; the changes after it wait until then.</string>
     <string name="auth_password_replaced">Your account now signs in with Google; the previous password no longer works.</string>
     <string name="auth_email_change_signs_out">When you confirm the new email, you will be signed out on all your devices.</string>
+
+    <!-- Results of the user's actions (BR-XCT-017). -->
+    <string name="msg_offline">You need a connection to do this. Nothing was sent; try again when you are online.</string>
+    <string name="msg_no_answer">The server could not be reached. Nothing changed; try again in a moment.</string>
+    <string name="msg_not_saved">The change could not be saved. Nothing was lost; try again.</string>
+    <string name="msg_not_allowed">This cannot be done right now.</string>
+    <string name="msg_soc_search_limit">You have searched many times in a minute. Wait a moment and search again.</string>
+    <string name="msg_soc_unavailable">This person is not available.</string>
+    <string name="msg_soc_request_self">You cannot send a friend request to yourself.</string>
+    <string name="msg_soc_already_friends">You are already friends.</string>
+    <string name="msg_soc_request_pending">There is already a pending friend request between you.</string>
+    <string name="msg_soc_declined_recently">This person declined your request. You can send another one 7 days after that.</string>
+    <string name="msg_soc_request_gone">This friend request no longer exists.</string>
+    <string name="msg_soc_request_answered">This friend request was already answered or cancelled.</string>
+    <string name="msg_soc_block_self">You cannot block yourself.</string>
+    <string name="msg_soc_report_self">You cannot report yourself.</string>
+    <string name="msg_soc_report_reason">Choose why you are reporting this person.</string>
+    <string name="msg_soc_report_text">The comment can have up to 500 characters.</string>
+    <string name="msg_soc_terms_version">The terms of use changed. Read and accept the current version.</string>
+    <string name="msg_cpt_not_friend">Only a friend can be linked to a payer or payee.</string>
+    <string name="msg_soc_request_sent">Friend request sent.</string>
+    <string name="msg_soc_request_accepted">You are now friends.</string>
+    <string name="msg_soc_request_declined">Friend request declined.</string>
+    <string name="msg_soc_request_cancelled">Friend request cancelled.</string>
+    <string name="msg_soc_unfriended">You are no longer friends. What you share stays as it was.</string>
+    <string name="msg_soc_blocked">Blocked. This person can no longer find you or write to you.</string>
+    <string name="msg_soc_unblocked">Unblocked. You are not friends again until a new request is accepted.</string>
+    <string name="msg_soc_reported">Report sent. Thank you; the person is not told who reported them.</string>
+    <string name="msg_soc_terms_accepted">Terms of use accepted.</string>
 </resources>

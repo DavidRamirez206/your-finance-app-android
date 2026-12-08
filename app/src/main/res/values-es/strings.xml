@@ -5,4 +5,33 @@
     <string name="notification_unsynced_body">Un cambio no se pudo subir. Abre la app para revisarlo; los cambios posteriores esperan hasta entonces.</string>
     <string name="auth_password_replaced">Tu cuenta ahora entra con Google; la contraseña anterior ya no sirve.</string>
     <string name="auth_email_change_signs_out">Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos.</string>
+
+    <!-- Results of the user's actions (BR-XCT-017). -->
+    <string name="msg_offline">Necesitas conexión para hacer esto. No se envió nada; inténtalo de nuevo cuando estés en línea.</string>
+    <string name="msg_no_answer">No se pudo contactar el servidor. No cambió nada; inténtalo de nuevo en un momento.</string>
+    <string name="msg_not_saved">No se pudo guardar el cambio. No se perdió nada; inténtalo de nuevo.</string>
+    <string name="msg_not_allowed">Esto no se puede hacer en este momento.</string>
+    <string name="msg_soc_search_limit">Has buscado muchas veces en un minuto. Espera un momento y vuelve a buscar.</string>
+    <string name="msg_soc_unavailable">Esta persona no está disponible.</string>
+    <string name="msg_soc_request_self">No puedes enviarte una solicitud de amistad.</string>
+    <string name="msg_soc_already_friends">Ya son amigos.</string>
+    <string name="msg_soc_request_pending">Ya hay una solicitud de amistad pendiente entre ustedes.</string>
+    <string name="msg_soc_declined_recently">Esta persona rechazó tu solicitud. Puedes enviar otra 7 días después.</string>
+    <string name="msg_soc_request_gone">Esta solicitud de amistad ya no existe.</string>
+    <string name="msg_soc_request_answered">Esta solicitud de amistad ya fue respondida o cancelada.</string>
+    <string name="msg_soc_block_self">No puedes bloquear tu propia cuenta.</string>
+    <string name="msg_soc_report_self">No puedes denunciar tu propia cuenta.</string>
+    <string name="msg_soc_report_reason">Elige por qué denuncias a esta persona.</string>
+    <string name="msg_soc_report_text">El comentario puede tener hasta 500 caracteres.</string>
+    <string name="msg_soc_terms_version">Las condiciones de uso cambiaron. Lee y acepta la versión actual.</string>
+    <string name="msg_cpt_not_friend">Solo se puede vincular un amigo a un pagador o beneficiario.</string>
+    <string name="msg_soc_request_sent">Solicitud de amistad enviada.</string>
+    <string name="msg_soc_request_accepted">Ahora son amigos.</string>
+    <string name="msg_soc_request_declined">Solicitud de amistad rechazada.</string>
+    <string name="msg_soc_request_cancelled">Solicitud de amistad cancelada.</string>
+    <string name="msg_soc_unfriended">Ya no son amigos. Lo que comparten sigue igual.</string>
+    <string name="msg_soc_blocked">Bloqueaste a esta persona. Ya no puede encontrarte ni escribirte.</string>
+    <string name="msg_soc_unblocked">Desbloqueaste a esta persona. No vuelven a ser amigos hasta que se acepte una nueva solicitud.</string>
+    <string name="msg_soc_reported">Denuncia enviada. Gracias; a la persona no se le dice quién la denunció.</string>
+    <string name="msg_soc_terms_accepted">Condiciones de uso aceptadas.</string>
 </resources>
