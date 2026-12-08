@@ -38,7 +38,9 @@ class ProfileEditorTest : DatabaseTest() {
     private val ana = ProfileEntity(userId = "u-1", username = "ana.perez", firstName = "Ana", lastName = "Pérez", email = "ana@example.com", country = "CO", profileIcon = "avatar_fox", photoVersion = null, version = 5)
 
     /** A landscape photo of 4000 × 3000 pixels, picked from the gallery. */
-    private val beach = PhotoSource("image/jpeg", 3_000_000, 4000, 3000)
+    private val jpegHeader = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE1.toByte()) + ByteArray(28)
+    private val heicHeader = ByteArray(4) + "ftypheic".toByteArray() + ByteArray(20)
+    private val beach = PhotoSource("image/jpeg", 3_000_000, 4000, 3000, jpegHeader)
     private var encoded: Square? = null
     private val encoder = PhotoEncoder { square -> encoded = square; ByteArray(40_000) { 1 } }
 
@@ -202,7 +204,7 @@ class ProfileEditorTest : DatabaseTest() {
 
     @Test
     fun `DEC-099 HEIC only from Android 9`() {
-        val heic = beach.copy(mimeType = "image/heic")
+        val heic = beach.copy(mimeType = "image/heic", header = heicHeader)
         assertTrue(editor.checkPhoto(heic) is RuleResult.Ok)
         val old = ProfileEditor(db, Outbox(db.outbox()), clock, ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock), identity, { true }, 27)
         assertEquals("format", (old.checkPhoto(heic) as RuleResult.Rejected).violation.detail)
@@ -229,6 +231,13 @@ class ProfileEditorTest : DatabaseTest() {
         assertEquals(SignOutResult.SignedOut, signOut.request(confirmed = true))
         assertEquals(0, db.outbox().count())
     }
+
+    @Test
+    fun `DEC-132 a file only named as a picture is refused and nothing is sent`() = runBlocking {
+        val page = beach.copy(header = "<html><script>alert(1)</script>".toByteArray())
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "content"), editor.setPhoto(page, 0, 0, encoder))
+    }
+
 }
 
 /** The app's texts in Spanish. */

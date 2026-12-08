@@ -24,8 +24,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** The picked image, as the device describes it before reading its pixels. */
-data class PhotoSource(val mimeType: String?, val sizeBytes: Long, val width: Int, val height: Int)
+/**
+ * The picked image, as the device describes it before reading its pixels. [header] is the start of the file
+ * (ProfilePhotos.HEADER_BYTES): its signature must match [mimeType], so a file only named as a picture is
+ * refused (DEC-132).
+ */
+class PhotoSource(val mimeType: String?, val sizeBytes: Long, val width: Int, val height: Int, val header: ByteArray) {
+    fun copy(mimeType: String? = this.mimeType, sizeBytes: Long = this.sizeBytes, header: ByteArray = this.header) =
+        PhotoSource(mimeType, sizeBytes, width, height, header)
+}
 
 /** Crops the chosen square, reduces it to 512 × 512 and encodes it as WebP of at most 1 MB (ADR-0020). */
 fun interface PhotoEncoder {
@@ -133,7 +140,7 @@ class ProfileEditor(
     fun photoChangesAvailable(): Boolean = isOnline()
 
     /** BR-AUT-011: whether the picked image can be used, before it is placed in the circle. */
-    fun checkPhoto(source: PhotoSource): RuleResult<Unit> = ProfilePhotos.checkSource(source.mimeType, source.sizeBytes, sdk)
+    fun checkPhoto(source: PhotoSource): RuleResult<Unit> = ProfilePhotos.checkSource(source.mimeType, source.sizeBytes, sdk, source.header)
 
     /** FR-AUT-014, DEC-100: [left] and [top] are where the user left the photo in the circle. */
     suspend fun setPhoto(source: PhotoSource, left: Int, top: Int, encoder: PhotoEncoder): OnlineChange = guardedSuspend("profile.photo", OnlineChange.Failed) {
