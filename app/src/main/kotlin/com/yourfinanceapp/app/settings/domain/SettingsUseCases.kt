@@ -70,6 +70,20 @@ class SettingsUseCases(
         return result
     }
 
+    /**
+     * BR-AUT-010, AC-AUT-011-02: the language chosen before signing in. It is kept on this device only,
+     * never queued: there is no user yet. Registration sends it as the language of the new profile.
+     */
+    suspend fun setLanguageBeforeSignIn(code: String): RuleResult<String> {
+        if (code !in AppLanguage.SUPPORTED) return RuleResult.rejected("BR-XCT-008", "language")
+        return safely("settings.language") {
+            db.preferences().upsert(current().copy(language = code))
+            language.current = code
+            refreshNames()
+            RuleResult.ok(ENTITY)
+        }
+    }
+
     /** FR-SET-001. */
     suspend fun setAppearanceMode(mode: AppearanceMode) = change({ copy(appearanceMode = mode.code) }) { put("appearanceMode", mode.code) }
 

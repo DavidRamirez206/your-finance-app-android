@@ -39,6 +39,9 @@ sealed interface OnlineChange {
     /** BR-XCT-009: needs a connection; nothing was changed. */
     data object Offline : OnlineChange
 
+    /** Nothing was done yet: the user must first accept [notice] (DEC-103). */
+    data class ConfirmFirst(val notice: AuthNotice) : OnlineChange
+
     data object Failed : OnlineChange
 }
 
@@ -110,10 +113,12 @@ class ProfileEditor(
      * FR-AUT-009, BR-AUT-009: a link goes to the new email; the old one stays in use until the link is
      * used, and the server takes the new one from the next session.
      */
-    suspend fun changeEmail(newEmail: String): OnlineChange {
+    suspend fun changeEmail(newEmail: String, confirmed: Boolean): OnlineChange {
         val checked = Credentials.checkEmail(newEmail)
         if (checked is RuleResult.Rejected) return OnlineChange.Rejected(checked.violation.ruleId, checked.violation.detail)
         if (!isOnline()) return OnlineChange.Offline
+        // DEC-103: verifying the new email ends every session; the user accepts that first.
+        if (!confirmed) return OnlineChange.ConfirmFirst(AuthNotice.EMAIL_CHANGE_SIGNS_OUT)
         return when (accounts.changeEmail((checked as RuleResult.Ok).value)) {
             IdentityOutcome.OK -> OnlineChange.Done
             IdentityOutcome.EMAIL_IN_USE -> OnlineChange.Rejected("BR-AUT-001", "email")

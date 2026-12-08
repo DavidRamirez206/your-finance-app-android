@@ -166,8 +166,15 @@ class FirebaseIdentity(private val context: Context) : TokenSource, PasswordAcco
                 return GoogleSignInResult.Failed("unexpected_credential")
             }
             val google = GoogleIdTokenCredential.createFrom(credential.data)
-            val user = auth.signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await().user
-            GoogleSignInResult.SignedIn(SignedInIdentity(user?.email, user?.displayName ?: google.displayName))
+            val result = auth.signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await()
+            val user = result.user
+            GoogleSignInResult.SignedIn(
+                SignedInIdentity(
+                    user?.email, user?.displayName ?: google.displayName,
+                    isNewUser = result.additionalUserInfo?.isNewUser ?: true,
+                    hasPassword = user?.providerData?.any { it.providerId == EmailAuthProvider.PROVIDER_ID } == true,
+                ),
+            )
         } catch (e: GetCredentialCancellationException) {
             GoogleSignInResult.Cancelled
         } catch (e: GetCredentialException) {

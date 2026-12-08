@@ -9,8 +9,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** Who the identity provider says is signed in. */
-data class SignedInIdentity(val email: String?, val displayName: String?)
+/**
+ * Who the identity provider says is signed in. [isNewUser] is false when the Google account reached an
+ * account that already existed; [hasPassword] tells whether that account still signs in with a password.
+ */
+data class SignedInIdentity(val email: String?, val displayName: String?, val isNewUser: Boolean = true, val hasPassword: Boolean = false)
 
 /** How choosing a Google account ended. */
 sealed interface GoogleSignInResult {
@@ -34,8 +37,8 @@ sealed interface ProfileResult {
     data object Unavailable : ProfileResult
 }
 
-/** `GET /v1/profile` and `POST /v1/profile`. */
-class ProfileApi(private val api: ApiClient) {
+/** `GET /v1/profile` and `POST /v1/profile`; [language] is the one chosen on the device (BR-AUT-010). */
+class ProfileApi(private val api: ApiClient, private val language: () -> String? = { null }) {
     suspend fun get(): ProfileResult = read(api.get("/v1/profile"))
 
     suspend fun create(firstName: String, lastName: String, country: String, localCurrency: String): ProfileResult =
@@ -47,6 +50,7 @@ class ProfileApi(private val api: ApiClient) {
                     put("lastName", lastName)
                     put("country", country)
                     put("localCurrency", localCurrency)
+                    language()?.let { put("language", it) }
                 }.toString(),
             ),
         )
@@ -74,10 +78,14 @@ class ProfileApi(private val api: ApiClient) {
 
 /** Where a sign-in with Google stands (FR-AUT-015). */
 sealed interface SignInState {
-    data class SignedIn(val profile: Profile) : SignInState
+    /**
+     * [passwordReplaced]: Google took over a registration that was never verified and the identity
+     * provider removed its password; the user is told so (DEC-101, [AuthNotice.PASSWORD_REPLACED]).
+     */
+    data class SignedIn(val profile: Profile, val passwordReplaced: Boolean = false) : SignInState
 
     /** First sign-in: country and local currency are needed; the names from Google are proposed (BR-AUT-012). */
-    data class NeedsProfile(val firstName: String, val lastName: String) : SignInState
+    data class NeedsProfile(val firstName: String, val lastName: String, val passwordReplaced: Boolean = false) : SignInState
     data class Rejected(val ruleId: String, val field: String?) : SignInState
     data object Cancelled : SignInState
     data object NotConfigured : SignInState
@@ -101,8 +109,15 @@ class GoogleSignInFlow(private val profiles: ProfileApi, private val store: Auth
             is GoogleSignInResult.Failed -> SignInState.Unavailable
             is GoogleSignInResult.SignedIn -> when (val profile = profiles.get()) {
                 is ProfileResult.Found -> SignInState.SignedIn(profile.profile)
-                ProfileResult.Missing -> fromDevice(result.identity.email)
-                    ?: proposedNames(result.identity.displayName).let { (first, last) -> SignInState.NeedsProfile(first, last) }
+                ProfileResult.Missing -> {
+                    // An account that existed, has no profile and lost its password: an unverified registration.
+                    val replaced = !result.identity.isNewUser && !result.identity.hasPassword
+                    when (val done = fromDevice(result.identity.email)) {
+                        is SignInState.SignedIn -> done.copy(passwordReplaced = replaced)
+                        null -> proposedNames(result.identity.displayName).let { (first, last) -> SignInState.NeedsProfile(first, last, replaced) }
+                        else -> done
+                    }
+                }
                 is ProfileResult.Rejected -> SignInState.Rejected(profile.ruleId, profile.field)
                 ProfileResult.Unavailable -> SignInState.Unavailable
             }

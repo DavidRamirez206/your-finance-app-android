@@ -53,6 +53,13 @@ class FakePasswordAccounts : PasswordAccounts {
         return IdentityOutcome.OK
     }
 
+    /** What the identity provider's recovery page does with the link, with its password policy (DEC-102). */
+    fun resetPassword(email: String, newPassword: String): Boolean {
+        if (com.yourfinanceapp.rules.auth.Credentials.checkPassword(newPassword) is com.yourfinanceapp.rules.RuleResult.Rejected) return false
+        accounts[email.lowercase()] = accounts.getValue(email.lowercase()).copy(password = newPassword)
+        return true
+    }
+
     override suspend fun refreshVerified(): Boolean? = signedIn?.let { accounts.getValue(it).verified }
 
     override suspend fun changeEmail(newEmail: String): IdentityOutcome {
@@ -89,6 +96,7 @@ class PasswordAuthTest : DatabaseTest() {
     private val store = MemoryAuthStore()
     private var now = Instant.parse("2026-03-10T15:00:00Z")
     private var online = true
+    private val language = com.yourfinanceapp.app.settings.domain.AppLanguage()
     private lateinit var auth: PasswordAuth
     private lateinit var recovery: PasswordRecovery
 
@@ -106,7 +114,7 @@ class PasswordAuthTest : DatabaseTest() {
             override fun withZone(zone: java.time.ZoneId?) = this
             override fun instant() = now
         }
-        auth = PasswordAuth(identity, ProfileApi(ApiClient(OkHttpClient(), endpoint, { "token" }, clock)), store, movingClock) { online }
+        auth = PasswordAuth(identity, ProfileApi(ApiClient(OkHttpClient(), endpoint, { "token" }, clock)) { language.current }, store, movingClock) { online }
         recovery = PasswordRecovery(OkHttpClient(), endpoint) { online }
     }
 
@@ -236,14 +244,74 @@ class PasswordAuthTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-AUT-005-01 reset`() = runBlocking {
+        identity.accounts["ana@example.com"] = FakePasswordAccounts.Account("Secret123", verified = true)
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertTrue(recovery.request("ana@example.com"))
+        // She opens the link and sets the new password on the identity provider's page.
+        assertTrue(identity.resetPassword("ana@example.com", "NewPass2026"))
+        assertEquals(PasswordAuthState.WrongCredentials, auth.signIn("ana@example.com", "Secret123"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(profile))
+        assertTrue(auth.signIn("ana@example.com", "NewPass2026") is PasswordAuthState.SignedIn)
+    }
+
+    @Test
+    fun `AC-AUT-005-02 policy applies`() {
+        identity.accounts["ana@example.com"] = FakePasswordAccounts.Account("Secret123", verified = true)
+        assertEquals(false, identity.resetPassword("ana@example.com", "short1"))
+        assertEquals("Secret123", identity.accounts.getValue("ana@example.com").password)
+    }
+
+    @Test
+    fun `AC-AUT-011-02 before login`() = runBlocking {
+        val settings = com.yourfinanceapp.app.settings.domain.SettingsUseCases(db, com.yourfinanceapp.app.core.sync.Outbox(db.outbox()), clock, language, com.yourfinanceapp.app.categories.domain.DefaultCategoryNames { null })
+        // A fresh installation: the visitor switches to Spanish on the login.
+        assertTrue(settings.setLanguageBeforeSignIn("es") is com.yourfinanceapp.rules.RuleResult.Ok)
+        assertEquals("es", language.current)
+        assertEquals(0, db.outbox().count())
+        // Still Spanish after the app restarts.
+        val restarted = com.yourfinanceapp.app.settings.domain.AppLanguage()
+        com.yourfinanceapp.app.settings.domain.SettingsUseCases(db, com.yourfinanceapp.app.core.sync.Outbox(db.outbox()), clock, restarted, com.yourfinanceapp.app.categories.domain.DefaultCategoryNames { null }).restore()
+        assertEquals("es", restarted.current)
+        // The texts of the sign-in flows exist in Spanish.
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals("Tu cuenta ahora entra con Google; la contraseña anterior ya no sirve.", spanish(context).getString(AuthNotice.PASSWORD_REPLACED.text))
+        // Registering sends it as the language of the new profile.
+        auth.register(ana)
+        identity.accounts.getValue("ana@example.com").verified = true
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"profile_required"}"""))
+        server.enqueue(MockResponse().setResponseCode(201).setBody(profile))
+        auth.afterSignIn()
+        server.takeRequest()
+        assertEquals("es", Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject.getValue("language").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `AC-AUT-015-09 told that the password no longer works`() = runBlocking {
+        val google = GoogleSignInFlow(ProfileApi(ApiClient(OkHttpClient(), ApiEndpoint(server.url("/").toString().trimEnd('/')), { "google-token" }, clock)), store)
+        // On another phone: no registration data here; the account existed and lost its password.
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"profile_required"}"""))
+        val state = google.start { GoogleSignInResult.SignedIn(SignedInIdentity("ana@gmail.com", "Ana Pérez", isNewUser = false, hasPassword = false)) }
+        assertEquals(SignInState.NeedsProfile("Ana", "Pérez", passwordReplaced = true), state)
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals("Your account now signs in with Google; the previous password no longer works.", context.getString(AuthNotice.PASSWORD_REPLACED.text))
+        // A first Google sign-in, or a verified account that keeps its password, is not told anything.
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"profile_required"}"""))
+        assertEquals(false, (google.start { GoogleSignInResult.SignedIn(SignedInIdentity("luis@gmail.com", "Luis", isNewUser = true)) } as SignInState.NeedsProfile).passwordReplaced)
+        server.enqueue(MockResponse().setResponseCode(200).setBody(profile))
+        assertEquals(false, (google.start { GoogleSignInResult.SignedIn(SignedInIdentity("ana@example.com", "Ana", isNewUser = false, hasPassword = true)) } as SignInState.SignedIn).passwordReplaced)
+    }
+
+    @Test
     fun `AC-AUT-015-05 linking verifies an unverified registration`() = runBlocking {
         auth.register(ana.copy(email = "ana@gmail.com"))
         // She never verified; signing in with Google verifies the email, and the data kept here completes it.
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"profile_required"}"""))
         server.enqueue(MockResponse().setResponseCode(201).setBody(profile.replace("ana@example.com", "ana@gmail.com")))
         val google = GoogleSignInFlow(ProfileApi(ApiClient(OkHttpClient(), ApiEndpoint(server.url("/").toString().trimEnd('/')), { "google-token" }, clock)), store)
-        val state = google.start { GoogleSignInResult.SignedIn(SignedInIdentity("ana@gmail.com", "Ana Pérez")) }
+        val state = google.start { GoogleSignInResult.SignedIn(SignedInIdentity("ana@gmail.com", "Ana Pérez", isNewUser = false, hasPassword = false)) }
         assertEquals("ana.perez", (state as SignInState.SignedIn).profile.username)
+        assertTrue(state.passwordReplaced)
         server.takeRequest()
         val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
         assertEquals("CO", body.getValue("country").jsonPrimitive.content)

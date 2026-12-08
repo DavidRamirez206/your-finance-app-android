@@ -101,10 +101,22 @@ class ProfileEditorTest : DatabaseTest() {
 
     @Test
     fun `AC-AUT-009-01 old email until verified`() = runBlocking {
-        assertEquals(OnlineChange.Done, editor.changeEmail("ana.new@example.com"))
+        assertEquals(OnlineChange.Done, editor.changeEmail("ana.new@example.com", confirmed = true))
         assertEquals(listOf("ana.new@example.com"), identity.emailChangeLinks)
         assertEquals("ana@example.com", profile().email)
-        assertEquals(OnlineChange.Rejected("BR-AUT-001", "email"), editor.changeEmail("ana.new"))
+        assertEquals(OnlineChange.Rejected("BR-AUT-001", "email"), editor.changeEmail("ana.new", confirmed = true))
+    }
+
+    @Test
+    fun `AC-AUT-009-03 warned before every session ends`() = runBlocking {
+        // Nothing is sent until she accepts that every device will be signed out.
+        assertEquals(OnlineChange.ConfirmFirst(AuthNotice.EMAIL_CHANGE_SIGNS_OUT), editor.changeEmail("ana.new@example.com", confirmed = false))
+        assertEquals(emptyList<String>(), identity.emailChangeLinks)
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals("When you confirm the new email, you will be signed out on all your devices.", context.getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
+        assertEquals("Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos.", spanish(context).getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
+        assertEquals(OnlineChange.Done, editor.changeEmail("ana.new@example.com", confirmed = true))
+        assertEquals(listOf("ana.new@example.com"), identity.emailChangeLinks)
     }
 
     @Test
@@ -218,3 +230,7 @@ class ProfileEditorTest : DatabaseTest() {
         assertEquals(0, db.outbox().count())
     }
 }
+
+/** The app's texts in Spanish. */
+fun spanish(context: android.content.Context): android.content.Context =
+    context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag("es")) })

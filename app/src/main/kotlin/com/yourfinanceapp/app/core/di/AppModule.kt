@@ -133,12 +133,12 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun signIn(api: ApiClient, store: AuthDeviceStore): GoogleSignInFlow = GoogleSignInFlow(ProfileApi(api), store)
+    fun signIn(api: ApiClient, store: AuthDeviceStore, language: AppLanguage): GoogleSignInFlow = GoogleSignInFlow(ProfileApi(api) { language.current }, store)
 
     @Provides
     @Singleton
-    fun passwordAuth(@ApplicationContext context: Context, identity: FirebaseIdentity, api: ApiClient, store: AuthDeviceStore): PasswordAuth =
-        PasswordAuth(identity, ProfileApi(api), store, java.time.Clock.systemUTC()) { NetworkState.online(context) }
+    fun passwordAuth(@ApplicationContext context: Context, identity: FirebaseIdentity, api: ApiClient, store: AuthDeviceStore, language: AppLanguage): PasswordAuth =
+        PasswordAuth(identity, ProfileApi(api) { language.current }, store, java.time.Clock.systemUTC()) { NetworkState.online(context) }
 
     @Provides
     @Singleton
