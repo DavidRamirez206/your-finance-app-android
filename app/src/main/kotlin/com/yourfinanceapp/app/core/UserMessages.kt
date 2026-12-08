@@ -32,6 +32,19 @@ object UserMessages {
         "BR-SOC-006.text" to R.string.msg_soc_report_text,
         "BR-SOC-007.version" to R.string.msg_soc_terms_version,
         "BR-CPT-003.not_friend" to R.string.msg_cpt_not_friend,
+        "BR-SHR-001.not_owner" to R.string.msg_shr_not_owner,
+        "BR-SHR-001.self" to R.string.msg_shr_self,
+        "BR-SHR-001.already_member" to R.string.msg_shr_already_member,
+        "BR-SHR-001.already_invited" to R.string.msg_shr_already_invited,
+        "BR-SHR-001.not_pending" to R.string.msg_shr_invitation_answered,
+        "BR-SHR-001.not_found" to R.string.msg_shr_gone,
+        "BR-SHR-001.not_member" to R.string.msg_shr_not_member,
+        "BR-SHR-001.nobody" to R.string.msg_shr_nobody,
+        "BR-SHR-001.kind" to R.string.msg_shr_gone,
+        "BR-SHR-002.full" to R.string.msg_shr_full,
+        "BR-SHR-003.not_friend" to R.string.msg_shr_not_friend,
+        "BR-SHR-003.unavailable" to R.string.msg_soc_unavailable,
+        "BR-GRP-004.too_many_groups" to R.string.msg_grp_too_many,
     )
 
     /** Whether [ruleId] and [reason] have a text of their own (the tests check every reason the code can give). */

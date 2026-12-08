@@ -18,6 +18,10 @@ class UserMessagesTest {
         "BR-SOC-003" to "declined_recently", "BR-SOC-003" to "not_found", "BR-SOC-003" to "not_pending",
         "BR-SOC-005" to "self", "BR-SOC-005" to "not_found", "BR-SOC-006" to "self", "BR-SOC-006" to "not_found",
         "BR-SOC-006" to "reason", "BR-SOC-006" to "text", "BR-SOC-007" to "version", "BR-CPT-003" to "not_friend",
+        "BR-SHR-001" to "not_owner", "BR-SHR-001" to "self", "BR-SHR-001" to "already_member", "BR-SHR-001" to "already_invited",
+        "BR-SHR-001" to "not_pending", "BR-SHR-001" to "not_found", "BR-SHR-001" to "not_member", "BR-SHR-001" to "nobody",
+        "BR-SHR-001" to "kind", "BR-SHR-002" to "full", "BR-SHR-003" to "not_friend", "BR-SHR-003" to "unavailable",
+        "BR-GRP-004" to "too_many_groups",
     )
 
     @Test
@@ -28,7 +32,8 @@ class UserMessagesTest {
     @Test
     fun `BR-XCT-017 the code gives no social reason without a text`() {
         // Reasons written in the backend and rules sources next to this repository, when they are there.
-        val roots = listOf("../../your-finance-app/src/backend/src/main/kotlin/com/yourfinanceapp/backend/social", "../../your-finance-app/src/rules/src/main/kotlin/com/yourfinanceapp/rules/social")
+        val roots = listOf("backend/social", "backend/sharing", "rules/social", "rules/sharing")
+            .map { "../../your-finance-app/src/${it.substringBefore('/')}/src/main/kotlin/com/yourfinanceapp/${it.substringBefore('/')}/${it.substringAfter('/')}" }
             .map(::File).filter { it.isDirectory }
         val found = roots.flatMap { root -> root.walk().filter { it.extension == "kt" }.flatMap { file ->
             Regex("""(?:refused|rejected)\("(BR-[A-Z]{3}-\d{3})", "([a-z_]+)"""").findAll(file.readText()).map { it.groupValues[1] to it.groupValues[2] }.toList()

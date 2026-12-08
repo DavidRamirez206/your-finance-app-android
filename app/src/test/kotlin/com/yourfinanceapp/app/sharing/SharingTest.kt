@@ -1,0 +1,171 @@
+package com.yourfinanceapp.app.sharing
+
+import com.yourfinanceapp.app.core.db.FriendEntity
+import com.yourfinanceapp.app.core.db.ProfileEntity
+import com.yourfinanceapp.app.core.net.ApiClient
+import com.yourfinanceapp.app.core.net.ApiEndpoint
+import com.yourfinanceapp.app.core.sync.ChangeDownloader
+import com.yourfinanceapp.app.core.sync.ChangeFeedApi
+import com.yourfinanceapp.app.core.sync.ChangePage
+import com.yourfinanceapp.app.core.sync.RemoteChange
+import com.yourfinanceapp.app.core.sync.RemoteTombstone
+import com.yourfinanceapp.app.sharing.data.HttpSharingApi
+import com.yourfinanceapp.app.sharing.data.SharingApi
+import com.yourfinanceapp.app.sharing.domain.SharingUseCases
+import com.yourfinanceapp.app.social.data.SocialAnswer
+import com.yourfinanceapp.app.support.DatabaseTest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The sharing data layer (SHR, ADR-0030): what the feed brings, what is sent, and what is refused offline. */
+class SharingTest : DatabaseTest() {
+    private class Feed : ChangeFeedApi {
+        val rows = mutableListOf<RemoteChange>()
+        val gone = mutableListOf<RemoteTombstone>()
+
+        override suspend fun changes(since: Long): ChangePage {
+            val versions = (rows.map { it.version } + gone.map { it.version }).filter { it > since }.sorted()
+            return ChangePage(rows.filter { it.version > since }, gone.filter { it.version > since }, versions.lastOrNull() ?: since, false)
+        }
+
+        fun row(table: String, version: Long, json: String) {
+            rows += RemoteChange(table, version, Json.parseToJsonElement(json).jsonObject)
+        }
+    }
+
+    private class FakeSharing : SharingApi {
+        val calls = mutableListOf<String>()
+
+        private fun <T> answer(call: String, value: T): SocialAnswer<T> {
+            calls += call
+            return SocialAnswer.Done(value)
+        }
+
+        override suspend fun invite(kind: String, thingId: String, userIds: List<String>) = answer("invite $kind $thingId $userIds", userIds.map { "i-$it" })
+        override suspend fun answer(invitationId: String, accept: Boolean) = answer("answer $invitationId $accept", Unit)
+        override suspend fun cancel(invitationId: String) = answer("cancel $invitationId", Unit)
+        override suspend fun leave(kind: String, thingId: String) = answer("leave $kind $thingId", Unit)
+        override suspend fun remove(kind: String, thingId: String, userId: String) = answer("remove $kind $thingId $userId", Unit)
+    }
+
+    private val feed = Feed()
+    private val api = FakeSharing()
+    private val downloader by lazy { ChangeDownloader(db, feed) }
+    private var online = true
+    private val sharing by lazy { SharingUseCases(db, api, { online }) { downloader.download() } }
+
+    private fun person(id: String, first: String) =
+        """{"id":"$id","username":"${first.lowercase()}.x","first_name":"$first","last_name":"Gómez","profile_icon":"avatar_fox","profile_photo_version":null}"""
+
+    private fun member(version: Long, id: String, user: String, first: String, role: String, joined: String) = feed.row(
+        "membership", version,
+        """{"id":"$id","kind":"list","thing_id":"l-party","user_id":"$user","role":"$role","joined_at":"$joined","version":$version,"member":${person(user, first)}}""",
+    )
+
+    private suspend fun meOwningParty() {
+        db.profile().upsert(ProfileEntity(userId = "me", username = "ana.x", firstName = "Ana", lastName = "Pérez", email = "a@x.co", country = "CO", profileIcon = "avatar_fox", photoVersion = null))
+        member(1, "m-me", "me", "Ana", "owner", "2026-03-01T10:00:00Z")
+        assertTrue(downloader.download())
+    }
+
+    private suspend fun friend(id: String) = db.social().upsertFriend(
+        FriendEntity(friendshipId = "f-$id", userId = id, username = "$id.x", firstName = id, lastName = "G", profileIcon = "avatar_fox", photoVersion = null, since = 0),
+    )
+
+    @Test
+    fun `ADR-0030 members and invitations come from the change feed`() = runBlocking {
+        member(1, "m-1", "u-ana", "Ana", "owner", "2026-03-01T10:00:00Z")
+        member(2, "m-2", "u-luis", "Luis", "member", "2026-03-02T10:00:00Z")
+        feed.row(
+            "invitation", 3,
+            """{"id":"i-1","kind":"group","thing_id":"g-home","inviter_id":"u-marta","invitee_id":"me","state":"pending","created_at":"2026-03-03T10:00:00Z","answered_at":null,"version":3,"thing_name":"Home","other":${person("u-marta", "Marta")}}""",
+        )
+        assertTrue(downloader.download())
+        assertEquals(listOf("Ana", "Luis"), sharing.members("list", "l-party").first().map { it.firstName })
+        val received = sharing.received().first().single()
+        assertEquals("Home" to "Marta", received.thingName to received.otherFirstName)
+        // Leaving the list: its members go from the device with it.
+        feed.gone += RemoteTombstone("shopping_list", "l-party", 4)
+        feed.gone += RemoteTombstone("invitation", "i-1", 5)
+        assertTrue(downloader.download())
+        assertTrue(sharing.members("list", "l-party").first().isEmpty())
+        assertTrue(sharing.received().first().isEmpty())
+    }
+
+    @Test
+    fun `AC-SHR-001-01 only friends are invited`() = runBlocking {
+        meOwningParty()
+        friend("u-luis")
+        val refused = sharing.invite("list", "l-party", listOf("u-luis", "u-marta")) as SocialAnswer.Refused
+        assertEquals("BR-SHR-003" to "not_friend", refused.ruleId to refused.reason)
+        assertTrue(api.calls.isEmpty())
+        assertTrue(sharing.invite("list", "l-party", listOf("u-luis")) is SocialAnswer.Done)
+        assertEquals(listOf("invite list l-party [u-luis]"), api.calls)
+    }
+
+    @Test
+    fun `AC-SHR-001-02 ten people at most`() = runBlocking {
+        meOwningParty()
+        (2L..8L).forEach { member(it, "m-$it", "u-$it", "P$it", "member", "2026-03-0${it}T10:00:00Z") }
+        (9L..10L).forEach {
+            feed.row(
+                "invitation", it,
+                """{"id":"i-$it","kind":"list","thing_id":"l-party","inviter_id":"me","invitee_id":"u-$it","state":"pending","created_at":"2026-03-10T10:00:00Z","answered_at":null,"version":$it,"thing_name":"Party","other":${person("u-$it", "P$it")}}""",
+            )
+        }
+        assertTrue(downloader.download())
+        friend("u-new")
+        val refused = sharing.invite("list", "l-party", listOf("u-new")) as SocialAnswer.Refused
+        assertEquals("BR-SHR-002" to "full", refused.ruleId to refused.reason)
+    }
+
+    @Test
+    fun `AC-SHR-001-04 blocked users are not invited`() = runBlocking {
+        meOwningParty()
+        friend("u-luis")
+        db.social().upsertBlocked(
+            com.yourfinanceapp.app.core.db.BlockedUserEntity(blockId = "b-1", userId = "u-luis", username = "luis.x", firstName = "Luis", lastName = "G", profileIcon = "avatar_fox", photoVersion = null),
+        )
+        assertEquals("unavailable", (sharing.invite("list", "l-party", listOf("u-luis")) as SocialAnswer.Refused).reason)
+    }
+
+    @Test
+    fun `BR-XCT-009 offline, sharing actions are refused and nothing is sent`() = runBlocking {
+        meOwningParty()
+        friend("u-luis")
+        online = false
+        assertEquals(SocialAnswer.Offline, sharing.invite("list", "l-party", listOf("u-luis")))
+        assertEquals(SocialAnswer.Offline, sharing.accept("i-1"))
+        assertEquals(SocialAnswer.Offline, sharing.decline("i-1"))
+        assertEquals(SocialAnswer.Offline, sharing.cancel("i-1"))
+        assertEquals(SocialAnswer.Offline, sharing.leave("list", "l-party"))
+        assertEquals(SocialAnswer.Offline, sharing.remove("list", "l-party", "u-luis"))
+        assertTrue(api.calls.isEmpty())
+        // What is shared stays readable.
+        assertEquals(listOf("Ana"), sharing.members("list", "l-party").first().map { it.firstName })
+    }
+
+    @Test
+    fun `FR-SHR-002 the server's refusal reaches the app as rule and reason`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(201).setBody("""{"ids":["i-9"]}"""))
+        server.enqueue(MockResponse().setResponseCode(422).setBody("""{"ruleId":"BR-SHR-001","messageKey":"error.br_shr_001.not_pending"}"""))
+        server.enqueue(MockResponse().setResponseCode(500))
+        val http = HttpSharingApi(ApiClient(OkHttpClient(), ApiEndpoint(server.url("/").toString().trimEnd('/')), { "token-1" }, clock))
+        assertEquals(SocialAnswer.Done(listOf("i-9")), http.invite("list", "l-party", listOf("u-luis")))
+        val sent = server.takeRequest()
+        assertEquals("/v1/invitations", sent.path)
+        assertEquals("""{"kind":"list","thingId":"l-party","userIds":["u-luis"]}""", sent.body.readUtf8())
+        assertEquals(SocialAnswer.Refused("BR-SHR-001", "not_pending"), http.answer("i-9", accept = true))
+        assertEquals(SocialAnswer.NoConnection, http.leave("list", "l-party"))
+        server.shutdown()
+    }
+}

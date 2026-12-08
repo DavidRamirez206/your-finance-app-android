@@ -35,4 +35,22 @@
     <string name="msg_soc_unblocked">Unblocked. You are not friends again until a new request is accepted.</string>
     <string name="msg_soc_reported">Report sent. Thank you; the person is not told who reported them.</string>
     <string name="msg_soc_terms_accepted">Terms of use accepted.</string>
+    <!-- Sharing (SHR) -->
+    <string name="msg_shr_invited">Invitation sent. Your friends will see it right away.</string>
+    <string name="msg_shr_accepted">You joined. It now appears with your shared things.</string>
+    <string name="msg_shr_declined">Invitation declined.</string>
+    <string name="msg_shr_cancelled">Invitation cancelled.</string>
+    <string name="msg_shr_left">You left. What you added stays for the others.</string>
+    <string name="msg_shr_removed">Member removed. What they added stays.</string>
+    <string name="msg_shr_not_owner">Only the owner can do this.</string>
+    <string name="msg_shr_self">You are already part of it.</string>
+    <string name="msg_shr_already_member">This person is already a member.</string>
+    <string name="msg_shr_already_invited">This person already has an invitation waiting.</string>
+    <string name="msg_shr_invitation_answered">This invitation was already answered or cancelled.</string>
+    <string name="msg_shr_gone">This is no longer available.</string>
+    <string name="msg_shr_not_member">This person is no longer a member.</string>
+    <string name="msg_shr_nobody">Choose at least one friend to invite.</string>
+    <string name="msg_shr_full">There is no room: at most 10 people, counting pending invitations.</string>
+    <string name="msg_shr_not_friend">You can only invite your friends.</string>
+    <string name="msg_grp_too_many">You can be in at most 5 groups. Leave one to join this one.</string>
 </resources>

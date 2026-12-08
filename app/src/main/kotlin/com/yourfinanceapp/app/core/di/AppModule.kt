@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.core.di
 
 import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
+import com.yourfinanceapp.app.sharing.data.HttpSharingApi
+import com.yourfinanceapp.app.sharing.domain.SharingUseCases
 import com.yourfinanceapp.app.social.data.HttpSocialApi
 import com.yourfinanceapp.app.social.domain.SocialUseCases
 import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
@@ -204,6 +206,11 @@ object AppModule {
     @Singleton
     fun social(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SocialUseCases =
         SocialUseCases(db, HttpSocialApi(api), { NetworkState.online(context) }) { downloader.download() }
+
+    @Provides
+    @Singleton
+    fun sharing(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SharingUseCases =
+        SharingUseCases(db, HttpSharingApi(api), { NetworkState.online(context) }) { downloader.download() }
 
     @Provides
     @Singleton
