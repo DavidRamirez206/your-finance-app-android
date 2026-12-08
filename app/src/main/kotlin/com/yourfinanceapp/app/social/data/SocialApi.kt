@@ -37,6 +37,10 @@ sealed interface SocialAnswer<out T> {
 
     data class Refused(val ruleId: String, val reason: String) : SocialAnswer<Nothing>
 
+    /** The device was offline: nothing was sent or kept for later, and the user is told a connection is needed (BR-XCT-009). */
+    data object Offline : SocialAnswer<Nothing>
+
+    /** The call was made but no usable answer came back: nothing changed, the user can try again. */
     data object NoConnection : SocialAnswer<Nothing>
 }
 

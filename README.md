@@ -94,7 +94,7 @@ configuration). Release builds refuse it and cannot change the address at run ti
 | Package `com.yourfinanceapp.app.` | Contents |
 |---|---|
 | `core.db` | Room database (the source of truth of the app), entities, DAOs, the key of the encrypted database |
-| `core.sync` | Outbox, upload of commands one at a time, download of the change feed, discarding rejected changes, the sync worker |
+| `core.sync` | Outbox, upload of commands one at a time, download of the change feed, discarding rejected changes, the sync worker; it runs when the app comes to the foreground, on a change notice from the server, after every local change and every 12 hours as a safety net, never by polling (FR-XCT-012, ADR-0029) |
 | `core.net` | Address of the backend and authenticated calls |
 | `auth` | Session (Firebase Authentication): registration with email and password and its verification (resends limited on the device), sign in with a password or with Google, password recovery through the backend, profile edits (names, username, email, country, icon), the profile photo (placed in the circle, 512 × 512 WebP) and signing out (FR-AUT-001 to FR-AUT-015) |
 | `core.time` | Device clock corrected by the offset to the server clock |

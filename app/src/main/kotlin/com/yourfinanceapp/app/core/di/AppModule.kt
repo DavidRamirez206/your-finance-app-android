@@ -202,8 +202,8 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun social(db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SocialUseCases =
-        SocialUseCases(db, HttpSocialApi(api)) { downloader.download() }
+    fun social(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SocialUseCases =
+        SocialUseCases(db, HttpSocialApi(api), { NetworkState.online(context) }) { downloader.download() }
 
     @Provides
     @Singleton
