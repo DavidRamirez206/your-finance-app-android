@@ -31,6 +31,10 @@ Firebase project and is not in the repository:
    (`./gradlew :app:signingReport` prints the one of the debug keystore) and download the file again:
    only then does it contain the OAuth client the app needs.
 
+3. For registration with email and password: Authentication → Sign-in method → enable Email/Password.
+   In Authentication → Settings → Password policy, require at least 8 characters and a number, so the
+   page where a recovered password is set applies the same rule as the app (BR-AUT-004).
+
 Without the file the app still builds and the tests run; signing in answers that it is not
 configured. The same happens with a file downloaded before Google was enabled.
 
@@ -92,7 +96,7 @@ configuration). Release builds refuse it and cannot change the address at run ti
 | `core.db` | Room database (the source of truth of the app), entities, DAOs, the key of the encrypted database |
 | `core.sync` | Outbox, upload of commands one at a time, download of the change feed, discarding rejected changes, the sync worker |
 | `core.net` | Address of the backend and authenticated calls |
-| `auth` | Session (Firebase Authentication), sign in with Google, completing the registration |
+| `auth` | Session (Firebase Authentication): registration with email and password and its verification (resends limited on the device), sign in with a password or with Google, password recovery through the backend, profile edits (names, username, email, country, icon), the profile photo (placed in the circle, 512 × 512 WebP) and signing out (FR-AUT-001 to FR-AUT-015) |
 | `core.time` | Device clock corrected by the offset to the server clock |
 | `core.di` | Dependency graph |
 | `accounts.domain` | Create, update and delete accounts |
