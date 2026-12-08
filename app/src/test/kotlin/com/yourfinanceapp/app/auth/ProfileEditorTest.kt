@@ -10,6 +10,8 @@ import com.yourfinanceapp.app.core.sync.RemoteChange
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.support.DatabaseTest
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.auth.Headers
+import com.yourfinanceapp.rules.auth.WebpSamples
 import com.yourfinanceapp.rules.auth.Square
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -38,11 +40,9 @@ class ProfileEditorTest : DatabaseTest() {
     private val ana = ProfileEntity(userId = "u-1", username = "ana.perez", firstName = "Ana", lastName = "Pérez", email = "ana@example.com", country = "CO", profileIcon = "avatar_fox", photoVersion = null, version = 5)
 
     /** A landscape photo of 4000 × 3000 pixels, picked from the gallery. */
-    private val jpegHeader = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE1.toByte()) + ByteArray(28)
-    private val heicHeader = ByteArray(4) + "ftypheic".toByteArray() + ByteArray(20)
-    private val beach = PhotoSource("image/jpeg", 3_000_000, 4000, 3000, jpegHeader)
+    private val beach = PhotoSource("image/jpeg", 3_000_000, 4000, 3000, Headers.jpeg)
     private var encoded: Square? = null
-    private val encoder = PhotoEncoder { square -> encoded = square; ByteArray(40_000) { 1 } }
+    private val encoder = PhotoEncoder { square -> encoded = square; EncodedPhoto.Done(WebpSamples.stored()) }
 
     @Before
     fun start() {
@@ -176,6 +176,19 @@ class ProfileEditorTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-AUT-014-12 a new photo never shows the old one from a cache - the key carries the version`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"photoVersion":2}"""))
+        editor.setPhoto(beach, 0, 0, encoder)
+        val first = PhotoCache.key("u-1", profile().photoVersion)
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"photoVersion":3}"""))
+        editor.setPhoto(beach, 0, 0, encoder)
+        val second = PhotoCache.key("u-1", profile().photoVersion)
+        assertEquals("profile-photo:u-1:v2", first)
+        assertEquals("profile-photo:u-1:v3", second)
+        assertNull(PhotoCache.key("u-1", null))
+    }
+
+    @Test
     fun `AC-AUT-014-02 remove the photo`() = runBlocking {
         db.profile().upsert(ana.copy(photoVersion = 2))
         server.enqueue(MockResponse().setResponseCode(204))
@@ -204,10 +217,57 @@ class ProfileEditorTest : DatabaseTest() {
 
     @Test
     fun `DEC-099 HEIC only from Android 9`() {
-        val heic = beach.copy(mimeType = "image/heic", header = heicHeader)
+        val heic = beach.copy(mimeType = "image/heic", header = Headers.heic)
         assertTrue(editor.checkPhoto(heic) is RuleResult.Ok)
         val old = ProfileEditor(db, Outbox(db.outbox()), clock, ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock), identity, { true }, 27)
-        assertEquals("format", (old.checkPhoto(heic) as RuleResult.Rejected).violation.detail)
+        // AC-AUT-014-08: a message of its own, not a general error.
+        assertEquals("unsupported_device", (old.checkPhoto(heic) as RuleResult.Rejected).violation.detail)
+        assertEquals("format", (editor.checkPhoto(beach.copy(header = Headers.ftyp("mif1", "avif"))) as RuleResult.Rejected).violation.detail)
+    }
+
+    @Test
+    fun `AC-AUT-014-07 the picker's type is not trusted - a PNG called JPEG is a picture, a page called JPEG is not`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"photoVersion":1}"""))
+        assertEquals(OnlineChange.Done, editor.setPhoto(beach.copy(mimeType = "image/jpeg", header = Headers.png), 0, 0, encoder))
+        val page = beach.copy(header = "<html><script>alert(1)</script>".toByteArray())
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "content"), editor.setPhoto(page, 0, 0, encoder))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `AC-AUT-014-10 an image that declares too many pixels is refused before it is decoded`() = runBlocking {
+        val giant = PhotoSource("image/png", 69, 30_000, 30_000, Headers.png)
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "pixels"), editor.setPhoto(giant, 0, 0, encoder))
+        assertNull(encoded)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `AC-AUT-014-13 a photo that cannot be made light enough, or read, says so and nothing is sent`() = runBlocking {
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "compression"), editor.setPhoto(beach, 0, 0) { EncodedPhoto.Refused("compression") })
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "format"), editor.setPhoto(beach, 0, 0) { EncodedPhoto.Refused("format") })
+        // An encoder that would send metadata or something that is not the stored form is stopped on the device.
+        val withExif = WebpSamples.vp8x(512, 512, 0, WebpSamples.chunk("EXIF", "GPS".toByteArray()))
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "metadata"), editor.setPhoto(beach, 0, 0) { EncodedPhoto.Done(withExif) })
+        assertEquals(OnlineChange.Failed, editor.setPhoto(beach, 0, 0) { error("decoder broke") })
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `AC-AUT-014-11 the server's reason for refusing a photo reaches the user`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(422).setBody("""{"ruleId":"BR-AUT-011","messageKey":"error.br_aut_011.animated"}"""))
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "animated"), editor.setPhoto(beach, 0, 0, encoder))
+        server.enqueue(MockResponse().setResponseCode(422).setBody("not json"))
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "format"), editor.setPhoto(beach, 0, 0, encoder))
+        server.enqueue(MockResponse().setResponseCode(413))
+        assertEquals(OnlineChange.Rejected("BR-AUT-011", "size"), editor.setPhoto(beach, 0, 0, encoder))
+        server.enqueue(MockResponse().setResponseCode(500))
+        assertEquals(OnlineChange.Failed, editor.setPhoto(beach, 0, 0, encoder))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("no version"))
+        assertEquals(OnlineChange.Done, editor.setPhoto(beach, 0, 0, encoder))
+        assertNull(profile().photoVersion)
+        server.enqueue(MockResponse().setResponseCode(500))
+        assertEquals(OnlineChange.Failed, editor.removePhoto())
     }
 
     @Test
@@ -230,12 +290,6 @@ class ProfileEditorTest : DatabaseTest() {
         assertEquals(2, db.outbox().count())
         assertEquals(SignOutResult.SignedOut, signOut.request(confirmed = true))
         assertEquals(0, db.outbox().count())
-    }
-
-    @Test
-    fun `DEC-132 a file only named as a picture is refused and nothing is sent`() = runBlocking {
-        val page = beach.copy(header = "<html><script>alert(1)</script>".toByteArray())
-        assertEquals(OnlineChange.Rejected("BR-AUT-011", "content"), editor.setPhoto(page, 0, 0, encoder))
     }
 
 }

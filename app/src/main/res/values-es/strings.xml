@@ -78,6 +78,10 @@
     <string name="msg_rule_aut_007">El nombre de usuario tiene de 3 a 30 caracteres: letras minúsculas, números, puntos o guiones bajos, y nadie más puede tenerlo.</string>
     <string name="msg_rule_xct_020_line_break">Un nombre va en una sola línea. Quita el salto de línea.</string>
     <string name="msg_rule_xct_020_invisible">El nombre tiene caracteres ocultos que lo harían parecer otro. Escríbelo de nuevo.</string>
+    <string name="msg_rule_aut_011_size">La foto pesa demasiado. Elige una de máximo 10 MB.</string>
+    <string name="msg_rule_aut_011_pixels">La imagen es demasiado grande para abrirla. Elige una más pequeña.</string>
+    <string name="msg_rule_aut_011_compression">No se pudo reducir la foto lo suficiente. Elige otra.</string>
+    <string name="msg_rule_aut_011_unsupported_device">Este formato no es compatible con tu teléfono. Elige una foto JPEG, PNG o WebP.</string>
     <string name="msg_rule_aut_011_content">Ese archivo no es una imagen. Elige una foto JPEG, PNG, WebP o HEIC.</string>
     <string name="msg_rule_xct_018">El texto no puede contener código ni etiquetas web. Quítalas e inténtalo de nuevo.</string>
     <string name="msg_rule_aut_011">No se pudo usar la foto. Elige una imagen JPEG, PNG, WebP o HEIC de máximo 10 MB.</string>

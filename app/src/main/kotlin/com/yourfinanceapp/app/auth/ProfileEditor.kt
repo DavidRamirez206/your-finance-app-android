@@ -36,7 +36,23 @@ class PhotoSource(val mimeType: String?, val sizeBytes: Long, val width: Int, va
 
 /** Crops the chosen square, reduces it to 512 × 512 and encodes it as WebP of at most 1 MB (ADR-0020). */
 fun interface PhotoEncoder {
-    suspend fun encode(square: Square): ByteArray?
+    suspend fun encode(square: Square): EncodedPhoto
+}
+
+/**
+ * DEC-134: each user has one photo that is overwritten, so whatever keeps a copy (the image cache of the
+ * screens, the disk) must tell the new one from the old: the key carries the photo's version, which changes
+ * with every upload and reaches every device in the change feed. No version, no photo, no key.
+ */
+object PhotoCache {
+    fun key(userId: String, photoVersion: Int?): String? = photoVersion?.let { "profile-photo:$userId:v$it" }
+}
+
+/** How encoding the photo ended; [Refused.reason] is a reason of BR-AUT-011 (format, pixels, compression). */
+sealed interface EncodedPhoto {
+    class Done(val webp: ByteArray) : EncodedPhoto
+
+    data class Refused(val reason: String) : EncodedPhoto
 }
 
 /** How an online profile change ended. */
@@ -140,14 +156,22 @@ class ProfileEditor(
     fun photoChangesAvailable(): Boolean = isOnline()
 
     /** BR-AUT-011: whether the picked image can be used, before it is placed in the circle. */
-    fun checkPhoto(source: PhotoSource): RuleResult<Unit> = ProfilePhotos.checkSource(source.mimeType, source.sizeBytes, sdk, source.header)
+    fun checkPhoto(source: PhotoSource): RuleResult<Unit> = when (val content = ProfilePhotos.checkSource(source.sizeBytes, sdk, source.header)) {
+        is RuleResult.Rejected -> content
+        is RuleResult.Ok -> ProfilePhotos.checkPixels(source.width, source.height)
+    }
 
     /** FR-AUT-014, DEC-100: [left] and [top] are where the user left the photo in the circle. */
     suspend fun setPhoto(source: PhotoSource, left: Int, top: Int, encoder: PhotoEncoder): OnlineChange = guardedSuspend("profile.photo", OnlineChange.Failed) {
         val checked = checkPhoto(source)
         if (checked is RuleResult.Rejected) return@guardedSuspend OnlineChange.Rejected(checked.violation.ruleId, checked.violation.detail)
         if (!isOnline()) return@guardedSuspend OnlineChange.Offline
-        val bytes = encoder.encode(ProfilePhotos.crop(source.width, source.height, left, top)) ?: return@guardedSuspend OnlineChange.Rejected("BR-AUT-011", "format")
+        val bytes = when (val encoded = encoder.encode(ProfilePhotos.crop(source.width, source.height, left, top))) {
+            is EncodedPhoto.Refused -> return@guardedSuspend OnlineChange.Rejected("BR-AUT-011", encoded.reason)
+            is EncodedPhoto.Done -> encoded.webp
+        }
+        // The same check the server makes: nothing that would be refused there is sent.
+        (ProfilePhotos.checkStored(bytes) as? RuleResult.Rejected)?.let { return@guardedSuspend OnlineChange.Rejected("BR-AUT-011", it.violation.detail) }
         val answer = api.put("/v1/profile/photo", bytes, "image/webp")
         return@guardedSuspend when (answer.code) {
             200 -> {
@@ -155,7 +179,12 @@ class ProfileEditor(
                 db.profile().get()?.let { db.profile().upsert(it.copy(photoVersion = version)) }
                 OnlineChange.Done
             }
-            413, 422 -> OnlineChange.Rejected("BR-AUT-011", "size")
+            413 -> OnlineChange.Rejected("BR-AUT-011", "size")
+            // The server says why: the reason is the last part of its message key.
+            422 -> OnlineChange.Rejected(
+                "BR-AUT-011",
+                runCatching { Json.parseToJsonElement(answer.body).jsonObject.getValue("messageKey").jsonPrimitive.content.substringAfterLast('.') }.getOrDefault("format"),
+            )
             ApiAnswer.NETWORK -> OnlineChange.Offline
             else -> OnlineChange.Failed
         }

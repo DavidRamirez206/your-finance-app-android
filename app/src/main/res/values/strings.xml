@@ -79,6 +79,10 @@
     <string name="msg_rule_aut_007">The username has 3 to 30 characters: lowercase letters, digits, dots or underscores, and nobody else can have it.</string>
     <string name="msg_rule_xct_020_line_break">A name fits on one line. Remove the line break.</string>
     <string name="msg_rule_xct_020_invisible">The name has hidden characters that would make it look like another one. Type it again.</string>
+    <string name="msg_rule_aut_011_size">The photo is too heavy. Choose one of at most 10 MB.</string>
+    <string name="msg_rule_aut_011_pixels">The image is too large to open. Choose a smaller one.</string>
+    <string name="msg_rule_aut_011_compression">The photo could not be made light enough. Choose another one.</string>
+    <string name="msg_rule_aut_011_unsupported_device">This format is not supported on your phone. Choose a JPEG, PNG or WebP photo.</string>
     <string name="msg_rule_aut_011_content">That file is not an image. Choose a JPEG, PNG, WebP or HEIC photo.</string>
     <string name="msg_rule_xct_018">The text cannot contain code or web tags. Remove them and try again.</string>
     <string name="msg_rule_aut_011">The photo could not be used. Choose a JPEG, PNG, WebP or HEIC image of at most 10 MB.</string>
