@@ -54,6 +54,12 @@ import com.yourfinanceapp.app.settings.data.PlatformBiometricSupport
 import com.yourfinanceapp.app.settings.domain.AccountDeletion
 import com.yourfinanceapp.app.settings.domain.HttpDeletionApi
 import com.yourfinanceapp.app.core.net.NetworkState
+import com.yourfinanceapp.app.auth.AuthDeviceStore
+import com.yourfinanceapp.app.auth.PasswordAuth
+import com.yourfinanceapp.app.auth.PasswordRecovery
+import com.yourfinanceapp.app.auth.ProfileEditor
+import com.yourfinanceapp.app.auth.SharedPreferencesAuthStore
+import com.yourfinanceapp.app.auth.SignOut
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -122,7 +128,31 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun signIn(api: ApiClient): GoogleSignInFlow = GoogleSignInFlow(ProfileApi(api))
+    fun authStore(@ApplicationContext context: Context): AuthDeviceStore =
+        SharedPreferencesAuthStore(context.getSharedPreferences(SharedPreferencesAuthStore.FILE, Context.MODE_PRIVATE))
+
+    @Provides
+    @Singleton
+    fun signIn(api: ApiClient, store: AuthDeviceStore): GoogleSignInFlow = GoogleSignInFlow(ProfileApi(api), store)
+
+    @Provides
+    @Singleton
+    fun passwordAuth(@ApplicationContext context: Context, identity: FirebaseIdentity, api: ApiClient, store: AuthDeviceStore): PasswordAuth =
+        PasswordAuth(identity, ProfileApi(api), store, java.time.Clock.systemUTC()) { NetworkState.online(context) }
+
+    @Provides
+    @Singleton
+    fun passwordRecovery(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint): PasswordRecovery =
+        PasswordRecovery(client, endpoint) { NetworkState.online(context) }
+
+    @Provides
+    @Singleton
+    fun profileEditor(@ApplicationContext context: Context, db: AppDatabase, outbox: Outbox, clock: ServerClock, api: ApiClient, identity: FirebaseIdentity): ProfileEditor =
+        ProfileEditor(db, outbox, clock, api, identity, { NetworkState.online(context) }, android.os.Build.VERSION.SDK_INT)
+
+    @Provides
+    @Singleton
+    fun signOut(db: AppDatabase, identity: FirebaseIdentity): SignOut = SignOut(db) { identity.signOut() }
 
     @Provides
     @Singleton

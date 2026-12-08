@@ -11,7 +11,8 @@ import com.yourfinanceapp.app.core.net.ApiClient
 enum class DeletionScope(val code: String) { DATA("data"), PROFILE("profile") }
 
 /** The outcome of signing in again just before deleting (BR-SET-008, DEC-094). */
-enum class SignInAgain { OK, WRONG_PASSWORD, CANCELLED }
+/** OTHER_ACCOUNT: a Google user chose a Google account that is not theirs (BR-AUT-016). */
+enum class SignInAgain { OK, WRONG_PASSWORD, CANCELLED, OTHER_ACCOUNT }
 
 sealed interface DeletionResult {
     data object Done : DeletionResult

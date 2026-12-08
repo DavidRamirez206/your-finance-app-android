@@ -247,6 +247,13 @@ interface CounterpartyDao {
 }
 
 @Dao
+interface ProfileDao {
+    @Query("select * from profile where id = 0") suspend fun get(): ProfileEntity?
+    @Query("select * from profile where id = 0") fun observe(): Flow<ProfileEntity?>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(profile: ProfileEntity)
+}
+
+@Dao
 interface PreferencesDao {
     @Query("select * from preferences where id = 0") suspend fun get(): PreferencesEntity?
     @Query("select * from preferences where id = 0") fun observe(): Flow<PreferencesEntity?>

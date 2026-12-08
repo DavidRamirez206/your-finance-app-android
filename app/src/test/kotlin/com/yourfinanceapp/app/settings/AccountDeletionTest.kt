@@ -94,6 +94,20 @@ class AccountDeletionTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-AUT-015-07 deleting the profile authenticates with Google again`() {
+        data()
+        // Another Google account, or cancelling the chooser: nothing is asked of the server.
+        assertEquals(DeletionResult.NotSignedInAgain(SignInAgain.OTHER_ACCOUNT), delete(DeletionScope.PROFILE, SignInAgain.OTHER_ACCOUNT))
+        assertEquals(DeletionResult.NotSignedInAgain(SignInAgain.CANCELLED), delete(DeletionScope.PROFILE, SignInAgain.CANCELLED))
+        assertEquals(emptyList(), calls)
+        assertTrue(outbox().isNotEmpty())
+        // The same Google account: the profile goes.
+        assertEquals(DeletionResult.Done, delete(DeletionScope.PROFILE, SignInAgain.OK))
+        assertEquals(listOf(DeletionScope.PROFILE), calls)
+        assertTrue(signedOut)
+    }
+
+    @Test
     fun `BR-SET-008 connection required and a fresh sign-in`() {
         data()
         online = false

@@ -91,7 +91,7 @@ sealed interface SignInState {
  * email, is entered directly (BR-AUT-013); otherwise the account is created once the user gives country
  * and local currency (BR-AUT-012).
  */
-class GoogleSignInFlow(private val profiles: ProfileApi) {
+class GoogleSignInFlow(private val profiles: ProfileApi, private val store: AuthDeviceStore? = null) {
 
     /** [chooseAccount] shows the Google account chooser and signs in with the chosen account. */
     suspend fun start(chooseAccount: suspend () -> GoogleSignInResult): SignInState =
@@ -101,15 +101,25 @@ class GoogleSignInFlow(private val profiles: ProfileApi) {
             is GoogleSignInResult.Failed -> SignInState.Unavailable
             is GoogleSignInResult.SignedIn -> when (val profile = profiles.get()) {
                 is ProfileResult.Found -> SignInState.SignedIn(profile.profile)
-                ProfileResult.Missing -> proposedNames(result.identity.displayName).let { (first, last) -> SignInState.NeedsProfile(first, last) }
+                ProfileResult.Missing -> fromDevice(result.identity.email)
+                    ?: proposedNames(result.identity.displayName).let { (first, last) -> SignInState.NeedsProfile(first, last) }
                 is ProfileResult.Rejected -> SignInState.Rejected(profile.ruleId, profile.field)
                 ProfileResult.Unavailable -> SignInState.Unavailable
             }
         }
 
+    /**
+     * AC-AUT-015-05: a registration with a password that was never verified; Google verified the email, so
+     * the data this device kept completes it.
+     */
+    private suspend fun fromDevice(email: String?): SignInState? {
+        val pending = store?.pending()?.takeIf { email != null && it.email.equals(email, ignoreCase = true) } ?: return null
+        return complete(pending.firstName, pending.lastName, pending.country, pending.localCurrency)
+    }
+
     suspend fun complete(firstName: String, lastName: String, country: String, localCurrency: String): SignInState =
         when (val result = profiles.create(firstName, lastName, country, localCurrency)) {
-            is ProfileResult.Found -> SignInState.SignedIn(result.profile)
+            is ProfileResult.Found -> SignInState.SignedIn(result.profile).also { store?.savePending(null) }
             is ProfileResult.Rejected -> SignInState.Rejected(result.ruleId, result.field)
             ProfileResult.Missing, ProfileResult.Unavailable -> SignInState.Unavailable
         }

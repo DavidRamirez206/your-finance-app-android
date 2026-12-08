@@ -327,3 +327,19 @@ data class PreferencesEntity(
     val version: Long = 0,
 )
 
+/** The signed-in user's profile (FR-AUT-008 to FR-AUT-014); one row, from the change feed. */
+@Entity(tableName = "profile")
+data class ProfileEntity(
+    @PrimaryKey val id: Int = 0,
+    val userId: String,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val email: String,
+    val country: String,
+    val profileIcon: String,
+    /** Null when there is no photo; a new number when the photo changed on any device (ADR-0020). */
+    val photoVersion: Int?,
+    val version: Long = 0,
+)
+
