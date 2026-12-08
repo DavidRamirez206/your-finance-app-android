@@ -42,6 +42,25 @@ class UserMessagesTest {
     }
 
     @Test
+    fun `BR-XCT-017 every rule the code can refuse with has a text`() {
+        // Every rule id written in code (not in comments) of the rules module, the backend and this app.
+        val roots = listOf(
+            "../../your-finance-app/src/rules/src/main", "../../your-finance-app/src/backend/src/main/kotlin", "src/main/kotlin",
+        ).map(::File).filter { it.isDirectory }
+        assertTrue(roots.any { it.path == "src/main/kotlin" })
+        val found = roots.flatMap { root ->
+            root.walk().filter { it.extension == "kt" }.flatMap { file ->
+                file.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }
+                    .flatMap { line -> Regex(""""(BR-[A-Z]{3}-\d{3})"""").findAll(line).map { it.groupValues[1] }.toList() }
+            }
+        }.toSet()
+        assertTrue(found.size > 50, "the sources were not found")
+        // BR-XCT-008 is the unexpected error: its general text is the one meant for it.
+        val withoutText = found.filter { rule -> !UserMessages.hasAnyText(rule) && rule != "BR-XCT-008" }
+        assertEquals(emptyList(), withoutText.sorted())
+    }
+
+    @Test
     fun `BR-XCT-017 a reason without its own text gets a general one, never the key`() {
         assertEquals(R.string.msg_not_allowed, UserMessages.refusal("BR-SOC-099", "new_reason"))
         assertEquals(R.string.msg_not_saved, UserMessages.refusal("BR-XCT-008", "unexpected error"))

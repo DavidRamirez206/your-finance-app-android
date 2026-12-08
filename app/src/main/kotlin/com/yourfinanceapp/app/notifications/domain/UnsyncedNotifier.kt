@@ -12,6 +12,9 @@ import java.util.UUID
 interface UnsyncedTexts {
     fun title(): String
     fun body(): String
+
+    /** BR-XCT-017: the server refused the change for a rule; the body says why, in plain words. */
+    fun refused(ruleId: String, reason: String?): String
 }
 
 /** Shows a notification on this device. */
@@ -31,15 +34,17 @@ class UnsyncedNotifier(
     private val texts: UnsyncedTexts,
     private val now: () -> Long = System::currentTimeMillis,
 ) : SyncNotifier {
-    override suspend fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?) = notifyStuck(command)
+    // The message key is `error.<rule>.<reason>`: only the reason is needed, the rest the app knows.
+    override suspend fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?) =
+        notifyStuck(command, texts.refused(ruleId, messageKey?.substringAfterLast('.')))
 
-    override suspend fun uploadFailed(command: OutboxEntity) = notifyStuck(command)
+    override suspend fun uploadFailed(command: OutboxEntity) = notifyStuck(command, texts.body())
 
-    private suspend fun notifyStuck(command: OutboxEntity) {
+    private suspend fun notifyStuck(command: OutboxEntity, body: String) {
         val enabled = db.notifications().preference(TYPE.code)?.enabled ?: TYPE.enabledByDefault
         if (!Delivery.shouldDeliver(enabled)) return
         val entry = NotificationEntity(
-            id = UUID.randomUUID().toString(), type = TYPE.code, title = texts.title(), body = texts.body(),
+            id = UUID.randomUUID().toString(), type = TYPE.code, title = texts.title(), body = body,
             targetType = TARGET, targetId = command.commandId, createdAt = now(),
         )
         db.notifications().upsert(entry)

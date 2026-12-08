@@ -160,6 +160,7 @@ class NotificationsTest : DatabaseTest() {
     private object Texts : UnsyncedTexts {
         override fun title() = "Changes not uploaded"
         override fun body() = "A change could not be uploaded."
+        override fun refused(ruleId: String, reason: String?) = "Refused: $ruleId $reason"
     }
 
     @Test
@@ -174,6 +175,8 @@ class NotificationsTest : DatabaseTest() {
         assertEquals(listOf("Changes not uploaded"), shown.titles)
         val entry = notifications.inbox().first().single()
         assertEquals("unsynced" to false, entry.type to entry.read)
+        // BR-XCT-017: a refusal says why (the real texts turn the rule into words).
+        assertEquals("Refused: BR-NOT-001 null", entry.body)
         // Opening it leads to the waiting change and uploads nothing: the queue is stopped anyway.
         val queued = outbox().size
         assertTrue(notifications.open(entry.id)!!.targetExists)

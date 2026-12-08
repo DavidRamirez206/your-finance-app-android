@@ -15,6 +15,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.sync.SyncTriggers
 import com.yourfinanceapp.app.core.sync.UploadWorker
@@ -93,6 +94,9 @@ class AndroidLocalPush(private val context: Context) : LocalPush {
 class ResourceUnsyncedTexts(private val context: Context) : UnsyncedTexts {
     override fun title(): String = context.getString(R.string.notification_unsynced_title)
     override fun body(): String = context.getString(R.string.notification_unsynced_body)
+
+    override fun refused(ruleId: String, reason: String?): String =
+        context.getString(R.string.notification_unsynced_refused, context.getString(UserMessages.refusal(ruleId, reason)))
 }
 
 /** Firebase Cloud Messaging token and the signed-in Firebase account. */
