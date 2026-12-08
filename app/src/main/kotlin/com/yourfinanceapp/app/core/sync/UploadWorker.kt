@@ -10,6 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
@@ -21,12 +22,14 @@ class UploadWorker @AssistedInject constructor(
     @Assisted parameters: WorkerParameters,
     private val uploader: OutboxUploader,
     private val downloader: ChangeDownloader,
+    private val currencies: CurrencyRefresher,
 ) : CoroutineWorker(context, parameters) {
 
     override suspend fun doWork(): Result = when (uploader.upload()) {
         UploadOutcome.RETRY -> Result.retry()
         // After the uploads, and also while a stopped change waits for the user, bring what changed on the server.
-        UploadOutcome.DONE, UploadOutcome.BLOCKED -> if (downloader.download()) Result.success() else Result.retry()
+        // Then the user's currencies and their latest rates, kept for offline conversions (FR-CUR-004).
+        UploadOutcome.DONE, UploadOutcome.BLOCKED -> if (downloader.download() && currencies.refresh()) Result.success() else Result.retry()
     }
 
     companion object {

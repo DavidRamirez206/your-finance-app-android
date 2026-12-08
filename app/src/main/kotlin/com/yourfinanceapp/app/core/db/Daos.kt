@@ -131,3 +131,22 @@ interface SyncDao {
     @Query("select * from sync_state where id = 1") suspend fun get(): SyncStateEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(state: SyncStateEntity)
 }
+
+@Dao
+interface CurrencyDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCurrencies(currencies: List<CurrencyEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertRates(rates: List<ExchangeRateEntity>)
+    @Query("delete from currency where code not in (:codes)") suspend fun keepOnly(codes: List<String>)
+    @Query("select * from currency where owned order by code") suspend fun owned(): List<CurrencyEntity>
+    @Query("select * from currency where owned order by code") fun observeOwned(): Flow<List<CurrencyEntity>>
+    @Query("select * from currency where isLocal limit 1") suspend fun local(): CurrencyEntity?
+    @Query("select * from currency where code = :code") suspend fun currency(code: String): CurrencyEntity?
+    @Query("update currency set owned = :owned where code = :code") suspend fun setOwned(code: String, owned: Boolean)
+    @Query("select name from account where currency = :code order by name limit 1") suspend fun accountUsing(code: String): String?
+    @Query("select name from planned_payment where currency = :code order by name limit 1") suspend fun plannedPaymentUsing(code: String): String?
+    @Query("select max(rateDate) from exchange_rate") suspend fun latestRateDate(): String?
+
+    /** The rate of [currency] in force on [date]: that day's, or the latest earlier one (FR-CUR-004). */
+    @Query("select * from exchange_rate where currency = :currency and rateDate <= :date order by rateDate desc limit 1")
+    suspend fun rateOn(currency: String, date: String): ExchangeRateEntity?
+}

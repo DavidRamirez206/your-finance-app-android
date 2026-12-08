@@ -197,3 +197,25 @@ data class SyncStateEntity(
     /** Number of the current download round (see [AccountEntryEntity.generation]). */
     val generation: Int = 1,
 )
+
+/** A currency the app offers (BR-CUR-003); [owned] marks the user's currencies and [isLocal] the local one. */
+@Entity(tableName = "currency")
+data class CurrencyEntity(
+    @PrimaryKey val code: String,
+    val symbol: String,
+    val nameEn: String,
+    val nameEs: String,
+    val hasRates: Boolean,
+    val owned: Boolean,
+    val isLocal: Boolean,
+)
+
+/** A stored rate (FR-CUR-004): units of [currency] per 1 USD on [rateDate], kept for offline conversions. */
+@Entity(tableName = "exchange_rate", primaryKeys = ["rateDate", "currency"], indices = [Index("currency", "rateDate")])
+data class ExchangeRateEntity(
+    val rateDate: String,
+    val currency: String,
+    /** Decimal text, never a binary floating-point number. */
+    val unitsPerUsd: String,
+    val source: String,
+)

@@ -153,6 +153,24 @@ class InstallmentsTest : DatabaseTest() {
     }
 
     @Test
+    fun `BR-PLN-010 offline proposal for an installment paid in another currency`() = runBlocking {
+        val card = visa()
+        val dollars = account("Dollars", AccountType.SAVINGS, 100_000, currency = "USD")
+        purchase(card)
+        val first = occurrences(card).first()
+        val rates = com.yourfinanceapp.app.currencies.domain.DeviceRates(db)
+        val proposals = com.yourfinanceapp.app.planned.domain.ConfirmationProposals(db, clock, rates)
+        // No stored rate yet: nothing is proposed and the amounts are typed in.
+        kotlin.test.assertNull(proposals.propose(first.id, dollars))
+        db.currencies().upsertRates(listOf(com.yourfinanceapp.app.core.db.ExchangeRateEntity("2026-03-09", "COP", "4000", "frankfurter")))
+        val proposal = proposals.propose(first.id, dollars)!!
+        assertEquals(listOf(10_000L, 600L, 10_600L), listOf(proposal.principalMinor, proposal.interestMinor, proposal.amountMinor))
+        later()
+        ok(transactions.confirmInstallment(first.id, dollars, proposal.principalMinor, proposal.interestMinor))
+        assertEquals(89_400L, db.ledger().account(dollars)!!.balanceMinor)
+    }
+
+    @Test
     fun `AC-PLN-005-03 insufficient balance`() = runBlocking {
         val card = visa()
         // Enough for the principal and not for the interest: nothing is written.
