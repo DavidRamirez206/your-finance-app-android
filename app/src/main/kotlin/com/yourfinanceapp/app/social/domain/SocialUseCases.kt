@@ -19,10 +19,15 @@ import kotlinx.coroutines.flow.Flow
  * Search, profiles, friends, blocks, reports and terms of use (FR-SOC-001 to FR-SOC-008). Every change
  * goes to the server; the device learns its outcome from the change feed, downloaded right after it
  * ([refresh]), and the screens observe the local tables.
+ *
+ * BR-XCT-009 (DEC-128): offline, the friends, requests and blocks already on the device stay readable,
+ * but every action here (searching and opening another user's profile included) is refused at once with
+ * [SocialAnswer.Offline]: nothing is sent and nothing is queued.
  */
 class SocialUseCases(
     private val db: AppDatabase,
     private val api: SocialApi,
+    private val isOnline: () -> Boolean,
     private val refresh: suspend () -> Unit,
 ) {
     fun friends(): Flow<List<FriendEntity>> = db.social().observeFriends()
@@ -37,11 +42,13 @@ class SocialUseCases(
 
     /** BR-SOC-001: an empty query lists nobody and asks nothing. */
     suspend fun search(query: String, page: Int = 0): SocialAnswer<UserPage> {
+        if (!isOnline()) return SocialAnswer.Offline
         if (UserSearch.fragments(query).isEmpty()) return SocialAnswer.Done(UserPage(emptyList(), false))
         return guarded { api.search(query, page) }
     }
 
-    suspend fun profile(userId: String): SocialAnswer<ProfileView> = guarded { api.profile(userId) }
+    /** FR-SOC-002: always asked to the server, also for a friend whose public fields the device holds. */
+    suspend fun profile(userId: String): SocialAnswer<ProfileView> = online { api.profile(userId) }
 
     suspend fun sendRequest(userId: String): SocialAnswer<String> = changing { api.sendRequest(userId) }
 
@@ -59,6 +66,7 @@ class SocialUseCases(
 
     /** BR-SOC-006: reason and text are checked here first; nothing is sent when they are wrong. */
     suspend fun report(userId: String, reason: String?, text: String?): SocialAnswer<Unit> {
+        if (!isOnline()) return SocialAnswer.Offline
         val report = when (val checked = Reports.check(reason, text)) {
             is RuleResult.Rejected -> return SocialAnswer.Refused(checked.violation.ruleId, checked.violation.detail)
             is RuleResult.Ok -> checked.value
@@ -66,11 +74,15 @@ class SocialUseCases(
         return guarded { api.report(userId, report.reason.code, report.text) }
     }
 
-    suspend fun terms(): SocialAnswer<TermsState> = guarded { api.terms() }
+    suspend fun terms(): SocialAnswer<TermsState> = online { api.terms() }
 
-    suspend fun acceptTerms(version: Int): SocialAnswer<Unit> = guarded { api.acceptTerms(version) }
+    suspend fun acceptTerms(version: Int): SocialAnswer<Unit> = online { api.acceptTerms(version) }
+
+    private suspend fun <T> online(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> =
+        if (isOnline()) guarded(call) else SocialAnswer.Offline
 
     private suspend fun <T> changing(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> {
+        if (!isOnline()) return SocialAnswer.Offline
         val answer = guarded(call)
         if (answer is SocialAnswer.Done) {
             // The change is on the server already; a failed download is repaired by the next sync.

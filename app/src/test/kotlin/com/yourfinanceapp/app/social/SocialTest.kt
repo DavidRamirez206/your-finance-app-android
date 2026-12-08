@@ -9,6 +9,7 @@ import com.yourfinanceapp.app.core.sync.RemoteChange
 import com.yourfinanceapp.app.core.sync.RemoteTombstone
 import com.yourfinanceapp.app.social.data.HttpSocialApi
 import com.yourfinanceapp.app.social.data.ProfileView
+import com.yourfinanceapp.app.social.data.PublicProfile
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.social.data.SocialApi
 import com.yourfinanceapp.app.social.data.TermsState
@@ -53,7 +54,10 @@ class SocialTest : DatabaseTest() {
         }
 
         override suspend fun search(query: String, page: Int) = answer("search $query $page", UserPage(emptyList(), false))
-        override suspend fun profile(userId: String): SocialAnswer<ProfileView> = throw IllegalStateException("not used")
+        override suspend fun profile(userId: String): SocialAnswer<ProfileView> {
+            calls += "profile $userId"
+            return SocialAnswer.Done(ProfileView(PublicProfile(userId, "luis.x", "Luis", "Gómez", "avatar_fox", null), "friend", null))
+        }
         override suspend fun sendRequest(userId: String) = answer("send $userId", "req-1")
         override suspend fun answer(requestId: String, accept: Boolean) = answer("answer $requestId $accept", Unit)
         override suspend fun cancel(requestId: String) = answer("cancel $requestId", Unit)
@@ -69,7 +73,8 @@ class SocialTest : DatabaseTest() {
     private val api = FakeSocial()
     private val downloader by lazy { ChangeDownloader(db, feed) }
     private var downloads = 0
-    private val social by lazy { SocialUseCases(db, api) { downloads++; downloader.download() } }
+    private var online = true
+    private val social by lazy { SocialUseCases(db, api, { online }) { downloads++; downloader.download() } }
 
     private fun other(id: String, first: String) =
         """{"id":"$id","username":"${first.lowercase()}.x","first_name":"$first","last_name":"Gómez","profile_icon":"avatar_fox","profile_photo_version":null}"""
@@ -146,5 +151,41 @@ class SocialTest : DatabaseTest() {
         assertTrue(page.value.more)
         assertEquals(SocialAnswer.Refused("BR-SOC-001", "too_many_searches"), http.search("x", 0))
         server.shutdown()
+    }
+
+    @Test
+    fun `AC-SOC-001-07 no search offline`() = runBlocking {
+        online = false
+        assertEquals(SocialAnswer.Offline, social.search("ana"))
+        assertEquals(SocialAnswer.Offline, social.search(""))
+        assertEquals(emptyList(), api.calls)
+    }
+
+    @Test
+    fun `AC-SOC-002-03 no profile offline, even of a friend on the device`() = runBlocking {
+        feed.row("friendship", 1, """{"id":"f-1","user_low":"me","user_high":"u-luis","friend_id":"u-luis","created_at":"2026-03-10T15:00:00Z","version":1,"other":${other("u-luis", "Luis")}}""")
+        assertTrue(downloader.download())
+        online = false
+        assertEquals(SocialAnswer.Offline, social.profile("u-luis"))
+        assertEquals(emptyList(), api.calls)
+        online = true
+        assertTrue(social.profile("u-luis") is SocialAnswer.Done)
+    }
+
+    @Test
+    fun `BR-XCT-009 social actions are refused offline and nothing is queued, what is on the device stays readable`() = runBlocking {
+        feed.row("friend_request", 1, """{"id":"r-in","sender_id":"u-marta","receiver_id":"me","state":"pending","created_at":"2026-03-10T15:01:00Z","answered_at":null,"version":1,"other":${other("u-marta", "Marta")}}""")
+        assertTrue(downloader.download())
+        online = false
+        val answers = listOf(
+            social.sendRequest("u-luis"), social.accept("r-in"), social.decline("r-in"), social.cancel("r-out"),
+            social.unfriend("u-luis"), social.block("u-juan"), social.unblock("u-juan"), social.report("u-luis", "spam", null),
+            social.terms(), social.acceptTerms(1),
+        )
+        assertTrue(answers.all { it == SocialAnswer.Offline }, answers.toString())
+        assertEquals(emptyList(), api.calls)
+        assertEquals(0, downloads)
+        assertEquals(emptyList(), outbox())
+        assertEquals(listOf("u-marta"), social.received().first().map { it.userId })
     }
 }
