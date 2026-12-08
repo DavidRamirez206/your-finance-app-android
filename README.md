@@ -53,20 +53,25 @@ or `google-services.json` was downloaded before registering it.
 
 ### Manual test: notifications on a phone
 
-Not yet checked on a phone. Needs `google-services.json` (with Cloud Messaging) in the app and, in the
-backend, `GOOGLE_APPLICATION_CREDENTIALS` pointing to the Firebase service account key.
+Steps 1 to 4 and 6 checked on 2026-12-07 with a Galaxy A15 (Android 16) and the debug build. Needs
+`google-services.json` (with Cloud Messaging) in the app and, in the backend,
+`GOOGLE_APPLICATION_CREDENTIALS` pointing to the Firebase service account key.
 
 1. Sign in as in the previous test. On Android 13 or later allow notifications for the app in the
-   system settings (the app asks for it once its screens exist).
+   system settings (the app asks for it once its screens exist), or run
+   `adb shell pm grant com.yourfinanceapp android.permission.POST_NOTIFICATIONS`.
 2. "Sync now". Expected: table `app.device` has a row for the user with a push token and the phone's time
    zone, and `app.app_user.time_zone` is that zone.
-3. Put the app in the background, open it again and choose "Balance alert test". Expected, within
-   seconds: a push "Minimum balance reached"; the unread count reads 1 and the entry is listed.
-4. "Mark all as read". Expected: unread count 0; after "Sync now", `app.notification.read` is true.
-5. "Reminder test", "Sync now", then call the reminders job:
-   `curl -X POST -H "X-Jobs-Token: $YFA_JOBS_TOKEN" http://127.0.0.1:8080/internal/jobs/reminders`.
-   Expected: `{"remindersSent":1}` and a push "Planned payment". Calling it again sends nothing.
-6. With the app open, repeat step 3. Expected: the push is shown as well.
+3. With the app open, choose "Balance alert test". Expected, within seconds: a notification "Minimum
+   balance reached"; the unread count reads 1 and the entry is listed.
+4. Turn off Wi-Fi and mobile data, choose "Mark all as read" (pending changes: 1, unread: 0), turn them
+   on again and "Sync now". Expected: pending changes 0; `app.notification.read` is true.
+5. "Reminder test", "Sync now", then call the hourly job as the backend README shows
+   (`POST /internal/jobs/hourly` with `X-Jobs-Token`). Expected: `"plannedPaymentReminders":1` and a
+   notification "Planned payment". Calling it again sends nothing. Afterwards set the planned-payment
+   reminder time back to 09:00.
+6. Choose "Balance alert test" and go to the home screen at once. Expected: the system shows the
+   notification while the app is in the background.
 
 ## Running against a local backend
 

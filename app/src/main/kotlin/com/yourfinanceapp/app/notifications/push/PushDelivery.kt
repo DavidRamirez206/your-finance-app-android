@@ -18,7 +18,9 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.notifications.domain.DeviceMemo
+import com.yourfinanceapp.app.notifications.domain.LocalPush
 import com.yourfinanceapp.app.notifications.domain.PushIdentity
+import com.yourfinanceapp.app.notifications.domain.UnsyncedTexts
 import java.util.UUID
 import kotlinx.coroutines.tasks.await
 
@@ -63,6 +65,28 @@ class PushService : FirebaseMessagingService() {
         }
         UploadWorker.schedule(this)
     }
+}
+
+/** Notifications raised on this device (the unsynced-transactions one), on the same channel as pushes. */
+class AndroidLocalPush(private val context: Context) : LocalPush {
+    override fun show(id: String, title: String, body: String) {
+        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!allowed) return
+        val notification = NotificationCompat.Builder(context, PushChannel.ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .build()
+        guarded("show local notification", Unit) { NotificationManagerCompat.from(context).notify(id, id.hashCode(), notification) }
+    }
+}
+
+class ResourceUnsyncedTexts(private val context: Context) : UnsyncedTexts {
+    override fun title(): String = context.getString(R.string.notification_unsynced_title)
+    override fun body(): String = context.getString(R.string.notification_unsynced_body)
 }
 
 /** Firebase Cloud Messaging token and the signed-in Firebase account. */

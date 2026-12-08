@@ -234,7 +234,7 @@ data class NotificationEntity(
     val version: Long = 0,
 )
 
-/** A notification type with its state and, for a reminder type, its time `HH:mm` (BR-NOT-001, BR-NOT-005). */
+/** A notification type with its state and, for a scheduled type, its time `HH:mm` (BR-NOT-001, BR-NOT-005, BR-NOT-006). */
 @Entity(tableName = "notification_preference")
 data class NotificationPreferenceEntity(
     @PrimaryKey val type: String,

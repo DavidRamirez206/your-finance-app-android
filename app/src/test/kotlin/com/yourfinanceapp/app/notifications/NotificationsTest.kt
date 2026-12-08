@@ -13,6 +13,12 @@ import com.yourfinanceapp.app.notifications.domain.DeviceMemo
 import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.PushIdentity
+import com.yourfinanceapp.app.notifications.domain.LocalPush
+import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.notifications.domain.UnsyncedTexts
+import com.yourfinanceapp.app.core.sync.CommandResult
+import com.yourfinanceapp.app.core.sync.OutboxUploader
+import com.yourfinanceapp.app.support.FakeCommandApi
 import com.yourfinanceapp.app.support.DatabaseTest
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.AccountType
@@ -134,13 +140,62 @@ class NotificationsTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-NOT-003-04 reminder times in steps of 15 minutes, offline`() = runBlocking {
+    fun `AC-NOT-003-04 reminder times on the hour, offline`() = runBlocking {
         NotificationSync(db, FakeApi(), Identity(), Memo()).refreshPreferences()
-        assertEquals(RuleResult.ok(Unit), notifications.setReminderTime("planned_payments", LocalTime.of(7, 30)))
-        assertEquals("07:30", db.notifications().preference("planned_payments")!!.reminderTime)
-        assertEquals("UpdateNotificationPreferences" to """{"reminderTimes":{"planned_payments":"07:30"}}""", outbox().last().let { it.type to it.payload })
-        assertEquals("BR-NOT-005", (notifications.setReminderTime("planned_payments", LocalTime.of(7, 40)) as RuleResult.Rejected).violation.ruleId)
-        assertEquals("BR-NOT-005", (notifications.setReminderTime("accounts", LocalTime.of(7, 30)) as RuleResult.Rejected).violation.ruleId)
+        assertEquals(RuleResult.ok(Unit), notifications.setReminderTime("planned_payments", LocalTime.of(7, 0)))
+        assertEquals("07:00", db.notifications().preference("planned_payments")!!.reminderTime)
+        assertEquals("UpdateNotificationPreferences" to """{"reminderTimes":{"planned_payments":"07:00"}}""", outbox().last().let { it.type to it.payload })
+        assertEquals("BR-NOT-005", (notifications.setReminderTime("planned_payments", LocalTime.of(7, 30)) as RuleResult.Rejected).violation.ruleId)
+        // AC-NOT-003-05: event types have no time.
+        assertEquals("BR-NOT-006", (notifications.setReminderTime("accounts", LocalTime.of(7, 0)) as RuleResult.Rejected).violation.ruleId)
+    }
+
+    private class Shown : LocalPush {
+        val titles = mutableListOf<String>()
+        override fun show(id: String, title: String, body: String) {
+            titles += title
+        }
+    }
+
+    private object Texts : UnsyncedTexts {
+        override fun title() = "Changes not uploaded"
+        override fun body() = "A change could not be uploaded."
+    }
+
+    @Test
+    fun `AC-XCT-007-03 a change that stops uploading notifies once on this device`() = runBlocking {
+        val shown = Shown()
+        val api = FakeCommandApi()
+        val uploader = OutboxUploader(db, api, UnsyncedNotifier(db, shown, Texts))
+        notifications.setEnabled("budgets", false)
+        api.willAnswer(CommandResult.Rejected("BR-NOT-001", null))
+        uploader.upload()
+        uploader.upload()
+        assertEquals(listOf("Changes not uploaded"), shown.titles)
+        val entry = notifications.inbox().first().single()
+        assertEquals("unsynced" to false, entry.type to entry.read)
+        // Opening it leads to the waiting change and uploads nothing: the queue is stopped anyway.
+        val queued = outbox().size
+        assertTrue(notifications.open(entry.id)!!.targetExists)
+        assertEquals(queued, outbox().size)
+        // BR-NOT-006: retried and stopped again is a new crossing.
+        uploader.retry(outbox().first().position)
+        api.willAnswer(CommandResult.Rejected("BR-NOT-001", null))
+        uploader.upload()
+        assertEquals(2, shown.titles.size)
+    }
+
+    @Test
+    fun `BR-NOT-002 unsynced transactions turned off notify nothing`() = runBlocking {
+        NotificationSync(db, FakeApi(), Identity(), Memo()).refreshPreferences()
+        db.notifications().setEnabled("unsynced", false)
+        val shown = Shown()
+        val api = FakeCommandApi()
+        notifications.setEnabled("budgets", false)
+        api.willAnswer(CommandResult.Rejected("BR-NOT-001", null))
+        OutboxUploader(db, api, UnsyncedNotifier(db, shown, Texts)).upload()
+        assertEquals(emptyList<String>(), shown.titles)
+        assertEquals(emptyList<NotificationEntity>(), notifications.inbox().first())
     }
 
     @Test

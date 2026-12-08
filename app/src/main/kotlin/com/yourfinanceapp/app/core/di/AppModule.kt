@@ -20,7 +20,10 @@ import com.yourfinanceapp.app.currencies.data.HttpCurrencyApi
 import com.yourfinanceapp.app.notifications.data.HttpNotificationApi
 import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.notifications.push.AndroidLocalPush
 import com.yourfinanceapp.app.notifications.push.FirebasePushIdentity
+import com.yourfinanceapp.app.notifications.push.ResourceUnsyncedTexts
 import com.yourfinanceapp.app.notifications.push.PreferencesDeviceMemo
 import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
 import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
@@ -28,7 +31,6 @@ import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
 import com.yourfinanceapp.app.core.db.DatabaseKey
-import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.sync.CommandApi
 import com.yourfinanceapp.app.core.sync.HttpCommandApi
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -135,13 +137,10 @@ object AppModule {
     @Singleton
     fun confirmationProposals(db: AppDatabase, clock: ServerClock, rates: DeviceRates): ConfirmationProposals = ConfirmationProposals(db, clock, rates)
 
-    /** Silent until the notifications feature provides the real one. */
     @Provides
     @Singleton
-    fun syncNotifier(): SyncNotifier = object : SyncNotifier {
-        override fun rejected(command: OutboxEntity, ruleId: String, messageKey: String?) = Unit
-        override fun uploadFailed(command: OutboxEntity) = Unit
-    }
+    fun syncNotifier(@ApplicationContext context: Context, db: AppDatabase): SyncNotifier =
+        UnsyncedNotifier(db, AndroidLocalPush(context), ResourceUnsyncedTexts(context))
 
     @Provides
     @Singleton

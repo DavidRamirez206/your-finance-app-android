@@ -38,7 +38,8 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
             val entry = db.notifications().notification(id) ?: return@withTransaction null
             if (!entry.read) {
                 db.notifications().markRead(id)
-                outbox.enqueue("MarkNotificationsRead", id, buildJsonObject { putJsonArray("ids") { add(id) } }, time)
+                // An unsynced-transactions entry exists only here (BR-NOT-006): nothing to upload.
+                if (entry.type != UnsyncedNotifier.TYPE.code) outbox.enqueue("MarkNotificationsRead", id, buildJsonObject { putJsonArray("ids") { add(id) } }, time)
             }
             OpenedNotification(entry.targetType, entry.targetId, targetExists(entry))
         }
@@ -67,10 +68,10 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         return RuleResult.ok(Unit)
     }
 
-    /** BR-NOT-005: only reminder types have a time, in steps of 15 minutes. */
+    /** BR-NOT-006: only scheduled types have a time; BR-NOT-005: on the hour. */
     suspend fun setReminderTime(type: String, reminderTime: LocalTime): RuleResult<Unit> {
-        if (NotificationType.entries.firstOrNull { it.code == type }?.defaultTime == null) return RuleResult.rejected("BR-NOT-005", "not a reminder type")
-        when (val checked = ReminderTimes.check(reminderTime)) {
+        val known = NotificationType.entries.firstOrNull { it.code == type } ?: return RuleResult.rejected("BR-NOT-001", "unknown type")
+        when (val checked = ReminderTimes.check(known, reminderTime)) {
             is RuleResult.Rejected -> return checked
             is RuleResult.Ok -> Unit
         }
@@ -88,6 +89,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         return when (entry.targetType) {
             "account" -> db.ledger().account(id) != null
             "occurrence" -> db.plans().occurrence(id) != null
+            UnsyncedNotifier.TARGET -> db.outbox().all().any { it.commandId == id }
             else -> false
         }
     }

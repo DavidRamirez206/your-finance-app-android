@@ -56,7 +56,7 @@ class DebugActivity : ComponentActivity() {
 
     /**
      * A planned payment due today with a same-day reminder, and the planned-payment reminder time set to the
-     * current quarter of an hour, already reached: the next call to the reminders job sends it (FR-PLN-006).
+     * current hour, already reached: the next call to the hourly job sends it (FR-PLN-006).
      */
     private suspend fun reminderTest(): String {
         val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("HHmmss"))
@@ -73,11 +73,10 @@ class DebugActivity : ComponentActivity() {
             ),
         )
         if (planned !is RuleResult.Ok) return planned.toString()
-        val now = LocalTime.now()
-        val quarter = LocalTime.of(now.hour, now.minute / 15 * 15)
-        notifications.setReminderTime("planned_payments", quarter)
+        val hour = LocalTime.of(LocalTime.now().hour, 0)
+        notifications.setReminderTime("planned_payments", hour)
         UploadWorker.schedule(this)
-        return "reminder test ready; planned-payment reminder time is now $quarter"
+        return "reminder test ready; planned-payment reminder time is now $hour"
     }
 
     /** A cash account with a minimum alert at 5,000.00, then an expense that takes it below (BR-ACC-006). */

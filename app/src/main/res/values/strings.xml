@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">YourFinanceApp</string>
     <string name="notification_channel_name">Notifications</string>
+    <string name="notification_unsynced_title">Changes not uploaded</string>
+    <string name="notification_unsynced_body">A change could not be uploaded. Open the app to review it; the changes after it wait until then.</string>
 </resources>
