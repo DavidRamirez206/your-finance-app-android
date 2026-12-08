@@ -195,4 +195,13 @@ tasks.register<JacocoReport>("jacocoUnitTestReport") {
         xml.required.set(true)
         xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/jacoco.xml"))
     }
+    // The HTML tables show covered lines as a percentage too, next to the counts.
+    val linesScript = rootProject.file("gradle/jacoco-lines.js")
+    inputs.file(linesScript)
+    doLast {
+        val js = linesScript.readText()
+        fileTree(reports.html.outputLocation.get().asFile) { include("**/*.html") }.forEach { f ->
+            f.writeText(f.readText().replace("</body>", "<script>$js</script></body>"))
+        }
+    }
 }

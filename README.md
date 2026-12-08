@@ -165,6 +165,9 @@ need Firebase, Google Play services or the Android system itself, which unit tes
 the same interfaces; they stay counted as not covered and are checked by hand on a phone (see the manual
 tests above) until instrumented tests with a Firebase project for tests exist.
 
+The HTML report adds a column with the percentage of covered lines next to the line counts
+(`gradle/jacoco-lines.js`, injected when the report is written).
+
 | Class | File | Why no unit test runs it |
 |---|---|---|
 | `FirebaseIdentity` | `auth/FirebaseIdentity.kt` | Firebase Authentication: tokens, sign-in, sign-up, password changes |
