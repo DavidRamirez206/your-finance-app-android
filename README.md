@@ -51,6 +51,23 @@ Checked on 2026-12-07 with a Galaxy A15 (Android 16) and the debug build.
 If step 4 fails with error `28444`, the SHA-1 of the signing certificate is not registered in Firebase
 or `google-services.json` was downloaded before registering it.
 
+### Manual test: notifications on a phone
+
+Not yet checked on a phone. Needs `google-services.json` (with Cloud Messaging) in the app and, in the
+backend, `GOOGLE_APPLICATION_CREDENTIALS` pointing to the Firebase service account key.
+
+1. Sign in as in the previous test. On Android 13 or later allow notifications for the app in the
+   system settings (the app asks for it once its screens exist).
+2. "Sync now". Expected: table `app.device` has a row for the user with a push token and the phone's time
+   zone, and `app.app_user.time_zone` is that zone.
+3. Put the app in the background, open it again and choose "Balance alert test". Expected, within
+   seconds: a push "Minimum balance reached"; the unread count reads 1 and the entry is listed.
+4. "Mark all as read". Expected: unread count 0; after "Sync now", `app.notification.read` is true.
+5. "Reminder test", "Sync now", then call the reminders job:
+   `curl -X POST -H "X-Jobs-Token: $YFA_JOBS_TOKEN" http://127.0.0.1:8080/internal/jobs/reminders`.
+   Expected: `{"remindersSent":1}` and a push "Planned payment". Calling it again sends nothing.
+6. With the app open, repeat step 3. Expected: the push is shown as well.
+
 ## Running against a local backend
 
 The debug build talks to the address in `YFA_API_URL`, by default `http://10.0.2.2:8080`: the

@@ -6,4 +6,8 @@
     <string name="debug_sign_in_google" translatable="false">Sign in with Google</string>
     <string name="debug_complete_profile" translatable="false">Create account</string>
     <string name="debug_sync_now" translatable="false">Sync now</string>
+    <string name="debug_balance_alert_test" translatable="false">Balance alert test</string>
+    <string name="debug_reminder_test" translatable="false">Reminder test</string>
+    <string name="debug_mark_all_read" translatable="false">Mark all as read</string>
+    <string name="debug_unread" translatable="false">Unread notifications: %1$d</string>
 </resources>
