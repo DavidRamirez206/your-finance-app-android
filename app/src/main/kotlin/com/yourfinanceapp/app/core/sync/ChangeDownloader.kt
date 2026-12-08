@@ -12,6 +12,8 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.BlockedUserEntity
 import com.yourfinanceapp.app.core.db.FriendEntity
 import com.yourfinanceapp.app.core.db.FriendRequestEntity
+import com.yourfinanceapp.app.core.db.InvitationEntity
+import com.yourfinanceapp.app.core.db.MembershipEntity
 import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.core.db.ProfileEntity
 import com.yourfinanceapp.app.auth.ProfileEditor
@@ -333,6 +335,29 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             ),
                         )
                     }
+                    // ADR-0030: members and invitations, with public fields only; without them the row is skipped.
+                    "membership" -> row.obj("member")?.let { member ->
+                        db.sharing().upsertMember(
+                            MembershipEntity(
+                                id = row.text("id")!!, kind = row.text("kind")!!, thingId = row.text("thing_id")!!, userId = row.text("user_id")!!,
+                                role = row.text("role")!!, joinedAt = row.instant("joined_at"), username = member.text("username")!!,
+                                firstName = member.text("first_name")!!, lastName = member.text("last_name")!!, profileIcon = member.text("profile_icon")!!,
+                                photoVersion = member.number("profile_photo_version")?.toInt(), version = change.version,
+                            ),
+                        )
+                    }
+                    "invitation" -> row.other()?.let { other ->
+                        db.sharing().upsertInvitation(
+                            InvitationEntity(
+                                id = row.text("id")!!, kind = row.text("kind")!!, thingId = row.text("thing_id")!!, thingName = row.text("thing_name"),
+                                incoming = row.text("inviter_id") == other.text("id"), inviterId = row.text("inviter_id")!!, inviteeId = row.text("invitee_id")!!,
+                                otherUserId = other.text("id")!!, otherUsername = other.text("username")!!, otherFirstName = other.text("first_name")!!,
+                                otherLastName = other.text("last_name")!!, otherProfileIcon = other.text("profile_icon")!!,
+                                otherPhotoVersion = other.number("profile_photo_version")?.toInt(), state = row.text("state")!!,
+                                createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
                     // Tables of features the device does not hold yet are skipped.
                 }
             } catch (e: NullPointerException) {
@@ -383,7 +408,17 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             "friendship" -> db.social().deleteFriend(gone.id)
             "friend_request" -> db.social().deleteRequest(gone.id)
             "user_block" -> db.social().deleteBlocked(gone.id)
+            "membership" -> db.sharing().deleteMember(gone.id)
+            "invitation" -> db.sharing().deleteInvitation(gone.id)
+            // The user left a shared thing, or it was deleted: its members and sent invitations go too (ADR-0030).
+            "shopping_list" -> leftThing("list", gone.id)
+            "grp" -> leftThing("group", gone.id)
         }
+    }
+
+    private suspend fun leftThing(kind: String, thingId: String) {
+        db.sharing().deleteMembersOf(kind, thingId)
+        db.sharing().deleteSentInvitationsOf(kind, thingId)
     }
 
     private fun unreadable(change: RemoteChange, e: Exception) {
@@ -393,6 +428,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
     private fun JsonObject.text(key: String): String? = this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
     private fun JsonObject.number(key: String): Long? = text(key)?.toLong()
     private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
-    private fun JsonObject.other(): JsonObject? = this["other"]?.takeIf { it !is JsonNull }?.jsonObject
+    private fun JsonObject.other(): JsonObject? = obj("other")
+    private fun JsonObject.obj(key: String): JsonObject? = this[key]?.takeIf { it !is JsonNull }?.jsonObject
     private fun JsonObject.instant(key: String): Long = OffsetDateTime.parse(text(key)!!).toInstant().toEpochMilli()
 }

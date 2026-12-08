@@ -1,0 +1,88 @@
+package com.yourfinanceapp.app.sharing.domain
+
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.InvitationEntity
+import com.yourfinanceapp.app.core.db.MembershipEntity
+import com.yourfinanceapp.app.sharing.data.SharingApi
+import com.yourfinanceapp.app.social.data.SocialAnswer
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.sharing.InvitationContext
+import com.yourfinanceapp.rules.sharing.Memberships
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Invitations and members of every shared thing (FR-SHR-001 to FR-SHR-003, ADR-0030). Every change goes
+ * to the server; the device learns its outcome from the change feed, downloaded right after it.
+ *
+ * BR-XCT-009 (DEC-128): offline, what the user shares stays readable, but every action is refused at once
+ * with [SocialAnswer.Offline]: nothing is sent and nothing is queued.
+ */
+class SharingUseCases(
+    private val db: AppDatabase,
+    private val api: SharingApi,
+    private val isOnline: () -> Boolean,
+    private val refresh: suspend () -> Unit,
+) {
+    fun members(kind: String, thingId: String): Flow<List<MembershipEntity>> = db.sharing().observeMembers(kind, thingId)
+
+    /** Invitations waiting for the user's answer. */
+    fun received(): Flow<List<InvitationEntity>> = db.sharing().observeReceived()
+
+    fun pendingOf(kind: String, thingId: String): Flow<List<InvitationEntity>> = db.sharing().observePendingOf(kind, thingId)
+
+    /**
+     * FR-SHR-001: the friends are checked here first with what the device knows (BR-SHR-001 to BR-SHR-003),
+     * so a request that cannot pass is not sent; the server checks everything again.
+     */
+    suspend fun invite(kind: String, thingId: String, userIds: List<String>): SocialAnswer<List<String>> {
+        if (!isOnline()) return SocialAnswer.Offline
+        val me = db.profile().get()?.userId
+        val members = db.sharing().members(kind, thingId)
+        val owner = members.any { it.userId == me && it.role == OWNER }
+        var people = members.size + db.sharing().pendingCount(kind, thingId)
+        for (userId in userIds.distinct()) {
+            val context = InvitationContext(
+                inviterIsOwner = owner, toSelf = userId == me, isFriend = db.social().isFriend(userId),
+                blockedEitherWay = db.social().isBlocked(userId), alreadyMember = members.any { it.userId == userId },
+                alreadyInvited = db.sharing().isInvited(kind, thingId, userId), people = people,
+            )
+            (Memberships.checkInvite(context) as? RuleResult.Rejected)?.let { return SocialAnswer.Refused(it.violation.ruleId, it.violation.detail) }
+            people++
+        }
+        return changing { api.invite(kind, thingId, userIds.distinct()) }
+    }
+
+    suspend fun accept(invitationId: String): SocialAnswer<Unit> = changing { api.answer(invitationId, accept = true) }
+
+    suspend fun decline(invitationId: String): SocialAnswer<Unit> = changing { api.answer(invitationId, accept = false) }
+
+    suspend fun cancel(invitationId: String): SocialAnswer<Unit> = changing { api.cancel(invitationId) }
+
+    /** FR-SHR-003, BR-SHR-004: an owner's thing passes to the longest-standing member, or is deleted. */
+    suspend fun leave(kind: String, thingId: String): SocialAnswer<Unit> = changing { api.leave(kind, thingId) }
+
+    suspend fun remove(kind: String, thingId: String, userId: String): SocialAnswer<Unit> = changing { api.remove(kind, thingId, userId) }
+
+    private suspend fun <T> changing(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> {
+        if (!isOnline()) return SocialAnswer.Offline
+        val answer = guarded(call)
+        if (answer is SocialAnswer.Done) {
+            // The change is on the server already; a failed download is repaired by the next sync.
+            guarded { refresh(); SocialAnswer.Done(Unit) }
+        }
+        return answer
+    }
+
+    private suspend fun <T> guarded(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> = try {
+        call()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SocialAnswer.NoConnection
+    }
+
+    private companion object {
+        const val OWNER = "owner"
+    }
+}

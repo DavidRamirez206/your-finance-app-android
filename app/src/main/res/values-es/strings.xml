@@ -34,4 +34,22 @@
     <string name="msg_soc_unblocked">Desbloqueaste a esta persona. No vuelven a ser amigos hasta que se acepte una nueva solicitud.</string>
     <string name="msg_soc_reported">Denuncia enviada. Gracias; a la persona no se le dice quién la denunció.</string>
     <string name="msg_soc_terms_accepted">Condiciones de uso aceptadas.</string>
+    <!-- Compartidos (SHR) -->
+    <string name="msg_shr_invited">Invitación enviada. Tus amistades la verán enseguida.</string>
+    <string name="msg_shr_accepted">Te uniste. Ya aparece entre tus compartidos.</string>
+    <string name="msg_shr_declined">Invitación rechazada.</string>
+    <string name="msg_shr_cancelled">Invitación cancelada.</string>
+    <string name="msg_shr_left">Saliste. Lo que agregaste se queda para las demás personas.</string>
+    <string name="msg_shr_removed">Se quitó a la persona. Lo que agregó se queda.</string>
+    <string name="msg_shr_not_owner">Solo quien es propietario puede hacer esto.</string>
+    <string name="msg_shr_self">Ya formas parte.</string>
+    <string name="msg_shr_already_member">Esta persona ya es miembro.</string>
+    <string name="msg_shr_already_invited">Esta persona ya tiene una invitación pendiente.</string>
+    <string name="msg_shr_invitation_answered">Esta invitación ya fue respondida o cancelada.</string>
+    <string name="msg_shr_gone">Esto ya no está disponible.</string>
+    <string name="msg_shr_not_member">Esta persona ya no es miembro.</string>
+    <string name="msg_shr_nobody">Elige al menos una amistad para invitar.</string>
+    <string name="msg_shr_full">No hay cupo: máximo 10 personas, contando las invitaciones pendientes.</string>
+    <string name="msg_shr_not_friend">Solo puedes invitar a tus amistades.</string>
+    <string name="msg_grp_too_many">Puedes estar en máximo 5 grupos. Sal de uno para unirte a este.</string>
 </resources>

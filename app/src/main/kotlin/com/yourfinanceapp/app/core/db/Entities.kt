@@ -393,3 +393,49 @@ data class BlockedUserEntity(
     val photoVersion: Int?,
     val version: Long = 0,
 )
+
+/**
+ * A person in a shared thing (ADR-0030, BR-SHR-001): [kind] is list, group, account, goal or shared_plan;
+ * [role] owner or member. Public fields only (BR-SOC-002).
+ */
+@Entity(tableName = "membership", indices = [Index(value = ["kind", "thingId"]), Index(value = ["userId"])])
+data class MembershipEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val thingId: String,
+    val userId: String,
+    val role: String,
+    /** UTC milliseconds; orders the succession (BR-SHR-004). */
+    val joinedAt: Long,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val profileIcon: String,
+    val photoVersion: Int?,
+    val version: Long = 0,
+)
+
+/**
+ * An invitation to a shared thing (FR-SHR-001, FR-SHR-002): received by the user ([incoming]), sent by the
+ * user, or sent by the owner of a thing the user is a member of. The other person's public fields, and the
+ * thing's name, which an invitee cannot read anywhere else. State: pending, accepted, declined, cancelled.
+ */
+@Entity(tableName = "invitation", indices = [Index(value = ["kind", "thingId"])])
+data class InvitationEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val thingId: String,
+    val thingName: String?,
+    val incoming: Boolean,
+    val inviterId: String,
+    val inviteeId: String,
+    val otherUserId: String,
+    val otherUsername: String,
+    val otherFirstName: String,
+    val otherLastName: String,
+    val otherProfileIcon: String,
+    val otherPhotoVersion: Int?,
+    val state: String,
+    val createdAt: Long,
+    val version: Long = 0,
+)

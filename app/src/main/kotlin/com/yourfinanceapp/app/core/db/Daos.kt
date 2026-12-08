@@ -278,6 +278,43 @@ interface SocialDao {
 
     @Query("select * from blocked_user order by firstName collate nocase, lastName collate nocase, username") fun observeBlocked(): Flow<List<BlockedUserEntity>>
     @Query("select * from blocked_user") suspend fun blocked(): List<BlockedUserEntity>
+    /** Only the user's own blocks are on the device; a block by the other person is checked by the server. */
+    @Query("select exists (select 1 from blocked_user where userId = :userId)") suspend fun isBlocked(userId: String): Boolean
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertBlocked(blocked: BlockedUserEntity)
     @Query("delete from blocked_user where blockId = :blockId") suspend fun deleteBlocked(blockId: String)
+}
+
+/** Members and invitations of shared things (ADR-0030); written only from the change feed. */
+@Dao
+interface SharingDao {
+    @Query("select * from membership where kind = :kind and thingId = :thingId order by joinedAt, userId")
+    fun observeMembers(kind: String, thingId: String): Flow<List<MembershipEntity>>
+
+    @Query("select * from membership where kind = :kind and thingId = :thingId order by joinedAt, userId")
+    suspend fun members(kind: String, thingId: String): List<MembershipEntity>
+
+    /** Invitations waiting for the user's answer. */
+    @Query("select * from invitation where incoming = 1 and state = 'pending' order by createdAt desc")
+    fun observeReceived(): Flow<List<InvitationEntity>>
+
+    /** Pending invitations of one thing, as its members see them. */
+    @Query("select * from invitation where kind = :kind and thingId = :thingId and incoming = 0 and state = 'pending' order by createdAt")
+    fun observePendingOf(kind: String, thingId: String): Flow<List<InvitationEntity>>
+
+    @Query("select * from invitation where id = :id") suspend fun invitation(id: String): InvitationEntity?
+
+    @Query("select count(*) from invitation where kind = :kind and thingId = :thingId and incoming = 0 and state = 'pending'")
+    suspend fun pendingCount(kind: String, thingId: String): Int
+
+    @Query("select exists (select 1 from invitation where kind = :kind and thingId = :thingId and inviteeId = :userId and state = 'pending')")
+    suspend fun isInvited(kind: String, thingId: String, userId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertMember(member: MembershipEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertInvitation(invitation: InvitationEntity)
+    @Query("delete from membership where id = :id") suspend fun deleteMember(id: String)
+    @Query("delete from invitation where id = :id") suspend fun deleteInvitation(id: String)
+
+    /** The user no longer takes part in the thing: nothing of it stays on the device. */
+    @Query("delete from membership where kind = :kind and thingId = :thingId") suspend fun deleteMembersOf(kind: String, thingId: String)
+    @Query("delete from invitation where kind = :kind and thingId = :thingId and incoming = 0") suspend fun deleteSentInvitationsOf(kind: String, thingId: String)
 }
