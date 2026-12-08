@@ -1,0 +1,33 @@
+package com.yourfinanceapp.app.planned.domain
+
+import android.content.Context
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+
+/** ADR-0024: completes the horizon of planned payments when the app opens, with or without a connection. */
+@HiltWorker
+class HorizonWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted parameters: WorkerParameters,
+    private val plannedPayments: PlannedPaymentUseCases,
+) : CoroutineWorker(context, parameters) {
+
+    override suspend fun doWork(): Result {
+        plannedPayments.completeHorizon()
+        return Result.success()
+    }
+
+    companion object {
+        private const val NAME = "planned-payments-horizon"
+
+        fun schedule(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<HorizonWorker>().build())
+        }
+    }
+}

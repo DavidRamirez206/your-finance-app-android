@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.planned
 
+import java.time.LocalDate
+import com.yourfinanceapp.rules.planned.OccurrenceIds
 import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
@@ -75,7 +77,7 @@ class InstallmentsTest : DatabaseTest() {
         assertTrue(found.all { it.state == "pending" })
         // The same ids the server derives, so its rows replace these ones.
         val planId = PlanIds.forTransaction(id)
-        assertEquals(PlanIds.occurrence(planId, 1), found.first().id)
+        assertEquals(OccurrenceIds.of(PlanIds.payment(planId), LocalDate.parse(found.first().dueDate)), found.first().id)
         val payment = db.plans().payment(PlanIds.payment(planId))!!
         // AC-ACC-014-08: named after the purchase; amount of the first installment.
         assertEquals("Visa · Laptop", payment.name)

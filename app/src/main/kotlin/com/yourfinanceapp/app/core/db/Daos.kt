@@ -55,7 +55,8 @@ interface LedgerDao {
     @Query("delete from `transaction` where version = 0") suspend fun deleteUnsyncedTransactions()
     @Query("delete from transaction_tag where transactionId not in (select id from `transaction`)") suspend fun deleteOrphanTags()
 
-    @Query("select * from `transaction` where origin = 'installment' and originRef = :occurrenceId and not deleted order by type desc") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
+    /** What confirmed an occurrence: the transfer and the interest of an installment, or the transaction of a planned payment. */
+    @Query("select * from `transaction` where origin in ('installment', 'planned_payment') and originRef = :occurrenceId and not deleted order by type desc") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
     @Query("update `transaction` set syncState = :state where originRef = :originRef") suspend fun setTransactionSyncByOrigin(originRef: String, state: SyncState)
     @Query("update `transaction` set syncState = :state where originRef is not null and originRef = (select originRef from `transaction` where id = :id)") suspend fun setSiblingSync(id: String, state: SyncState)
     @Query("select id from category where defaultKey = :key") suspend fun categoryIdByKey(key: String): String?
@@ -97,7 +98,16 @@ interface PlanDao {
     @Query("delete from planned_payment where id = :id") suspend fun deletePayment(id: String)
     @Query("delete from occurrence where plannedPaymentId = :paymentId") suspend fun deleteOccurrencesOf(paymentId: String)
     @Query("delete from occurrence where id = :id") suspend fun deleteOccurrence(id: String)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertOccurrenceIfMissing(occurrence: OccurrenceEntity): Long
+    @Query("select dueDate from occurrence where plannedPaymentId = :paymentId") suspend fun occurrenceDates(paymentId: String): List<String>
+    @Query("delete from occurrence where plannedPaymentId = :paymentId and state = 'pending' and dueDate >= :today") suspend fun deleteFuturePending(paymentId: String, today: String)
+    @Query("select * from occurrence where transactionId = :transactionId") suspend fun occurrenceOfTransaction(transactionId: String): OccurrenceEntity?
+    @Query("select * from planned_payment where frequency = 'recurring' and installmentPlanId is null order by id") suspend fun recurringPayments(): List<PlannedPaymentEntity>
+    @Query("select tagId from planned_payment_tag where plannedPaymentId = :paymentId order by tagId") suspend fun tagsOf(paymentId: String): List<String>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTags(tags: List<PlannedPaymentTagEntity>)
+    @Query("delete from planned_payment_tag where plannedPaymentId = :paymentId") suspend fun deleteTags(paymentId: String)
     @Query("delete from planned_payment where version = 0") suspend fun deleteUnsyncedPayments()
+    @Query("delete from planned_payment_tag where plannedPaymentId not in (select id from planned_payment)") suspend fun deleteOrphanTags()
     @Query("delete from occurrence where version = 0 or plannedPaymentId not in (select id from planned_payment)") suspend fun deleteUnsyncedOccurrences()
 }
 

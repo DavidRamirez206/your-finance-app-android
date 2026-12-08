@@ -115,8 +115,26 @@ data class PlannedPaymentEntity(
     val installmentPlanId: String? = null,
     /** True while the system writes the name (BR-PLN-014); false once the user edited it. */
     val nameAuto: Boolean = false,
+    val description: String? = null,
+    val counterpartyId: String? = null,
+    val reminder: String = "none",
+    /** The recurrence, as the columns of the server (`RecurrenceSpec`); null for a one-time planned payment. */
+    val recUnit: String? = null,
+    val recEvery: Int? = null,
+    val recWeekdays: Int? = null,
+    val recMonthlyMode: String? = null,
+    val recMonthDay: Int? = null,
+    val recOrdinal: Int? = null,
+    val recWeekday: Int? = null,
+    val recEnd: String? = null,
+    /** ISO date. */
+    val recUntil: String? = null,
+    val recCount: Int? = null,
     val version: Long = 0,
 )
+
+@Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])
+data class PlannedPaymentTagEntity(val plannedPaymentId: String, val tagId: String)
 
 /** One due date of a planned payment; an installment carries its principal and interest. */
 @Entity(tableName = "occurrence", indices = [Index("plannedPaymentId")])
@@ -129,6 +147,8 @@ data class OccurrenceEntity(
     val transactionId: String? = null,
     val principalMinor: Long? = null,
     val interestMinor: Long? = null,
+    /** Planned currency per unit of the paying account's currency, when they differ (BR-PLN-010). */
+    val effectiveRate: String? = null,
     val version: Long = 0,
 )
 

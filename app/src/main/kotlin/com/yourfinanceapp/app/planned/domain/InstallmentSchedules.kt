@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.planned.domain
 
+import com.yourfinanceapp.rules.planned.OccurrenceIds
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -103,7 +104,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         for (installment in installments) {
             db.plans().upsertOccurrence(
                 OccurrenceEntity(
-                    id = PlanIds.occurrence(planId, installment.number), plannedPaymentId = paymentId, dueDate = installment.dueDate.toString(),
+                    id = OccurrenceIds.of(paymentId, installment.dueDate), plannedPaymentId = paymentId, dueDate = installment.dueDate.toString(),
                     principalMinor = installment.principalMinor, interestMinor = installment.interestMinor,
                 ),
             )
