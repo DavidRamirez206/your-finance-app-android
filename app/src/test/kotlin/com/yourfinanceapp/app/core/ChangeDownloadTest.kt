@@ -90,6 +90,19 @@ class ChangeDownloadTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-CPT-005-02 a counterparty arrives with its linked username only`() = runBlocking {
+        feed.row("counterparty", 20, """{"id":"cp-ana","first_name":"Ana","last_name":"Pérez","linked_username":"ana.p","version":20}""")
+        feed.row("counterparty", 21, """{"id":"cp-luis","first_name":"Luis","last_name":"Gómez","linked_username":null,"version":21}""")
+        assertTrue(downloader.download())
+        val ana = db.counterparties().counterparty("cp-ana")!!
+        assertEquals(listOf("Ana", "Pérez", "ana.p"), listOf(ana.firstName, ana.lastName, ana.linkedUsername))
+        assertNull(db.counterparties().counterparty("cp-luis")!!.linkedUsername)
+        feed.gone += RemoteTombstone("counterparty", "cp-luis", 22)
+        assertTrue(downloader.download())
+        assertNull(db.counterparties().counterparty("cp-luis"))
+    }
+
+    @Test
     fun `ADR-0002 a row the app cannot read is skipped and the download goes on`() = runBlocking {
         // A tag without a name, and a count that is not a number: as a newer server could send.
         feed.row("tag", 10, """{"id":"tag-broken","version":10}""")

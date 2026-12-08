@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
+import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import android.content.Context
 import androidx.room.Room
@@ -147,6 +149,11 @@ object AppModule {
     @Provides
     @Singleton
     fun commandApi(api: ApiClient): CommandApi = HttpCommandApi(api)
+
+    @Provides
+    @Singleton
+    fun counterparties(db: AppDatabase, outbox: Outbox, clock: ServerClock, api: ApiClient): CounterpartyUseCases =
+        CounterpartyUseCases(db, outbox, clock, HttpCounterpartyApi(api))
 
     @Provides
     @Singleton

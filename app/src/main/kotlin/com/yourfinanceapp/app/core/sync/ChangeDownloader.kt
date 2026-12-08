@@ -8,6 +8,7 @@ import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.db.CounterpartyEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentTagEntity
@@ -130,6 +131,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             defaultKey = row.text("default_key"), nature = row.text("nature") ?: "none", icon = row.text("icon")!!,
                             visible = row.flag("visible"), version = change.version,
                         ),
+                    )
+                    "counterparty" -> db.counterparties().upsert(
+                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version),
                     )
                     "tag" -> ledger.upsertTag(TagEntity(row.text("id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("color")!!, change.version))
                     "account" -> {
@@ -258,6 +262,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
             "category" -> ledger.deleteCategory(gone.id)
             "tag" -> ledger.deleteTag(gone.id)
+            "counterparty" -> db.counterparties().delete(gone.id)
             "planned_payment" -> {
                 db.plans().deleteTags(gone.id)
                 db.plans().deleteOccurrencesOf(gone.id)

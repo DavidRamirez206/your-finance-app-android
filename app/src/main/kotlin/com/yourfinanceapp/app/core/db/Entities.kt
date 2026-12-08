@@ -51,6 +51,16 @@ data class CategoryEntity(
     val version: Long = 0,
 )
 
+/** A payer, payee or debt party (FR-CPT-001); [linkedUsername] is the user it links, if any (FR-CPT-005). */
+@Entity(tableName = "counterparty")
+data class CounterpartyEntity(
+    @PrimaryKey val id: String,
+    val firstName: String,
+    val lastName: String,
+    val linkedUsername: String? = null,
+    val version: Long = 0,
+)
+
 @Entity(tableName = "tag")
 data class TagEntity(
     @PrimaryKey val id: String,

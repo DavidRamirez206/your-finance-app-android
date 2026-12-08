@@ -169,3 +169,17 @@ interface NotificationDao {
     @Query("update notification_preference set enabled = :enabled where type = :type") suspend fun setEnabled(type: String, enabled: Boolean)
     @Query("update notification_preference set reminderTime = :time where type = :type") suspend fun setReminderTime(type: String, time: String)
 }
+
+@Dao
+interface CounterpartyDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(counterparty: CounterpartyEntity)
+    @Query("select * from counterparty where id = :id") suspend fun counterparty(id: String): CounterpartyEntity?
+    @Query("delete from counterparty where id = :id") suspend fun delete(id: String)
+    @Query("select * from counterparty") fun observeAll(): Flow<List<CounterpartyEntity>>
+    @Query("select * from counterparty") suspend fun all(): List<CounterpartyEntity>
+    @Query("update counterparty set linkedUsername = :username where id = :id") suspend fun setLinkedUsername(id: String, username: String?)
+
+    /** BR-CPT-004: deleted transactions count too. */
+    @Query("select count(*) from `transaction` where counterpartyId = :id") suspend fun transactionsUsing(id: String): Long
+    @Query("select name from planned_payment where counterpartyId = :id order by name") suspend fun plannedPaymentsUsing(id: String): List<String>
+}
