@@ -45,6 +45,15 @@ import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
 import com.yourfinanceapp.app.transactions.domain.TransactionHistory
 import com.yourfinanceapp.app.categories.domain.CategoryLabels
+import com.yourfinanceapp.app.settings.domain.AppLanguage
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
+import com.yourfinanceapp.app.tags.domain.TagUseCases
+import com.yourfinanceapp.app.settings.domain.DeviceLock
+import com.yourfinanceapp.app.settings.data.KeystoreSecretStore
+import com.yourfinanceapp.app.settings.data.PlatformBiometricSupport
+import com.yourfinanceapp.app.settings.domain.AccountDeletion
+import com.yourfinanceapp.app.settings.domain.HttpDeletionApi
+import com.yourfinanceapp.app.core.net.NetworkState
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -173,7 +182,30 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun categoryNames(@ApplicationContext context: Context): DefaultCategoryNames = ResourceCategoryNames(context)
+    fun categoryNames(@ApplicationContext context: Context, language: AppLanguage): DefaultCategoryNames = ResourceCategoryNames(context) { language.current }
+
+    @Provides
+    @Singleton
+    fun appLanguage(): AppLanguage = AppLanguage()
+
+    @Provides
+    @Singleton
+    fun settings(db: AppDatabase, outbox: Outbox, clock: ServerClock, language: AppLanguage, names: DefaultCategoryNames): SettingsUseCases =
+        SettingsUseCases(db, outbox, clock, language, names)
+
+    @Provides
+    @Singleton
+    fun tags(db: AppDatabase, outbox: Outbox, clock: ServerClock): TagUseCases = TagUseCases(db, outbox, clock)
+
+    /** One per process: the app starts locked when the lock is on (BR-SET-005). */
+    @Provides
+    @Singleton
+    fun deviceLock(@ApplicationContext context: Context): DeviceLock = DeviceLock(KeystoreSecretStore(context), PlatformBiometricSupport(context))
+
+    @Provides
+    @Singleton
+    fun accountDeletion(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader, identity: FirebaseIdentity, lock: DeviceLock): AccountDeletion =
+        AccountDeletion(db, HttpDeletionApi(api), { NetworkState.online(context) }, { downloader.download() }, { identity.signOut() }, lock)
 
     @Provides
     @Singleton

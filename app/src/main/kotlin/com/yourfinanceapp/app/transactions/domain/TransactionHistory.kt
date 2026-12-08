@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.yourfinanceapp.rules.settings.MonthStart
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
@@ -52,15 +54,20 @@ class TransactionHistory(
     private val db: AppDatabase,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val today: () -> LocalDate = { LocalDate.now(zone()) },
-    private val monthStartDay: () -> Int = { 1 },
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(state: HistoryFilterState): Flow<List<HistoryItem>> = state.filters.flatMapLatest { observe(it) }
 
-    fun observe(filters: HistoryFilters): Flow<List<HistoryItem>> {
+    /** Calendar months start on the user's month start day, read again when it changes (BR-SET-004). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observe(filters: HistoryFilters): Flow<List<HistoryItem>> =
+        db.preferences().observe().map { it?.monthStartDay ?: MonthStart.DEFAULT }.distinctUntilChanged()
+            .flatMapLatest { day -> observe(filters, day) }
+
+    private fun observe(filters: HistoryFilters, monthStartDay: Int): Flow<List<HistoryItem>> {
         val zone = zone()
         val today = today()
-        val period = History.period(filters.period, today, PeriodCalculator(monthStartDay()))
+        val period = History.period(filters.period, today, PeriodCalculator(monthStartDay))
         val conditions = mutableListOf("not t.deleted")
         val args = mutableListOf<Any>()
         if (period != null) {

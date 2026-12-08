@@ -9,6 +9,8 @@ import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
@@ -274,6 +276,16 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             ),
                         )
                     }
+                    "app_user" -> if (SettingsUseCases.ENTITY !in busy) {
+                        // BR-AUT-010: the preferences stored in the profile; a change waiting here is kept.
+                        db.preferences().upsert(
+                            PreferencesEntity(
+                                language = row.text("language")!!, theme = row.text("theme")!!, appearanceMode = row.text("appearance_mode")!!,
+                                hideAmounts = row.flag("hide_amounts"), numberFormat = row.text("number_format")!!,
+                                monthStartDay = row.number("month_start_day")!!.toInt(), emailOptOut = row.flag("email_opt_out"), version = change.version,
+                            ),
+                        )
+                    }
                     // Tables of features the device does not hold yet are skipped.
                 }
             } catch (e: NullPointerException) {
@@ -296,6 +308,12 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 ledger.deleteAccount(gone.id)
             }
             "category" -> ledger.deleteCategory(gone.id)
+            // Only after the user deleted all data (FR-SET-009).
+            "transaction" -> {
+                ledger.deleteTags(gone.id)
+                ledger.deleteEntriesOfTransaction(gone.id)
+                ledger.deleteTransactionRow(gone.id)
+            }
             "tag" -> ledger.deleteTag(gone.id)
             "counterparty" -> db.counterparties().delete(gone.id)
             "debt" -> {
