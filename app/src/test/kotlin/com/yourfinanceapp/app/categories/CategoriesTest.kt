@@ -33,7 +33,7 @@ class CategoriesTest : DatabaseTest() {
 
     /** The default catalog of the database script: key, English name, Spanish name. */
     private fun catalog(): List<Triple<String, String, String>> {
-        val script = File("../../your-finance-app/database/data.sql").readText()
+        val script = File("../../your-finance-app/src/backend/src/main/resources/db/data.sql").readText()
         val start = script.indexOf("insert into app.default_category")
         val block = script.substring(start, script.indexOf(";", start))
         val row = Regex("""\('([a-z0-9_]+)', (?:null|'[a-z0-9_]+'), '(?:income|expense)', '[a-z]+', '[a-z0-9_]+', '((?:[^']|'')*)', '((?:[^']|'')*)', \d+\)""")
