@@ -45,6 +45,7 @@ object UserMessages {
         "BR-SHR-003.not_friend" to R.string.msg_shr_not_friend,
         "BR-SHR-003.unavailable" to R.string.msg_soc_unavailable,
         "BR-GRP-004.too_many_groups" to R.string.msg_grp_too_many,
+        "BR-SHR-008.declined_recently" to R.string.msg_shr_declined_recently,
     )
 
     /** Whether [ruleId] and [reason] have a text of their own (the tests check every reason the code can give). */

@@ -21,7 +21,7 @@ class UserMessagesTest {
         "BR-SHR-001" to "not_owner", "BR-SHR-001" to "self", "BR-SHR-001" to "already_member", "BR-SHR-001" to "already_invited",
         "BR-SHR-001" to "not_pending", "BR-SHR-001" to "not_found", "BR-SHR-001" to "not_member", "BR-SHR-001" to "nobody",
         "BR-SHR-001" to "kind", "BR-SHR-002" to "full", "BR-SHR-003" to "not_friend", "BR-SHR-003" to "unavailable",
-        "BR-GRP-004" to "too_many_groups",
+        "BR-GRP-004" to "too_many_groups", "BR-SHR-008" to "declined_recently",
     )
 
     @Test

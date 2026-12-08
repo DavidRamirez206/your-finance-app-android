@@ -11,7 +11,11 @@ import com.yourfinanceapp.app.core.sync.RemoteChange
 import com.yourfinanceapp.app.core.sync.RemoteTombstone
 import com.yourfinanceapp.app.sharing.data.HttpSharingApi
 import com.yourfinanceapp.app.sharing.data.SharingApi
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.sharing.domain.SharingAction
+import com.yourfinanceapp.app.sharing.domain.SharingMessages
 import com.yourfinanceapp.app.sharing.domain.SharingUseCases
+import com.yourfinanceapp.rules.sharing.LeaveWarning
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.support.DatabaseTest
 import kotlinx.coroutines.flow.first
@@ -23,6 +27,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The sharing data layer (SHR, ADR-0030): what the feed brings, what is sent, and what is refused offline. */
@@ -135,6 +140,33 @@ class SharingTest : DatabaseTest() {
             com.yourfinanceapp.app.core.db.BlockedUserEntity(blockId = "b-1", userId = "u-luis", username = "luis.x", firstName = "Luis", lastName = "G", profileIcon = "avatar_fox", photoVersion = null),
         )
         assertEquals("unavailable", (sharing.invite("list", "l-party", listOf("u-luis")) as SocialAnswer.Refused).reason)
+    }
+
+    @Test
+    fun `AC-SHR-003-04 warning to the last person`() = runBlocking {
+        meOwningParty()
+        feed.row(
+            "invitation", 2,
+            """{"id":"i-2","kind":"list","thing_id":"l-party","inviter_id":"me","invitee_id":"u-luis","state":"pending","created_at":"2026-03-10T10:00:00Z","answered_at":null,"version":2,"thing_name":"Party","other":${person("u-luis", "Luis")}}""",
+        )
+        assertTrue(downloader.download())
+        val warning = sharing.leaveWarning("list", "l-party")
+        assertEquals(LeaveWarning(1), warning)
+        assertEquals(R.string.msg_shr_leave_last, SharingMessages.leaveWarning(warning))
+        // With another member, leaving hands the list over: no warning.
+        member(3, "m-luis", "u-luis", "Luis", "member", "2026-03-11T10:00:00Z")
+        assertTrue(downloader.download())
+        assertNull(sharing.leaveWarning("list", "l-party"))
+        assertNull(SharingMessages.leaveWarning(null))
+    }
+
+    @Test
+    fun `AC-SHR-002-05 invitation no longer available`() {
+        val gone = SocialAnswer.Refused("BR-SHR-001", "not_found")
+        assertEquals(R.string.msg_shr_invitation_gone, SharingMessages.of(SharingAction.ACCEPT, gone))
+        assertEquals(R.string.msg_shr_invitation_gone, SharingMessages.of(SharingAction.DECLINE, gone))
+        assertEquals(R.string.msg_shr_gone, SharingMessages.of(SharingAction.LEAVE, gone))
+        assertEquals(R.string.msg_shr_declined_recently, SharingMessages.of(SharingAction.INVITE, SocialAnswer.Refused("BR-SHR-008", "declined_recently")))
     }
 
     @Test

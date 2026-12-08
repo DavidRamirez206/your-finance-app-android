@@ -7,9 +7,11 @@ import com.yourfinanceapp.app.sharing.data.SharingApi
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.sharing.InvitationContext
+import com.yourfinanceapp.rules.sharing.LeaveWarning
 import com.yourfinanceapp.rules.sharing.Memberships
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 
 /**
  * Invitations and members of every shared thing (FR-SHR-001 to FR-SHR-003, ADR-0030). Every change goes
@@ -47,10 +49,21 @@ class SharingUseCases(
                 blockedEitherWay = db.social().isBlocked(userId), alreadyMember = members.any { it.userId == userId },
                 alreadyInvited = db.sharing().isInvited(kind, thingId, userId), people = people,
             )
-            (Memberships.checkInvite(context) as? RuleResult.Rejected)?.let { return SocialAnswer.Refused(it.violation.ruleId, it.violation.detail) }
+            // The device never knows when a decline happened (BR-SHR-008): that check is the server's, so the time does not matter here.
+            (Memberships.checkInvite(context, Instant.now()) as? RuleResult.Rejected)?.let { return SocialAnswer.Refused(it.violation.ruleId, it.violation.detail) }
             people++
         }
         return changing { api.invite(kind, thingId, userIds.distinct()) }
+    }
+
+    /**
+     * BR-SHR-009 (DEC-129): asked before confirming that the user leaves; null when no warning is needed,
+     * otherwise the owner is alone and the thing and its pending invitations would go.
+     */
+    suspend fun leaveWarning(kind: String, thingId: String): LeaveWarning? {
+        val me = db.profile().get()?.userId ?: return null
+        val members = db.sharing().members(kind, thingId).map { it.userId to it.role }
+        return Memberships.leaveWarning(me, members, db.sharing().pendingCount(kind, thingId))
     }
 
     suspend fun accept(invitationId: String): SocialAnswer<Unit> = changing { api.answer(invitationId, accept = true) }

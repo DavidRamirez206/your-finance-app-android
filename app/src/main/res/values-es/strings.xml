@@ -52,4 +52,7 @@
     <string name="msg_shr_full">No hay cupo: máximo 10 personas, contando las invitaciones pendientes.</string>
     <string name="msg_shr_not_friend">Solo puedes invitar a tus amistades.</string>
     <string name="msg_grp_too_many">Puedes estar en máximo 5 grupos. Sal de uno para unirte a este.</string>
+    <string name="msg_shr_invitation_gone">Esta invitación ya no está disponible.</string>
+    <string name="msg_shr_declined_recently">Esta persona rechazó hace poco una invitación a esto. Puedes invitarla de nuevo 7 días después del rechazo.</string>
+    <string name="msg_shr_leave_last">Eres el único miembro: %1$s se borrará y se cancelarán las invitaciones pendientes.</string>
 </resources>

@@ -53,4 +53,7 @@
     <string name="msg_shr_full">There is no room: at most 10 people, counting pending invitations.</string>
     <string name="msg_shr_not_friend">You can only invite your friends.</string>
     <string name="msg_grp_too_many">You can be in at most 5 groups. Leave one to join this one.</string>
+    <string name="msg_shr_invitation_gone">This invitation is no longer available.</string>
+    <string name="msg_shr_declined_recently">This person declined an invitation to this recently. You can invite them again 7 days after they declined.</string>
+    <string name="msg_shr_leave_last">You are the only member: %1$s will be deleted and its pending invitations cancelled.</string>
 </resources>
