@@ -75,6 +75,9 @@ configuration). Release builds refuse it and cannot change the address at run ti
 | `transactions.domain` | Record, edit, reclassify and delete transactions; confirm an installment and delete a confirmed one |
 | `currencies.data` | `GET /v1/currencies`: offered currencies, the user's ones and their stored rates |
 | `currencies.domain` | Refresh after each download; conversions and proposed amounts with the rate of the day, also offline (FR-CUR-004, BR-CUR-005); adding and removing currencies, online only (FR-CUR-002, BR-CUR-004) |
+| `notifications.data` | `GET /v1/notification-preferences`, `POST /v1/devices` |
+| `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
+| `notifications.push` | Firebase Cloud Messaging: the channel, the service that shows a push while the app is open and starts a download, the push token |
 | `planned.domain` | Planned payments: create, edit, delete, confirm and skip; their occurrences up to the 12-month horizon and those of installment plans, with the same ids the server derives (ADR-0024) |
 
 Every change is checked with the `rules` library and written, in one local transaction, together with

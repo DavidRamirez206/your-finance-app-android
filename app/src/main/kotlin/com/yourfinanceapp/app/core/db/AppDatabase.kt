@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
     entities = [
         AccountEntity::class, CategoryEntity::class, TagEntity::class, TransactionEntity::class, TransactionTagEntity::class,
         AccountEntryEntity::class, PlannedPaymentEntity::class, PlannedPaymentTagEntity::class, OccurrenceEntity::class, OutboxEntity::class, SyncStateEntity::class,
-        CurrencyEntity::class, ExchangeRateEntity::class,
+        CurrencyEntity::class, ExchangeRateEntity::class, NotificationEntity::class, NotificationPreferenceEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -22,9 +22,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun outbox(): OutboxDao
     abstract fun sync(): SyncDao
     abstract fun currencies(): CurrencyDao
+    abstract fun notifications(): NotificationDao
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 5
+        const val VERSION = 6
     }
 }

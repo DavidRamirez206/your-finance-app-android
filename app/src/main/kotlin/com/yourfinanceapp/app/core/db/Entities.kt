@@ -219,3 +219,26 @@ data class ExchangeRateEntity(
     val unitsPerUsd: String,
     val source: String,
 )
+
+/** An inbox entry (FR-NOT-001), written by the server in the user's language. */
+@Entity(tableName = "notification", indices = [Index("createdAt")])
+data class NotificationEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    val targetType: String? = null,
+    val targetId: String? = null,
+    val read: Boolean = false,
+    val createdAt: Long,
+    val version: Long = 0,
+)
+
+/** A notification type with its state and, for a reminder type, its time `HH:mm` (BR-NOT-001, BR-NOT-005). */
+@Entity(tableName = "notification_preference")
+data class NotificationPreferenceEntity(
+    @PrimaryKey val type: String,
+    val enabled: Boolean,
+    val reminderTime: String? = null,
+    val position: Int,
+)

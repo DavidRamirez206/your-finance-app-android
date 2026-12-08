@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
@@ -216,6 +217,18 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         ),
                     )
                 }
+                "notification" -> {
+                    val id = row.text("id")!!
+                    // Read never turns unread again: a mark-read still waiting in the outbox is kept (BR-NOT-004).
+                    val readHere = db.notifications().notification(id)?.read == true
+                    db.notifications().upsert(
+                        NotificationEntity(
+                            id = id, type = row.text("type")!!, title = row.text("title")!!, body = row.text("body")!!,
+                            targetType = row.text("target_type"), targetId = row.text("target_id"), read = row.flag("read") || readHere,
+                            createdAt = row.instant("created_at"), version = change.version,
+                        ),
+                    )
+                }
                 // Tables of features the device does not hold yet are skipped.
             }
         }
@@ -237,6 +250,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.plans().deletePayment(gone.id)
             }
             "occurrence" -> db.plans().deleteOccurrence(gone.id)
+            "notification" -> db.notifications().delete(gone.id)
         }
     }
 

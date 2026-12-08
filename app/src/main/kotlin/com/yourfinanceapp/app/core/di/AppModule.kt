@@ -17,6 +17,11 @@ import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
 import com.yourfinanceapp.app.currencies.data.HttpCurrencyApi
+import com.yourfinanceapp.app.notifications.data.HttpNotificationApi
+import com.yourfinanceapp.app.notifications.domain.NotificationSync
+import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.push.FirebasePushIdentity
+import com.yourfinanceapp.app.notifications.push.PreferencesDeviceMemo
 import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
 import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
@@ -111,6 +116,15 @@ object AppModule {
     @Provides
     @Singleton
     fun deviceRates(db: AppDatabase): DeviceRates = DeviceRates(db)
+
+    @Provides
+    @Singleton
+    fun notifications(db: AppDatabase, outbox: Outbox, clock: ServerClock): NotificationUseCases = NotificationUseCases(db, outbox, clock)
+
+    @Provides
+    @Singleton
+    fun notificationSync(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient): NotificationSync =
+        NotificationSync(db, HttpNotificationApi(api), FirebasePushIdentity(context), PreferencesDeviceMemo(context))
 
     @Provides
     @Singleton

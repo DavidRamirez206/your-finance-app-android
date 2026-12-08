@@ -96,7 +96,7 @@ class ChangeDownloadTest : DatabaseTest() {
         feed.row("tag", 11, """{"id":"tag-trip","name":"Trip","color":"#2E7D32","version":11}""")
         accountRow("acc-1", "Wallet", 600_000, 1, 12)
         expenseRows("trx-1", "acc-1", 400_000, 1, 600_000, 13, tags = "\"tag-trip\"")
-        feed.row("notification", 20, """{"id":"n-1","version":20}""")
+        feed.row("budget", 20, """{"id":"b-1","version":20}""")
 
         assertTrue(downloader.download())
         assertEquals("Rent", db.ledger().category("cat-rent")!!.name)
