@@ -96,10 +96,10 @@ class GoogleSignInTest : DatabaseTest() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val debug = ApiEndpoint("http://10.0.2.2:8080", context.getSharedPreferences(ApiEndpoint.PREFERENCES, Context.MODE_PRIVATE))
         assertEquals("http://10.0.2.2:8080", debug.url())
-        assertTrue(debug.override(" http://192.168.1.20:8080/ "))
-        assertEquals("http://192.168.1.20:8080", debug.url())
+        assertTrue(debug.override(" https://192.168.1.20:8443/ "))
+        assertEquals("https://192.168.1.20:8443", debug.url())
         assertFalse(debug.override("192.168.1.20"))
-        assertEquals("http://192.168.1.20:8080", debug.url())
+        assertEquals("https://192.168.1.20:8443", debug.url())
         assertTrue(debug.override(""))
         assertEquals("http://10.0.2.2:8080", debug.url())
         // Without the debug settings the address of the build cannot be replaced.

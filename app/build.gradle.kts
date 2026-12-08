@@ -20,6 +20,12 @@ val env = Properties().apply {
     val file = rootProject.file(".env")
     if (file.exists()) file.inputStream().use { load(it) }
 }
+// Developer's machine only, never in the repository: `yfa.apiBaseUrl` is the backend a debug build talks to.
+val local = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 fun setting(name: String, default: String): String =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
         ?: env.getProperty(name)?.takeIf { it.isNotBlank() }
@@ -35,7 +41,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "API_URL", "\"${setting("YFA_API_URL", "http://10.0.2.2:8080").trimEnd('/')}\"")
+        // Debug: yfa.apiBaseUrl of local.properties, then YFA_API_URL, then the emulator's view of this machine.
+        val debugApiUrl = local.getProperty("yfa.apiBaseUrl")?.takeIf { it.isNotBlank() } ?: setting("YFA_API_URL", "http://10.0.2.2:8080")
+        buildConfigField("String", "API_URL", "\"${debugApiUrl.trim().trimEnd('/')}\"")
     }
 
     buildTypes {

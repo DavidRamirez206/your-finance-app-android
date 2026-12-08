@@ -172,7 +172,7 @@ class SyncTest : DatabaseTest() {
         assertEquals(CommandResult.TechnicalFailure("http_503"), http.send(command))
         assertEquals(CommandResult.Rejected("malformed_command", null), http.send(command))
         // Without a session nothing is sent.
-        assertEquals(CommandResult.TechnicalFailure("signed_out"), HttpCommandApi(ApiClient(OkHttpClient(), ApiEndpoint("http://unused.test"), { null }, clock)).send(command))
+        assertEquals(CommandResult.TechnicalFailure("signed_out"), HttpCommandApi(ApiClient(OkHttpClient(), ApiEndpoint("https://unused.test"), { null }, clock)).send(command))
         server.shutdown()
     }
 }

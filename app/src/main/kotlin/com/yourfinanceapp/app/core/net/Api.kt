@@ -15,14 +15,22 @@ import java.io.IOException
 import java.time.Instant
 
 /**
- * Where the backend is. The address comes from the build (`YFA_API_URL`); a debug build can replace it
- * at run time, for a phone that reaches the developer's machine over the local network.
+ * Where the backend is. The address comes from the build (`yfa.apiBaseUrl` in local.properties for a debug
+ * build); a debug build can replace it at run time. Plain HTTP is only for the developer's own machine:
+ * `localhost` and `127.0.0.1` (a phone with `adb reverse`) and `10.0.2.2` (the emulator). Anything else
+ * is HTTPS, in every build.
  */
 class ApiEndpoint(private val default: String, private val overrides: SharedPreferences? = null, private val httpsOnly: Boolean = false) {
     fun url(): String = overrides?.getString(KEY, null)?.takeIf { it.isNotBlank() } ?: default
 
-    /** A release build talks to the backend over HTTPS only (NFR-SEC); any other address is refused. */
-    fun usable(): Boolean = !httpsOnly || url().startsWith("https://")
+    /**
+     * A release build talks to the backend over HTTPS only (NFR-SEC); a debug build also over plain HTTP to
+     * the developer's machine. Any other address is refused before anything leaves the device.
+     */
+    fun usable(): Boolean = allowed(url())
+
+    private fun allowed(url: String): Boolean =
+        url.startsWith("https://") || (!httpsOnly && LOCAL_HTTP.matches(url))
 
     /** Sets the address used instead of the build's, or removes it with null. False when it is not an address. */
     fun override(url: String?): Boolean {
@@ -32,7 +40,7 @@ class ApiEndpoint(private val default: String, private val overrides: SharedPref
             prefs.edit().remove(KEY).apply()
             return true
         }
-        if (!ADDRESS.matches(clean)) return false
+        if (!ADDRESS.matches(clean) || !allowed(clean)) return false
         prefs.edit().putString(KEY, clean).apply()
         return true
     }
@@ -41,6 +49,10 @@ class ApiEndpoint(private val default: String, private val overrides: SharedPref
         const val PREFERENCES = "debug-settings"
         private const val KEY = "api-url"
         private val ADDRESS = Regex("https?://[A-Za-z0-9.\\-]+(:\\d{1,5})?(/.*)?")
+
+        /** Hosts a debug build may reach over plain HTTP; the same list as the debug network security configuration. */
+        val LOCAL_HOSTS = listOf("localhost", "127.0.0.1", "10.0.2.2")
+        private val LOCAL_HTTP = Regex("http://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2)(:\\d{1,5})?(/.*)?")
     }
 }
 
