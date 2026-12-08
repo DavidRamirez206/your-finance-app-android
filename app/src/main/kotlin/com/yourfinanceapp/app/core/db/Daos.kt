@@ -169,3 +169,40 @@ interface NotificationDao {
     @Query("update notification_preference set enabled = :enabled where type = :type") suspend fun setEnabled(type: String, enabled: Boolean)
     @Query("update notification_preference set reminderTime = :time where type = :type") suspend fun setReminderTime(type: String, time: String)
 }
+
+@Dao
+interface DebtDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(debt: DebtEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertRecord(record: DebtRecordEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertDueDateChange(change: DebtDueDateChangeEntity)
+    @Query("select * from debt where id = :id") suspend fun debt(id: String): DebtEntity?
+    @Query("select * from debt where originTransactionId = :transactionId") suspend fun debtCreatedBy(transactionId: String): DebtEntity?
+    @Query("select * from debt") fun observeAll(): Flow<List<DebtEntity>>
+    @Query("select * from debt_record where transactionId = :transactionId") suspend fun recordOf(transactionId: String): DebtRecordEntity?
+    @Query("select * from debt_record where debtId = :debtId order by createdAt") suspend fun records(debtId: String): List<DebtRecordEntity>
+    @Query("select * from debt_due_date_change where debtId = :debtId order by previousDueDate") suspend fun dueDateChanges(debtId: String): List<DebtDueDateChangeEntity>
+    @Query("select count(*) from debt where counterpartyId = :counterpartyId") suspend fun debtsWith(counterpartyId: String): Long
+    @Query("delete from debt where id = :id") suspend fun delete(id: String)
+    @Query("delete from debt_record where id = :id") suspend fun deleteRecord(id: String)
+    @Query("delete from debt_record where debtId = :debtId") suspend fun deleteRecordsOf(debtId: String)
+    @Query("delete from debt_due_date_change where id = :id") suspend fun deleteDueDateChange(id: String)
+    @Query("delete from debt_due_date_change where debtId = :debtId") suspend fun deleteDueDateChangesOf(debtId: String)
+
+    /** Debts with a change of this device still waiting: their rows from the server would undo it. */
+    @Query("select distinct originRef from `transaction` where origin = 'debt' and syncState <> 'SYNCED' and originRef is not null")
+    suspend fun debtsWithWaitingMovements(): List<String>
+}
+
+@Dao
+interface CounterpartyDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(counterparty: CounterpartyEntity)
+    @Query("select * from counterparty where id = :id") suspend fun counterparty(id: String): CounterpartyEntity?
+    @Query("delete from counterparty where id = :id") suspend fun delete(id: String)
+    @Query("select * from counterparty") fun observeAll(): Flow<List<CounterpartyEntity>>
+    @Query("select * from counterparty") suspend fun all(): List<CounterpartyEntity>
+    @Query("update counterparty set linkedUsername = :username where id = :id") suspend fun setLinkedUsername(id: String, username: String?)
+
+    /** BR-CPT-004: deleted transactions count too. */
+    @Query("select count(*) from `transaction` where counterpartyId = :id") suspend fun transactionsUsing(id: String): Long
+    @Query("select name from planned_payment where counterpartyId = :id order by name") suspend fun plannedPaymentsUsing(id: String): List<String>
+}

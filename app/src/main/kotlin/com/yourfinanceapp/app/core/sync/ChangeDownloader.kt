@@ -8,6 +8,10 @@ import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.db.DebtDueDateChangeEntity
+import com.yourfinanceapp.app.core.db.DebtEntity
+import com.yourfinanceapp.app.core.db.DebtRecordEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentTagEntity
@@ -110,6 +114,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
         val plans = db.plans()
         // Their balance holds changes the server has not seen: it comes again when those are accepted.
         val waiting = ledger.accountsWithWaitingChanges().toSet()
+        val waitingDebts = db.debts().debtsWithWaitingMovements().toSet() + busy
         // In version order, rows and deletions together: a row deleted and created again with the same id stays.
         val steps = page.changes.map { it.version to it as Any } + page.tombstones.map { it.version to it as Any }
         for ((_, step) in steps.sortedBy { it.first }) {
@@ -130,6 +135,37 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             defaultKey = row.text("default_key"), nature = row.text("nature") ?: "none", icon = row.text("icon")!!,
                             visible = row.flag("visible"), version = change.version,
                         ),
+                    )
+                    "counterparty" -> db.counterparties().upsert(
+                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version),
+                    )
+                    "debt" -> {
+                        val id = row.text("id")!!
+                        // Bank borrowing has no debt record on the device (BR-DBT-011).
+                        val counterparty = row.text("counterparty_id") ?: continue
+                        if (id in waitingDebts) continue
+                        db.debts().upsert(
+                            DebtEntity(
+                                id = id, kind = row.text("kind")!!, counterpartyId = counterparty, accountId = row.text("account_id")!!,
+                                currency = row.text("currency")!!.trim(), principalMinor = row.number("principal_minor")!!,
+                                outstandingMinor = row.number("outstanding_minor")!!, dueDate = row.text("due_date")!!, status = row.text("status")!!,
+                                originTransactionId = row.text("origin_transaction_id"), createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    "debt_record" -> {
+                        val debtId = row.text("debt_id")!!
+                        if (debtId in waitingDebts || row.text("transaction_id") in busy) continue
+                        db.debts().upsertRecord(
+                            DebtRecordEntity(
+                                id = row.text("id")!!, debtId = debtId, action = row.text("action")!!, accountId = row.text("account_id")!!,
+                                amountMinor = row.number("amount_minor")!!, accountAmountMinor = row.number("account_amount_minor"),
+                                transactionId = row.text("transaction_id")!!, createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    "debt_due_date_change" -> db.debts().upsertDueDateChange(
+                        DebtDueDateChangeEntity(row.text("id")!!, row.text("debt_id")!!, row.text("previous_due_date")!!, row.text("new_due_date")!!, change.version),
                     )
                     "tag" -> ledger.upsertTag(TagEntity(row.text("id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("color")!!, change.version))
                     "account" -> {
@@ -160,7 +196,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
                                 destinationAccountId = row.text("destination_account_id"), destinationAmountMinor = row.number("destination_amount_minor"),
                                 effectiveRate = row.text("effective_rate"), categoryId = row.text("category_id"), note = row.text("note"),
-                                counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method")!!,
+                                counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method"),
                                 warrantyMonths = row.number("warranty_months")?.toInt(), warrantyProduct = row.text("warranty_product"),
                                 grossAmountMinor = row.number("gross_amount_minor"), installments = row.number("installments")?.toInt() ?: 1,
                                 origin = row.text("origin") ?: "manual", originRef = row.text("origin_ref"), recordedAt = row.instant("recorded_at"), recordedZone = row.text("recorded_zone")!!,
@@ -258,6 +294,14 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
             "category" -> ledger.deleteCategory(gone.id)
             "tag" -> ledger.deleteTag(gone.id)
+            "counterparty" -> db.counterparties().delete(gone.id)
+            "debt" -> {
+                db.debts().deleteRecordsOf(gone.id)
+                db.debts().deleteDueDateChangesOf(gone.id)
+                db.debts().delete(gone.id)
+            }
+            "debt_record" -> db.debts().deleteRecord(gone.id)
+            "debt_due_date_change" -> db.debts().deleteDueDateChange(gone.id)
             "planned_payment" -> {
                 db.plans().deleteTags(gone.id)
                 db.plans().deleteOccurrencesOf(gone.id)

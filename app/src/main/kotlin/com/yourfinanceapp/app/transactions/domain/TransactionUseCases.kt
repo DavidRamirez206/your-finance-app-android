@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.transactions.domain
 
 import com.yourfinanceapp.app.core.safely
+import com.yourfinanceapp.app.core.RuleStop as Rejection
 import java.time.ZoneId
 import com.yourfinanceapp.rules.planned.PlannedConfirmation
 import com.yourfinanceapp.app.planned.domain.PlannedSchedules
@@ -69,8 +70,8 @@ class TransactionUseCases(
     names: DefaultCategoryNames = DefaultCategoryNames { null },
 ) {
     private val schedules = InstallmentSchedules(db, names)
+    private val writer = LedgerWriter(db)
 
-    private class Rejection(val result: RuleResult.Rejected) : RuntimeException()
 
     private fun <T> RuleResult<T>.orStop(): T = when (this) {
         is RuleResult.Ok -> value
@@ -145,43 +146,6 @@ class TransactionUseCases(
         return Prepared(draft, accounts, deltas, product)
     }
 
-    private fun limits(account: AccountEntity) = AccountLimits(AccountType.fromCode(account.type), account.creditLimitMinor)
-
-    /**
-     * Replaces the effect [old] of a transaction with [new] in one operation (BR-TRX-012); every
-     * resulting balance respects its account's bound (BR-TRX-008, BR-ACC-004).
-     */
-    private suspend fun replaceEffects(transactionId: String, recordedAt: Long, old: Map<String, Long>, new: Map<String, Long>) {
-        val accounts = (old.keys + new.keys).sorted().associateWith { db.ledger().account(it) ?: stop("BR-XCT-008", "the account no longer exists") }
-        val balances = accounts.mapValues { (id, account) ->
-            val balance = Math.addExact(Math.subtractExact(account.balanceMinor, old[id] ?: 0L), new[id] ?: 0L)
-            if (balance != account.balanceMinor) limits(account).checkBalance(balance).orStop()
-            balance
-        }
-        for ((id, account) in accounts) {
-            val balance = balances.getValue(id)
-            val newDelta = new[id]
-            var lastSequence = account.lastSequence
-            when {
-                id in old && newDelta != null -> db.ledger().updateEntry(id, transactionId, newDelta, balance)
-                id in old -> db.ledger().deleteEntry(id, transactionId)
-                else -> {
-                    lastSequence += 1
-                    db.ledger().insertEntry(AccountEntryEntity(id, lastSequence, transactionId, newDelta!!, balance, recordedAt))
-                }
-            }
-            db.ledger().setBalance(id, balance, lastSequence)
-        }
-    }
-
-    /** BR-TRX-010: the transaction is the latest of every account it affects. */
-    private suspend fun requireLatest(transactionId: String, accountIds: Collection<String>) {
-        val latest = accountIds.associateWith { accountId ->
-            listOfNotNull(db.ledger().latestEntry(accountId)?.let { LedgerEntry(accountId, it.sequence, it.transactionId) })
-        }
-        LatestTransaction.checkFullEdit(transactionId, latest).orStop()
-    }
-
     private suspend fun stored(id: String): TransactionEntity =
         db.ledger().transaction(id)?.takeIf { !it.deleted } ?: stop("BR-XCT-008", "the transaction no longer exists")
 
@@ -242,11 +206,11 @@ class TransactionUseCases(
         val prepared = prepare(input)
         // BR-XCT-007: never earlier than the latest transaction of an affected account, even if the device
         // clock went back; the order of recording stays the order by time (BR-TRX-009).
-        val time = notBeforeLatest(now, prepared.deltas.keys)
+        val time = writer.notBeforeLatest(now, prepared.deltas.keys)
         val recordedAt = time.instant.toEpochMilli()
         val entity = entity(input, prepared, recordedAt, time.zone, version = 0)
         db.ledger().insertTransaction(entity)
-        replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
+        writer.replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
         replaceTags(input.id, prepared.draft.tagIds)
         schedules.replaceForTransaction(entity)
         outbox.enqueue("RecordTransaction", input.id, payload(entity, prepared.draft.tagIds), time)
@@ -258,13 +222,13 @@ class TransactionUseCases(
         val current = stored(input.id)
         requireManual(current)
         val old = db.ledger().activeEntries(input.id).associate { it.accountId to it.deltaMinor }
-        requireLatest(input.id, old.keys)
+        writer.requireLatest(input.id, old.keys)
         val prepared = prepare(input)
         // BR-TRX-012: it moves to an account only if it would also be the latest there.
         for (accountId in prepared.deltas.keys - old.keys) {
             if (db.ledger().hasNewerEntry(accountId, current.recordedAt)) stop("BR-TRX-012", "the account has newer transactions")
         }
-        replaceEffects(input.id, current.recordedAt, old, prepared.deltas)
+        writer.replaceEffects(input.id, current.recordedAt, old, prepared.deltas)
         val entity = entity(input, prepared, current.recordedAt, current.recordedZone, current.version)
             .copy(localRate = current.localRate, origin = current.origin, originRef = current.originRef)
         db.ledger().updateTransaction(entity)
@@ -280,7 +244,7 @@ class TransactionUseCases(
         val categoryType = categoryId?.let { TransactionType.fromCode((db.ledger().category(it) ?: stop("BR-XCT-008", "the category no longer exists")).type) }
         val wanted = tagIds.distinct()
         if (wanted.isNotEmpty() && db.ledger().tagsFound(wanted) != wanted.size) stop("BR-XCT-008", "a tag no longer exists")
-        val (cleanNote, tags) = Transactions.checkReclassification(TransactionType.fromCode(current.type), categoryType, note, tagIds).orStop()
+        val (cleanNote, tags) = Transactions.checkReclassification(TransactionType.fromCode(current.type), categoryType, note, tagIds, TransactionOrigin.fromCode(current.origin)).orStop()
         val changed = current.copy(note = cleanNote, categoryId = categoryId, syncState = SyncState.PENDING)
         db.ledger().updateTransaction(changed)
         replaceTags(id, tags)
@@ -308,8 +272,8 @@ class TransactionUseCases(
         }
         requireManual(current)
         val old = db.ledger().activeEntries(id).associate { it.accountId to it.deltaMinor }
-        requireLatest(id, old.keys)
-        replaceEffects(id, current.recordedAt, old, emptyMap())
+        writer.requireLatest(id, old.keys)
+        writer.replaceEffects(id, current.recordedAt, old, emptyMap())
         db.ledger().updateTransaction(current.copy(deleted = true, syncState = SyncState.PENDING))
         // BR-PLN-011: the planned payment of its plan disappears with the purchase.
         schedules.removeForTransaction(id)
@@ -317,12 +281,6 @@ class TransactionUseCases(
         db.plans().occurrenceOfTransaction(id)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
         outbox.enqueue("DeleteTransaction", id, buildJsonObject { put("id", id) }, now)
         id
-    }
-
-    /** The recorded time of a new transaction on [accountIds]: never before their latest one (BR-XCT-007). */
-    private suspend fun notBeforeLatest(now: RecordedTime, accountIds: Collection<String>): RecordedTime {
-        val latest = accountIds.mapNotNull { db.ledger().latestEntry(it)?.recordedAt }.maxOrNull()
-        return if (latest != null && now.instant.toEpochMilli() < latest) now.copy(instant = Instant.ofEpochMilli(latest)) else now
     }
 
     /**
@@ -344,14 +302,14 @@ class TransactionUseCases(
         // BR-PLN-010: in another currency the caller gives the converted amounts, proposed with the current rate.
         val sameCurrency = paying.currency == payment.currency
         val paid = InstallmentPayment.amounts(sameCurrency, principal, occurrence.interestMinor ?: 0, paidPrincipalMinor, paidInterestMinor).orStop()
-        val time = notBeforeLatest(now, listOf(payingAccountId, payment.accountId))
+        val time = writer.notBeforeLatest(now, listOf(payingAccountId, payment.accountId))
         val recordedAt = time.instant.toEpochMilli()
 
         suspend fun write(input: TransactionInput) {
             val prepared = prepare(input)
             val row = entity(input, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.INSTALLMENT.code, originRef = occurrenceId)
             db.ledger().insertTransaction(row)
-            replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
+            writer.replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
         }
 
         val transfer = TransactionInput(
@@ -402,7 +360,7 @@ class TransactionUseCases(
         }
         LatestTransaction.checkGroupDelete(pair.map { it.id }.toSet(), entries).orStop()
         for (transaction in pair.reversed()) {
-            replaceEffects(transaction.id, transaction.recordedAt, effects.getValue(transaction.id), emptyMap())
+            writer.replaceEffects(transaction.id, transaction.recordedAt, effects.getValue(transaction.id), emptyMap())
             db.ledger().updateTransaction(transaction.copy(deleted = true, syncState = SyncState.PENDING))
         }
         db.plans().occurrence(occurrenceId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
@@ -428,12 +386,12 @@ class TransactionUseCases(
             paymentMethod = PaymentMethod.fromCode(payment.paymentMethod),
         )
         val prepared = prepare(input)
-        val time = notBeforeLatest(now, prepared.deltas.keys)
+        val time = writer.notBeforeLatest(now, prepared.deltas.keys)
         val recordedAt = time.instant.toEpochMilli()
         db.ledger().insertTransaction(
             entity(input, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.PLANNED_PAYMENT.code, originRef = occurrenceId),
         )
-        replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
+        writer.replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
         replaceTags(input.id, prepared.draft.tagIds)
         db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = input.id, effectiveRate = amount.effectiveRate?.toPlainString()))
         PlannedSchedules(db).extend(payment, time.instant.atZone(ZoneId.of(time.zone)).toLocalDate())

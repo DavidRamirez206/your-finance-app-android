@@ -62,13 +62,15 @@ class ApiClient(
 
     suspend fun post(path: String, json: String): ApiAnswer = call(path, json)
 
-    private suspend fun call(path: String, json: String?): ApiAnswer {
+    suspend fun put(path: String, json: String): ApiAnswer = call(path, json, "PUT")
+
+    private suspend fun call(path: String, json: String?, method: String = "POST"): ApiAnswer {
         if (!endpoint.usable()) return ApiAnswer(ApiAnswer.NETWORK, "")
         val token = tokens.idToken() ?: return ApiAnswer(ApiAnswer.SIGNED_OUT, "")
         // An address that is not a URL is a failed call, never an exception.
         val url = (endpoint.url() + path).toHttpUrlOrNull() ?: return ApiAnswer(ApiAnswer.NETWORK, "")
         val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
-            .apply { if (json != null) post(json.toRequestBody(JSON)) }
+            .apply { if (json != null) method(method, json.toRequestBody(JSON)) }
             .build()
         return withContext(Dispatchers.IO) {
             try {

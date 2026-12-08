@@ -1,0 +1,144 @@
+package com.yourfinanceapp.app.counterparties.domain
+
+import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.safely
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.core.time.ServerClock
+import com.yourfinanceapp.app.counterparties.data.CounterpartyApi
+import com.yourfinanceapp.app.counterparties.data.LinkAnswer
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.counterparty.Counterparties
+import com.yourfinanceapp.rules.counterparty.CounterpartyItem
+import com.yourfinanceapp.rules.counterparty.CounterpartyNames
+import com.yourfinanceapp.rules.counterparty.CounterpartyReferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
+
+/** Outcome of linking a counterparty to a user, which needs the server (BR-XCT-009). */
+sealed interface LinkResult {
+    data class Linked(val username: String) : LinkResult
+
+    /** Refused for [ruleId]; [reason] is the last part of the message key (`no_match`, `too_many_attempts`). */
+    data class Refused(val ruleId: String, val reason: String?) : LinkResult
+
+    /** No connection or no answer: nothing changed, the user can try again. */
+    data object NoConnection : LinkResult
+
+    /** The counterparty itself is not uploaded yet: linking can be tried once it is. */
+    data object WaitingUpload : LinkResult
+}
+
+/**
+ * Counterparties on the device (FR-CPT-001 to FR-CPT-005): names and deletion work offline through the
+ * outbox; linking to a user goes to the server. Every change is validated first with [check], before the
+ * user is asked to confirm (BR-XCT-010); nothing is written until the change is confirmed.
+ */
+class CounterpartyUseCases(
+    private val db: AppDatabase,
+    private val outbox: Outbox,
+    private val clock: ServerClock,
+    private val api: CounterpartyApi,
+) {
+    /** BR-CPT-001: what would be saved; writes nothing, so declining the confirmation leaves no trace. */
+    fun check(firstName: String?, lastName: String?): RuleResult<CounterpartyNames> = Counterparties.checkNames(firstName, lastName)
+
+    /** FR-CPT-002, BR-CPT-002: one registry for payers, payees and debt parties, searched while typing. */
+    fun observe(query: String = ""): Flow<List<CounterpartyEntity>> = db.counterparties().observeAll().map { all ->
+        val byId = all.associateBy { it.id }
+        Counterparties.search(all.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }, query).mapNotNull { byId[it.id] }
+    }
+
+    /** FR-CPT-001: works offline; a username is linked afterwards with [link]. */
+    suspend fun create(firstName: String?, lastName: String?, id: String = UUID.randomUUID().toString()): RuleResult<String> = safely("counterparties.create") {
+        val names = when (val checked = check(firstName, lastName)) {
+            is RuleResult.Rejected -> return@safely checked
+            is RuleResult.Ok -> checked.value
+        }
+        val time = clock.now()
+        db.withTransaction {
+            db.counterparties().upsert(CounterpartyEntity(id, names.firstName, names.lastName))
+            outbox.enqueue("CreateCounterparty", id, payload(id, names), time)
+        }
+        RuleResult.ok(id)
+    }
+
+    /** FR-CPT-003: new names; records show them, since they refer to the counterparty. */
+    suspend fun rename(id: String, firstName: String?, lastName: String?): RuleResult<String> = safely("counterparties.rename") {
+        val names = when (val checked = check(firstName, lastName)) {
+            is RuleResult.Rejected -> return@safely checked
+            is RuleResult.Ok -> checked.value
+        }
+        val time = clock.now()
+        db.withTransaction {
+            val current = db.counterparties().counterparty(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "not_found")
+            db.counterparties().upsert(current.copy(firstName = names.firstName, lastName = names.lastName))
+            outbox.enqueue("UpdateCounterparty", id, payload(id, names), time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /** AC-CPT-003-02: removing the link needs no lookup, so it works offline. */
+    suspend fun unlink(id: String): RuleResult<String> = safely("counterparties.unlink") {
+        val time = clock.now()
+        db.withTransaction {
+            db.counterparties().counterparty(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "not_found")
+            db.counterparties().setLinkedUsername(id, null)
+            outbox.enqueue("UnlinkCounterparty", id, buildJsonObject { put("id", id) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /** FR-CPT-004, BR-CPT-004: refused while anything on this device refers to it; the server checks again. */
+    suspend fun delete(id: String): RuleResult<String> = safely("counterparties.delete") {
+        val time = clock.now()
+        db.withTransaction {
+            val dao = db.counterparties()
+            dao.counterparty(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "not_found")
+            val references = CounterpartyReferences(dao.transactionsUsing(id), dao.plannedPaymentsUsing(id), db.debts().debtsWith(id))
+            when (val checked = Counterparties.checkDelete(references)) {
+                is RuleResult.Rejected -> return@withTransaction checked
+                is RuleResult.Ok -> Unit
+            }
+            dao.delete(id)
+            outbox.enqueue("DeleteCounterparty", id, buildJsonObject { put("id", id) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /**
+     * FR-CPT-005: the exact username of another user (BR-CPT-003). Nothing is sent while the counterparty
+     * itself waits to be uploaded, so the server always knows it.
+     */
+    suspend fun link(id: String, username: String?): LinkResult {
+        val wanted = when (val checked = Counterparties.checkUsername(username)) {
+            is RuleResult.Rejected -> return LinkResult.Refused(checked.violation.ruleId, checked.violation.detail)
+            is RuleResult.Ok -> checked.value ?: return LinkResult.Refused("BR-CPT-003", "no_match")
+        }
+        return try {
+            if (db.outbox().pendingFor(id) > 0) return LinkResult.WaitingUpload
+            when (val answer = api.link(id, wanted)) {
+                is LinkAnswer.Linked -> {
+                    db.counterparties().setLinkedUsername(id, answer.username)
+                    LinkResult.Linked(answer.username)
+                }
+                is LinkAnswer.Refused -> LinkResult.Refused(answer.ruleId, answer.messageKey.split('.').takeIf { it.size > 2 }?.last())
+                LinkAnswer.NoConnection -> LinkResult.NoConnection
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LinkResult.NoConnection
+        }
+    }
+
+    private fun payload(id: String, names: CounterpartyNames) = buildJsonObject {
+        put("id", id)
+        put("firstName", names.firstName)
+        put("lastName", names.lastName)
+    }
+}
