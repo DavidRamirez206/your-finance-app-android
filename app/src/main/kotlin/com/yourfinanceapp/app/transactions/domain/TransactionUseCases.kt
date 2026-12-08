@@ -280,7 +280,7 @@ class TransactionUseCases(
         val categoryType = categoryId?.let { TransactionType.fromCode((db.ledger().category(it) ?: stop("BR-XCT-008", "the category no longer exists")).type) }
         val wanted = tagIds.distinct()
         if (wanted.isNotEmpty() && db.ledger().tagsFound(wanted) != wanted.size) stop("BR-XCT-008", "a tag no longer exists")
-        val (cleanNote, tags) = Transactions.checkReclassification(TransactionType.fromCode(current.type), categoryType, note, tagIds).orStop()
+        val (cleanNote, tags) = Transactions.checkReclassification(TransactionType.fromCode(current.type), categoryType, note, tagIds, TransactionOrigin.fromCode(current.origin)).orStop()
         val changed = current.copy(note = cleanNote, categoryId = categoryId, syncState = SyncState.PENDING)
         db.ledger().updateTransaction(changed)
         replaceTags(id, tags)

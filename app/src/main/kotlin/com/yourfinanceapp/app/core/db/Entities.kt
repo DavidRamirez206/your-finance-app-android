@@ -74,7 +74,8 @@ data class TransactionEntity(
     val categoryId: String? = null,
     val note: String? = null,
     val counterpartyId: String? = null,
-    val paymentMethod: String,
+    /** Null only on debt movements (BR-DBT-010). */
+    val paymentMethod: String?,
     val warrantyMonths: Int? = null,
     val warrantyProduct: String? = null,
     val grossAmountMinor: Long? = null,

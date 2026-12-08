@@ -160,7 +160,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
                                 destinationAccountId = row.text("destination_account_id"), destinationAmountMinor = row.number("destination_amount_minor"),
                                 effectiveRate = row.text("effective_rate"), categoryId = row.text("category_id"), note = row.text("note"),
-                                counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method")!!,
+                                counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method"),
                                 warrantyMonths = row.number("warranty_months")?.toInt(), warrantyProduct = row.text("warranty_product"),
                                 grossAmountMinor = row.number("gross_amount_minor"), installments = row.number("installments")?.toInt() ?: 1,
                                 origin = row.text("origin") ?: "manual", originRef = row.text("origin_ref"), recordedAt = row.instant("recorded_at"), recordedZone = row.text("recorded_zone")!!,
