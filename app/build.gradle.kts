@@ -161,7 +161,7 @@ tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle
 // ADR-0031: code coverage of the unit tests, as HTML in app/build/reports/jacoco/index.html and as XML.
 // Generated code (Room, Hilt, Compose resources, BuildConfig) is left out, so the figure measures our code.
 jacoco {
-    toolVersion = "0.8.13"
+    toolVersion = "0.8.14"
 }
 
 // Robolectric loads the app's classes through its own class loader; without this JaCoCo misses them.
