@@ -132,6 +132,11 @@ The Room schema of every version is exported to `app/schemas` and committed.
   whether changes that were never uploaded are being lost.
 - A release build without a migration for its version fails to open the database instead of deleting it.
 
+**Pending before the beta.** No version has been published yet, so the schema still changes without
+migrations (version 13 today). The version of the first build given to beta users becomes the baseline:
+from then on, every new version ships with a real migration from the previous one and its
+`MigrationTestHelper` test, and the debug-only reset stops being used to cover schema changes.
+
 ## Tests
 
 Tests run on the JVM against a real Room database in memory and never use the network; the server is a
