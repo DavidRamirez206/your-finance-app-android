@@ -9,6 +9,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.time.Instant
@@ -58,19 +59,24 @@ class ApiClient(
     private val tokens: TokenSource,
     private val clock: ServerClock,
 ) {
-    suspend fun get(path: String): ApiAnswer = call(path, null)
+    suspend fun get(path: String): ApiAnswer = call(path, null, "GET")
 
-    suspend fun post(path: String, json: String): ApiAnswer = call(path, json)
+    suspend fun post(path: String, json: String): ApiAnswer = call(path, json.toRequestBody(JSON), "POST")
 
-    suspend fun put(path: String, json: String): ApiAnswer = call(path, json, "PUT")
+    suspend fun put(path: String, json: String): ApiAnswer = call(path, json.toRequestBody(JSON), "PUT")
 
-    private suspend fun call(path: String, json: String?, method: String = "POST"): ApiAnswer {
+    /** A binary body, such as the profile photo. */
+    suspend fun put(path: String, bytes: ByteArray, mediaType: String): ApiAnswer = call(path, bytes.toRequestBody(mediaType.toMediaType()), "PUT")
+
+    suspend fun delete(path: String): ApiAnswer = call(path, null, "DELETE")
+
+    private suspend fun call(path: String, body: RequestBody?, method: String): ApiAnswer {
         if (!endpoint.usable()) return ApiAnswer(ApiAnswer.NETWORK, "")
         val token = tokens.idToken() ?: return ApiAnswer(ApiAnswer.SIGNED_OUT, "")
         // An address that is not a URL is a failed call, never an exception.
         val url = (endpoint.url() + path).toHttpUrlOrNull() ?: return ApiAnswer(ApiAnswer.NETWORK, "")
         val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
-            .apply { if (json != null) method(method, json.toRequestBody(JSON)) }
+            .method(method, body)
             .build()
         return withContext(Dispatchers.IO) {
             try {

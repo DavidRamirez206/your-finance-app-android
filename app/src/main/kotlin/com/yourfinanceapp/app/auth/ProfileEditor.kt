@@ -1,0 +1,196 @@
+package com.yourfinanceapp.app.auth
+
+import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.ProfileEntity
+import com.yourfinanceapp.app.core.net.ApiAnswer
+import com.yourfinanceapp.app.core.net.ApiClient
+import com.yourfinanceapp.app.core.safely
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.core.time.ServerClock
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.auth.Credentials
+import com.yourfinanceapp.rules.auth.ProfileIcons
+import com.yourfinanceapp.rules.auth.ProfilePhotos
+import com.yourfinanceapp.rules.auth.Square
+import com.yourfinanceapp.rules.text.Usernames
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+/** The picked image, as the device describes it before reading its pixels. */
+data class PhotoSource(val mimeType: String?, val sizeBytes: Long, val width: Int, val height: Int)
+
+/** Crops the chosen square, reduces it to 512 × 512 and encodes it as WebP of at most 1 MB (ADR-0020). */
+fun interface PhotoEncoder {
+    suspend fun encode(square: Square): ByteArray?
+}
+
+/** How an online profile change ended. */
+sealed interface OnlineChange {
+    data object Done : OnlineChange
+
+    data class Rejected(val ruleId: String, val detail: String?) : OnlineChange
+
+    /** BR-XCT-009: needs a connection; nothing was changed. */
+    data object Offline : OnlineChange
+
+    /** Nothing was done yet: the user must first accept [notice] (DEC-103). */
+    data class ConfirmFirst(val notice: AuthNotice) : OnlineChange
+
+    data object Failed : OnlineChange
+}
+
+/**
+ * Editing the profile (FR-AUT-008 to FR-AUT-014). Names, country and profile icon change offline, through
+ * the outbox; the username, the email and the photo need the server.
+ */
+class ProfileEditor(
+    private val db: AppDatabase,
+    private val outbox: Outbox,
+    private val clock: ServerClock,
+    private val api: ApiClient,
+    private val accounts: PasswordAccounts,
+    private val isOnline: () -> Boolean,
+    private val sdk: Int,
+) {
+    fun observe(): Flow<ProfileEntity?> = db.profile().observe()
+
+    /** FR-AUT-008, BR-AUT-002. */
+    suspend fun changeNames(firstName: String, lastName: String): RuleResult<String> {
+        val names = Credentials.checkNames(firstName, lastName)
+        if (names is RuleResult.Rejected) return names.let { RuleResult.rejected(it.violation.ruleId, it.violation.detail) }
+        val (first, last) = (names as RuleResult.Ok).value
+        return change({ copy(firstName = first, lastName = last) }) { put("firstName", first); put("lastName", last) }
+    }
+
+    /** FR-AUT-012: only the defaults of new things follow the country; nothing else changes. */
+    suspend fun changeCountry(country: String): RuleResult<String> {
+        val code = country.trim().uppercase()
+        if (!code.matches(Regex("[A-Z]{2}"))) return RuleResult.rejected("BR-AUT-001", "country")
+        return change({ copy(country = code) }) { put("country", code) }
+    }
+
+    /** FR-AUT-010. */
+    suspend fun changeIcon(icon: String): RuleResult<String> {
+        if (!ProfileIcons.isProfileIcon(icon)) return RuleResult.rejected("FR-AUT-010", "profile_icon")
+        return change({ copy(profileIcon = icon) }) { put("profileIcon", icon) }
+    }
+
+    private suspend fun change(update: ProfileEntity.() -> ProfileEntity, field: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): RuleResult<String> =
+        safely("profile.update") {
+            val current = db.profile().get() ?: return@safely RuleResult.rejected("BR-AUT-006", "profile")
+            val time = clock.now()
+            db.withTransaction {
+                db.profile().upsert(current.update())
+                outbox.enqueue(COMMAND, ENTITY, buildJsonObject(field), time)
+            }
+            RuleResult.ok(ENTITY)
+        }
+
+    /** FR-AUT-008, BR-AUT-007: the format is checked here, uniqueness by the server. */
+    suspend fun changeUsername(username: String): OnlineChange {
+        val candidate = username.trim()
+        if (!Usernames.isValid(candidate)) return OnlineChange.Rejected("BR-AUT-007", "username")
+        if (!isOnline()) return OnlineChange.Offline
+        val answer = api.put("/v1/profile/username", buildJsonObject { put("username", candidate) }.toString())
+        return when (answer.code) {
+            200 -> {
+                db.profile().get()?.let { db.profile().upsert(it.copy(username = candidate)) }
+                OnlineChange.Done
+            }
+            422 -> OnlineChange.Rejected("BR-AUT-007", "username")
+            ApiAnswer.NETWORK -> OnlineChange.Offline
+            else -> OnlineChange.Failed
+        }
+    }
+
+    /**
+     * FR-AUT-009, BR-AUT-009: a link goes to the new email; the old one stays in use until the link is
+     * used, and the server takes the new one from the next session.
+     */
+    suspend fun changeEmail(newEmail: String, confirmed: Boolean): OnlineChange {
+        val checked = Credentials.checkEmail(newEmail)
+        if (checked is RuleResult.Rejected) return OnlineChange.Rejected(checked.violation.ruleId, checked.violation.detail)
+        if (!isOnline()) return OnlineChange.Offline
+        // DEC-103: verifying the new email ends every session; the user accepts that first.
+        if (!confirmed) return OnlineChange.ConfirmFirst(AuthNotice.EMAIL_CHANGE_SIGNS_OUT)
+        return when (accounts.changeEmail((checked as RuleResult.Ok).value)) {
+            IdentityOutcome.OK -> OnlineChange.Done
+            IdentityOutcome.EMAIL_IN_USE -> OnlineChange.Rejected("BR-AUT-001", "email")
+            IdentityOutcome.OFFLINE -> OnlineChange.Offline
+            else -> OnlineChange.Failed
+        }
+    }
+
+    /** AC-AUT-014-04: setting or removing the photo is offered only with a connection. */
+    fun photoChangesAvailable(): Boolean = isOnline()
+
+    /** BR-AUT-011: whether the picked image can be used, before it is placed in the circle. */
+    fun checkPhoto(source: PhotoSource): RuleResult<Unit> = ProfilePhotos.checkSource(source.mimeType, source.sizeBytes, sdk)
+
+    /** FR-AUT-014, DEC-100: [left] and [top] are where the user left the photo in the circle. */
+    suspend fun setPhoto(source: PhotoSource, left: Int, top: Int, encoder: PhotoEncoder): OnlineChange {
+        val checked = checkPhoto(source)
+        if (checked is RuleResult.Rejected) return OnlineChange.Rejected(checked.violation.ruleId, checked.violation.detail)
+        if (!isOnline()) return OnlineChange.Offline
+        val bytes = encoder.encode(ProfilePhotos.crop(source.width, source.height, left, top)) ?: return OnlineChange.Rejected("BR-AUT-011", "format")
+        val answer = api.put("/v1/profile/photo", bytes, "image/webp")
+        return when (answer.code) {
+            200 -> {
+                val version = runCatching { Json.parseToJsonElement(answer.body).jsonObject.getValue("photoVersion").jsonPrimitive.int }.getOrNull()
+                db.profile().get()?.let { db.profile().upsert(it.copy(photoVersion = version)) }
+                OnlineChange.Done
+            }
+            413, 422 -> OnlineChange.Rejected("BR-AUT-011", "size")
+            ApiAnswer.NETWORK -> OnlineChange.Offline
+            else -> OnlineChange.Failed
+        }
+    }
+
+    /** FR-AUT-014: the profile icon shows again. */
+    suspend fun removePhoto(): OnlineChange {
+        if (!isOnline()) return OnlineChange.Offline
+        return when (api.delete("/v1/profile/photo").code) {
+            204 -> {
+                db.profile().get()?.let { db.profile().upsert(it.copy(photoVersion = null)) }
+                OnlineChange.Done
+            }
+            ApiAnswer.NETWORK -> OnlineChange.Offline
+            else -> OnlineChange.Failed
+        }
+    }
+
+    companion object {
+        const val COMMAND = "UpdateProfile"
+
+        /** The outbox entity of profile changes, so the download keeps them while they wait. */
+        const val ENTITY = "profile"
+    }
+}
+
+/** How a sign-out request ended (FR-AUT-006). */
+sealed interface SignOutResult {
+    data object SignedOut : SignOutResult
+
+    /** AC-AUT-006-02: [pending] changes were not uploaded and would be lost; the user confirms first. */
+    data class ConfirmLoss(val pending: Int) : SignOutResult
+}
+
+/**
+ * Signing out on this device only (FR-AUT-006): other devices stay signed in. The device's copy of the
+ * data is removed, so changes still waiting are lost; with any, the user confirms first.
+ */
+class SignOut(private val db: AppDatabase, private val signOut: () -> Unit) {
+    suspend fun request(confirmed: Boolean): SignOutResult {
+        val pending = db.outbox().count()
+        if (pending > 0 && !confirmed) return SignOutResult.ConfirmLoss(pending)
+        db.clearAllTables()
+        signOut()
+        return SignOutResult.SignedOut
+    }
+}

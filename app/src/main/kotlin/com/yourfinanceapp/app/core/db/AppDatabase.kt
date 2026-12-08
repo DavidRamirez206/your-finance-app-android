@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         AccountEntity::class, CategoryEntity::class, TagEntity::class, CounterpartyEntity::class, TransactionEntity::class, TransactionTagEntity::class,
         AccountEntryEntity::class, PlannedPaymentEntity::class, PlannedPaymentTagEntity::class, OccurrenceEntity::class, OutboxEntity::class, SyncStateEntity::class,
         CurrencyEntity::class, ExchangeRateEntity::class, NotificationEntity::class, NotificationPreferenceEntity::class,
-        DebtEntity::class, DebtRecordEntity::class, DebtDueDateChangeEntity::class, PreferencesEntity::class,
+        DebtEntity::class, DebtRecordEntity::class, DebtDueDateChangeEntity::class, PreferencesEntity::class, ProfileEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -27,9 +27,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun counterparties(): CounterpartyDao
     abstract fun debts(): DebtDao
     abstract fun preferences(): PreferencesDao
+    abstract fun profile(): ProfileDao
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 11
+        const val VERSION = 12
     }
 }

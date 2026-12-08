@@ -3,4 +3,6 @@
     <string name="notification_channel_name">Notificaciones</string>
     <string name="notification_unsynced_title">Cambios sin sincronizar</string>
     <string name="notification_unsynced_body">Un cambio no se pudo subir. Abre la app para revisarlo; los cambios posteriores esperan hasta entonces.</string>
+    <string name="auth_password_replaced">Tu cuenta ahora entra con Google; la contraseña anterior ya no sirve.</string>
+    <string name="auth_email_change_signs_out">Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos.</string>
 </resources>

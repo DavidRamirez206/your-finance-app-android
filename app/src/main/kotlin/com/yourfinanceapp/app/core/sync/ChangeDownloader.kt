@@ -10,6 +10,8 @@ import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.core.db.ProfileEntity
+import com.yourfinanceapp.app.auth.ProfileEditor
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
@@ -276,7 +278,19 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             ),
                         )
                     }
-                    "app_user" -> if (SettingsUseCases.ENTITY !in busy) {
+                    "app_user" -> {
+                        // FR-AUT-008 to FR-AUT-014: names, username, email, icon and photo version.
+                        val username = row.text("username")
+                        if (ProfileEditor.ENTITY !in busy && username != null) {
+                            db.profile().upsert(
+                                ProfileEntity(
+                                    userId = row.text("id")!!, username = username, firstName = row.text("first_name")!!,
+                                    lastName = row.text("last_name")!!, email = row.text("email")!!, country = row.text("country")!!.trim(),
+                                    profileIcon = row.text("profile_icon")!!, photoVersion = row.number("profile_photo_version")?.toInt(), version = change.version,
+                                ),
+                            )
+                        }
+                        if (SettingsUseCases.ENTITY !in busy) {
                         // BR-AUT-010: the preferences stored in the profile; a change waiting here is kept.
                         db.preferences().upsert(
                             PreferencesEntity(
@@ -285,6 +299,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 monthStartDay = row.number("month_start_day")!!.toInt(), emailOptOut = row.flag("email_opt_out"), version = change.version,
                             ),
                         )
+                        }
                     }
                     // Tables of features the device does not hold yet are skipped.
                 }
@@ -314,7 +329,10 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 ledger.deleteEntriesOfTransaction(gone.id)
                 ledger.deleteTransactionRow(gone.id)
             }
-            "tag" -> ledger.deleteTag(gone.id)
+            "tag" -> {
+                ledger.detachTag(gone.id)
+                ledger.deleteTag(gone.id)
+            }
             "counterparty" -> db.counterparties().delete(gone.id)
             "debt" -> {
                 db.debts().deleteRecordsOf(gone.id)

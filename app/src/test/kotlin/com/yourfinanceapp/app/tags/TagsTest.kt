@@ -111,13 +111,23 @@ class TagsTest : DatabaseTest() {
     }
 
     @Test
-    fun `BR-TAG-002 a deleted transaction keeps the tag in use`() = runBlocking {
+    fun `BR-TAG-002 a transaction that is not deleted keeps the tag in use`() = runBlocking {
+        val trip = create("Trip")
+        val wallet = account("Wallet", balance = 50_000_000)
+        expense(wallet, listOf(trip))
+        assertEquals("BR-TAG-002", rule(tags.delete(trip)))
+    }
+
+    @Test
+    fun `AC-TAG-004-04 only deleted transactions`() = runBlocking {
         val trip = create("Trip")
         val wallet = account("Wallet", balance = 50_000_000)
         val expense = expense(wallet, listOf(trip))
         later()
         ok(transactions.delete(expense))
-        assertEquals("BR-TAG-002", rule(tags.delete(trip)))
+        ok(tags.delete(trip))
+        assertNull(db.ledger().tag(trip))
+        assertEquals(emptyList(), db.ledger().tagIds(expense))
     }
 
     @Test
