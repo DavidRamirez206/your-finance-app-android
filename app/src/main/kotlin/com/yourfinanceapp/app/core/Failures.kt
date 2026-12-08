@@ -31,3 +31,16 @@ inline fun <T> safely(where: String, block: () -> RuleResult<T>): RuleResult<T> 
     Log.w("YourFinanceApp", "$where failed: ${e.javaClass.name}")
     RuleResult.rejected("BR-XCT-008", "unexpected error")
 }
+
+/**
+ * A business rejection raised inside a use case's local transaction, so everything written in it is
+ * rolled back; the use case answers [result].
+ */
+class RuleStop(val result: RuleResult.Rejected) : RuntimeException() {
+    constructor(ruleId: String, detail: String) : this(RuleResult.Rejected(com.yourfinanceapp.rules.RuleViolation(ruleId, detail)))
+}
+
+fun <T> RuleResult<T>.orStop(): T = when (this) {
+    is RuleResult.Ok -> value
+    is RuleResult.Rejected -> throw RuleStop(this)
+}

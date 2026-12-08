@@ -61,6 +61,50 @@ data class CounterpartyEntity(
     val version: Long = 0,
 )
 
+/**
+ * A debt with a person (FR-DBT-001, FR-DBT-002). Amounts are in the debt's [currency]; [dueDate] is an
+ * ISO date; [createdAt] is the UTC instant in milliseconds of its creation.
+ */
+@Entity(tableName = "debt")
+data class DebtEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val counterpartyId: String,
+    val accountId: String,
+    val currency: String,
+    val principalMinor: Long,
+    val outstandingMinor: Long,
+    val dueDate: String,
+    val status: String,
+    val originTransactionId: String?,
+    val createdAt: Long,
+    val version: Long = 0,
+)
+
+/** A repayment or an increase of a debt (FR-DBT-004); [transactionId] is its movement. */
+@Entity(tableName = "debt_record")
+data class DebtRecordEntity(
+    @PrimaryKey val id: String,
+    val debtId: String,
+    val action: String,
+    val accountId: String,
+    val amountMinor: Long,
+    val accountAmountMinor: Long?,
+    val transactionId: String,
+    val createdAt: Long,
+    val version: Long = 0,
+)
+
+/** A previous due date of a debt (FR-DBT-007, BR-DBT-005). */
+@Entity(tableName = "debt_due_date_change")
+data class DebtDueDateChangeEntity(
+    @PrimaryKey val id: String,
+    val debtId: String,
+    val previousDueDate: String,
+    val newDueDate: String,
+    val version: Long = 0,
+)
+
 @Entity(tableName = "tag")
 data class TagEntity(
     @PrimaryKey val id: String,

@@ -1,0 +1,323 @@
+package com.yourfinanceapp.app.debts.domain
+
+import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.RuleStop
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.DebtDueDateChangeEntity
+import com.yourfinanceapp.app.core.db.DebtEntity
+import com.yourfinanceapp.app.core.db.DebtRecordEntity
+import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.core.db.TransactionEntity
+import com.yourfinanceapp.app.core.db.TransactionTagEntity
+import com.yourfinanceapp.app.core.orStop
+import com.yourfinanceapp.app.core.safely
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.core.time.RecordedTime
+import com.yourfinanceapp.app.core.time.ServerClock
+import com.yourfinanceapp.app.transactions.domain.LedgerWriter
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtKind
+import com.yourfinanceapp.rules.debt.DebtListItem
+import com.yourfinanceapp.rules.debt.DebtMovement
+import com.yourfinanceapp.rules.debt.DebtSource
+import com.yourfinanceapp.rules.debt.DebtState
+import com.yourfinanceapp.rules.debt.DebtStatus
+import com.yourfinanceapp.rules.debt.Debts
+import com.yourfinanceapp.rules.debt.DueDates
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.TransactionOrigin
+import com.yourfinanceapp.rules.money.Money
+import com.yourfinanceapp.rules.text.Search
+import com.yourfinanceapp.rules.text.TextLimits
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/** A debt with a person as the user filled it (FR-DBT-001, FR-DBT-002); there is no date: the system sets it. */
+data class DebtInput(
+    val id: String = UUID.randomUUID().toString(),
+    val transactionId: String = UUID.randomUUID().toString(),
+    val kind: DebtKind,
+    val counterpartyId: String?,
+    val accountId: String,
+    val amountMinor: Long,
+    /** The debt's currency; the account's when null. */
+    val currency: String? = null,
+    /** What moves in the account when its currency differs from the debt's (BR-DBT-003). */
+    val accountAmountMinor: Long? = null,
+    val dueDate: LocalDate?,
+    val note: String? = null,
+    val tagIds: List<String> = emptyList(),
+)
+
+/** A repayment or an increase (FR-DBT-004); [amountMinor] is in the debt's currency. */
+data class DebtRecordInput(
+    val id: String = UUID.randomUUID().toString(),
+    val transactionId: String = UUID.randomUUID().toString(),
+    val debtId: String,
+    val action: DebtAction,
+    val accountId: String,
+    val amountMinor: Long,
+    val accountAmountMinor: Long? = null,
+    val note: String? = null,
+    val tagIds: List<String> = emptyList(),
+)
+
+/** A debt in the lists, with its person's name (FR-DBT-005, FR-DBT-006). */
+data class DebtListEntry(val debt: DebtEntity, val counterpartyName: String)
+
+/**
+ * Debts with persons on the device (FR-DBT-001 to FR-DBT-009). Every movement is a transaction of origin
+ * `debt`, without category or payment method (BR-DBT-010), that changes its account under the same rules
+ * as any transaction (BR-DBT-006). Changes work offline through the outbox; the server checks them again.
+ *
+ * Each change has a `check…` twin that applies the same checks and writes nothing, so the user is asked
+ * to confirm only a change that would be saved, and declining leaves no trace (BR-XCT-010).
+ */
+class DebtUseCases(
+    private val db: AppDatabase,
+    private val outbox: Outbox,
+    private val clock: ServerClock,
+) {
+    private val writer = LedgerWriter(db)
+
+    /** Thrown at the end of a check, so its local transaction writes nothing. */
+    private class DryRun : RuntimeException()
+
+    private suspend fun run(where: String, dryRun: Boolean, block: suspend (RecordedTime) -> String): RuleResult<String> = safely(where) {
+        val time = clock.now()
+        try {
+            val id = db.withTransaction {
+                val id = block(time)
+                if (dryRun) throw DryRun()
+                id
+            }
+            RuleResult.ok(id)
+        } catch (e: DryRun) {
+            RuleResult.ok("")
+        } catch (e: RuleStop) {
+            e.result
+        }
+    }
+
+    // ---- lists ----
+
+    /**
+     * FR-DBT-005, FR-DBT-006: debts of [status], of one [kind] or both, newest first, whose person's name
+     * contains [query] (BR-XCT-012). [recentOnly] keeps the 10 most recent active debts (BR-DBT-008).
+     */
+    fun observe(status: DebtStatus, kind: DebtKind? = null, query: String = "", recentOnly: Boolean = false): Flow<List<DebtListEntry>> =
+        db.debts().observeAll().combine(db.counterparties().observeAll()) { debts, counterparties ->
+            val names = counterparties.associate { it.id to "${it.firstName} ${it.lastName}" }
+            val byId = debts.associateBy { it.id }
+            val items = debts.map { DebtListItem(it.id, DebtKind.fromCode(it.kind), DebtStatus.fromCode(it.status), localTime(it.createdAt)) }
+            val listed = if (recentOnly && status == DebtStatus.ACTIVE) Debts.recentActive(items).filter { kind == null || it.kind == kind } else Debts.filter(items, status, kind)
+            Search.filter(listed.map { DebtListEntry(byId.getValue(it.id), names[byId.getValue(it.id).counterpartyId].orEmpty()) }, query) { listOf(it.counterpartyName) }
+        }
+
+    private fun localTime(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
+
+    // ---- create ----
+
+    suspend fun checkCreate(input: DebtInput): RuleResult<String> = run("debts.check", dryRun = true) { now -> create(input, now) }
+
+    /** FR-DBT-001, FR-DBT-002. */
+    suspend fun create(input: DebtInput): RuleResult<String> = run("debts.create", dryRun = false) { now -> create(input, now) }
+
+    private suspend fun create(input: DebtInput, now: RecordedTime): String {
+        val account = account(input.accountId)
+        val hasCounterparty = input.counterpartyId != null && db.counterparties().counterparty(input.counterpartyId) != null
+        Debts.checkDefinition(input.kind, DebtSource.PERSON, input.amountMinor, input.dueDate, today(now), hasCounterparty, hasAccount = true).orStop()
+        // Lending from a credit card is a cash advance, recorded as such and then lent from the receiving account.
+        if (input.kind == DebtKind.LENT && account.type == AccountType.CREDIT_CARD.code) throw RuleStop("BR-DBT-009", "credit_card")
+        val currency = input.currency?.trim()?.uppercase() ?: account.currency
+        if (currency != account.currency && db.currencies().currency(currency)?.owned != true) throw RuleStop("BR-DBT-003", "currency")
+        val accountAmount = accountAmount(currency, account, input.amountMinor, input.accountAmountMinor)
+        val time = movement(input.transactionId, input.id, account, Debts.accountDelta(input.kind, DebtMovement.CREATE, accountAmount), input.counterpartyId, input.note, input.tagIds, now)
+        val opened = Debts.open(input.amountMinor)
+        db.debts().upsert(
+            DebtEntity(
+                id = input.id, kind = input.kind.code, counterpartyId = input.counterpartyId!!, accountId = account.id, currency = currency,
+                principalMinor = input.amountMinor, outstandingMinor = opened.outstandingMinor, dueDate = input.dueDate.toString(),
+                status = opened.status.code, originTransactionId = input.transactionId, createdAt = time.instant.toEpochMilli(),
+            ),
+        )
+        outbox.enqueue(
+            "CreateDebt", input.transactionId,
+            buildJsonObject {
+                put("id", input.id)
+                put("transactionId", input.transactionId)
+                put("kind", input.kind.code)
+                put("source", DebtSource.PERSON.code)
+                put("counterpartyId", input.counterpartyId)
+                put("accountId", account.id)
+                put("currency", currency)
+                put("amountMinor", input.amountMinor)
+                put("accountAmountMinor", accountAmount.takeIf { currency != account.currency })
+                put("dueDate", input.dueDate.toString())
+                put("note", input.note)
+                putJsonArray("tagIds") { input.tagIds.forEach { add(JsonPrimitive(it)) } }
+            },
+            time,
+        )
+        return input.id
+    }
+
+    // ---- records ----
+
+    suspend fun checkRecord(input: DebtRecordInput): RuleResult<String> = run("debts.check", dryRun = true) { now -> addRecord(input, now) }
+
+    /** FR-DBT-004: a repayment closes the debt when nothing is left (FR-DBT-009). */
+    suspend fun addRecord(input: DebtRecordInput): RuleResult<String> = run("debts.record", dryRun = false) { now -> addRecord(input, now) }
+
+    private suspend fun addRecord(input: DebtRecordInput, now: RecordedTime): String {
+        val debt = debt(input.debtId)
+        val state = DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status))
+        val next = when (val applied = Debts.applyRecord(state, input.action, input.amountMinor)) {
+            is RuleResult.Ok -> applied.value
+            is RuleResult.Rejected ->
+                if (applied.violation.ruleId == "BR-DBT-004") {
+                    throw RuleStop("BR-DBT-004", if (state.status == DebtStatus.CLOSED) "closed" else "above_outstanding")
+                } else {
+                    throw RuleStop(applied)
+                }
+        }
+        val account = account(input.accountId)
+        val accountAmount = accountAmount(debt.currency, account, input.amountMinor, input.accountAmountMinor)
+        val kind = DebtKind.fromCode(debt.kind)
+        val movement = if (input.action == DebtAction.REPAY) DebtMovement.REPAY else DebtMovement.INCREASE
+        val time = movement(input.transactionId, debt.id, account, Debts.accountDelta(kind, movement, accountAmount), debt.counterpartyId, input.note, input.tagIds, now)
+        db.debts().upsertRecord(
+            DebtRecordEntity(
+                input.id, debt.id, input.action.code, account.id, input.amountMinor, accountAmount.takeIf { debt.currency != account.currency },
+                input.transactionId, time.instant.toEpochMilli(),
+            ),
+        )
+        db.debts().upsert(debt.copy(outstandingMinor = next.outstandingMinor, status = next.status.code))
+        outbox.enqueue(
+            "AddDebtRecord", input.transactionId,
+            buildJsonObject {
+                put("id", input.id)
+                put("debtId", debt.id)
+                put("transactionId", input.transactionId)
+                put("action", input.action.code)
+                put("accountId", account.id)
+                put("amountMinor", input.amountMinor)
+                put("accountAmountMinor", accountAmount.takeIf { debt.currency != account.currency })
+                put("note", input.note)
+                putJsonArray("tagIds") { input.tagIds.forEach { add(JsonPrimitive(it)) } }
+            },
+            time,
+        )
+        return input.id
+    }
+
+    // ---- due date ----
+
+    suspend fun checkExtend(debtId: String, dueDate: LocalDate): RuleResult<String> = run("debts.check", dryRun = true) { now -> extend(debtId, dueDate, now) }
+
+    /** FR-DBT-007: a later due date; the previous one stays in the history (BR-DBT-005). Not a transaction. */
+    suspend fun extend(debtId: String, dueDate: LocalDate): RuleResult<String> = run("debts.extend", dryRun = false) { now -> extend(debtId, dueDate, now) }
+
+    private suspend fun extend(debtId: String, dueDate: LocalDate, now: RecordedTime): String {
+        val debt = debt(debtId)
+        if (debt.status != DebtStatus.ACTIVE.code) throw RuleStop("BR-DBT-005", "closed")
+        val dates = Debts.extendDueDate(DueDates(LocalDate.parse(debt.dueDate)), dueDate).orStop()
+        db.debts().upsertDueDateChange(DebtDueDateChangeEntity(UUID.randomUUID().toString(), debt.id, debt.dueDate, dates.current.toString()))
+        db.debts().upsert(debt.copy(dueDate = dates.current.toString()))
+        outbox.enqueue(
+            "ExtendDebtDueDate", debt.id,
+            buildJsonObject {
+                put("debtId", debt.id)
+                put("dueDate", dates.current.toString())
+            },
+            now,
+        )
+        return debt.id
+    }
+
+    // ---- deletion ----
+
+    suspend fun checkDelete(transactionId: String): RuleResult<String> = run("debts.check", dryRun = true) { now -> deleteMovement(transactionId, now) }
+
+    /**
+     * BR-DBT-001, FR-DBT-009: deletes a debt movement while it is the latest of its account. Deleting a
+     * record undoes it, reopening a debt it closed; deleting the creation deletes a debt without records.
+     */
+    suspend fun deleteMovement(transactionId: String): RuleResult<String> = run("debts.delete", dryRun = false) { now -> deleteMovement(transactionId, now) }
+
+    private suspend fun deleteMovement(transactionId: String, now: RecordedTime): String {
+        val stored = db.ledger().transaction(transactionId)?.takeIf { !it.deleted && it.origin == TransactionOrigin.DEBT.code }
+            ?: throw RuleStop("BR-XCT-008", "not_found")
+        val debt = debt(stored.originRef ?: throw RuleStop("BR-XCT-008", "not_found"))
+        val old = db.ledger().activeEntries(transactionId).associate { it.accountId to it.deltaMinor }
+        writer.requireLatest(transactionId, old.keys)
+        val record = db.debts().recordOf(transactionId)
+        if (record == null && db.debts().records(debt.id).isNotEmpty()) throw RuleStop("BR-DBT-001", "has_records")
+        writer.replaceEffects(transactionId, stored.recordedAt, old, emptyMap())
+        db.ledger().updateTransaction(stored.copy(deleted = true, syncState = SyncState.PENDING))
+        if (record != null) {
+            db.debts().deleteRecord(record.id)
+            val reverted = Debts.revertRecord(DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status)), DebtAction.fromCode(record.action), record.amountMinor)
+            db.debts().upsert(debt.copy(outstandingMinor = reverted.outstandingMinor, status = reverted.status.code))
+        } else {
+            db.debts().deleteDueDateChangesOf(debt.id)
+            db.debts().delete(debt.id)
+        }
+        outbox.enqueue("DeleteDebtMovement", transactionId, buildJsonObject { put("transactionId", transactionId) }, now)
+        return transactionId
+    }
+
+    // ---- shared ----
+
+    private suspend fun account(id: String): AccountEntity = db.ledger().account(id) ?: throw RuleStop("BR-XCT-008", "the account no longer exists")
+
+    private suspend fun debt(id: String): DebtEntity = db.debts().debt(id) ?: throw RuleStop("BR-XCT-008", "not_found")
+
+    private fun today(now: RecordedTime): LocalDate = now.instant.atZone(runCatching { ZoneId.of(now.zone) }.getOrDefault(ZoneId.systemDefault())).toLocalDate()
+
+    /** BR-DBT-003: the amount in the account; converted on the device with the rate, the user can adjust it. */
+    private fun accountAmount(debtCurrency: String, account: AccountEntity, amountMinor: Long, accountAmountMinor: Long?): Long =
+        if (debtCurrency == account.currency) {
+            amountMinor
+        } else {
+            (accountAmountMinor ?: throw RuleStop("BR-DBT-003", "account_amount")).also { Money.checkAmount(it).orStop() }
+        }
+
+    /** Records the movement of a debt as a transaction of origin `debt` (BR-DBT-001, BR-DBT-010); returns its time. */
+    private suspend fun movement(
+        transactionId: String,
+        debtId: String,
+        account: AccountEntity,
+        delta: Long,
+        counterpartyId: String?,
+        note: String?,
+        tagIds: List<String>,
+        now: RecordedTime,
+    ): RecordedTime {
+        val cleanNote = TextLimits.checkOptional(note, TextLimits.NOTE, "BR-XCT-004").orStop()
+        val tags = tagIds.distinct()
+        if (tags.isNotEmpty() && db.ledger().tagsFound(tags) != tags.size) throw RuleStop("BR-XCT-008", "a tag no longer exists")
+        val time = writer.notBeforeLatest(now, listOf(account.id))
+        val recordedAt = time.instant.toEpochMilli()
+        db.ledger().insertTransaction(
+            TransactionEntity(
+                id = transactionId, type = if (delta < 0) "expense" else "income", amountMinor = kotlin.math.abs(delta), currency = account.currency,
+                accountId = account.id, note = cleanNote, counterpartyId = counterpartyId, paymentMethod = null,
+                origin = TransactionOrigin.DEBT.code, originRef = debtId, recordedAt = recordedAt, recordedZone = time.zone,
+            ),
+        )
+        writer.replaceEffects(transactionId, recordedAt, emptyMap(), mapOf(account.id to delta))
+        if (tags.isNotEmpty()) db.ledger().insertTags(tags.map { TransactionTagEntity(transactionId, it) })
+        return time
+    }
+}

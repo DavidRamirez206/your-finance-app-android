@@ -72,6 +72,18 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
             if (command.state != OutboxState.FAILED) return@withTransaction
             db.outbox().delete(position)
             when (command.type) {
+                // Debt movements: the movement goes like a transaction; the debt or record returns when the device reloads.
+                "CreateDebt", "AddDebtRecord" -> {
+                    for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
+                        val account = db.ledger().account(entry.accountId) ?: continue
+                        db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
+                    }
+                    db.ledger().deleteEntriesOfTransaction(command.entityId)
+                    db.ledger().deleteTags(command.entityId)
+                    db.ledger().deleteTransactionRow(command.entityId)
+                    db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
+                    db.debts().debtCreatedBy(command.entityId)?.let { db.debts().delete(it.id) }
+                }
                 "RecordTransaction" -> {
                     for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
                         val account = db.ledger().account(entry.accountId) ?: continue

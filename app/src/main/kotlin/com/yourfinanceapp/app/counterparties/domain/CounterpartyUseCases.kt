@@ -99,7 +99,7 @@ class CounterpartyUseCases(
         db.withTransaction {
             val dao = db.counterparties()
             dao.counterparty(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "not_found")
-            val references = CounterpartyReferences(dao.transactionsUsing(id), dao.plannedPaymentsUsing(id))
+            val references = CounterpartyReferences(dao.transactionsUsing(id), dao.plannedPaymentsUsing(id), db.debts().debtsWith(id))
             when (val checked = Counterparties.checkDelete(references)) {
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> Unit
