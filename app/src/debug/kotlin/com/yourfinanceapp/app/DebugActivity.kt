@@ -32,6 +32,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineExceptionHandler
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import dagger.hilt.android.AndroidEntryPoint
@@ -111,6 +112,8 @@ class DebugActivity : ComponentActivity() {
             var country by remember { mutableStateOf("CO") }
             var currency by remember { mutableStateOf("COP") }
             var names by remember { mutableStateOf<SignInState.NeedsProfile?>(null) }
+            // A failed action shows its exception class instead of closing the app.
+            val failed = CoroutineExceptionHandler { _, e -> status = "failed: ${e.javaClass.simpleName}" }
 
             fun show(state: SignInState) {
                 names = state as? SignInState.NeedsProfile
@@ -124,22 +127,22 @@ class DebugActivity : ComponentActivity() {
                 Button(onClick = { if (endpoint.override(url)) url = endpoint.url() else status = "not an address" }) {
                     Text(stringResource(R.string.debug_save))
                 }
-                Button(onClick = { scope.launch { show(signIn.start { identity.signInWithGoogle(this@DebugActivity) }) } }) {
+                Button(onClick = { scope.launch(failed) { show(signIn.start { identity.signInWithGoogle(this@DebugActivity) }) } }) {
                     Text(stringResource(R.string.debug_sign_in_google))
                 }
                 names?.let { proposed ->
                     OutlinedTextField(value = country, onValueChange = { country = it }, singleLine = true)
                     OutlinedTextField(value = currency, onValueChange = { currency = it }, singleLine = true)
-                    Button(onClick = { scope.launch { show(signIn.complete(proposed.firstName, proposed.lastName, country, currency)) } }) {
+                    Button(onClick = { scope.launch(failed) { show(signIn.complete(proposed.firstName, proposed.lastName, country, currency)) } }) {
                         Text(stringResource(R.string.debug_complete_profile))
                     }
                 }
                 Button(onClick = { UploadWorker.schedule(this@DebugActivity) }) { Text(stringResource(R.string.debug_sync_now)) }
                 Text(status)
                 Text(stringResource(R.string.debug_pending_changes, pending))
-                Button(onClick = { scope.launch { status = balanceAlertTest() } }) { Text(stringResource(R.string.debug_balance_alert_test)) }
-                Button(onClick = { scope.launch { status = reminderTest() } }) { Text(stringResource(R.string.debug_reminder_test)) }
-                Button(onClick = { scope.launch { notifications.markAllRead() } }) { Text(stringResource(R.string.debug_mark_all_read)) }
+                Button(onClick = { scope.launch(failed) { status = balanceAlertTest() } }) { Text(stringResource(R.string.debug_balance_alert_test)) }
+                Button(onClick = { scope.launch(failed) { status = reminderTest() } }) { Text(stringResource(R.string.debug_reminder_test)) }
+                Button(onClick = { scope.launch(failed) { notifications.markAllRead() } }) { Text(stringResource(R.string.debug_mark_all_read)) }
                 Text(stringResource(R.string.debug_unread, unread))
                 inbox.take(3).forEach { Text((if (it.read) "" else "● ") + it.title + " — " + it.body) }
             }

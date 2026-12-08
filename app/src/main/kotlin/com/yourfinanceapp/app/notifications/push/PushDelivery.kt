@@ -15,6 +15,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.notifications.domain.DeviceMemo
 import com.yourfinanceapp.app.notifications.domain.PushIdentity
@@ -56,7 +57,8 @@ class PushService : FirebaseMessagingService() {
                     .setAutoCancel(true)
                     .build()
                 val id = message.data["notificationId"]?.hashCode() ?: 0
-                NotificationManagerCompat.from(this).notify(message.data["notificationId"], id, notification)
+                // The permission can be withdrawn between the check and the call.
+                guarded("show push", Unit) { NotificationManagerCompat.from(this).notify(message.data["notificationId"], id, notification) }
             }
         }
         UploadWorker.schedule(this)

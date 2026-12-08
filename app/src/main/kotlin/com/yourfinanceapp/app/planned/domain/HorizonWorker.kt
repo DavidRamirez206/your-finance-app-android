@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.yourfinanceapp.app.core.guarded
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -18,9 +19,9 @@ class HorizonWorker @AssistedInject constructor(
     private val plannedPayments: PlannedPaymentUseCases,
 ) : CoroutineWorker(context, parameters) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = guarded("horizon", Result.retry()) {
         plannedPayments.completeHorizon()
-        return Result.success()
+        Result.success()
     }
 
     companion object {
