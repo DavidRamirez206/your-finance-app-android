@@ -213,6 +213,15 @@ class PlannedPaymentUseCases(
         occurrenceId
     }
 
+    /**
+     * ADR-0024: completes the horizon of every recurring planned payment, as the server's daily job does;
+     * called when the app opens. The derived ids make it safe to repeat. Returns how many were created.
+     */
+    suspend fun completeHorizon(): Int {
+        val time = clock.now()
+        return db.withTransaction { schedules.extendAll(time.instant.atZone(ZoneId.of(time.zone)).toLocalDate()) }
+    }
+
     /** FR-PLN-005; an installment is confirmed with the account that pays it (BR-ACC-016). */
     suspend fun confirm(occurrenceId: String, amountMinor: Long? = null): RuleResult<String> = transactions.confirmPlanned(occurrenceId, amountMinor)
 }

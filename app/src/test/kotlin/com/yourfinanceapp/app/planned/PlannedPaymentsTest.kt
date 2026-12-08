@@ -76,6 +76,12 @@ class PlannedPaymentsTest : DatabaseTest() {
         assertEquals(0, schedules.extendAll(d("2026-06-25")))
         val dates = occurrences(id).map { it.dueDate }
         assertEquals(dates.distinct(), dates)
+        // When the app opens later, the horizon moves, once.
+        deviceNow = deviceNow.plusSeconds(200L * 24 * 3600)
+        val opened = planned.completeHorizon()
+        assertTrue(opened > 0)
+        assertEquals(0, planned.completeHorizon())
+        assertEquals(dates.size + opened, occurrences(id).size)
     }
 
     @Test
