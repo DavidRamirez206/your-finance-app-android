@@ -118,6 +118,30 @@ class ChangeDownloadTest : DatabaseTest() {
     }
 
     @Test
+    fun `ADR-0024 a planned payment arrives with its recurrence, tags and occurrences`() = runBlocking {
+        accountRow("acc-1", "Wallet", 600_000, 0, 1)
+        feed.row(
+            "planned_payment", 2,
+            """{"id":"pp-1","type":"expense","name":"Rent","description":"Flat","category_id":"$restaurant","account_id":"acc-1",
+                "amount_minor":10000,"currency":"USD","payment_method":"cash","counterparty_id":null,"frequency":"recurring",
+                "payment_date":"2026-03-20","reminder":"one_day","rec_unit":"week","rec_every":2,"rec_weekdays":34,"rec_monthly_mode":null,
+                "rec_month_day":null,"rec_ordinal":null,"rec_weekday":null,"rec_end":"after_count","rec_until":null,"rec_count":5,
+                "installment_plan_id":null,"name_auto":false,"version":2,"tag_ids":["tag-trip"]}""",
+        )
+        feed.row(
+            "occurrence", 3,
+            """{"id":"oc-1","planned_payment_id":"pp-1","due_date":"2026-03-20","state":"confirmed","transaction_id":null,
+                "principal_minor":null,"interest_minor":null,"effective_rate":"0.000250000000","reminder_sent":false,"version":3}""",
+        )
+        assertTrue(downloader.download())
+        val payment = db.plans().payment("pp-1")!!
+        assertEquals(listOf("Flat", "one_day", "week", "after_count"), listOf(payment.description, payment.reminder, payment.recUnit, payment.recEnd))
+        assertEquals(listOf(2, 34, 5), listOf(payment.recEvery, payment.recWeekdays, payment.recCount))
+        assertEquals(listOf("tag-trip"), db.plans().tagsOf("pp-1"))
+        assertEquals("0.000250000000", db.plans().occurrence("oc-1")!!.effectiveRate)
+    }
+
+    @Test
     fun `ADR-0002 an unreachable server leaves the device as it was`() = runBlocking {
         val wallet = account("Wallet", balance = 1_000_000)
         feed.reachable = false

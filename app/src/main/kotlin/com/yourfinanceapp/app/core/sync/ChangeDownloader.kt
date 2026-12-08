@@ -7,6 +7,7 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
+import com.yourfinanceapp.app.core.db.PlannedPaymentTagEntity
 import com.yourfinanceapp.app.core.db.SyncState
 import com.yourfinanceapp.app.core.db.SyncStateEntity
 import com.yourfinanceapp.app.core.db.TagEntity
@@ -93,6 +94,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.ledger().deleteOrphanTags()
                 db.plans().deleteUnsyncedPayments()
                 db.plans().deleteUnsyncedOccurrences()
+                db.plans().deleteOrphanTags()
                 db.sync().save(state.copy(resyncNeeded = false))
             }
         }
@@ -182,15 +184,26 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         ),
                     )
                 }
-                "planned_payment" -> plans.upsertPayment(
-                    PlannedPaymentEntity(
-                        id = row.text("id")!!, type = row.text("type")!!, name = row.text("name")!!, categoryId = row.text("category_id"),
-                        accountId = row.text("account_id")!!, amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(),
-                        paymentMethod = row.text("payment_method")!!, frequency = row.text("frequency") ?: "one_time",
-                        paymentDate = row.text("payment_date")!!, installmentPlanId = row.text("installment_plan_id"),
-                        nameAuto = row.flag("name_auto"), version = change.version,
-                    ),
-                )
+                "planned_payment" -> {
+                    val id = row.text("id")!!
+                    plans.upsertPayment(
+                        PlannedPaymentEntity(
+                            id = id, type = row.text("type")!!, name = row.text("name")!!, categoryId = row.text("category_id"),
+                            accountId = row.text("account_id")!!, amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(),
+                            paymentMethod = row.text("payment_method")!!, frequency = row.text("frequency") ?: "one_time",
+                            paymentDate = row.text("payment_date")!!, installmentPlanId = row.text("installment_plan_id"),
+                            nameAuto = row.flag("name_auto"), description = row.text("description"), counterpartyId = row.text("counterparty_id"),
+                            reminder = row.text("reminder") ?: "none", recUnit = row.text("rec_unit"), recEvery = row.number("rec_every")?.toInt(),
+                            recWeekdays = row.number("rec_weekdays")?.toInt(), recMonthlyMode = row.text("rec_monthly_mode"),
+                            recMonthDay = row.number("rec_month_day")?.toInt(), recOrdinal = row.number("rec_ordinal")?.toInt(),
+                            recWeekday = row.number("rec_weekday")?.toInt(), recEnd = row.text("rec_end"), recUntil = row.text("rec_until"),
+                            recCount = row.number("rec_count")?.toInt(), version = change.version,
+                        ),
+                    )
+                    plans.deleteTags(id)
+                    val tags = (row["tag_ids"] as? JsonArray).orEmpty().map { PlannedPaymentTagEntity(id, it.jsonPrimitive.content) }
+                    if (tags.isNotEmpty()) plans.insertTags(tags)
+                }
                 "occurrence" -> {
                     val id = row.text("id")!!
                     if (id in busy) continue
@@ -198,7 +211,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         OccurrenceEntity(
                             id = id, plannedPaymentId = row.text("planned_payment_id")!!, dueDate = row.text("due_date")!!,
                             state = row.text("state") ?: "pending", transactionId = row.text("transaction_id"),
-                            principalMinor = row.number("principal_minor"), interestMinor = row.number("interest_minor"), version = change.version,
+                            principalMinor = row.number("principal_minor"), interestMinor = row.number("interest_minor"),
+                            effectiveRate = row.text("effective_rate"), version = change.version,
                         ),
                     )
                 }
@@ -218,6 +232,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             "category" -> ledger.deleteCategory(gone.id)
             "tag" -> ledger.deleteTag(gone.id)
             "planned_payment" -> {
+                db.plans().deleteTags(gone.id)
                 db.plans().deleteOccurrencesOf(gone.id)
                 db.plans().deletePayment(gone.id)
             }

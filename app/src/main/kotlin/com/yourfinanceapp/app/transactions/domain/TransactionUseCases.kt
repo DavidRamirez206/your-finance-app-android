@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import java.time.ZoneId
+import com.yourfinanceapp.rules.planned.PlannedConfirmation
+import com.yourfinanceapp.app.planned.domain.PlannedSchedules
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
@@ -176,9 +179,14 @@ class TransactionUseCases(
     private suspend fun stored(id: String): TransactionEntity =
         db.ledger().transaction(id)?.takeIf { !it.deleted } ?: stop("BR-XCT-008", "the transaction no longer exists")
 
-    /** Transactions created by debts, planned payments or installments change through those features. */
+    /**
+     * Transactions created by debts or installments change through those features; those of confirmed
+     * planned payments follow the rules of any transaction (BR-TRX-015).
+     */
     private fun requireManual(transaction: TransactionEntity) {
-        if (transaction.origin != TransactionOrigin.MANUAL.code) stop("BR-XCT-008", "changed through the feature that created it")
+        if (transaction.origin != TransactionOrigin.MANUAL.code && transaction.origin != TransactionOrigin.PLANNED_PAYMENT.code) {
+            stop("BR-XCT-008", "changed through the feature that created it")
+        }
     }
 
     private suspend fun replaceTags(transactionId: String, tagIds: List<String>) {
@@ -251,7 +259,8 @@ class TransactionUseCases(
             if (db.ledger().hasNewerEntry(accountId, current.recordedAt)) stop("BR-TRX-012", "the account has newer transactions")
         }
         replaceEffects(input.id, current.recordedAt, old, prepared.deltas)
-        val entity = entity(input, prepared, current.recordedAt, current.recordedZone, current.version).copy(localRate = current.localRate)
+        val entity = entity(input, prepared, current.recordedAt, current.recordedZone, current.version)
+            .copy(localRate = current.localRate, origin = current.origin, originRef = current.originRef)
         db.ledger().updateTransaction(entity)
         replaceTags(input.id, prepared.draft.tagIds)
         schedules.replaceForTransaction(entity)
@@ -298,6 +307,8 @@ class TransactionUseCases(
         db.ledger().updateTransaction(current.copy(deleted = true, syncState = SyncState.PENDING))
         // BR-PLN-011: the planned payment of its plan disappears with the purchase.
         schedules.removeForTransaction(id)
+        // FR-PLN-005: the occurrence it confirmed is pending again.
+        db.plans().occurrenceOfTransaction(id)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
         outbox.enqueue("DeleteTransaction", id, buildJsonObject { put("id", id) }, now)
         id
     }
@@ -351,7 +362,9 @@ class TransactionUseCases(
         )
         if (interest.amountMinor > 0) write(interest)
 
-        db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = transfer.id))
+        // BR-PLN-010: the rate of the interest paid in another currency; the transfer keeps its own.
+        val interestRate = if (!sameCurrency && paid.interestMinor > 0) Conversion.effectiveRate(paid.interestMinor, occurrence.interestMinor!!).toPlainString() else null
+        db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = transfer.id, effectiveRate = interestRate))
         outbox.enqueue(
             "ConfirmOccurrence", occurrenceId,
             buildJsonObject {
@@ -386,6 +399,47 @@ class TransactionUseCases(
             replaceEffects(transaction.id, transaction.recordedAt, effects.getValue(transaction.id), emptyMap())
             db.ledger().updateTransaction(transaction.copy(deleted = true, syncState = SyncState.PENDING))
         }
-        db.plans().occurrence(occurrenceId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null)) }
+        db.plans().occurrence(occurrenceId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
+    }
+
+    /**
+     * FR-PLN-005: records the planned income or expense now (BR-TRX-007) with every rule of a new
+     * transaction (BR-PLN-007) and origin "planned payment" (BR-TRX-015). [amountMinor] is in the account's
+     * currency: optional in the planned currency, required in another one (BR-PLN-010). The horizon of
+     * occurrences is completed (ADR-0024).
+     */
+    suspend fun confirmPlanned(occurrenceId: String, amountMinor: Long? = null): RuleResult<String> = change { now ->
+        val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
+        val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
+        if (payment.installmentPlanId != null) stop("BR-ACC-016", "an installment is paid from an account")
+        if (occurrence.state != "pending") stop("FR-PLN-005", "the occurrence is not pending")
+        val account = db.ledger().account(payment.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        val amount = PlannedConfirmation.amount(account.currency == payment.currency, payment.amountMinor, amountMinor).orStop()
+        val input = TransactionInput(
+            type = TransactionType.fromCode(payment.type), amountMinor = amount.paidMinor, accountId = payment.accountId,
+            categoryId = payment.categoryId, note = PlannedConfirmation.note(payment.name, payment.description),
+            tagIds = db.plans().tagsOf(payment.id), counterpartyId = payment.counterpartyId,
+            paymentMethod = PaymentMethod.fromCode(payment.paymentMethod),
+        )
+        val prepared = prepare(input)
+        val time = notBeforeLatest(now, prepared.deltas.keys)
+        val recordedAt = time.instant.toEpochMilli()
+        db.ledger().insertTransaction(
+            entity(input, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.PLANNED_PAYMENT.code, originRef = occurrenceId),
+        )
+        replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
+        replaceTags(input.id, prepared.draft.tagIds)
+        db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = input.id, effectiveRate = amount.effectiveRate?.toPlainString()))
+        PlannedSchedules(db).extend(payment, time.instant.atZone(ZoneId.of(time.zone)).toLocalDate())
+        outbox.enqueue(
+            "ConfirmOccurrence", occurrenceId,
+            buildJsonObject {
+                put("occurrenceId", occurrenceId)
+                put("transactionId", input.id)
+                put("amountMinor", amount.paidMinor)
+            },
+            time,
+        )
+        occurrenceId
     }
 }

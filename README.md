@@ -73,7 +73,7 @@ configuration). Release builds refuse it and cannot change the address at run ti
 | `accounts.domain` | Create, update and delete accounts |
 | `categories.domain` | Names of the default categories from the app's resources (`res/values*/categories.xml`, one text per default key, English and Spanish); editing a category |
 | `transactions.domain` | Record, edit, reclassify and delete transactions; confirm an installment and delete a confirmed one |
-| `planned.domain` | Planned payment and occurrences of installment plans, calculated on the device as the server does |
+| `planned.domain` | Planned payments: create, edit, delete, confirm and skip; their occurrences up to the 12-month horizon and those of installment plans, with the same ids the server derives (ADR-0024) |
 
 Every change is checked with the `rules` library and written, in one local transaction, together with
 the command that uploads it. Nothing reads the network to show data.

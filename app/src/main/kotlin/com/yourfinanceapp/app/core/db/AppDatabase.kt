@@ -10,7 +10,7 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         AccountEntity::class, CategoryEntity::class, TagEntity::class, TransactionEntity::class, TransactionTagEntity::class,
-        AccountEntryEntity::class, PlannedPaymentEntity::class, OccurrenceEntity::class, OutboxEntity::class, SyncStateEntity::class,
+        AccountEntryEntity::class, PlannedPaymentEntity::class, PlannedPaymentTagEntity::class, OccurrenceEntity::class, OutboxEntity::class, SyncStateEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -23,6 +23,6 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 3
+        const val VERSION = 4
     }
 }

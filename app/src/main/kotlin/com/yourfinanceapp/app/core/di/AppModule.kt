@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import android.content.Context
 import androidx.room.Room
 import com.yourfinanceapp.app.BuildConfig
@@ -136,4 +137,9 @@ object AppModule {
     @Singleton
     fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): TransactionUseCases =
         TransactionUseCases(db, outbox, clock, names)
+
+    @Provides
+    @Singleton
+    fun plannedPayments(db: AppDatabase, outbox: Outbox, clock: ServerClock, transactions: TransactionUseCases): PlannedPaymentUseCases =
+        PlannedPaymentUseCases(db, outbox, clock, transactions)
 }
