@@ -141,6 +141,12 @@ class DebugActivity : ComponentActivity() {
                 Text(stringResource(R.string.debug_pending_changes, pending))
                 Button(onClick = { scope.launch(failed) { status = balanceAlertTest() } }) { Text(stringResource(R.string.debug_balance_alert_test)) }
                 Button(onClick = { scope.launch(failed) { status = reminderTest() } }) { Text(stringResource(R.string.debug_reminder_test)) }
+                Button(onClick = {
+                    scope.launch(failed) {
+                        status = notifications.setReminderTime("planned_payments", LocalTime.of(9, 0)).toString()
+                        UploadWorker.schedule(this@DebugActivity)
+                    }
+                }) { Text(stringResource(R.string.debug_reminder_default)) }
                 Button(onClick = { scope.launch(failed) { notifications.markAllRead() } }) { Text(stringResource(R.string.debug_mark_all_read)) }
                 Text(stringResource(R.string.debug_unread, unread))
                 inbox.take(3).forEach { Text((if (it.read) "" else "● ") + it.title + " — " + it.body) }
