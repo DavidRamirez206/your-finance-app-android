@@ -49,6 +49,8 @@ data class CategoryEntity(
     val icon: String,
     val visible: Boolean = true,
     val version: Long = 0,
+    /** Search key of the name shown in the current language (BR-XCT-012); kept by the DAO writes. */
+    val nameKey: String? = null,
 )
 
 /** A payer, payee or debt party (FR-CPT-001); [linkedUsername] is the user it links, if any (FR-CPT-005). */
@@ -59,6 +61,9 @@ data class CounterpartyEntity(
     val lastName: String,
     val linkedUsername: String? = null,
     val version: Long = 0,
+    /** Search keys (BR-XCT-012); kept by the DAO writes. */
+    val firstNameKey: String = "",
+    val lastNameKey: String = "",
 )
 
 /**
@@ -145,6 +150,10 @@ data class TransactionEntity(
     val deleted: Boolean = false,
     val version: Long = 0,
     val syncState: SyncState = SyncState.PENDING,
+    /** Search key of the note (BR-XCT-012); kept by the DAO writes. */
+    val noteKey: String? = null,
+    /** Order in which this device first stored it: breaks ties of [recordedAt] (BR-TRX-025); kept by the DAO writes. */
+    val recordSeq: Long = 0,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
@@ -297,3 +306,6 @@ data class NotificationPreferenceEntity(
     val reminderTime: String? = null,
     val position: Int,
 )
+
+/** A category used by a transaction at [recordedAt] (BR-CAT-005). */
+data class CategoryUseRow(val categoryId: String, val recordedAt: Long)

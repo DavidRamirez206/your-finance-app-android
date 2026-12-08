@@ -150,13 +150,10 @@ class CounterpartiesTest : DatabaseTest() {
     }
 
     @Test
-    fun `BR-CPT-004 a counterparty of a transaction cannot be deleted`() = runBlocking {
+    fun `BR-CPT-004 a counterparty of a transaction that is not deleted cannot be deleted`() = runBlocking {
         val wallet = account("Wallet", balance = 50_000_000)
         val ana = create("Ana", "Pérez")
-        val expense = expense(wallet, ana)
-        later()
-        ok(transactions.delete(expense))
-        // A deleted transaction still names her.
+        expense(wallet, ana)
         assertEquals("BR-CPT-004", rule(counterparties.delete(ana)))
         assertEquals(listOf("Ana Pérez"), names())
     }

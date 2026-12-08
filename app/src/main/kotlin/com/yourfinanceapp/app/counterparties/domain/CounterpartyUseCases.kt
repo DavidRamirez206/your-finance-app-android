@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.counterparties.domain
 
+import com.yourfinanceapp.app.core.db.upsert
+import com.yourfinanceapp.app.core.db.SearchSql
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
@@ -48,10 +50,12 @@ class CounterpartyUseCases(
     fun check(firstName: String?, lastName: String?): RuleResult<CounterpartyNames> = Counterparties.checkNames(firstName, lastName)
 
     /** FR-CPT-002, BR-CPT-002: one registry for payers, payees and debt parties, searched while typing. */
-    fun observe(query: String = ""): Flow<List<CounterpartyEntity>> = db.counterparties().observeAll().map { all ->
-        val byId = all.associateBy { it.id }
-        Counterparties.search(all.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }, query).mapNotNull { byId[it.id] }
-    }
+    fun observe(query: String = ""): Flow<List<CounterpartyEntity>> =
+        db.counterparties().observeQuery(SearchSql.query("select * from counterparty", query, listOf(SearchSql.like("firstNameKey"), SearchSql.like("lastNameKey"))))
+            .map { found ->
+                val byId = found.associateBy { it.id }
+                Counterparties.sorted(found.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
+            }
 
     /** FR-CPT-001: works offline; a username is linked afterwards with [link]. */
     suspend fun create(firstName: String?, lastName: String?, id: String = UUID.randomUUID().toString()): RuleResult<String> = safely("counterparties.create") {
@@ -104,6 +108,7 @@ class CounterpartyUseCases(
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> Unit
             }
+            dao.forgetCounterparty(id)
             dao.delete(id)
             outbox.enqueue("DeleteCounterparty", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)

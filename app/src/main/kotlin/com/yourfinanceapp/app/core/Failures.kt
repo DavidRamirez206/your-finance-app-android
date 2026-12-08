@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core
 
+import androidx.room.withTransaction
 import android.util.Log
 import com.yourfinanceapp.rules.RuleResult
 import kotlin.coroutines.cancellation.CancellationException
@@ -43,4 +44,27 @@ class RuleStop(val result: RuleResult.Rejected) : RuntimeException() {
 fun <T> RuleResult<T>.orStop(): T = when (this) {
     is RuleResult.Ok -> value
     is RuleResult.Rejected -> throw RuleStop(this)
+}
+
+private class DryRun(val result: RuleResult<*>) : RuntimeException()
+
+/**
+ * BR-XCT-010: runs a change with all its checks and rolls it back, so the user is asked to confirm only a
+ * change that would be saved, and declining leaves nothing written.
+ */
+@Suppress("UNCHECKED_CAST")
+suspend fun <T> com.yourfinanceapp.app.core.db.AppDatabase.dryRun(block: suspend () -> RuleResult<T>): RuleResult<T> = try {
+    withTransaction { throw DryRun(block()) }
+} catch (e: DryRun) {
+    e.result as RuleResult<T>
+}
+
+/** [guarded] for suspending work. */
+suspend fun <T> guardedSuspend(where: String, fallback: T, block: suspend () -> T): T = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Log.w("YourFinanceApp", "$where failed: ${e.javaClass.name}")
+    fallback
 }

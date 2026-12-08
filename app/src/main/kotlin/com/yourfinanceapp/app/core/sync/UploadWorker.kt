@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.app.categories.domain.CategoryLabels
+import com.yourfinanceapp.app.core.guardedSuspend
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
@@ -26,6 +28,7 @@ class UploadWorker @AssistedInject constructor(
     private val downloader: ChangeDownloader,
     private val currencies: CurrencyRefresher,
     private val notifications: NotificationSync,
+    private val categoryLabels: CategoryLabels,
 ) : CoroutineWorker(context, parameters) {
 
     // An unexpected exception (a row the app cannot read, a full disk) is tried again with back-off instead of
@@ -36,9 +39,10 @@ class UploadWorker @AssistedInject constructor(
         UploadOutcome.RETRY -> Result.retry()
         // After the uploads, and also while a stopped change waits for the user, bring what changed on the server.
         // Then the user's currencies and their latest rates, kept for offline conversions (FR-CUR-004), the
-        // notification settings, and this device's registration for pushes (ADR-0012).
+        // notification settings, and this device's registration for pushes (ADR-0012). The search keys of the
+        // default categories follow their names in the app's language (BR-XCT-012).
         UploadOutcome.DONE, UploadOutcome.BLOCKED ->
-            if (downloader.download() && currencies.refresh() && notifications.refreshPreferences() && notifications.registerDevice()) Result.success() else Result.retry()
+            if (downloader.download() && guardedSuspend("category labels", false) { categoryLabels.refresh(); true } && currencies.refresh() && notifications.refreshPreferences() && notifications.registerDevice()) Result.success() else Result.retry()
     }
 
     companion object {

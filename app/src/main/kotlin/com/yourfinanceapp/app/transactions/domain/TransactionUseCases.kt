@@ -1,6 +1,12 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import com.yourfinanceapp.app.core.db.insertTransaction
+import com.yourfinanceapp.app.core.db.updateTransaction
 import com.yourfinanceapp.app.core.safely
+import com.yourfinanceapp.app.core.dryRun
+import com.yourfinanceapp.app.core.guardedSuspend
+import com.yourfinanceapp.rules.ledger.History
+import com.yourfinanceapp.rules.ledger.TransactionActions
 import com.yourfinanceapp.app.core.RuleStop as Rejection
 import java.time.ZoneId
 import com.yourfinanceapp.rules.planned.PlannedConfirmation
@@ -199,6 +205,31 @@ class TransactionUseCases(
         put("warrantyProduct", t.warrantyProduct)
         put("grossAmountMinor", t.grossAmountMinor)
         put("installments", t.installments)
+    }
+
+    // ---- checks before asking to confirm (BR-XCT-010): every check, nothing written ----
+
+    suspend fun checkRecord(input: TransactionInput): RuleResult<String> = db.dryRun { record(input) }
+
+    suspend fun checkEdit(input: TransactionInput): RuleResult<String> = db.dryRun { edit(input) }
+
+    suspend fun checkReclassify(id: String, note: String?, categoryId: String?, tagIds: List<String>): RuleResult<String> =
+        db.dryRun { reclassify(id, note, categoryId, tagIds) }
+
+    suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { delete(id) }
+
+    /**
+     * FR-TRX-024: full editing and deletion only while it is the latest of every account it affects
+     * (BR-TRX-010); note, category and tags always (BR-TRX-011). Transactions of debts and installments are
+     * fully edited only through those features.
+     */
+    suspend fun actions(id: String): TransactionActions = guardedSuspend("transactions.actions", TransactionActions(false, false, false)) {
+        val transaction = db.ledger().transaction(id) ?: return@guardedSuspend TransactionActions(false, false, false)
+        val accounts = db.ledger().activeEntries(id).map { it.accountId }
+        val latest = accounts.isNotEmpty() && accounts.all { db.ledger().latestEntry(it)?.transactionId == id }
+        val allowed = History.actions(latest, transaction.deleted)
+        val manual = transaction.origin == TransactionOrigin.MANUAL.code || transaction.origin == TransactionOrigin.PLANNED_PAYMENT.code
+        allowed.copy(fullEdit = allowed.fullEdit && manual, delete = allowed.delete && transaction.origin != TransactionOrigin.DEBT.code)
     }
 
     /** Records an income, an expense, a transfer or a cash advance. */

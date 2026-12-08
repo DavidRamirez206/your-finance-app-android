@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.debts
 
+import com.yourfinanceapp.app.core.db.upsert
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
 import com.yourfinanceapp.app.core.db.CurrencyEntity
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -261,10 +262,12 @@ class DebtsTest : DatabaseTest() {
             },
         )
         assertEquals("BR-CPT-004", rule(counterparties.delete(luis)))
-        // Its deleted movement still refers to the person, as any deleted transaction does.
+        // Once the debt is deleted, only its deleted movement refers to the person (DEC-093).
         later()
-        ok(debts.deleteMovement(db.debts().debt(debt)!!.originTransactionId!!))
+        val movement = db.debts().debt(debt)!!.originTransactionId!!
+        ok(debts.deleteMovement(movement))
         assertNull(db.debts().debt(debt))
-        assertEquals("BR-CPT-004", rule(counterparties.delete(luis)))
+        ok(counterparties.delete(luis))
+        assertNull(db.ledger().transaction(movement)!!.counterpartyId)
     }
 }

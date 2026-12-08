@@ -42,6 +42,9 @@ import com.yourfinanceapp.app.core.sync.SyncNotifier
 import com.yourfinanceapp.app.core.sync.TokenSource
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
+import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
+import com.yourfinanceapp.app.transactions.domain.TransactionHistory
+import com.yourfinanceapp.app.categories.domain.CategoryLabels
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -186,6 +189,19 @@ object AppModule {
     @Singleton
     fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): TransactionUseCases =
         TransactionUseCases(db, outbox, clock, names)
+
+    /** BR-TRX-016: one per process, so the filters last until the app starts again. */
+    @Provides
+    @Singleton
+    fun historyFilters(): HistoryFilterState = HistoryFilterState()
+
+    @Provides
+    @Singleton
+    fun history(db: AppDatabase): TransactionHistory = TransactionHistory(db)
+
+    @Provides
+    @Singleton
+    fun categoryLabels(db: AppDatabase, names: DefaultCategoryNames): CategoryLabels = CategoryLabels(db, names)
 
     @Provides
     @Singleton

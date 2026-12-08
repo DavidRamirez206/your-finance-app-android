@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.planned
 
+import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput

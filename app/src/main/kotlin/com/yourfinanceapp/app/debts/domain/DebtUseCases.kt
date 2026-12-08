@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.debts.domain
 
+import com.yourfinanceapp.app.core.db.insertTransaction
+import com.yourfinanceapp.app.core.db.updateTransaction
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.RuleStop
 import com.yourfinanceapp.app.core.db.AccountEntity
@@ -29,7 +31,7 @@ import com.yourfinanceapp.rules.debt.DueDates
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
 import com.yourfinanceapp.rules.money.Money
-import com.yourfinanceapp.rules.text.Search
+import com.yourfinanceapp.app.core.db.SearchSql
 import com.yourfinanceapp.rules.text.TextLimits
 import java.time.Instant
 import java.time.LocalDate
@@ -116,12 +118,17 @@ class DebtUseCases(
      * contains [query] (BR-XCT-012). [recentOnly] keeps the 10 most recent active debts (BR-DBT-008).
      */
     fun observe(status: DebtStatus, kind: DebtKind? = null, query: String = "", recentOnly: Boolean = false): Flow<List<DebtListEntry>> =
-        db.debts().observeAll().combine(db.counterparties().observeAll()) { debts, counterparties ->
+        db.debts().observeQuery(
+            SearchSql.query(
+                "select d.* from debt d join counterparty c on c.id = d.counterpartyId", query,
+                listOf(SearchSql.like("c.firstNameKey"), SearchSql.like("c.lastNameKey")),
+            ),
+        ).combine(db.counterparties().observeAll()) { debts, counterparties ->
             val names = counterparties.associate { it.id to "${it.firstName} ${it.lastName}" }
             val byId = debts.associateBy { it.id }
             val items = debts.map { DebtListItem(it.id, DebtKind.fromCode(it.kind), DebtStatus.fromCode(it.status), localTime(it.createdAt)) }
-            val listed = if (recentOnly && status == DebtStatus.ACTIVE) Debts.recentActive(items).filter { kind == null || it.kind == kind } else Debts.filter(items, status, kind)
-            Search.filter(listed.map { DebtListEntry(byId.getValue(it.id), names[byId.getValue(it.id).counterpartyId].orEmpty()) }, query) { listOf(it.counterpartyName) }
+            val listed = if (recentOnly && status == DebtStatus.ACTIVE) Debts.recentActive(items.filter { kind == null || it.kind == kind }) else Debts.filter(items, status, kind)
+            listed.map { DebtListEntry(byId.getValue(it.id), names[byId.getValue(it.id).counterpartyId].orEmpty()) }
         }
 
     private fun localTime(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
