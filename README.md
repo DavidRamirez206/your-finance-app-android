@@ -73,6 +73,7 @@ configuration). Release builds refuse it and cannot change the address at run ti
 | `accounts.domain` | Create, update and delete accounts |
 | `categories.domain` | Names of the default categories from the app's resources (`res/values*/categories.xml`, one text per default key, English and Spanish); editing a category |
 | `transactions.domain` | Record, edit, reclassify and delete transactions; confirm an installment and delete a confirmed one |
+| `currencies` | The user's currencies and stored rates (`GET /v1/currencies`, refreshed after each download); conversions and proposed amounts with the rate of the day, also offline (FR-CUR-004, BR-CUR-005) |
 | `planned.domain` | Planned payments: create, edit, delete, confirm and skip; their occurrences up to the 12-month horizon and those of installment plans, with the same ids the server derives (ADR-0024) |
 
 Every change is checked with the `rules` library and written, in one local transaction, together with
