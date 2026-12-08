@@ -70,7 +70,17 @@ class ApiClient(
 
     suspend fun delete(path: String): ApiAnswer = call(path, null, "DELETE")
 
-    private suspend fun call(path: String, body: RequestBody?, method: String): ApiAnswer {
+    // Any failure here, the token and the clock included, is a call without an answer: never an exception.
+    private suspend fun call(path: String, body: RequestBody?, method: String): ApiAnswer = try {
+        attempt(path, body, method)
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("YourFinanceApp", "call failed: ${e.javaClass.name}")
+        ApiAnswer(ApiAnswer.NETWORK, "")
+    }
+
+    private suspend fun attempt(path: String, body: RequestBody?, method: String): ApiAnswer {
         if (!endpoint.usable()) return ApiAnswer(ApiAnswer.NETWORK, "")
         val token = tokens.idToken() ?: return ApiAnswer(ApiAnswer.SIGNED_OUT, "")
         // An address that is not a URL is a failed call, never an exception.

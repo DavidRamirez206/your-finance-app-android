@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.counterparties.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.db.upsert
 import com.yourfinanceapp.app.core.db.SearchSql
 import androidx.room.withTransaction
@@ -119,13 +120,13 @@ class CounterpartyUseCases(
      * FR-CPT-005: one of the user's friends, chosen from the friends list (BR-CPT-003, DEC-108). Nothing is
      * sent while the counterparty itself waits to be uploaded, so the server always knows it.
      */
-    suspend fun link(id: String, friendUserId: String): LinkResult {
+    suspend fun link(id: String, friendUserId: String): LinkResult = guardedSuspend("counterparties.link", LinkResult.NoConnection) {
         val isFriend = db.social().isFriend(friendUserId)
         (Counterparties.checkLinkTarget(isFriend) as? RuleResult.Rejected)?.let {
-            return LinkResult.Refused(it.violation.ruleId, it.violation.detail)
+            return@guardedSuspend LinkResult.Refused(it.violation.ruleId, it.violation.detail)
         }
-        return try {
-            if (db.outbox().pendingFor(id) > 0) return LinkResult.WaitingUpload
+        return@guardedSuspend try {
+            if (db.outbox().pendingFor(id) > 0) return@guardedSuspend LinkResult.WaitingUpload
             when (val answer = api.link(id, friendUserId)) {
                 is LinkAnswer.Linked -> {
                     db.counterparties().setLinkedUsername(id, answer.username)

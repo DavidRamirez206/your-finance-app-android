@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.sync.ForegroundSync
 import com.yourfinanceapp.app.core.sync.SyncTriggers
 import com.yourfinanceapp.app.core.sync.UploadWorker
@@ -21,14 +22,15 @@ class YourFinanceApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // Each start-up step on its own: one that fails is logged and retried at the next start, never a crash.
         // ADR-0012: pushes arrive on this channel.
-        PushChannel.create(this)
+        guarded("push channel", Unit) { PushChannel.create(this) }
         // Changes made while the app was closed or offline are uploaded as soon as there is a connection.
-        UploadWorker.schedule(this)
+        guarded("upload schedule", Unit) { UploadWorker.schedule(this) }
         // FR-XCT-012: a sync each time the app comes to the foreground, and every 12 hours as a safety net.
-        ProcessLifecycleOwner.get().lifecycle.addObserver(ForegroundSync(this))
-        SyncTriggers.scheduleSafetySync(this)
+        guarded("foreground sync", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(ForegroundSync(this)) }
+        guarded("safety sync", Unit) { SyncTriggers.scheduleSafetySync(this) }
         // ADR-0024: occurrences up to the horizon, also when no occurrence was confirmed or skipped for a while.
-        HorizonWorker.schedule(this)
+        guarded("horizon schedule", Unit) { HorizonWorker.schedule(this) }
     }
 }

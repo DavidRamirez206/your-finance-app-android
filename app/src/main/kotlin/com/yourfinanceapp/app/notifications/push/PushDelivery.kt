@@ -45,10 +45,13 @@ object PushChannel {
 class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         // The next sync registers the new token with the server.
-        UploadWorker.schedule(this)
+        guarded("new token", Unit) { UploadWorker.schedule(this) }
     }
 
-    override fun onMessageReceived(message: RemoteMessage) {
+    // A push never closes the app, whatever it carries.
+    override fun onMessageReceived(message: RemoteMessage) = guarded("push", Unit) { receive(message) }
+
+    private fun receive(message: RemoteMessage) {
         // ADR-0029: a change notice has no text; it only starts the download (BR-NOT-008).
         if (SyncTriggers.isChangeNotice(message.data)) {
             UploadWorker.schedule(this)
@@ -70,7 +73,7 @@ class PushService : FirebaseMessagingService() {
                 guarded("show push", Unit) { NotificationManagerCompat.from(this).notify(message.data["notificationId"], id, notification) }
             }
         }
-        UploadWorker.schedule(this)
+        guarded("push sync", Unit) { UploadWorker.schedule(this) }
     }
 }
 

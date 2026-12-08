@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.planned.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.safely
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -223,9 +224,9 @@ class PlannedPaymentUseCases(
      * ADR-0024: completes the horizon of every recurring planned payment, as the server's daily job does;
      * called when the app opens. The derived ids make it safe to repeat. Returns how many were created.
      */
-    suspend fun completeHorizon(): Int {
+    suspend fun completeHorizon(): Int = guardedSuspend("planned.horizon", 0) {
         val time = clock.now()
-        return db.withTransaction { schedules.extendAll(time.instant.atZone(ZoneId.of(time.zone)).toLocalDate()) }
+        return@guardedSuspend db.withTransaction { schedules.extendAll(time.instant.atZone(ZoneId.of(time.zone)).toLocalDate()) }
     }
 
     /** FR-PLN-005; an installment is confirmed with the account that pays it (BR-ACC-016). */

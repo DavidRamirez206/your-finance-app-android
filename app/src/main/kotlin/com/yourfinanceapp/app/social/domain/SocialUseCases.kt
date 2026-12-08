@@ -13,6 +13,8 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.social.Reports
 import com.yourfinanceapp.rules.social.UserSearch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -94,7 +96,9 @@ class SocialUseCases(
     private suspend fun <T> guarded(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> = try {
         call()
     } catch (e: CancellationException) {
-        throw e
+        // Only a real cancellation goes on; a closed database throws one too (see guardedSuspend).
+        currentCoroutineContext().ensureActive()
+        SocialAnswer.NoConnection
     } catch (e: Exception) {
         SocialAnswer.NoConnection
     }

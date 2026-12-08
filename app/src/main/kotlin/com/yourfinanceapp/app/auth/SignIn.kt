@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.auth
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.net.ApiAnswer
 import com.yourfinanceapp.app.core.net.ApiClient
 import kotlinx.serialization.json.Json
@@ -102,7 +103,7 @@ sealed interface SignInState {
 class GoogleSignInFlow(private val profiles: ProfileApi, private val store: AuthDeviceStore? = null) {
 
     /** [chooseAccount] shows the Google account chooser and signs in with the chosen account. */
-    suspend fun start(chooseAccount: suspend () -> GoogleSignInResult): SignInState =
+    suspend fun start(chooseAccount: suspend () -> GoogleSignInResult): SignInState = guardedSuspend("signIn.start", SignInState.Unavailable) {
         when (val result = chooseAccount()) {
             GoogleSignInResult.Cancelled -> SignInState.Cancelled
             GoogleSignInResult.NotConfigured -> SignInState.NotConfigured
@@ -122,6 +123,7 @@ class GoogleSignInFlow(private val profiles: ProfileApi, private val store: Auth
                 ProfileResult.Unavailable -> SignInState.Unavailable
             }
         }
+    }
 
     /**
      * AC-AUT-015-05: a registration with a password that was never verified; Google verified the email, so
@@ -132,12 +134,13 @@ class GoogleSignInFlow(private val profiles: ProfileApi, private val store: Auth
         return complete(pending.firstName, pending.lastName, pending.country, pending.localCurrency)
     }
 
-    suspend fun complete(firstName: String, lastName: String, country: String, localCurrency: String): SignInState =
+    suspend fun complete(firstName: String, lastName: String, country: String, localCurrency: String): SignInState = guardedSuspend("signIn.complete", SignInState.Unavailable) {
         when (val result = profiles.create(firstName, lastName, country, localCurrency)) {
             is ProfileResult.Found -> SignInState.SignedIn(result.profile).also { store?.savePending(null) }
             is ProfileResult.Rejected -> SignInState.Rejected(result.ruleId, result.field)
             ProfileResult.Missing, ProfileResult.Unavailable -> SignInState.Unavailable
         }
+    }
 
     companion object {
         /** "Ana Pérez Gómez" → "Ana" and "Pérez Gómez"; the user can correct them. */

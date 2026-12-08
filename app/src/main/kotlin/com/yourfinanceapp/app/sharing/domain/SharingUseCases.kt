@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.sharing.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.InvitationEntity
 import com.yourfinanceapp.app.core.db.MembershipEntity
@@ -10,6 +11,8 @@ import com.yourfinanceapp.rules.sharing.InvitationContext
 import com.yourfinanceapp.rules.sharing.LeaveWarning
 import com.yourfinanceapp.rules.sharing.Memberships
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -37,8 +40,8 @@ class SharingUseCases(
      * FR-SHR-001: the friends are checked here first with what the device knows (BR-SHR-001 to BR-SHR-003),
      * so a request that cannot pass is not sent; the server checks everything again.
      */
-    suspend fun invite(kind: String, thingId: String, userIds: List<String>): SocialAnswer<List<String>> {
-        if (!isOnline()) return SocialAnswer.Offline
+    suspend fun invite(kind: String, thingId: String, userIds: List<String>): SocialAnswer<List<String>> = guardedSuspend("sharing.invite", SocialAnswer.NoConnection) {
+        if (!isOnline()) return@guardedSuspend SocialAnswer.Offline
         val me = db.profile().get()?.userId
         val members = db.sharing().members(kind, thingId)
         val owner = members.any { it.userId == me && it.role == OWNER }
@@ -50,20 +53,20 @@ class SharingUseCases(
                 alreadyInvited = db.sharing().isInvited(kind, thingId, userId), people = people,
             )
             // The device never knows when a decline happened (BR-SHR-008): that check is the server's, so the time does not matter here.
-            (Memberships.checkInvite(context, Instant.now()) as? RuleResult.Rejected)?.let { return SocialAnswer.Refused(it.violation.ruleId, it.violation.detail) }
+            (Memberships.checkInvite(context, Instant.now()) as? RuleResult.Rejected)?.let { return@guardedSuspend SocialAnswer.Refused(it.violation.ruleId, it.violation.detail) }
             people++
         }
-        return changing { api.invite(kind, thingId, userIds.distinct()) }
+        return@guardedSuspend changing { api.invite(kind, thingId, userIds.distinct()) }
     }
 
     /**
      * BR-SHR-009 (DEC-129): asked before confirming that the user leaves; null when no warning is needed,
      * otherwise the owner is alone and the thing and its pending invitations would go.
      */
-    suspend fun leaveWarning(kind: String, thingId: String): LeaveWarning? {
-        val me = db.profile().get()?.userId ?: return null
+    suspend fun leaveWarning(kind: String, thingId: String): LeaveWarning? = guardedSuspend("sharing.leaveWarning", null) {
+        val me = db.profile().get()?.userId ?: return@guardedSuspend null
         val members = db.sharing().members(kind, thingId).map { it.userId to it.role }
-        return Memberships.leaveWarning(me, members, db.sharing().pendingCount(kind, thingId))
+        return@guardedSuspend Memberships.leaveWarning(me, members, db.sharing().pendingCount(kind, thingId))
     }
 
     suspend fun accept(invitationId: String): SocialAnswer<Unit> = changing { api.answer(invitationId, accept = true) }
@@ -90,7 +93,9 @@ class SharingUseCases(
     private suspend fun <T> guarded(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> = try {
         call()
     } catch (e: CancellationException) {
-        throw e
+        // Only a real cancellation goes on; a closed database throws one too (see guardedSuspend).
+        currentCoroutineContext().ensureActive()
+        SocialAnswer.NoConnection
     } catch (e: Exception) {
         SocialAnswer.NoConnection
     }

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.settings.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.categories.domain.CategoryLabels
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
@@ -38,10 +39,11 @@ class SettingsUseCases(
     /** The current preferences; a new user's defaults until the profile arrives. */
     fun observe(): Flow<PreferencesEntity> = db.preferences().observe().map { it ?: PreferencesEntity() }
 
-    suspend fun current(): PreferencesEntity = db.preferences().get() ?: PreferencesEntity()
+    suspend fun current(): PreferencesEntity = guardedSuspend("settings.current", PreferencesEntity()) { db.preferences().get() ?: PreferencesEntity()
+    }
 
     /** After the app starts: texts written by the app use the stored language. */
-    suspend fun restore() {
+    suspend fun restore() = guardedSuspend("settings.restore", Unit) {
         language.current = current().language
     }
 

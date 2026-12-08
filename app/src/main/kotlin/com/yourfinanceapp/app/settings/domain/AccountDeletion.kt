@@ -52,14 +52,14 @@ class AccountDeletion(
     private val signOut: () -> Unit,
     private val lock: DeviceLock? = null,
 ) {
-    suspend fun delete(scope: DeletionScope, signInAgain: suspend () -> SignInAgain): DeletionResult {
-        if (!isOnline()) return DeletionResult.Offline
+    suspend fun delete(scope: DeletionScope, signInAgain: suspend () -> SignInAgain): DeletionResult = guardedSuspend("settings.deletion", DeletionResult.Failed) {
+        if (!isOnline()) return@guardedSuspend DeletionResult.Offline
         val signedIn = signInAgain()
-        if (signedIn != SignInAgain.OK) return DeletionResult.NotSignedInAgain(signedIn)
+        if (signedIn != SignInAgain.OK) return@guardedSuspend DeletionResult.NotSignedInAgain(signedIn)
         when (api.delete(scope)) {
             in 200..299 -> Unit
-            403 -> return DeletionResult.SignInExpired
-            else -> return DeletionResult.Failed
+            403 -> return@guardedSuspend DeletionResult.SignInExpired
+            else -> return@guardedSuspend DeletionResult.Failed
         }
         when (scope) {
             DeletionScope.DATA -> {
@@ -77,6 +77,6 @@ class AccountDeletion(
                 signOut()
             }
         }
-        return DeletionResult.Done
+        return@guardedSuspend DeletionResult.Done
     }
 }

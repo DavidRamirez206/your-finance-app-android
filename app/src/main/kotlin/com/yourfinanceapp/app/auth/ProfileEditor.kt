@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.auth
 
+import com.yourfinanceapp.app.core.guarded
+import com.yourfinanceapp.app.core.guardedSuspend
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.ProfileEntity
@@ -93,12 +95,12 @@ class ProfileEditor(
         }
 
     /** FR-AUT-008, BR-AUT-007: the format is checked here, uniqueness by the server. */
-    suspend fun changeUsername(username: String): OnlineChange {
+    suspend fun changeUsername(username: String): OnlineChange = guardedSuspend("profile.username", OnlineChange.Failed) {
         val candidate = username.trim()
-        if (!Usernames.isValid(candidate)) return OnlineChange.Rejected("BR-AUT-007", "username")
-        if (!isOnline()) return OnlineChange.Offline
+        if (!Usernames.isValid(candidate)) return@guardedSuspend OnlineChange.Rejected("BR-AUT-007", "username")
+        if (!isOnline()) return@guardedSuspend OnlineChange.Offline
         val answer = api.put("/v1/profile/username", buildJsonObject { put("username", candidate) }.toString())
-        return when (answer.code) {
+        return@guardedSuspend when (answer.code) {
             200 -> {
                 db.profile().get()?.let { db.profile().upsert(it.copy(username = candidate)) }
                 OnlineChange.Done
@@ -113,13 +115,13 @@ class ProfileEditor(
      * FR-AUT-009, BR-AUT-009: a link goes to the new email; the old one stays in use until the link is
      * used, and the server takes the new one from the next session.
      */
-    suspend fun changeEmail(newEmail: String, confirmed: Boolean): OnlineChange {
+    suspend fun changeEmail(newEmail: String, confirmed: Boolean): OnlineChange = guardedSuspend("profile.email", OnlineChange.Failed) {
         val checked = Credentials.checkEmail(newEmail)
-        if (checked is RuleResult.Rejected) return OnlineChange.Rejected(checked.violation.ruleId, checked.violation.detail)
-        if (!isOnline()) return OnlineChange.Offline
+        if (checked is RuleResult.Rejected) return@guardedSuspend OnlineChange.Rejected(checked.violation.ruleId, checked.violation.detail)
+        if (!isOnline()) return@guardedSuspend OnlineChange.Offline
         // DEC-103: verifying the new email ends every session; the user accepts that first.
-        if (!confirmed) return OnlineChange.ConfirmFirst(AuthNotice.EMAIL_CHANGE_SIGNS_OUT)
-        return when (accounts.changeEmail((checked as RuleResult.Ok).value)) {
+        if (!confirmed) return@guardedSuspend OnlineChange.ConfirmFirst(AuthNotice.EMAIL_CHANGE_SIGNS_OUT)
+        return@guardedSuspend when (accounts.changeEmail((checked as RuleResult.Ok).value)) {
             IdentityOutcome.OK -> OnlineChange.Done
             IdentityOutcome.EMAIL_IN_USE -> OnlineChange.Rejected("BR-AUT-001", "email")
             IdentityOutcome.OFFLINE -> OnlineChange.Offline
@@ -134,13 +136,13 @@ class ProfileEditor(
     fun checkPhoto(source: PhotoSource): RuleResult<Unit> = ProfilePhotos.checkSource(source.mimeType, source.sizeBytes, sdk)
 
     /** FR-AUT-014, DEC-100: [left] and [top] are where the user left the photo in the circle. */
-    suspend fun setPhoto(source: PhotoSource, left: Int, top: Int, encoder: PhotoEncoder): OnlineChange {
+    suspend fun setPhoto(source: PhotoSource, left: Int, top: Int, encoder: PhotoEncoder): OnlineChange = guardedSuspend("profile.photo", OnlineChange.Failed) {
         val checked = checkPhoto(source)
-        if (checked is RuleResult.Rejected) return OnlineChange.Rejected(checked.violation.ruleId, checked.violation.detail)
-        if (!isOnline()) return OnlineChange.Offline
-        val bytes = encoder.encode(ProfilePhotos.crop(source.width, source.height, left, top)) ?: return OnlineChange.Rejected("BR-AUT-011", "format")
+        if (checked is RuleResult.Rejected) return@guardedSuspend OnlineChange.Rejected(checked.violation.ruleId, checked.violation.detail)
+        if (!isOnline()) return@guardedSuspend OnlineChange.Offline
+        val bytes = encoder.encode(ProfilePhotos.crop(source.width, source.height, left, top)) ?: return@guardedSuspend OnlineChange.Rejected("BR-AUT-011", "format")
         val answer = api.put("/v1/profile/photo", bytes, "image/webp")
-        return when (answer.code) {
+        return@guardedSuspend when (answer.code) {
             200 -> {
                 val version = runCatching { Json.parseToJsonElement(answer.body).jsonObject.getValue("photoVersion").jsonPrimitive.int }.getOrNull()
                 db.profile().get()?.let { db.profile().upsert(it.copy(photoVersion = version)) }
@@ -153,9 +155,9 @@ class ProfileEditor(
     }
 
     /** FR-AUT-014: the profile icon shows again. */
-    suspend fun removePhoto(): OnlineChange {
-        if (!isOnline()) return OnlineChange.Offline
-        return when (api.delete("/v1/profile/photo").code) {
+    suspend fun removePhoto(): OnlineChange = guardedSuspend("profile.photo", OnlineChange.Failed) {
+        if (!isOnline()) return@guardedSuspend OnlineChange.Offline
+        return@guardedSuspend when (api.delete("/v1/profile/photo").code) {
             204 -> {
                 db.profile().get()?.let { db.profile().upsert(it.copy(photoVersion = null)) }
                 OnlineChange.Done
@@ -187,10 +189,12 @@ sealed interface SignOutResult {
  */
 class SignOut(private val db: AppDatabase, private val signOut: () -> Unit) {
     suspend fun request(confirmed: Boolean): SignOutResult {
-        val pending = db.outbox().count()
-        if (pending > 0 && !confirmed) return SignOutResult.ConfirmLoss(pending)
-        db.clearAllTables()
-        signOut()
+        // When the queue cannot be read, the user is asked as if changes were waiting: nothing is lost unasked.
+        val pending = guardedSuspend("signOut.count", -1) { db.outbox().count() }
+        if (pending != 0 && !confirmed) return SignOutResult.ConfirmLoss(maxOf(pending, 0))
+        // Signing out always ends the session, even if the local data cannot be cleared now.
+        guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
+        guarded("signOut", Unit) { signOut() }
         return SignOutResult.SignedOut
     }
 }

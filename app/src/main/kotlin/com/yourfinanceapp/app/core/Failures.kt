@@ -3,6 +3,8 @@ package com.yourfinanceapp.app.core
 import androidx.room.withTransaction
 import android.util.Log
 import com.yourfinanceapp.rules.RuleResult
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -24,10 +26,13 @@ inline fun <T> guarded(where: String, fallback: T, block: () -> T): T = try {
  * broken invariant) is logged by class and answered as a rejection BR-XCT-008, which the screens show as
  * "the change could not be saved". Cancellation is passed on.
  */
-inline fun <T> safely(where: String, block: () -> RuleResult<T>): RuleResult<T> = try {
+suspend inline fun <T> safely(where: String, block: () -> RuleResult<T>): RuleResult<T> = try {
     block()
 } catch (e: CancellationException) {
-    throw e
+    // Only a real cancellation goes on; a closed database throws one too (see guardedSuspend).
+    currentCoroutineContext().ensureActive()
+    Log.w("YourFinanceApp", "$where failed: ${e.javaClass.name}")
+    RuleResult.rejected("BR-XCT-008", "unexpected error")
 } catch (e: Exception) {
     Log.w("YourFinanceApp", "$where failed: ${e.javaClass.name}")
     RuleResult.rejected("BR-XCT-008", "unexpected error")
@@ -59,11 +64,16 @@ suspend fun <T> com.yourfinanceapp.app.core.db.AppDatabase.dryRun(block: suspend
     e.result as RuleResult<T>
 }
 
-/** [guarded] for suspending work. */
+/**
+ * [guarded] for suspending work. A cancellation is passed on only when this coroutine was cancelled: a
+ * closed database also throws one (Room), and that is a failure like any other, never a crash.
+ */
 suspend fun <T> guardedSuspend(where: String, fallback: T, block: suspend () -> T): T = try {
     block()
 } catch (e: CancellationException) {
-    throw e
+    currentCoroutineContext().ensureActive()
+    Log.w("YourFinanceApp", "$where failed: ${e.javaClass.name}")
+    fallback
 } catch (e: Exception) {
     Log.w("YourFinanceApp", "$where failed: ${e.javaClass.name}")
     fallback

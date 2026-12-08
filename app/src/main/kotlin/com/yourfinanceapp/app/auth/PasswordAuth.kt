@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.auth
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import android.content.SharedPreferences
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.auth.Credentials
@@ -135,13 +136,13 @@ class PasswordAuth(
     private val clock: Clock,
     private val isOnline: () -> Boolean,
 ) {
-    suspend fun register(input: Registration): PasswordAuthState {
+    suspend fun register(input: Registration): PasswordAuthState = guardedSuspend("auth.register", PasswordAuthState.Unavailable) {
         val checked = when (val result = Credentials.checkRegistration(input)) {
-            is RuleResult.Rejected -> return PasswordAuthState.Rejected(result.violation.ruleId, result.violation.detail)
+            is RuleResult.Rejected -> return@guardedSuspend PasswordAuthState.Rejected(result.violation.ruleId, result.violation.detail)
             is RuleResult.Ok -> result.value
         }
-        if (!isOnline()) return PasswordAuthState.Unavailable
-        return when (accounts.create(checked.email, checked.password)) {
+        if (!isOnline()) return@guardedSuspend PasswordAuthState.Unavailable
+        return@guardedSuspend when (accounts.create(checked.email, checked.password)) {
             IdentityOutcome.OK -> {
                 store.savePending(PendingRegistration(checked.email, checked.firstName, checked.lastName, checked.country!!, checked.localCurrency!!))
                 when (accounts.sendVerification()) {
@@ -162,12 +163,12 @@ class PasswordAuth(
     /** FR-AUT-003, BR-AUT-005: at most one email every 60 seconds and 5 per hour from this device. */
     fun resendCheck(): ResendCheck = VerificationResends.check(store.resends(), clock.instant())
 
-    suspend fun resendVerification(): PasswordAuthState {
+    suspend fun resendVerification(): PasswordAuthState = guardedSuspend("auth.resend", PasswordAuthState.Unavailable) {
         val now = clock.instant()
         val check = VerificationResends.check(store.resends(), now)
-        if (!check.allowed) return PasswordAuthState.TryLater(check.retryAt!!)
-        if (!isOnline()) return PasswordAuthState.Unavailable
-        return when (accounts.sendVerification()) {
+        if (!check.allowed) return@guardedSuspend PasswordAuthState.TryLater(check.retryAt!!)
+        if (!isOnline()) return@guardedSuspend PasswordAuthState.Unavailable
+        return@guardedSuspend when (accounts.sendVerification()) {
             IdentityOutcome.OK -> {
                 store.saveResends(store.resends().filter { java.time.Duration.between(it, now) < VerificationResends.WINDOW } + now)
                 PasswordAuthState.VerificationSent
@@ -177,9 +178,9 @@ class PasswordAuth(
     }
 
     /** FR-AUT-004: the same answer for an unknown email and a wrong password (BR-AUT-006). */
-    suspend fun signIn(email: String, password: String): PasswordAuthState {
-        if (!isOnline()) return PasswordAuthState.Unavailable
-        return when (accounts.signIn(email.trim(), password)) {
+    suspend fun signIn(email: String, password: String): PasswordAuthState = guardedSuspend("auth.signIn", PasswordAuthState.Unavailable) {
+        if (!isOnline()) return@guardedSuspend PasswordAuthState.Unavailable
+        return@guardedSuspend when (accounts.signIn(email.trim(), password)) {
             IdentityOutcome.OK -> afterSignIn()
             IdentityOutcome.WRONG_CREDENTIALS, IdentityOutcome.EMAIL_IN_USE -> PasswordAuthState.WrongCredentials
             IdentityOutcome.OFFLINE, IdentityOutcome.FAILED -> PasswordAuthState.Unavailable
@@ -187,13 +188,13 @@ class PasswordAuth(
     }
 
     /** After the user says the email is verified, or after any sign-in. */
-    suspend fun afterSignIn(): PasswordAuthState {
+    suspend fun afterSignIn(): PasswordAuthState = guardedSuspend("auth.afterSignIn", PasswordAuthState.Unavailable) {
         when (accounts.refreshVerified()) {
-            null -> return PasswordAuthState.Unavailable
-            false -> return PasswordAuthState.NotVerified
+            null -> return@guardedSuspend PasswordAuthState.Unavailable
+            false -> return@guardedSuspend PasswordAuthState.NotVerified
             true -> Unit
         }
-        return when (val profile = profiles.get()) {
+        return@guardedSuspend when (val profile = profiles.get()) {
             is ProfileResult.Found -> signedIn(profile.profile)
             ProfileResult.Missing -> completeFromDevice() ?: PasswordAuthState.NeedsProfile
             is ProfileResult.Rejected -> PasswordAuthState.Rejected(profile.ruleId, profile.field)
@@ -202,20 +203,20 @@ class PasswordAuth(
     }
 
     /** NeedsProfile: the user gives names, country and local currency again. */
-    suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String): PasswordAuthState {
+    suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String): PasswordAuthState = guardedSuspend("auth.completeProfile", PasswordAuthState.Unavailable) {
         val names = Credentials.checkNames(firstName, lastName)
-        if (names is RuleResult.Rejected) return PasswordAuthState.Rejected(names.violation.ruleId, names.violation.detail)
-        return created(profiles.create(firstName.trim(), lastName.trim(), country, localCurrency))
+        if (names is RuleResult.Rejected) return@guardedSuspend PasswordAuthState.Rejected(names.violation.ruleId, names.violation.detail)
+        return@guardedSuspend created(profiles.create(firstName.trim(), lastName.trim(), country, localCurrency))
     }
 
     /**
      * The registration data this device kept, for the account now signed in; also when a Google sign-in
      * verified the account (BR-AUT-013, BR-AUT-014).
      */
-    suspend fun completeFromDevice(): PasswordAuthState? {
-        val pending = store.pending() ?: return null
-        if (!pending.email.equals(accounts.signedInEmail(), ignoreCase = true)) return null
-        return created(profiles.create(pending.firstName, pending.lastName, pending.country, pending.localCurrency))
+    suspend fun completeFromDevice(): PasswordAuthState? = guardedSuspend("auth.completeFromDevice", null) {
+        val pending = store.pending() ?: return@guardedSuspend null
+        if (!pending.email.equals(accounts.signedInEmail(), ignoreCase = true)) return@guardedSuspend null
+        return@guardedSuspend created(profiles.create(pending.firstName, pending.lastName, pending.country, pending.localCurrency))
     }
 
     private fun created(result: ProfileResult): PasswordAuthState = when (result) {
@@ -238,12 +239,12 @@ class PasswordRecovery(
     private val isOnline: () -> Boolean,
 ) {
     /** True when the request reached the server; the user is told the email arrives if the account has a password. */
-    suspend fun request(email: String): Boolean {
+    suspend fun request(email: String): Boolean = guardedSuspend("auth.recovery", false) {
         val checked = Credentials.checkEmail(email)
-        if (checked is RuleResult.Rejected || !isOnline() || !endpoint.usable()) return false
+        if (checked is RuleResult.Rejected || !isOnline() || !endpoint.usable()) return@guardedSuspend false
         val body = buildJsonObject { put("email", (checked as RuleResult.Ok).value) }.toString()
         val request = Request.Builder().url(endpoint.url() + "/v1/password-recovery").post(body.toRequestBody("application/json".toMediaType())).build()
-        return withContext(Dispatchers.IO) {
+        return@guardedSuspend withContext(Dispatchers.IO) {
             try {
                 client.newCall(request).execute().use { it.code == 204 }
             } catch (e: IOException) {

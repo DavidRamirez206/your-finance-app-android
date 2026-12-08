@@ -34,6 +34,13 @@ class TagsTest : DatabaseTest() {
     }
 
     @Test
+    fun `NFR-REL-002 a closed database answers as not saved, never a crash`() = runBlocking {
+        db.close()
+        val result = assertIs<RuleResult.Rejected>(tags.create("Trip", "#2E7D32"))
+        assertEquals("BR-XCT-008", result.violation.ruleId)
+    }
+
+    @Test
     fun `AC-TAG-001-01 create`() = runBlocking {
         val trip = create(" Trip ", "#1565c0")
         val stored = db.ledger().tag(trip)!!

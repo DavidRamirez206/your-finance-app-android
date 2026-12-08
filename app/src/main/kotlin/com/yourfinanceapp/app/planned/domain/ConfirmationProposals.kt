@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.planned.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
@@ -26,15 +27,15 @@ class ConfirmationProposals(private val db: AppDatabase, private val clock: Serv
      * Null when the occurrence is not pending, the account is unknown, or the device has no rate for one
      * of the currencies; then the amounts are typed in. An installment is proposed for [payingAccountId].
      */
-    suspend fun propose(occurrenceId: String, payingAccountId: String? = null): ConfirmationProposal? {
-        val occurrence = db.plans().occurrence(occurrenceId)?.takeIf { it.state == "pending" } ?: return null
-        val payment = db.plans().payment(occurrence.plannedPaymentId) ?: return null
+    suspend fun propose(occurrenceId: String, payingAccountId: String? = null): ConfirmationProposal? = guardedSuspend("planned.propose", null) {
+        val occurrence = db.plans().occurrence(occurrenceId)?.takeIf { it.state == "pending" } ?: return@guardedSuspend null
+        val payment = db.plans().payment(occurrence.plannedPaymentId) ?: return@guardedSuspend null
         val installment = payment.installmentPlanId != null
-        val account = db.ledger().account((if (installment) payingAccountId else payment.accountId) ?: return null) ?: return null
+        val account = db.ledger().account((if (installment) payingAccountId else payment.accountId) ?: return@guardedSuspend null) ?: return@guardedSuspend null
         val principal = occurrence.principalMinor
         val interest = occurrence.interestMinor ?: 0
         if (account.currency == payment.currency) {
-            return if (installment && principal != null) {
+            return@guardedSuspend if (installment && principal != null) {
                 ConfirmationProposal(true, principal + interest, principal, interest)
             } else {
                 ConfirmationProposal(true, payment.amountMinor)
@@ -42,9 +43,9 @@ class ConfirmationProposals(private val db: AppDatabase, private val clock: Serv
         }
         val time = clock.now()
         val today = time.instant.atZone(ZoneId.of(time.zone)).toLocalDate()
-        val rate = rates.rate(payment.currency, account.currency, today) ?: return null
+        val rate = rates.rate(payment.currency, account.currency, today) ?: return@guardedSuspend null
         fun convert(minor: Long) = Conversion.convert(minor, rate.rate)
-        return if (installment && principal != null) {
+        return@guardedSuspend if (installment && principal != null) {
             val paidPrincipal = convert(principal)
             val paidInterest = convert(interest)
             ConfirmationProposal(false, paidPrincipal + paidInterest, paidPrincipal, paidInterest, rate.rateDate)

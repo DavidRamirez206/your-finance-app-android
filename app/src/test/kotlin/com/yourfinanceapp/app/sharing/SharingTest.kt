@@ -186,6 +186,16 @@ class SharingTest : DatabaseTest() {
     }
 
     @Test
+    fun `NFR-REL-002 never a crash - a failing token or database gives an answer, not an exception`() = runBlocking {
+        val http = HttpSharingApi(ApiClient(OkHttpClient(), ApiEndpoint("https://example.invalid"), { error("token store broken") }, clock))
+        assertEquals(SocialAnswer.NoConnection, http.leave("list", "l-party"))
+        meOwningParty()
+        db.close()
+        assertEquals(SocialAnswer.NoConnection, sharing.invite("list", "l-party", listOf("u-luis")))
+        assertNull(sharing.leaveWarning("list", "l-party"))
+    }
+
+    @Test
     fun `FR-SHR-002 the server's refusal reaches the app as rule and reason`() = runBlocking {
         val server = MockWebServer()
         server.enqueue(MockResponse().setResponseCode(201).setBody("""{"ids":["i-9"]}"""))
