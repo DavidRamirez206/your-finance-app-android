@@ -6,6 +6,7 @@ specification and technical decisions live in the backend repository (`your-fina
 ```
 ./gradlew test                 # unit tests of the data layer (JVM, no device)
 ./gradlew :app:assembleDebug   # debug build
+./gradlew jacocoUnitTestReport # unit tests + code coverage in app/build/reports/jacoco/index.html (ADR-0031)
 ```
 
 ## Setup

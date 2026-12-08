@@ -1,6 +1,7 @@
 import java.util.Properties
 
 plugins {
+    jacoco
     id("com.android.application")
     kotlin("android")
     kotlin("plugin.compose")
@@ -38,6 +39,10 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // ADR-0031: unit tests of the debug build record code coverage for JaCoCo.
+            enableUnitTestCoverage = true
+        }
         getByName("release") {
             // NFR-SEC: a release build talks to the backend over HTTPS only; YFA_RELEASE_API_URL is checked
             // before it is built (task checkReleaseApiUrl).
@@ -143,3 +148,42 @@ val checkReleaseApiUrl by tasks.registering {
     }
 }
 tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }.configureEach { dependsOn(checkReleaseApiUrl) }
+
+// ADR-0031: code coverage of the unit tests, as HTML in app/build/reports/jacoco/index.html and as XML.
+// Generated code (Room, Hilt, Compose resources, BuildConfig) is left out, so the figure measures our code.
+jacoco {
+    toolVersion = "0.8.13"
+}
+
+// Robolectric loads the app's classes through its own class loader; without this JaCoCo misses them.
+tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
+}
+
+tasks.register<JacocoReport>("jacocoUnitTestReport") {
+    group = "verification"
+    description = "Runs the unit tests and writes the code coverage report."
+    dependsOn("testDebugUnitTest")
+    val generated = listOf(
+        "**/R.class", "**/R$*.class", "**/BuildConfig.*", "**/Manifest*.*",
+        "**/*_Impl*.*", "**/*Dao_Impl*.*", "**/Hilt_*.*", "**/*_HiltModules*.*", "**/*_Factory*.*",
+        "**/*_MembersInjector*.*", "**/*_Provide*Factory*.*", "**/dagger/**", "**/hilt_aggregated_deps/**",
+        "**/*ComposableSingletons*.*", "**/*\$\$serializer*.*",
+    )
+    classDirectories.setFrom(
+        fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) { exclude(generated) },
+    )
+    sourceDirectories.setFrom(files("src/main/kotlin"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) { include("outputs/unit_test_code_coverage/debugUnitTest/*.exec") },
+    )
+    reports {
+        html.required.set(true)
+        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco"))
+        xml.required.set(true)
+        xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/jacoco.xml"))
+    }
+}
