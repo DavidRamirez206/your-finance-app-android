@@ -30,14 +30,21 @@ class ChatTest : SharedThingsTest() {
         var position = 0L
         var social: SocialAnswer<Unit> = SocialAnswer.Done(Unit)
         val calls = mutableListOf<String>()
+        var failure: RuntimeException? = null
+        var onSend: () -> Unit = {}
 
-        override suspend fun openDirect(userId: String): SocialAnswer<String> = SocialAnswer.Done("c-$userId").also { calls += "direct $userId" }
+        override suspend fun openDirect(userId: String): SocialAnswer<String> {
+            failure?.let { throw it }
+            return SocialAnswer.Done("c-$userId").also { calls += "direct $userId" }
+        }
         override suspend fun createGroup(id: String, name: String, people: List<String>): SocialAnswer<String> = SocialAnswer.Done(id).also { calls += "group $name ${people.joinToString()}" }
         override suspend fun rename(id: String, name: String) = social.also { calls += "rename $name" }
         override suspend fun add(id: String, people: List<String>) = social.also { calls += "add ${people.joinToString()}" }
         override suspend fun remove(id: String, userId: String) = social.also { calls += "remove $userId" }
         override suspend fun send(id: String, conversationId: String, text: String): SendAnswer {
+            failure?.let { throw it }
             sent += Triple(id, conversationId, text)
+            onSend()
             return answers.removeFirstOrNull() ?: SendAnswer.Stored(++position, "2026-03-10T15:00:0${position % 10}Z")
         }
         override suspend fun edit(id: String, text: String) = social.also { calls += "edit $text" }
@@ -171,6 +178,9 @@ class ChatTest : SharedThingsTest() {
         // AC-CHT-004-02: deleted, it shows "Message deleted" to the author too: no text stays on the device.
         assertEquals(SocialAnswer.Done(Unit), chat.delete("m-1"))
         assertEquals(null to true, db.chatQueue().message("m-1")!!.let { it.body to it.deleted })
+        // A change of a message not on this device (it came only to the server) changes nothing here.
+        assertEquals(SocialAnswer.Done(Unit), chat.edit("m-elsewhere", "Hello"))
+        assertNull(db.chatQueue().message("m-elsewhere"))
         // A refusal changes nothing; an invalid text is refused before asking.
         server.social = SocialAnswer.Refused("BR-CHT-003", "too_late")
         assertEquals(SocialAnswer.Refused("BR-CHT-003", "too_late"), chat.edit("m-1", "Late"))
@@ -209,19 +219,22 @@ class ChatTest : SharedThingsTest() {
             "conversation_member",
             """{"id":"cm-luis","conversation_id":"c-trip","user_id":"u-luis","role":"member","joined_at":"2026-03-10T15:00:01Z","member":{"id":"u-luis","username":"luis","first_name":"Luis","last_name":"Gómez"}}""",
         )
+        // A person whose public fields did not come is kept without them.
+        feed.row("conversation_member", """{"id":"cm-x","conversation_id":"c-trip","user_id":"u-x","role":"member","joined_at":"2026-03-10T15:00:03Z","member":null}""")
+        feed.row("conversation_member", """{"id":"cm-y","conversation_id":"c-trip","user_id":"u-y","role":"member","joined_at":"2026-03-10T15:00:04Z","member":{"id":"u-y"}}""")
         feed.row(
             "chat_message",
             """{"id":"m-1","conversation_id":"c-trip","author_id":"u-luis","author_name":"Luis Gómez","kind":"text","body":null,"event":null,"amount_minor":null,"currency":null,"received_at":"2026-03-10T15:00:02Z","position":7,"edited":true,"deleted":true}""",
         )
         download()
         assertEquals("Trip", db.chatQueue().conversation("c-trip")!!.name)
-        assertEquals(listOf("Ana", "Luis"), db.chatQueue().members("c-trip").map { it.firstName })
+        assertEquals(listOf("Ana", "Luis", null, null), db.chatQueue().members("c-trip").map { it.firstName })
         assertEquals(7L to true, db.chatQueue().message("m-1")!!.let { it.position to it.deleted })
         assertEquals(listOf("c-trip"), chat.chats().first().map { it.id })
         // Luis leaves: only his row goes. Then the user is removed: nothing of the chat stays.
         feed.gone("conversation_member", "cm-luis")
         download()
-        assertEquals(listOf("Ana"), db.chatQueue().members("c-trip").map { it.firstName })
+        assertEquals(listOf("Ana", null, null), db.chatQueue().members("c-trip").map { it.firstName })
         isOnline = false
         chat.send("c-trip", "bye")
         feed.gone("conversation_member", "cm-me")
@@ -238,6 +251,9 @@ class ChatTest : SharedThingsTest() {
         val live = """{"id":"m-9","conversation_id":"c-1","author_id":"u-luis","author_name":"Luis","kind":"text","body":"Hi","event":null,"amount_minor":null,"currency":null,"received_at":"2026-03-10T15:00:00Z","position":3,"edited":false,"deleted":false}"""
         chat.receivedLive(Json.parseToJsonElement(live).jsonObject)
         assertEquals("Hi" to 3L, db.chatQueue().message("m-9")!!.let { it.body to it.position })
+        // An edit of a message already here keeps its version; missing fields take their defaults.
+        chat.receivedLive(Json.parseToJsonElement("""{"id":"m-9","conversation_id":"c-1","received_at":"2026-03-10T15:00:00Z","amount_minor":"500","edited":true}""").jsonObject)
+        assertEquals(listOf<Any?>("text", 500L, 0L, true, null), db.chatQueue().message("m-9")!!.let { listOf(it.kind, it.amountMinor, it.position, it.edited, it.body) })
         // An unreadable one is ignored.
         chat.receivedLive(Json.parseToJsonElement("""{"id":"m-x"}""").jsonObject)
         chat.receivedLive(Json.parseToJsonElement("""{"id":"m-y","conversation_id":"c-1","received_at":"yesterday"}""").jsonObject)
@@ -249,5 +265,26 @@ class ChatTest : SharedThingsTest() {
         chat.opened("c-1")
         assertEquals(1, chat.pushed("c-1"))
         assertTrue(true)
+    }
+
+    @Test
+    fun `BR-XCT-009 a call that breaks is a call without an answer, and a message removed meanwhile is skipped`() = runBlocking {
+        me()
+        server.failure = IllegalStateException("broken")
+        assertEquals(SocialAnswer.NoConnection, chat.openDirect("u-luis"))
+        ok(chat.send("c-1", "first"))
+        assertEquals(listOf("first" to "pending"), pendingTexts("c-1"))
+        // While the first goes, the user removes the last one: it is not sent.
+        server.failure = null
+        isOnline = false
+        tick()
+        ok(chat.send("c-1", "second"))
+        tick()
+        ok(chat.send("c-1", "third"))
+        isOnline = true
+        server.onSend = { runBlocking { db.chatQueue().allPending().lastOrNull()?.let { db.chatQueue().deletePending(it.id) } } }
+        chat.flush()
+        assertEquals(listOf("first", "second"), server.sent.map { it.third })
+        assertEquals(listOf<String?>("first", "second"), storedTexts("c-1"))
     }
 }

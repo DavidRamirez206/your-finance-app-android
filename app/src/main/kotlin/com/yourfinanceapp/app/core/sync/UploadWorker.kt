@@ -35,15 +35,10 @@ class UploadWorker @AssistedInject constructor(
 
     // An unexpected exception (a row the app cannot read, a full disk) is tried again with back-off instead of
     // ending the sync for good.
-    override suspend fun doWork(): Result = guarded("sync", Result.retry()) { sync() }
+    // FR-CHT-007: chat messages written without a connection go first, each on its own.
+    override suspend fun doWork(): Result = guarded("sync", Result.retry()) { guardedSuspend("chat messages", Unit) { chat.flush() }.let { sync() } }
 
-    private suspend fun sync(): Result {
-        // FR-CHT-007: chat messages written without a connection go first, each on its own.
-        guardedSuspend("chat messages", Unit) { chat.flush() }
-        return syncLedger()
-    }
-
-    private suspend fun syncLedger(): Result = when (uploader.upload()) {
+    private suspend fun sync(): Result = when (uploader.upload()) {
         UploadOutcome.RETRY -> Result.retry()
         // After the uploads, and also while a stopped change waits for the user, bring what changed on the server.
         // Then the user's currencies and their latest rates, kept for offline conversions (FR-CUR-004), the

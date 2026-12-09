@@ -58,9 +58,9 @@ class ChatSocketTest {
         }
     }
 
-    private fun socket(token: String? = "token") = ChatSocket(
+    private fun socket(token: String? = "token", pingMs: Long = 60_000) = ChatSocket(
         OkHttpClient(), ApiEndpoint(server.url("").toString().trimEnd('/')), { token }, scope,
-        { received += it }, { reconnections++ }, Random(1),
+        { received += it }, { reconnections++ }, Random(1), pingMs,
     )
 
     @Test
@@ -80,6 +80,8 @@ class ChatSocketTest {
         side.socket!!.send("""{"type":"refused","ruleId":"BR-CHT-004"}""")
         side.socket!!.send("not json")
         side.socket!!.send("""{"type":"message"}""")
+        side.socket!!.send("""{"message":{"id":"m-2"}}""")
+        side.socket!!.send("""{"type":{"nested":true},"message":{"id":"m-3"}}""")
         // The next chat goes over the same connection; leaving closes it.
         socket.show("c-2")
         assertEquals("""{"type":"show","conversationId":"c-2"}""", fromServer.poll(5, TimeUnit.SECONDS))
@@ -130,5 +132,17 @@ class ChatSocketTest {
         assertTrue(ReconnectDelay.next(5, random) in 32_000L..38_400L)
         assertTrue(ReconnectDelay.next(6, random) in 60_000L..72_000L)
         assertTrue(ReconnectDelay.next(40, random) in 60_000L..72_000L)
+    }
+
+    @Test
+    fun `ADR-0028 the chat on screen is repeated every minute`() {
+        val side = ServerSide()
+        server.enqueue(MockResponse().withWebSocketUpgrade(side))
+        val socket = socket(pingMs = 50)
+        socket.show("c-1")
+        assertTrue(side.opened.poll(5, TimeUnit.SECONDS) == true)
+        assertEquals("""{"type":"show","conversationId":"c-1"}""", fromServer.poll(5, TimeUnit.SECONDS))
+        assertEquals("""{"type":"ping"}""", fromServer.poll(5, TimeUnit.SECONDS))
+        socket.hide()
     }
 }

@@ -6,12 +6,11 @@ import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -43,6 +42,7 @@ class ChatSocket(
     private val received: suspend (JsonObject) -> Unit,
     private val reconnected: suspend () -> Unit,
     private val random: Random = Random.Default,
+    private val pingMs: Long = PING_MS,
 ) {
     @Volatile private var socket: WebSocket? = null
     @Volatile private var shown: String? = null
@@ -67,13 +67,14 @@ class ChatSocket(
 
     /** Connects (waiting more after each failure) and then repeats the chat shown every minute. */
     private suspend fun keep() {
-        while (scope.isActive && shown != null && socket == null) {
+        // hide() cancels this job, which ends both loops at their next wait.
+        while (socket == null) {
             if (connect()) break
             delay(ReconnectDelay.next(attempts++, random))
         }
-        while (scope.isActive && shown != null && socket != null) {
-            delay(PING_MS)
-            socket?.send(PING)
+        while (true) {
+            delay(pingMs)
+            (socket ?: return).send(PING)
         }
     }
 
@@ -85,8 +86,9 @@ class ChatSocket(
             return false
         }
         val again = attempts > 0
-        socket = client.newWebSocket(request, Listener())
-        shown?.let { socket?.send(showMessage(it)) }
+        val opened = client.newWebSocket(request, Listener())
+        socket = opened
+        opened.send(showMessage(shown ?: return true))
         if (again) scope.launch { runCatching { reconnected() } }
         return true
     }
@@ -98,7 +100,8 @@ class ChatSocket(
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             val json = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
-            if (json["type"]?.jsonPrimitive?.content != "message") return
+            // Anything but a message (a refusal, or a shape this version does not know) is left alone.
+            if ((json["type"] as? JsonPrimitive)?.content != "message") return
             val message = json["message"] as? JsonObject ?: return
             scope.launch { runCatching { received(message) } }
         }
@@ -118,7 +121,7 @@ class ChatSocket(
     private fun lost(webSocket: WebSocket) {
         if (socket !== webSocket) return
         socket = null
-        if (shown == null) return
+        // After hide() there is no chat on screen: keep() then ends at once.
         val wait = ReconnectDelay.next(attempts++, random)
         keeper?.cancel()
         keeper = scope.launch {

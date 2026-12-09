@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.chat.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
@@ -20,9 +21,6 @@ import com.yourfinanceapp.rules.chat.PendingMessages
 import com.yourfinanceapp.rules.chat.PendingState
 import java.time.Instant
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.sync.Mutex
@@ -185,14 +183,8 @@ class ChatUseCases(
         return answer
     }
 
-    private suspend fun guardedSend(message: PendingChatEntity): SendAnswer = try {
-        api.send(message.id, message.conversationId, message.text)
-    } catch (e: CancellationException) {
-        currentCoroutineContext().ensureActive()
-        SendAnswer.NoConnection
-    } catch (e: Exception) {
-        SendAnswer.NoConnection
-    }
+    private suspend fun guardedSend(message: PendingChatEntity): SendAnswer =
+        guardedSuspend("chat send", SendAnswer.NoConnection) { api.send(message.id, message.conversationId, message.text) }
 
     private suspend fun <T> online(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> =
         if (isOnline()) guarded(call) else SocialAnswer.Offline
@@ -203,14 +195,7 @@ class ChatUseCases(
         return answer
     }
 
-    private suspend fun <T> guarded(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> = try {
-        call()
-    } catch (e: CancellationException) {
-        currentCoroutineContext().ensureActive()
-        SocialAnswer.NoConnection
-    } catch (e: Exception) {
-        SocialAnswer.NoConnection
-    }
+    private suspend fun <T> guarded(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> = guardedSuspend("chat call", SocialAnswer.NoConnection) { call() }
 
     private fun PendingChatEntity.rule() = PendingMessage(
         id, writtenAt,

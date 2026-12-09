@@ -178,8 +178,11 @@ class PushTest {
         chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "bad id", "title" to "x", "body" to "y"), null, null))
         chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "c-1", "title" to " ", "body" to "y"), null, null))
         chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "c-1", "title" to "x"), null, null))
+        chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "c-1", "title" to "x", "body" to " "), null, null))
+        chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "c-1", "body" to "y"), null, null))
+        chatHandler.received(IncomingPush(mapOf("type" to "chat", "title" to "x", "body" to "y"), null, null))
         assertEquals(2, chats.size)
-        assertEquals(5, syncs)
+        assertEquals(8, syncs)
         // The default way to show it is an ordinary notification on the chat.
         PushHandler(shown) { syncs++ }.received(IncomingPush(data, null, null))
         assertEquals(listOf<String?>("c-1", "Ana Pérez", "Hi", "conversation", "c-1"), shown.shown.last())
