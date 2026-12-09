@@ -53,7 +53,7 @@ class ProfileEditorTest : DatabaseTest() {
     }
 
     @After
-    fun stop() = server.shutdown()
+    fun stop() = runCatching { server.shutdown() }.let { }
 
     private fun profile() = runBlocking { db.profile().get()!! }
 
@@ -292,8 +292,35 @@ class ProfileEditorTest : DatabaseTest() {
         assertEquals(0, db.outbox().count())
     }
 
+    @Test
+    fun `BR-XCT-009 the server's other answers and a missing profile`() = runBlocking {
+        assertEquals("BR-AUT-001", (editor.changeCountry("co1") as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(500))
+        assertEquals(OnlineChange.Failed, editor.changeUsername("ana.nueva"))
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(500))
+        assertEquals(OnlineChange.Failed, editor.setPhoto(beach, 0, 0, encoder))
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(500))
+        assertEquals(OnlineChange.Failed, editor.removePhoto())
+        identity.reachable = false
+        assertEquals(OnlineChange.Offline, editor.changeEmail("ana.new@example.com", confirmed = true))
+        online = false
+        assertEquals(OnlineChange.Offline, editor.changeEmail("ana.new@example.com", confirmed = true))
+        online = true
+        identity.reachable = true
+        // Without a profile on the device, local changes are refused and online ones change nothing here.
+        db.openHelper.writableDatabase.execSQL("delete from profile")
+        assertEquals("BR-AUT-006", (editor.changeIcon("avatar_owl") as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(200).setBody("{}"))
+        assertEquals(OnlineChange.Done, editor.changeUsername("ana.nueva"))
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(204))
+        assertEquals(OnlineChange.Done, editor.removePhoto())
+        server.shutdown()
+        assertEquals(OnlineChange.Offline, editor.changeUsername("ana.otra"))
+        assertEquals(OnlineChange.Offline, editor.removePhoto())
+    }
 }
 
 /** The app's texts in Spanish. */
 fun spanish(context: android.content.Context): android.content.Context =
-    context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag("es")) })
+    context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag("es")) 
+})
