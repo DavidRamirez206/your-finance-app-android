@@ -223,4 +223,6 @@
     <string name="msg_rule_shp_005">The price must be between 0.00 and 999,999,999.99.</string>
     <string name="msg_rule_xct_005">Some earlier changes are still waiting to be uploaded. Wait a moment, or review them, and try again.</string>
     <string name="msg_sending">Sending…</string>
+    <string name="msg_rule_gol_005">A goal on a joint account can be linked only to that account.</string>
+    <string name="msg_rule_gol_006">Only the owner of the joint account can change or delete this shared goal.</string>
 </resources>

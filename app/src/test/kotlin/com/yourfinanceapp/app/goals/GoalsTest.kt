@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 
 /** Goals on the device (FR-GOL-001 to FR-GOL-005). */
 class GoalsTest : SharedThingsTest() {
-    private val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db)) }
+    private val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
 
     private fun input(vararg accounts: String, name: String = "Japan trip", target: Long = 1_000_000_000, desired: String = "2027-06-30", saved: Long = 0) =
         GoalInput(" $name ", " Spring ", target, "cop", saved, LocalDate.parse(desired), "#2e7d32", "goal_trip", accounts.toList())
@@ -178,5 +178,96 @@ class GoalsTest : SharedThingsTest() {
         feed.gone("goal", "g-1")
         download()
         assertTrue(goals.observe().first().isEmpty())
+    }
+
+    // ---- shared goals (FR-GOL-007, FR-GOL-008) ----
+
+    private fun sharedGoal(owner: String, account: String, version: String = "Trip") = feed.row(
+        "goal",
+        """{"id":"g-trip","user_id":"$owner","name":"$version","description":null,"target_minor":300000000,"currency":"COP","manual_saved_minor":0,"desired_date":"2027-01-01",
+           "color":"#000000","icon":"goal_trip","account_ids":["$account"]${if (owner == "me") "" else ""","access":"joint""""}}""",
+    )
+
+    private fun transferIn(id: String, account: String, user: String, name: String?, amount: Long) = feed.row(
+        "transaction",
+        """{"id":"$id","user_id":"$user","author_id":${if (name == null && user != "me") "null" else "\"$user\""},"type":"transfer","amount_minor":$amount,"currency":"COP","account_id":null,
+           "source_account_id":null,"destination_account_id":"$account","destination_amount_minor":null,"category_id":null,"note":null,"payment_method":"bank_transfer","group_id":null,
+           "origin":"manual","recorded_at":"2026-03-09T10:00:00Z","recorded_zone":"UTC","deleted":false${if (user == "me") "" else ""","access":"joint","author_name":${name?.let { "\"$it\"" }}"""}}""",
+    )
+
+    @Test
+    fun `AC-GOL-007-01 a member sees the shared goal with the joint account's balance as saved`() = runBlocking {
+        me()
+        feed.row("account", """{"id":"a-trip","user_id":"u-ana","name":"Trip","description":null,"type":"savings","currency":"COP","color":"#2E7D32","initial_balance_minor":0,"balance_minor":120000000,"access":"joint"}""")
+        sharedGoal("u-ana", "a-trip")
+        download()
+        member("account", "a-trip", "u-ana", "owner")
+        member("account", "a-trip", "me")
+        val progress = goals.progress("g-trip")!!
+        // 1,200,000.00 of 3,000,000.00 is 40 %.
+        assertEquals(120_000_000L to 300_000_000L, progress.savedMinor to progress.targetMinor)
+        // AC-GOL-007-02: only the owner changes it; for a member nothing is sent.
+        assertEquals("BR-GOL-006", rule(goals.update("g-trip", input("a-trip", name = "Mine"))))
+        assertEquals("BR-GOL-006", rule(goals.checkUpdate("g-trip", input("a-trip", name = "Mine"))))
+        assertEquals("BR-GOL-006", rule(goals.delete("g-trip")))
+        assertEquals("BR-GOL-006", rule(goals.checkDelete("g-trip")))
+        assertTrue(api.sent.isEmpty())
+        assertEquals("u-ana", goals.observe().first().single().ownerId)
+    }
+
+    @Test
+    fun `AC-GOL-007-02 the owner changes a shared goal online, and never through the queue`() = runBlocking {
+        me()
+        val trip = account("Trip", AccountType.SAVINGS, 120_000_000)
+        val other = account("Other fund", AccountType.SAVINGS)
+        db.outbox().deleteAll()
+        member("account", trip, "me", "owner")
+        member("account", trip, "u-luis")
+        // BR-GOL-005: a goal on a joint account is that account's alone.
+        assertEquals("BR-GOL-005", rule(goals.create(input(trip, other))))
+        val id = ok(goals.create(input(trip, name = "Trip")))
+        assertEquals(listOf("CreateGoal"), api.types())
+        assertTrue(outbox().isEmpty())
+        // Stored only when the download brings it.
+        assertTrue(goals.observe().first().isEmpty())
+        sharedGoal("me", trip)
+        download()
+        ok(goals.update("g-trip", input(trip, name = "Japan")))
+        ok(goals.delete("g-trip"))
+        assertEquals(listOf("CreateGoal", "UpdateGoal", "DeleteGoal"), api.types())
+        assertEquals("Trip", goals.observe().first().single().name)
+        // Offline it is refused; with no answer it is not saved, and never queued.
+        isOnline = false
+        assertEquals("BR-XCT-009", rule(goals.update("g-trip", input(trip, name = "Japan"))))
+        isOnline = true
+        api.willAnswer(com.yourfinanceapp.app.core.sync.CommandResult.Rejected("BR-GOL-006", "error.br_gol_006"))
+        assertEquals("BR-GOL-006", rule(goals.update("g-trip", input(trip, name = "Japan"))))
+        api.willAnswer(com.yourfinanceapp.app.core.sync.CommandResult.TechnicalFailure("signed_out"))
+        assertEquals("BR-XCT-009", rule(goals.update("g-trip", input(trip, name = "Japan"))))
+        assertTrue(outbox().isEmpty())
+        assertTrue(id.isNotEmpty())
+    }
+
+    @Test
+    fun `AC-GOL-008-01 each member's part of a shared goal, with their name`() = runBlocking {
+        me()
+        val trip = account("Trip", AccountType.SAVINGS)
+        db.outbox().deleteAll()
+        member("account", trip, "me", "owner")
+        member("account", trip, "u-luis")
+        sharedGoal("me", trip)
+        transferIn("t-1", trip, "me", null, 70_000_000)
+        transferIn("t-2", trip, "u-luis", "Luis Gómez", 50_000_000)
+        // AC-GOL-008-02: Marta left the account and a deleted user has no name; both still count.
+        transferIn("t-3", trip, "u-marta", "Marta Ruiz", 30_000_000)
+        transferIn("t-4", trip, "u-gone", null, 10_000_000)
+        download()
+        val parts = goals.contributions("g-trip")
+        assertEquals(listOf("Ana Pérez" to 70_000_000L, "u-luis G" to 50_000_000L, "Marta Ruiz" to 30_000_000L, null to 10_000_000L), parts.map { it.name to it.amountMinor })
+        assertEquals(listOf("me", "u-luis", "u-marta", null), parts.map { it.userId })
+        // A goal that is not shared has no contributions to show.
+        val own = ok(goals.create(input(name = "Bike")))
+        assertTrue(goals.contributions(own).isEmpty())
+        assertTrue(goals.contributions("g-none").isEmpty())
     }
 }

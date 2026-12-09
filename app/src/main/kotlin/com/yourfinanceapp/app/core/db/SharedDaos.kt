@@ -6,6 +6,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/** Someone who recorded transactions in a joint account, with the name the server sent. */
+data class AuthorName(val userId: String, val name: String)
+
 /** Shopping lists and their items (SHP). */
 @Dao
 interface ShoppingDao {
@@ -119,6 +122,13 @@ interface ChatDao {
             "and recordedAt between :from and :until",
     )
     suspend fun movementsOf(accountId: String, from: Long, until: Long): List<TransactionEntity>
+
+    /** The names of the other people who recorded something in an account, also of those who left it (BR-GOL-005). */
+    @Query(
+        "select distinct recordedBy as userId, authorName as name from `transaction` " +
+            "where recordedBy is not null and authorName is not null and :accountId in (accountId, sourceAccountId, destinationAccountId)",
+    )
+    suspend fun authorsOf(accountId: String): List<AuthorName>
 
     @Query("select * from account_member_setting where accountId = :accountId") fun observeSetting(accountId: String): Flow<AccountMemberSettingEntity?>
 

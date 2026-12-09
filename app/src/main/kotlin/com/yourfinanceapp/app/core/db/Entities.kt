@@ -162,6 +162,8 @@ data class TransactionEntity(
     val authorKnown: Boolean = true,
     /** The group the expense is attached to (FR-GRP-005). */
     val groupId: String? = null,
+    /** The name of [recordedBy], kept when they leave the joint account (BR-GOL-005). */
+    val authorName: String? = null,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])

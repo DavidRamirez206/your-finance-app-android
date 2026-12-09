@@ -221,6 +221,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 // BR-ACC-021, BR-ACC-024: who recorded it in a joint account, and whether its author still exists.
                                 recordedBy = row.text("user_id").takeIf { row.text("access") == "joint" },
                                 authorKnown = !("author_id" in row && row.text("author_id") == null), groupId = row.text("group_id"),
+                                authorName = row.text("author_name"),
                             ),
                         )
                         ledger.deleteTags(id)

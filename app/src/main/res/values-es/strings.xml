@@ -222,4 +222,6 @@
     <string name="msg_rule_shp_005">El precio debe estar entre 0,00 y 999.999.999,99.</string>
     <string name="msg_rule_xct_005">Algunos cambios anteriores aún esperan para subirse. Espera un momento, o revísalos, e inténtalo de nuevo.</string>
     <string name="msg_sending">Enviando…</string>
+    <string name="msg_rule_gol_005">Una meta sobre una cuenta conjunta solo puede enlazarse a esa cuenta.</string>
+    <string name="msg_rule_gol_006">Solo el dueño de la cuenta conjunta puede cambiar o eliminar esta meta compartida.</string>
 </resources>

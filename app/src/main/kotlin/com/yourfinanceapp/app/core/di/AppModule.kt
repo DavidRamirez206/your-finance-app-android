@@ -247,7 +247,8 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun goals(db: AppDatabase, outbox: Outbox, clock: ServerClock, rates: DeviceRates): GoalUseCases = GoalUseCases(db, outbox, clock, rates)
+    fun goals(db: AppDatabase, outbox: Outbox, clock: ServerClock, rates: DeviceRates, online: OnlineCommands): GoalUseCases =
+        GoalUseCases(db, outbox, clock, rates, online)
 
     @Provides
     @Singleton

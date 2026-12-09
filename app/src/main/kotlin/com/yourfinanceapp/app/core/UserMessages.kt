@@ -134,6 +134,8 @@ object UserMessages {
         "BR-GOL-001" to R.string.msg_rule_gol_001,
         "BR-GOL-002" to R.string.msg_rule_gol_002,
         "BR-GOL-004" to R.string.msg_rule_gol_004,
+        "BR-GOL-005" to R.string.msg_rule_gol_005,
+        "BR-GOL-006" to R.string.msg_rule_gol_006,
         "BR-NOT-001" to R.string.msg_rule_not_001,
         "BR-NOT-005" to R.string.msg_rule_not_005,
         "BR-NOT-006" to R.string.msg_rule_not_006,

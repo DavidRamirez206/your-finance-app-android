@@ -95,6 +95,8 @@ class SharedChanges(private val db: AppDatabase) {
                     GoalEntity(
                         id, row.text("name")!!, row.text("description"), row.number("target_minor")!!, row.text("currency")!!.trim(), row.number("manual_saved_minor")!!,
                         row.text("desired_date")!!, row.text("color")!!, row.text("icon")!!, version,
+                        // BR-GOL-006: the shared goal of a joint account someone else owns.
+                        ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
                     ),
                 )
                 db.planning().unlinkAccounts(id)

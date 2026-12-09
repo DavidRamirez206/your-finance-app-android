@@ -8,7 +8,11 @@ import com.yourfinanceapp.app.core.db.GoalEntity
 import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.safely
+import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.sharing.domain.MemberContributions
+import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
+import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.rules.RuleResult
@@ -40,12 +44,21 @@ data class GoalInput(
     val accountIds: List<String> = emptyList(),
 )
 
+/** A member's part of a shared goal; [name] is null for a deleted user (BR-GOL-005). */
+data class GoalContribution(val userId: String?, val name: String?, val amountMinor: Long)
+
 /**
  * Goals on the device (FR-GOL-001 to FR-GOL-005), offline: each change is written here and queued for the
  * server, which notifies when a goal is reached (FR-GOL-006). Each change has a check that writes nothing,
  * run before asking to confirm (BR-XCT-010).
  */
-class GoalUseCases(private val db: AppDatabase, private val outbox: Outbox, private val clock: ServerClock, private val rates: DeviceRates) {
+class GoalUseCases(
+    private val db: AppDatabase,
+    private val outbox: Outbox,
+    private val clock: ServerClock,
+    private val rates: DeviceRates,
+    private val online: OnlineCommands,
+) {
     /** FR-GOL-002: the nearest desired date first; an empty list is the welcome message. */
     fun observe(): Flow<List<GoalEntity>> = db.planning().observeGoals()
 
@@ -72,15 +85,48 @@ class GoalUseCases(private val db: AppDatabase, private val outbox: Outbox, priv
         return own.filter { it.id in offered }.sortedBy { it.nameKey }
     }
 
-    suspend fun create(input: GoalInput, id: String = UUID.randomUUID().toString()): RuleResult<String> = save("CreateGoal", id, input, exists = false)
+    suspend fun create(input: GoalInput, id: String = UUID.randomUUID().toString()): RuleResult<String> =
+        shared(id, input.accountIds) { save("CreateGoal", id, input, exists = false) }
 
-    suspend fun update(id: String, input: GoalInput): RuleResult<String> = save("UpdateGoal", id, input, exists = true)
+    suspend fun update(id: String, input: GoalInput): RuleResult<String> = shared(id, input.accountIds) { save("UpdateGoal", id, input, exists = true) }
+
+    suspend fun delete(id: String): RuleResult<String> = shared(id, emptyList()) { deleteLocal(id) }
+
+    /**
+     * FR-GOL-008, BR-SHR-007: what each member put into a shared goal: their transfers into its joint account
+     * minus the outflows they recorded, with their name; someone who left keeps theirs, and a deleted user
+     * has none. Empty for a goal that is not shared.
+     */
+    suspend fun contributions(goalId: String): List<GoalContribution> = guardedSuspend("goals.contributions", emptyList()) {
+        val account = db.planning().jointAccountOf(goalId) ?: return@guardedSuspend emptyList()
+        // The names of those who left come with their transactions; the members' and the user's own, from the device.
+        val names = db.chat().authorsOf(account).associate { it.userId to it.name } +
+            db.sharing().members("account", account).associate { it.userId to "${it.firstName} ${it.lastName}" } +
+            listOfNotNull(db.profile().get()).associate { it.userId to "${it.firstName} ${it.lastName}" }
+        MemberContributions(db).ofAccount(account).map { (userId, amount) -> GoalContribution(userId, names[userId], amount) }.sortedByDescending { it.amountMinor }
+    }
+
+    /**
+     * BR-XCT-009, DEC-140: a goal on a joint account is a shared thing: its change is checked here, sent at
+     * once and stored when the download brings it, never queued. A goal of the user alone is changed here.
+     */
+    private suspend fun shared(goalId: String, accounts: List<String>, change: suspend () -> RuleResult<String>): RuleResult<String> {
+        val touched = accounts + db.planning().goalAccounts(goalId)
+        if (touched.none { db.sharing().isJoint(it) }) return change()
+        return when (val answer = online.sendChange(OnlineCommands.COMMANDS, change)) {
+            is SocialAnswer.Done -> RuleResult.ok(answer.value)
+            is SocialAnswer.Refused -> RuleResult.rejected(answer.ruleId, answer.reason)
+            SocialAnswer.Offline -> RuleResult.rejected(ShoppingUseCases.OFFLINE_RULE, "offline")
+            SocialAnswer.NoConnection -> RuleResult.rejected(ShoppingUseCases.OFFLINE_RULE, ShoppingUseCases.NOT_SAVED)
+        }
+    }
 
     /** FR-GOL-005: the linked accounts are released and not modified. */
-    suspend fun delete(id: String): RuleResult<String> = safely("goals.delete") {
+    private suspend fun deleteLocal(id: String): RuleResult<String> = safely("goals.delete") {
         val time = clock.now()
         db.withTransaction {
-            db.planning().goal(id) ?: return@withTransaction GONE
+            val goal = db.planning().goal(id) ?: return@withTransaction GONE
+            (Goals.checkOwner(goal.ownerId == null) as? RuleResult.Rejected)?.let { return@withTransaction it }
             db.planning().unlinkAccounts(id)
             db.planning().deleteGoal(id)
             outbox.enqueue("DeleteGoal", id, buildJsonObject { put("id", id) }, time)
@@ -88,17 +134,21 @@ class GoalUseCases(private val db: AppDatabase, private val outbox: Outbox, priv
         }
     }
 
-    suspend fun checkCreate(input: GoalInput): RuleResult<String> = db.dryRun { create(input) }
+    suspend fun checkCreate(input: GoalInput): RuleResult<String> = db.dryRun { save("CreateGoal", UUID.randomUUID().toString(), input, exists = false) }
 
-    suspend fun checkUpdate(id: String, input: GoalInput): RuleResult<String> = db.dryRun { update(id, input) }
+    suspend fun checkUpdate(id: String, input: GoalInput): RuleResult<String> = db.dryRun { save("UpdateGoal", id, input, exists = true) }
 
-    suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { delete(id) }
+    suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { deleteLocal(id) }
 
     /** BR-GOL-001, BR-GOL-002, BR-GOL-004. */
     private suspend fun save(type: String, id: String, input: GoalInput, exists: Boolean): RuleResult<String> = safely("goals.save") {
         val time = clock.now()
         db.withTransaction {
-            if (exists && db.planning().goal(id) == null) return@withTransaction GONE
+            if (exists) {
+                val current = db.planning().goal(id) ?: return@withTransaction GONE
+                // BR-GOL-006: a shared goal someone else owns is seen, never changed.
+                (Goals.checkOwner(current.ownerId == null) as? RuleResult.Rejected)?.let { return@withTransaction it }
+            }
             (Goals.checkDefinition(input.name, input.targetMinor, input.desiredDate, today(), input.manualSavedMinor, input.description) as? RuleResult.Rejected)
                 ?.let { return@withTransaction it }
             val currency = input.currency.trim().uppercase()
@@ -113,6 +163,8 @@ class GoalUseCases(private val db: AppDatabase, private val outbox: Outbox, priv
                 val account = db.groups().ownAccount(accountId) ?: return@withTransaction GONE
                 (Goals.checkLink(candidate(account), id) as? RuleResult.Rejected)?.let { return@withTransaction it }
             }
+            // BR-GOL-005: a goal on a joint account is that account's alone.
+            (Goals.checkShared(accounts.size, accounts.count { db.sharing().isJoint(it) }) as? RuleResult.Rejected)?.let { return@withTransaction it }
             // BR-GOL-003: with linked accounts the amount saved is theirs; the typed one is not kept.
             val manual = if (Goals.manualSavedEditable(accounts.size)) input.manualSavedMinor else 0
             val description = input.description.orEmpty().trim().ifEmpty { null }

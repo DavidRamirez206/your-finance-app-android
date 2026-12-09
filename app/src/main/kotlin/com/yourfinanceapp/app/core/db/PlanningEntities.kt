@@ -23,6 +23,8 @@ data class GoalEntity(
     val color: String,
     val icon: String,
     val version: Long = 0,
+    /** The owner of a shared goal the user only sees (BR-GOL-006); null for the user's own goals. */
+    val ownerId: String? = null,
 )
 
 /** A savings account linked to a goal; each account in at most one goal (BR-GOL-002). */
@@ -56,6 +58,14 @@ interface PlanningDao {
     @Query("select * from goal where id = :id") suspend fun goal(id: String): GoalEntity?
     @Query("select accountId from goal_account where goalId = :goalId order by accountId") suspend fun goalAccounts(goalId: String): List<String>
     @Query("select goalId from goal_account where accountId = :accountId") suspend fun goalOf(accountId: String): String?
+
+    /** BR-GOL-005: the joint account a shared goal lives on; null for a goal that is not shared. */
+    @Query(
+        "select g.accountId from goal_account g where g.goalId = :goalId and (" +
+            "exists (select 1 from membership m where m.kind = 'account' and m.thingId = g.accountId and m.role = 'member') " +
+            "or exists (select 1 from account a where a.id = g.accountId and a.ownerId is not null)) limit 1",
+    )
+    suspend fun jointAccountOf(goalId: String): String?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertGoal(goal: GoalEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun linkAccounts(links: List<GoalAccountEntity>)
     @Query("delete from goal_account where goalId = :goalId") suspend fun unlinkAccounts(goalId: String)
