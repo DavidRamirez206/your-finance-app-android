@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.app.core.db.HomeLayoutEntity
+import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.core.db.upsertTransaction
 import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.core.db.upsert
@@ -306,6 +308,12 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                     profileIcon = row.text("profile_icon")!!, photoVersion = row.number("profile_photo_version")?.toInt(), version = change.version,
                                 ),
                             )
+                        }
+                        // BR-HOM-006: the home layout of the profile; a change waiting here is kept.
+                        if (HomeUseCases.ENTITY !in busy && row.containsKey("home_cards")) {
+                            fun list(key: String) = (row[key] as? kotlinx.serialization.json.JsonArray).orEmpty().map { it.jsonPrimitive.content }
+                            val periods = (row["card_periods"] as? JsonObject).orEmpty().entries.joinToString(",") { "${it.key}=${it.value.jsonPrimitive.content}" }
+                            db.home().upsert(HomeLayoutEntity(cards = list("home_cards").joinToString(","), accounts = list("home_accounts").joinToString(","), periods = periods))
                         }
                         if (SettingsUseCases.ENTITY !in busy) {
                         // BR-AUT-010: the preferences stored in the profile; a change waiting here is kept.

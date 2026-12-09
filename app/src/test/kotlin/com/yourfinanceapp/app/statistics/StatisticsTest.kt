@@ -142,7 +142,7 @@ class StatisticsTest : SharedThingsTest() {
         assertEquals(328_000_000L to 52_000_000L, worth.assetsMinor to worth.liabilitiesMinor)
         assertEquals(0, BigDecimal("25").compareTo(statistics.creditUtilization()!!.percent))
         val gauges = statistics.gauges().associateBy { it.kind }
-        assertEquals(setOf(GaugeKind.BALANCE, GaugeKind.CASH_FLOW, GaugeKind.OUTLOOK, GaugeKind.CREDIT, GaugeKind.RECEIVABLES), gauges.keys)
+        assertEquals(GaugeKind.entries.toSet(), gauges.keys)
         // 50,000.00 overdue of 80,000.00 lent is 62.5 %.
         assertEquals(Band.LOW, gauges.getValue(GaugeKind.RECEIVABLES).band)
         assertEquals(false, gauges.getValue(GaugeKind.BALANCE).available)

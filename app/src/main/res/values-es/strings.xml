@@ -232,4 +232,6 @@
     <string name="msg_rule_dbt_014">Solo quien recibió el préstamo registra los abonos de una deuda vinculada, con conexión, y quien prestó responde cada uno una vez.</string>
     <string name="msg_dbt_linked_pending">Tu amigo aún no ha aceptado esta deuda.</string>
     <string name="msg_dbt_linked_adjust">El monto de una deuda vinculada cambia con un ajuste que tu amigo acepta.</string>
+    <!-- DEC-154: the debt-to-income ratio and the payables gauge of a month without income. -->
+    <string name="sta_no_income_yet">Sin ingresos aún</string>
 </resources>

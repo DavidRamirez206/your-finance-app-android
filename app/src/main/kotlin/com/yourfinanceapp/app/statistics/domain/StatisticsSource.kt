@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.statistics.domain
 
+import com.yourfinanceapp.rules.statistics.DebtPayment
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.time.ServerClock
@@ -46,6 +47,11 @@ class DebtTotals(val lentMinor: Long, val overdueLentMinor: Long, val borrowedMi
  * another currency use the rate of their date (BR-CUR-005); what has no rate yet is left out.
  */
 class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRates, private val clock: ServerClock) {
+    private companion object {
+        /** The default category of loan interest (BR-STA-007). */
+        const val LOANS_INTEREST = "financial_expenses_loans_interest"
+    }
+
     suspend fun today(): LocalDate = clock.now().let { it.instant.atZone(ZoneId.of(it.zone)).toLocalDate() }
 
     private suspend fun zone(): ZoneId = ZoneId.of(clock.now().zone)
@@ -125,6 +131,26 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
                 occurrence.id, TransactionType.fromCode(payment.type), OccurrenceState.fromCode(occurrence.state), LocalDate.parse(occurrence.dueDate), amount, rate,
                 category?.parentId ?: category?.id,
             )
+        }
+    }
+
+    /**
+     * BR-STA-007: recurring debt payments in the local currency: the installments (principal plus interest)
+     * of credit card, loan and mortgage plans, and recurring planned payments in "Loans, interest". A skipped
+     * occurrence is not a payment.
+     */
+    suspend fun debtPayments(): List<DebtPayment> {
+        val local = localCurrency() ?: return emptyList()
+        val today = today()
+        val payments = db.planning().plannedPayments().associateBy { it.id }
+        val categories = db.ledger().categories().associateBy { it.id }
+        return db.planning().occurrences().mapNotNull { occurrence ->
+            val payment = payments[occurrence.plannedPaymentId] ?: return@mapNotNull null
+            val loanInterest = payment.frequency == "recurring" && categories[payment.categoryId]?.defaultKey == LOANS_INTEREST
+            if (occurrence.state == "skipped" || (payment.installmentPlanId == null && !loanInterest)) return@mapNotNull null
+            val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor
+            val converted = rates.propose(amount, payment.currency, local, today) ?: return@mapNotNull null
+            DebtPayment(payment.installmentPlanId ?: payment.id, LocalDate.parse(occurrence.dueDate), converted, recurring = true)
         }
     }
 

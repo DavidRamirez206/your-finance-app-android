@@ -22,6 +22,7 @@ interface LedgerDao {
     suspend fun deleteOthersTransactionsOf(accountId: String)
     @Query("select * from account where id = :id") suspend fun account(id: String): AccountEntity?
     @Query("select * from account order by nameKey") fun observeAccounts(): Flow<List<AccountEntity>>
+    @Query("select * from account order by nameKey") suspend fun observeAccountsOnce(): List<AccountEntity>
     @Query("select count(*) from account where nameKey = :nameKey and id <> :exceptId") suspend fun accountsNamed(nameKey: String, exceptId: String): Int
     @Query("update account set syncState = :state where id = :id") suspend fun setAccountSync(id: String, state: SyncState)
 

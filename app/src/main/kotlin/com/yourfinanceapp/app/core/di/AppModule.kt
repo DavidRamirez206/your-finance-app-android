@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
 import com.yourfinanceapp.app.accounts.data.HttpJointAccountApi
 import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
@@ -251,6 +252,11 @@ object AppModule {
     @Provides
     @Singleton
     fun statistics(source: StatisticsSource): StatisticsUseCases = StatisticsUseCases(source)
+
+    @Provides
+    @Singleton
+    fun home(db: AppDatabase, outbox: Outbox, clock: ServerClock, source: StatisticsSource, statistics: StatisticsUseCases): HomeUseCases =
+        HomeUseCases(db, outbox, clock, source, statistics)
 
     @Provides
     @Singleton

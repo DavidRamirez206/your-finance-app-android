@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.statistics.domain
 
+import com.yourfinanceapp.rules.time.CalendarUnit
+import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
+import com.yourfinanceapp.rules.statistics.DebtToIncome
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.statistics.Balances
 import com.yourfinanceapp.rules.statistics.CashFlow
@@ -107,8 +110,8 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     // ---- gauges ----
 
     /**
-     * FR-STA-022: the gauges the device can compute from its own data: balance, cash flow of the month,
-     * outlook of the next 30 days, credit and receivables. One without enough data is not available.
+     * FR-STA-022: the seven gauges (BR-STA-014): balance, cash flow of the month, outlook of the next 30
+     * days, expenses of the month, credit, receivables and payables. One without enough data is not available.
      */
     suspend fun gauges(): List<Gauge> {
         val today = source.today()
@@ -121,12 +124,26 @@ class StatisticsUseCases(private val source: StatisticsSource) {
         val month = Flows.cashFlow(transactions, PeriodOption.THIS_MONTH.resolve(today, calculator))
         val next = PeriodOption.NEXT_30_DAYS.resolve(today, calculator)
         val debts = source.debts()
+        val monthNow = calculator.current(CalendarUnit.MONTH, today)
+        val ratio = debtToIncome()
         return listOf(
             Gauges.balance(liquid, Flows.averageMonthly(transactions, months, TransactionType.EXPENSE)),
             Gauges.cashFlow(month.incomeMinor, month.expensesMinor),
             Gauges.outlook(liquid, Outlook.plannedTotalMinor(occurrences, next, TransactionType.INCOME), Outlook.plannedTotalMinor(occurrences, next, TransactionType.EXPENSE)),
+            Gauges.expenses(
+                Flows.cashFlow(transactions, Period(monthNow.start, today)).expensesMinor, Flows.averageMonthly(transactions, months, TransactionType.EXPENSE),
+                ChronoUnit.DAYS.between(monthNow.start, today).toInt() + 1, ChronoUnit.DAYS.between(monthNow.start, monthNow.end).toInt() + 1,
+            ),
             Gauges.credit(Credit.utilization(accounts)?.percent),
             Gauges.receivables(debts.overdueLentMinor, debts.lentMinor),
+            Gauges.payables(ratio.percent),
         )
+    }
+
+    /** FR-STA-017, DEC-154: the last complete month, else the current one; without income, "No income yet". */
+    suspend fun debtToIncome(): DebtToIncomeRatio {
+        val today = source.today()
+        val transactions = source.transactions()
+        return DebtToIncome.of(source.debtPayments(), transactions, today, source.calculator(), transactions.minOfOrNull { it.date } ?: today)
     }
 }

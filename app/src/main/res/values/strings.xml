@@ -233,4 +233,6 @@
     <string name="msg_rule_dbt_014">Only the person who borrowed records repayments of a linked debt, with a connection, and the lender answers each one once.</string>
     <string name="msg_dbt_linked_pending">Your friend has not accepted this debt yet.</string>
     <string name="msg_dbt_linked_adjust">The amount of a linked debt changes with an adjustment that your friend accepts.</string>
+    <!-- DEC-154: the debt-to-income ratio and the payables gauge of a month without income. -->
+    <string name="sta_no_income_yet">No income yet</string>
 </resources>
