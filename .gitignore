@@ -14,7 +14,9 @@ out/
 .fleet/
 
 # ── Machine config and secrets (never committed) ─
+!local.properties.example
 local.properties
+!keystore.properties.example
 keystore.properties
 signing.properties
 .env
