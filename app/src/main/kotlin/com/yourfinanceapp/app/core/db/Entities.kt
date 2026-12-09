@@ -345,6 +345,10 @@ data class PreferencesEntity(
     val monthStartDay: Int = 1,
     val emailOptOut: Boolean = false,
     val version: Long = 0,
+    /** DEC-160: white text on the feminine theme's colors. */
+    val whiteText: Boolean = false,
+    /** ADR-0034: the app's sounds, on by default. */
+    val soundsEnabled: Boolean = true,
 )
 
 /** The signed-in user's profile (FR-AUT-008 to FR-AUT-014); one row, from the change feed. */

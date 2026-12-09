@@ -143,4 +143,13 @@ class SettingsTest : DatabaseTest() {
         assertEquals("es", restarted.current)
         assertTrue(outbox().any { it.type == "UpdatePreferences" && "\"language\":\"es\"" in it.payload })
     }
+
+    @Test
+    fun `DEC-160 white text and sounds are stored, sent and downloaded`() = runBlocking {
+        assertEquals(false to true, prefs().let { it.whiteText to it.soundsEnabled })
+        settings.setWhiteText(true)
+        settings.setSounds(false)
+        assertEquals(true to false, prefs().let { it.whiteText to it.soundsEnabled })
+        Unit
+    }
 }

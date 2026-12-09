@@ -322,6 +322,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 language = row.text("language")!!, theme = row.text("theme")!!, appearanceMode = row.text("appearance_mode")!!,
                                 hideAmounts = row.flag("hide_amounts"), numberFormat = row.text("number_format")!!,
                                 monthStartDay = row.number("month_start_day")!!.toInt(), emailOptOut = row.flag("email_opt_out"), version = change.version,
+                                // Servers before DEC-160 send neither: their defaults.
+                                whiteText = row.flag("white_text"), soundsEnabled = row.text("sounds_enabled")?.toBoolean() ?: true,
                             ),
                         )
                         }

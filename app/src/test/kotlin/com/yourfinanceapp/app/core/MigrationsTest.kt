@@ -46,4 +46,18 @@ class MigrationsTest {
         current.prepare("select count(*) from outbox").use { it.step(); assertEquals(1, it.getLong(0)) }
         current.close()
     }
+
+    @Test
+    fun `DEC-160 22 to 23 keeps the preferences and adds white text off and sounds on`() {
+        helper.createDatabase(22).also { v22 ->
+            v22.execSQL("insert into preferences (id, language, theme, appearanceMode, hideAmounts, numberFormat, monthStartDay, emailOptOut, version) values (0, 'es', 'feminine', 'dark', 1, 'dot_comma', 25, 0, 7)")
+            v22.close()
+        }
+        val v23 = helper.runMigrationsAndValidate(23, Migrations.ALL.toList())
+        v23.prepare("select theme, monthStartDay, whiteText, soundsEnabled from preferences").use {
+            it.step()
+            assertEquals(listOf("feminine", "25", "0", "1"), (0..3).map { i -> it.getText(i) })
+        }
+        v23.close()
+    }
 }

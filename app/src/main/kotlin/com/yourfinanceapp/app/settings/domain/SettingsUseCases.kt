@@ -92,6 +92,12 @@ class SettingsUseCases(
     /** FR-SET-002. */
     suspend fun setTheme(theme: Theme) = change({ copy(theme = theme.code) }) { put("theme", theme.code) }
 
+    /** DEC-160: white text on the feminine theme's colors (threshold 0.60 and a soft shadow). */
+    suspend fun setWhiteText(on: Boolean) = change({ copy(whiteText = on) }) { put("whiteText", on) }
+
+    /** ADR-0034: the app's sounds; the phone's silent and vibrate modes always silence them. */
+    suspend fun setSounds(on: Boolean) = change({ copy(soundsEnabled = on) }) { put("soundsEnabled", on) }
+
     /** FR-SET-003, BR-SET-002. */
     suspend fun setHideAmounts(hide: Boolean) = change({ copy(hideAmounts = hide) }) { put("hideAmounts", hide) }
 
