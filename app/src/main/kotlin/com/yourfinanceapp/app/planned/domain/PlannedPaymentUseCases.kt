@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.planned.domain
 
+import com.yourfinanceapp.rules.text.Search
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.safely
 import androidx.room.withTransaction
@@ -59,6 +60,9 @@ data class PlannedPaymentInput(
     /** BR-PLN-015: member id to amount, when [split] is per person. */
     val perPerson: Map<String, Long>? = null,
 )
+
+/** A planned payment as the list shows it, with its next pending date (FR-PLN-002). */
+data class PlannedListItem(val payment: PlannedPaymentEntity, val nextDue: LocalDate?)
 
 /**
  * Planned payments on the device (FR-PLN-001, FR-PLN-003, FR-PLN-004, FR-PLN-005, FR-PLN-008): checked
@@ -191,6 +195,28 @@ class PlannedPaymentUseCases(
     }
 
     /** FR-PLN-001: a one-time or recurring planned payment and its occurrences. */
+    /**
+     * FR-PLN-002: every planned payment by its next pending date, those without one last by name; searched
+     * by name, description, category, account or counterparty (BR-XCT-012).
+     */
+    suspend fun list(query: String = ""): List<PlannedListItem> = guardedSuspend("planned.list", emptyList()) {
+        val next = db.plans().pending().groupBy { it.plannedPaymentId }.mapValues { (_, o) -> LocalDate.parse(o.first().dueDate) }
+        db.plans().payments()
+            .filter { payment ->
+                val category = payment.categoryId?.let { db.ledger().category(it) }
+                val counterparty = payment.counterpartyId?.let { db.counterparties().counterparty(it) }
+                Search.matches(
+                    query,
+                    listOf(
+                        payment.name, payment.description, category?.name ?: category?.nameKey, db.ledger().account(payment.accountId)?.name,
+                        counterparty?.let { "${it.firstName} ${it.lastName}" },
+                    ),
+                )
+            }
+            .map { PlannedListItem(it, next[it.id]) }
+            .sortedWith(compareBy<PlannedListItem>({ it.nextDue == null }, { it.nextDue }, { it.payment.name }))
+    }
+
     suspend fun create(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
         val input = shared(raw, null)
         val checked = check(input, today, paymentDateChanged = true)

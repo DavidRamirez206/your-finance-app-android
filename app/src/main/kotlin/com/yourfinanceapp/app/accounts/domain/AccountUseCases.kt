@@ -1,5 +1,10 @@
 package com.yourfinanceapp.app.accounts.domain
 
+import com.yourfinanceapp.app.core.db.AccountEntity
+import java.time.Instant
+import com.yourfinanceapp.rules.account.DayMovement
+import com.yourfinanceapp.rules.account.BalanceChart
+import com.yourfinanceapp.rules.account.AccountChart
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
@@ -7,7 +12,6 @@ import com.yourfinanceapp.app.core.time.RecordedTime
 import java.time.LocalDate
 import java.time.ZoneId
 import androidx.room.withTransaction
-import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.time.ServerClock
@@ -66,6 +70,7 @@ class AccountUseCases(
         return db.withTransaction {
             if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
             val account = entity(input, definition, balanceMinor = definition.initialBalanceMinor, lastSequence = 0, version = 0)
+                .copy(createdAt = time.instant.toEpochMilli())
             db.ledger().insertAccount(account)
             // FR-ACC-015: a loan or mortgage created with a debt has its plan from the start.
             schedules.replaceForAccount(account, time.date())
@@ -94,7 +99,7 @@ class AccountUseCases(
                 Accounts.checkCreditLimitChange(limit, balance).let { if (it is RuleResult.Rejected) return@withTransaction it }
             }
             if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
-            val account = entity(input, definition, balance, current.lastSequence, current.version)
+            val account = entity(input, definition, balance, current.lastSequence, current.version).copy(createdAt = current.createdAt)
             db.ledger().updateAccount(account)
             // Until the account has transactions its debt, rate and term can change, and the plan with them.
             if (!locked) schedules.replaceForAccount(account, time.date())
@@ -114,6 +119,16 @@ class AccountUseCases(
             outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)
         }
+    }
+
+    /** FR-ACC-008, BR-ACC-017: the account's balance at the end of each of the last 30 days, in the device's time zone. */
+    suspend fun chart(accountId: String): BalanceChart? {
+        val account = db.ledger().account(accountId) ?: return null
+        val now = clock.now()
+        val zone = ZoneId.of(now.zone)
+        fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        val movements = db.ledger().entries(accountId).filter { !it.deleted }.map { DayMovement(day(it.recordedAt), it.deltaMinor) }
+        return AccountChart.of(now.date(), account.createdAt?.let(::day), account.balanceMinor, movements)
     }
 
     private fun duplicateName(): RuleResult<Nothing> = RuleResult.rejected("BR-ACC-001", "another account has this name")

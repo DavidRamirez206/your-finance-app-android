@@ -38,6 +38,8 @@ data class AccountEntity(
     val syncState: SyncState = SyncState.PENDING,
     /** The owner of a joint account the user is a member of; null for the user's own accounts (ADR-0027). */
     val ownerId: String? = null,
+    /** When the account was created, epoch milliseconds; its chart has no balance before it (FR-ACC-008). */
+    val createdAt: Long? = null,
 )
 
 @Entity(tableName = "category")

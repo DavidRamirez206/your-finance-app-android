@@ -201,6 +201,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 version = change.version, syncState = SyncState.SYNCED,
                                 // ADR-0027: a joint account of someone else, used like the user's own.
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
+                                createdAt = row.text("created_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
                             ),
                         )
                     }
