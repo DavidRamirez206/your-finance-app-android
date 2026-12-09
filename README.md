@@ -172,6 +172,12 @@ by hand on a phone (see the manual tests above) until tests with a Firebase proj
 | `FirebasePushIdentity` | `notifications/push/PushDelivery.kt` | Reads the Firebase Cloud Messaging token and the signed-in Firebase account |
 | `DebugActivity` | `src/debug/.../DebugActivity.kt` | Debug builds only (source set `debug`, never in a release build): a page to try the data layer by hand before the screens phase |
 
+### Code coverage of the earlier stages
+
+Code written before the stage of shopping lists, groups and joint accounts stands at 82.7 % of lines and
+69.0 % of branches with unit tests (87.6 % and 70.6 % with the instrumented tests too). Raising it to 95 %
+is pending and is taken up again when the remaining stages are built; new code reaches 95 % as it is written.
+
 ### Instrumented tests
 
 `KeystoreSecretStore`, `DatabaseKey` and `LocalDatabase` need the Android Keystore and SQLCipher of a real
