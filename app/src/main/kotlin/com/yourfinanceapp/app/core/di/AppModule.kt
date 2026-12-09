@@ -10,6 +10,7 @@ import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
+import com.yourfinanceapp.app.warranties.domain.WarrantyUseCases
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.sharing.data.HttpSharingApi
@@ -255,6 +256,10 @@ object AppModule {
     @Singleton
     fun goals(db: AppDatabase, outbox: Outbox, clock: ServerClock, rates: DeviceRates, online: OnlineCommands): GoalUseCases =
         GoalUseCases(db, outbox, clock, rates, online)
+
+    @Provides
+    @Singleton
+    fun warranties(db: AppDatabase, clock: ServerClock): WarrantyUseCases = WarrantyUseCases(db, clock)
 
     @Provides
     @Singleton

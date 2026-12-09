@@ -70,6 +70,7 @@ interface LedgerDao {
     @Insert suspend fun insertTags(tags: List<TransactionTagEntity>)
 
     @Query("select * from `transaction` where id = :id") suspend fun transaction(id: String): TransactionEntity?
+    @Query("select * from `transaction` where warrantyMonths is not null and not deleted and recordedBy is null") suspend fun warranties(): List<TransactionEntity>
     @Query("select tagId from transaction_tag where transactionId = :transactionId order by tagId") suspend fun tagIds(transactionId: String): List<String>
     @Query("delete from transaction_tag where transactionId = :transactionId") suspend fun deleteTags(transactionId: String)
     @Query("update `transaction` set syncState = :state where id = :id") suspend fun setTransactionSync(id: String, state: SyncState)

@@ -132,7 +132,7 @@ class NotificationsTest : DatabaseTest() {
         val shown = notifications.preferences().first()
         assertEquals(11, shown.size)
         assertTrue(shown.all { it.enabled })
-        assertEquals(mapOf("usage_reminder" to "20:00", "planned_payments" to "09:00", "debts" to "09:00"), shown.filter { it.reminderTime != null }.associate { it.type to it.reminderTime })
+        assertEquals(mapOf("usage_reminder" to "20:00", "planned_payments" to "09:00", "debts" to "09:00", "warranties" to "09:00"), shown.filter { it.reminderTime != null }.associate { it.type to it.reminderTime })
         // The server's settings replace them.
         api.remote = shown.map { if (it.type == "budgets") it.copy(enabled = false) else it }
         assertTrue(sync.refreshPreferences())
