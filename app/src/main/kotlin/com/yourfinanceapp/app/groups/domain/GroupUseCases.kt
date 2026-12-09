@@ -156,12 +156,12 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
 
     suspend fun checkSaveBudget(groupId: String, input: GroupBudgetInput): SocialAnswer<Unit> = checked { savedBudget(groupId, input, "") }
 
-    /** FR-GRP-005: any member creates or changes a budget of the group. */
+    /** FR-GRP-005, DEC-139: only the owner creates or changes a budget of the group; every member sees it. */
     suspend fun saveBudget(groupId: String, input: GroupBudgetInput, id: String = UUID.randomUUID().toString()): SocialAnswer<String> =
         sent(id) { savedBudget(groupId, input, id) }
 
     private suspend fun savedBudget(groupId: String, input: GroupBudgetInput, id: String): Command {
-        Groups.checkMember(role(groupId)).orRefuse()
+        Groups.checkOwner(role(groupId)).orRefuse()
         Budgets.checkDefinition(input.name, input.amountMinor, input.period, input.startDate, input.endDate, input.description).orRefuse()
         val currency = input.currency.trim().uppercase()
         if (db.currencies().owned().none { it.code == currency }) throw refusal("BR-BUD-001", "currency")
@@ -177,6 +177,7 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
 
     suspend fun deleteBudget(budgetId: String): SocialAnswer<String> = sent(budgetId) {
         val budget = db.groups().budget(budgetId) ?: throw refusal("BR-XCT-008", "not_found")
+        Groups.checkOwner(role(budget.groupId)).orRefuse()
         Command("DeleteGroupBudget", budgetId, buildJsonObject { put("id", budgetId); put("groupId", budget.groupId) })
     }
 

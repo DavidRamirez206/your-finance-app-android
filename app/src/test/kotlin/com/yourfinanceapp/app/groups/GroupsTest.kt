@@ -248,9 +248,19 @@ class GroupsTest : SharedThingsTest() {
     }
 
     @Test
-    fun `FR-GRP-005 a member saves and deletes a budget of the group`() = runBlocking {
+    fun `AC-GRP-005-03 only the owner saves and deletes a budget of the group`() = runBlocking {
         home("member")
         val input = GroupBudgetInput(" Food ", "  ", BudgetPeriod.MONTHLY, amountMinor = 500, currency = "cop", exceededAlert = true)
+        feed.row("grp_budget", """{"id":"b-ana","group_id":"g-home","created_by":"u-luis","name":"Rent","description":null,"period":"monthly","start_date":null,"end_date":null,
+            "amount_minor":500,"currency":"COP","tendency_alert":false,"exceeded_alert":true,"month_start_day":1,"time_zone":"America/Bogota"}""")
+        download()
+        // A member sees the budgets and changes none.
+        assertEquals(listOf("Rent"), groups.observeBudgets("g-home").first().map { it.name })
+        assertEquals("BR-SHR-001 not_owner", refused(groups.checkSaveBudget("g-home", input)))
+        assertEquals("BR-SHR-001 not_owner", refused(groups.saveBudget("g-home", input)))
+        assertEquals("BR-SHR-001 not_owner", refused(groups.deleteBudget("b-ana")))
+        assertTrue(api.sent.isEmpty())
+        member("group", "g-home", "me", "owner")
         done(groups.checkSaveBudget("g-home", input))
         assertTrue(api.sent.isEmpty())
         val id = done(groups.saveBudget("g-home", input))
@@ -270,7 +280,7 @@ class GroupsTest : SharedThingsTest() {
         assertEquals("DeleteGroupBudget", api.types().last())
         feed.gone("grp_budget", id)
         download()
-        assertTrue(groups.observeBudgets("g-home").first().isEmpty())
+        assertEquals(listOf("Rent"), groups.observeBudgets("g-home").first().map { it.name })
     }
 
     private fun splitRows(payer: String = "me", mine: String = "pending", other: String = "pending") {
