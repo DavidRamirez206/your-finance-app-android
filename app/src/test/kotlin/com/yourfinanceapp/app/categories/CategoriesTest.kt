@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.categories
 
+import com.yourfinanceapp.app.core.db.upsertCategory
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.currencies
 
+import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.CurrencyEntity
 import com.yourfinanceapp.app.core.db.ExchangeRateEntity

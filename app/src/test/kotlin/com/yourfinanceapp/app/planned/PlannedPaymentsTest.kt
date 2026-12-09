@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.planned
 
+import com.yourfinanceapp.app.core.db.upsert
+import kotlin.test.assertNull
+import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
@@ -201,5 +205,51 @@ class PlannedPaymentsTest : DatabaseTest() {
         assertEquals("SkipOccurrence", outbox().last().type)
         val tags = Json.parseToJsonElement(outbox().first { it.type == "CreatePlannedPayment" }.payload).jsonObject.getValue("tagIds").jsonArray
         assertEquals(0, tags.size)
+    }
+
+    @Test
+    fun `AC-PLN-002-01 the list goes by next pending date`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        val savings = account("Savings", AccountType.SAVINGS)
+        ok(planned.create(input(checking, "2026-03-15", "Rent", recurrence = monthly)))
+        ok(planned.create(input(checking, "2026-03-12", "Gym")))
+        db.counterparties().upsert(CounterpartyEntity("cp-pedro", "Pedro", "Gómez"))
+        val tuition = ok(planned.create(input(savings, "2026-04-01", "Tuition").copy(description = "Semester fee", counterpartyId = "cp-pedro")))
+        assertEquals(listOf("Gym", "Rent", "Tuition"), planned.list().map { it.payment.name })
+        assertEquals(d("2026-03-12"), planned.list().first().nextDue)
+        // A payment with nothing left to pay goes last.
+        db.plans().occurrencesOf(tuition).forEach { db.plans().upsertOccurrence(it.copy(state = "skipped")) }
+        assertEquals(listOf("Gym", "Rent", "Tuition"), planned.list().map { it.payment.name })
+        assertNull(planned.list().last().nextDue)
+    }
+
+    @Test
+    fun `AC-PLN-002-02 searching matches name, description, category, account or counterparty`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        val savings = account("Savings", AccountType.SAVINGS)
+        ok(planned.create(input(checking, "2026-03-15", "Rent", recurrence = monthly)))
+        db.counterparties().upsert(CounterpartyEntity("cp-pedro", "Pedro", "Gómez"))
+        ok(planned.create(input(savings, "2026-04-01", "Tuition").copy(description = "Semester fee", counterpartyId = "cp-pedro")))
+        assertEquals(listOf("Rent"), planned.list("ren").map { it.payment.name })
+        assertEquals(listOf("Tuition"), planned.list("semester").map { it.payment.name })
+        assertEquals(listOf("Tuition"), planned.list("savings").map { it.payment.name })
+        assertEquals(listOf("Tuition"), planned.list("gomez pedro").map { it.payment.name })
+        // A default category is searched by the name shown in the user's language.
+        db.ledger().upsertCategoryRow(db.ledger().category(rent)!!.copy(nameKey = "vivienda"))
+        assertEquals(listOf("Rent", "Tuition"), planned.list("vivienda").map { it.payment.name })
+        assertEquals(emptyList(), planned.list("zzz"))
+    }
+
+    @Test
+    fun `FR-PLN-002 a custom category is searched by its name, and a payment without category or counterparty still lists`() = runBlocking {
+        setUpRent()
+        db.ledger().upsertCategory(CategoryEntity("cat-gym", null, "expense", "Gimnasio", null, "want", "cat_sport", nameKey = "gimnasio"))
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        ok(planned.create(input(checking, "2026-03-15", "Gym").copy(categoryId = "cat-gym")))
+        db.plans().upsertPayment(db.plans().payments().single().copy(id = "p-bare", name = "Bare", categoryId = null))
+        assertEquals(listOf("Gym"), planned.list("gimnasio").map { it.payment.name })
+        assertEquals(listOf("Bare"), planned.list("bare").map { it.payment.name })
     }
 }

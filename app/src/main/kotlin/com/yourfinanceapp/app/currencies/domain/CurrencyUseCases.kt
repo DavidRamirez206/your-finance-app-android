@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.currencies.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.sync.CommandApi
@@ -33,16 +34,17 @@ class CurrencyUseCases(
     private val refresher: CurrencyRefresher,
     private val clock: ServerClock,
 ) {
-    suspend fun add(code: String): CurrencyChange = send("AddCurrency", code.trim().uppercase(), owned = true)
+    suspend fun add(code: String): CurrencyChange = guardedSuspend("currencies.add", CurrencyChange.NoConnection) { send("AddCurrency", code.trim().uppercase(), owned = true)
+    }
 
     /** BR-CUR-004: what this device knows uses the currency is refused at once, also changes not uploaded yet. */
-    suspend fun remove(code: String): CurrencyChange {
+    suspend fun remove(code: String): CurrencyChange = guardedSuspend("currencies.remove", CurrencyChange.NoConnection) {
         val currency = code.trim().uppercase()
         val dao = db.currencies()
-        if (dao.local()?.code == currency) return CurrencyChange.Refused(RULE_IN_USE, "local_currency")
-        dao.accountUsing(currency)?.let { return CurrencyChange.Refused(RULE_IN_USE, "account", it) }
-        dao.plannedPaymentUsing(currency)?.let { return CurrencyChange.Refused(RULE_IN_USE, "planned_payment", it) }
-        return send("RemoveCurrency", currency, owned = false)
+        if (dao.local()?.code == currency) return@guardedSuspend CurrencyChange.Refused(RULE_IN_USE, "local_currency")
+        dao.accountUsing(currency)?.let { return@guardedSuspend CurrencyChange.Refused(RULE_IN_USE, "account", it) }
+        dao.plannedPaymentUsing(currency)?.let { return@guardedSuspend CurrencyChange.Refused(RULE_IN_USE, "planned_payment", it) }
+        return@guardedSuspend send("RemoveCurrency", currency, owned = false)
     }
 
     private suspend fun send(type: String, code: String, owned: Boolean): CurrencyChange {

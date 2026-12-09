@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.notifications.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.safely
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -33,9 +34,9 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
     fun unreadCount(): Flow<Int> = db.notifications().observeUnreadCount()
 
     /** BR-NOT-004: opening an entry marks it read. Null when the entry no longer exists. */
-    suspend fun open(id: String): OpenedNotification? {
+    suspend fun open(id: String): OpenedNotification? = guardedSuspend("notifications.open", null) {
         val time = clock.now()
-        return db.withTransaction {
+        return@guardedSuspend db.withTransaction {
             val entry = db.notifications().notification(id) ?: return@withTransaction null
             if (!entry.read) {
                 db.notifications().markRead(id)
@@ -47,7 +48,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
     }
 
     /** BR-NOT-004: "mark all as read". */
-    suspend fun markAllRead() {
+    suspend fun markAllRead() = guardedSuspend("notifications.markAllRead", Unit) {
         val time = clock.now()
         db.withTransaction {
             if (db.notifications().markAllRead() > 0) {

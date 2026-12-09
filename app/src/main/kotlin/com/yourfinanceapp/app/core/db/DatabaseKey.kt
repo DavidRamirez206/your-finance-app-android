@@ -19,19 +19,25 @@ import javax.crypto.spec.GCMParameterSpec
  * storage, encrypted with a key that never leaves the Android Keystore.
  *
  * Some devices lose Keystore keys (a changed screen lock, a system restore, a vendor bug). Then the stored
- * passphrase cannot be decrypted and the local database cannot be opened again: instead of failing at every
- * start, [onLost] removes that database and a new passphrase is made. What was synced comes back with the
- * next download; changes not yet uploaded are lost, which is the price of not keeping the key elsewhere.
+ * passphrase cannot be decrypted: a new one is made and [DatabasePassphrase.replaced] says so, and
+ * [LocalDatabase] starts the local database again (BR-XCT-021).
  */
-class DatabaseKey(private val context: Context, private val onLost: () -> Unit = {}) {
-    fun passphrase(): ByteArray {
-        val file = File(context.noBackupFilesDir, FILE)
+/** The passphrase of the local database; [replaced] when the previous one could no longer be read. */
+class DatabasePassphrase(val bytes: ByteArray, val replaced: Boolean)
+
+class DatabaseKey(
+    private val context: Context,
+    private val alias: String = ALIAS,
+    private val fileName: String = FILE,
+) {
+    fun passphrase(): DatabasePassphrase {
+        val file = File(context.noBackupFilesDir, fileName)
         if (file.exists()) {
             try {
                 val stored = file.readBytes()
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(TAG_BITS, stored, 0, IV_BYTES))
-                return cipher.doFinal(stored, IV_BYTES, stored.size - IV_BYTES)
+                return DatabasePassphrase(cipher.doFinal(stored, IV_BYTES, stored.size - IV_BYTES), replaced = false)
             } catch (e: GeneralSecurityException) {
                 lost(file, e)
             } catch (e: IOException) {
@@ -40,15 +46,15 @@ class DatabaseKey(private val context: Context, private val onLost: () -> Unit =
                 // A key file shorter than its IV.
                 lost(file, e)
             }
+            return DatabasePassphrase(create(file), replaced = true)
         }
-        return create(file)
+        return DatabasePassphrase(create(file), replaced = false)
     }
 
     private fun lost(file: File, e: Exception) {
         Log.w(TAG, "database key lost, the local database starts again: ${e.javaClass.name}")
         file.delete()
-        runCatching { KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS) }
-        onLost()
+        runCatching { KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(alias) }
     }
 
     private fun create(file: File): ByteArray {
@@ -61,10 +67,10 @@ class DatabaseKey(private val context: Context, private val onLost: () -> Unit =
 
     private fun keystoreKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (keyStore.getKey(ALIAS, null) as SecretKey?)?.let { return it }
+        (keyStore.getKey(alias, null) as SecretKey?)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -73,14 +79,14 @@ class DatabaseKey(private val context: Context, private val onLost: () -> Unit =
         return generator.generateKey()
     }
 
-    private companion object {
-        const val TAG = "YourFinanceApp"
+    companion object {
+        private const val TAG = "YourFinanceApp"
         const val KEYSTORE = "AndroidKeyStore"
-        const val ALIAS = "yfa-database-key"
-        const val FILE = "database.key"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val IV_BYTES = 12
-        const val TAG_BITS = 128
-        const val PASSPHRASE_BYTES = 32
+        private const val ALIAS = "yfa-database-key"
+        private const val FILE = "database.key"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val IV_BYTES = 12
+        private const val TAG_BITS = 128
+        private const val PASSPHRASE_BYTES = 32
     }
 }

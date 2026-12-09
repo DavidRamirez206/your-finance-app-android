@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Exists only in the debug variant: release builds keep the platform default, which refuses plain HTTP. -->
+<!--
+  Exists only in the debug variant: release builds keep the platform default, which refuses plain HTTP.
+  Plain HTTP is allowed only to the developer's own machine: localhost and 127.0.0.1 (a phone with
+  "adb reverse tcp:8080 tcp:8080") and 10.0.2.2 (the emulator). Everything else stays HTTPS.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
 </network-security-config>

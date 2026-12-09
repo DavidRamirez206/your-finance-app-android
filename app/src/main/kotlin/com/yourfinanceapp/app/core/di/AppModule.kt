@@ -1,8 +1,35 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.auth.DeviceAccountTraces
+import com.yourfinanceapp.app.streaks.domain.StreakUseCases
+import com.yourfinanceapp.app.streaks.domain.StreakReporter
+import com.yourfinanceapp.app.streaks.data.HttpStreakApi
+import com.yourfinanceapp.app.chat.domain.ChatUseCases
+import com.yourfinanceapp.app.chat.data.HttpChatApi
+import com.yourfinanceapp.app.chat.data.ChatSocket
+import com.yourfinanceapp.app.core.net.TunnelHeader
+import com.yourfinanceapp.app.home.domain.HomeUseCases
+import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
+import com.yourfinanceapp.app.accounts.data.HttpJointAccountApi
+import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
+import com.yourfinanceapp.app.core.sync.OnlineCommands
+import com.yourfinanceapp.app.groups.domain.GroupUseCases
+import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
+import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
+import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
+import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
+import com.yourfinanceapp.app.goals.domain.GoalUseCases
+import com.yourfinanceapp.app.warranties.domain.WarrantyUseCases
+import com.yourfinanceapp.app.statistics.domain.StatisticsSource
+import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
+import com.yourfinanceapp.app.sharing.data.HttpSharingApi
+import com.yourfinanceapp.app.sharing.domain.SharingUseCases
+import com.yourfinanceapp.app.social.data.HttpSocialApi
+import com.yourfinanceapp.app.social.domain.SocialUseCases
+import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
+import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import android.content.Context
-import androidx.room.Room
 import com.yourfinanceapp.app.BuildConfig
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
 import com.yourfinanceapp.app.auth.FirebaseIdentity
@@ -21,7 +48,7 @@ import com.yourfinanceapp.app.notifications.data.HttpNotificationApi
 import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
-import com.yourfinanceapp.app.notifications.push.AndroidLocalPush
+import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import com.yourfinanceapp.app.notifications.push.FirebasePushIdentity
 import com.yourfinanceapp.app.notifications.push.ResourceUnsyncedTexts
 import com.yourfinanceapp.app.notifications.push.PreferencesDeviceMemo
@@ -30,7 +57,8 @@ import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
-import com.yourfinanceapp.app.core.db.DatabaseKey
+import com.yourfinanceapp.app.core.db.DataRestart
+import com.yourfinanceapp.app.core.db.LocalDatabase
 import com.yourfinanceapp.app.core.sync.CommandApi
 import com.yourfinanceapp.app.core.sync.HttpCommandApi
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -39,12 +67,36 @@ import com.yourfinanceapp.app.core.sync.SyncNotifier
 import com.yourfinanceapp.app.core.sync.TokenSource
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
+import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
+import com.yourfinanceapp.app.transactions.domain.TransactionHistory
+import com.yourfinanceapp.app.categories.domain.CategoryLabels
+import com.yourfinanceapp.app.settings.domain.AppLanguage
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
+import com.yourfinanceapp.app.tags.domain.TagUseCases
+import com.yourfinanceapp.app.settings.domain.DeviceLock
+import com.yourfinanceapp.app.settings.data.KeystoreSecretStore
+import com.yourfinanceapp.app.settings.data.PlatformBiometricSupport
+import com.yourfinanceapp.app.settings.domain.AccountDeletion
+import com.yourfinanceapp.app.settings.domain.HttpDeletionApi
+import com.yourfinanceapp.app.core.net.NetworkState
+import com.yourfinanceapp.app.auth.AuthDeviceStore
+import com.yourfinanceapp.app.auth.PasswordAuth
+import com.yourfinanceapp.app.auth.PasswordRecovery
+import com.yourfinanceapp.app.auth.ProfileEditor
+import com.yourfinanceapp.app.auth.SharedPreferencesAuthStore
+import com.yourfinanceapp.app.auth.SignOut
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.guardedSuspend
+import com.yourfinanceapp.app.core.sync.UploadWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
@@ -57,19 +109,25 @@ object AppModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase {
-        System.loadLibrary("sqlcipher")
-        // A passphrase that cannot be recovered leaves a database nobody can open: it is removed (ADR-0011).
-        val passphrase = DatabaseKey(context) { context.deleteDatabase(AppDatabase.NAME) }.passphrase()
-        val builder = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
-            .openHelperFactory(SupportOpenHelperFactory(passphrase))
-        // Only a debug build may start again from an empty database when the schema changes; every version
-        // that reaches users migrates (see README).
-        if (BuildConfig.DEBUG) {
-            SchemaReset.warnIfChangesWillBeLost(context, passphrase.copyOf())
-            // Only the tables of the schema: dropping every table trips on the table named `transaction`.
-            builder.fallbackToDestructiveMigration(dropAllTables = false)
+        val opened = LocalDatabase(context, configure = { builder, passphrase ->
+            // Only a debug build may start again from an empty database when the schema changes; every version
+            // that reaches users migrates (see README).
+            if (BuildConfig.DEBUG) {
+                SchemaReset.warnIfChangesWillBeLost(context, passphrase)
+                // Only the tables of the schema: dropping every table trips on the table named `transaction`.
+                builder.fallbackToDestructiveMigration(dropAllTables = false)
+            }
+        }).open()
+        if (opened.startedAgain) {
+            // BR-XCT-021: the user is told, and everything is downloaded again.
+            val restart = DataRestart(
+                opened.database, SystemNotifications(context),
+                context.getString(R.string.notification_data_restart_title), context.getString(R.string.notification_data_restart_body),
+                sync = { UploadWorker.schedule(context) },
+            )
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { guardedSuspend("data restart", Unit) { restart.announce() } }
         }
-        return builder.build()
+        return opened.database
     }
 
     @Provides
@@ -77,6 +135,8 @@ object AppModule {
     fun httpClient(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        // The local test server behind an ngrok tunnel (README); never in a release build.
+        .apply { if (BuildConfig.DEBUG) addInterceptor(TunnelHeader()) }
         .build()
 
     @Provides
@@ -107,7 +167,47 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun signIn(api: ApiClient): GoogleSignInFlow = GoogleSignInFlow(ProfileApi(api))
+    fun authStore(@ApplicationContext context: Context): AuthDeviceStore =
+        SharedPreferencesAuthStore(context.getSharedPreferences(SharedPreferencesAuthStore.FILE, Context.MODE_PRIVATE))
+
+    @Provides
+    @Singleton
+    fun signIn(api: ApiClient, store: AuthDeviceStore, language: AppLanguage): GoogleSignInFlow = GoogleSignInFlow(ProfileApi(api) { language.current }, store)
+
+    @Provides
+    @Singleton
+    fun passwordAuth(@ApplicationContext context: Context, identity: FirebaseIdentity, api: ApiClient, store: AuthDeviceStore, language: AppLanguage): PasswordAuth =
+        PasswordAuth(identity, ProfileApi(api) { language.current }, store, java.time.Clock.systemUTC()) { NetworkState.online(context) }
+
+    @Provides
+    @Singleton
+    fun passwordRecovery(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint): PasswordRecovery =
+        PasswordRecovery(client, endpoint) { NetworkState.online(context) }
+
+    @Provides
+    @Singleton
+    fun profileEditor(@ApplicationContext context: Context, db: AppDatabase, outbox: Outbox, clock: ServerClock, api: ApiClient, identity: FirebaseIdentity): ProfileEditor =
+        ProfileEditor(db, outbox, clock, api, identity, { NetworkState.online(context) }, android.os.Build.VERSION.SDK_INT)
+
+    @Provides
+    @Singleton
+    fun signOut(
+        @ApplicationContext context: Context,
+        db: AppDatabase,
+        identity: FirebaseIdentity,
+        api: ApiClient,
+        lock: DeviceLock,
+        store: AuthDeviceStore,
+        filters: HistoryFilterState,
+        socket: ChatSocket,
+    ): SignOut {
+        // DEC-159: nothing of the account stays on the device for the next one.
+        val traces = DeviceAccountTraces(
+            api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
+            listOf(filters::reset, socket::hide),
+        )
+        return SignOut(db, traces) { identity.signOut() }
+    }
 
     @Provides
     @Singleton
@@ -142,11 +242,92 @@ object AppModule {
     @Provides
     @Singleton
     fun syncNotifier(@ApplicationContext context: Context, db: AppDatabase): SyncNotifier =
-        UnsyncedNotifier(db, AndroidLocalPush(context), ResourceUnsyncedTexts(context))
+        UnsyncedNotifier(db, SystemNotifications(context), ResourceUnsyncedTexts(context))
 
     @Provides
     @Singleton
     fun commandApi(api: ApiClient): CommandApi = HttpCommandApi(api)
+
+    @Provides
+    @Singleton
+    fun counterparties(db: AppDatabase, outbox: Outbox, clock: ServerClock, api: ApiClient): CounterpartyUseCases =
+        CounterpartyUseCases(db, outbox, clock, HttpCounterpartyApi(api))
+
+    @Provides
+    @Singleton
+    fun social(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SocialUseCases =
+        SocialUseCases(db, HttpSocialApi(api), { NetworkState.online(context) }) { downloader.download() }
+
+    @Provides
+    @Singleton
+    fun chat(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): ChatUseCases =
+        ChatUseCases(db, HttpChatApi(api), { NetworkState.online(context) }, refresh = { downloader.download() })
+
+    /** ADR-0028: the socket of the chat on screen; what it misses while away comes with the next sync. */
+    @Provides
+    @Singleton
+    fun chatSocket(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint, tokens: TokenSource, chat: ChatUseCases): ChatSocket =
+        ChatSocket(client, endpoint, tokens, CoroutineScope(SupervisorJob() + Dispatchers.IO), chat::receivedLive, { UploadWorker.schedule(context) })
+
+    @Provides
+    @Singleton
+    fun sharing(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SharingUseCases =
+        SharingUseCases(db, HttpSharingApi(api), { NetworkState.online(context) }) { downloader.download() }
+
+    @Provides
+    @Singleton
+    fun debts(db: AppDatabase, outbox: Outbox, clock: ServerClock): DebtUseCases = DebtUseCases(db, outbox, clock)
+
+    @Provides
+    @Singleton
+    fun linkedDebts(db: AppDatabase, online: OnlineCommands, debts: DebtUseCases): LinkedDebtUseCases = LinkedDebtUseCases(db, online, debts)
+
+    @Provides
+    @Singleton
+    fun statisticsSource(db: AppDatabase, rates: DeviceRates, clock: ServerClock): StatisticsSource = StatisticsSource(db, rates, clock)
+
+    @Provides
+    @Singleton
+    fun statistics(source: StatisticsSource): StatisticsUseCases = StatisticsUseCases(source)
+
+    @Provides
+    @Singleton
+    fun home(db: AppDatabase, outbox: Outbox, clock: ServerClock, source: StatisticsSource, statistics: StatisticsUseCases): HomeUseCases =
+        HomeUseCases(db, outbox, clock, source, statistics)
+
+    @Provides
+    @Singleton
+    fun goals(db: AppDatabase, outbox: Outbox, clock: ServerClock, rates: DeviceRates, online: OnlineCommands): GoalUseCases =
+        GoalUseCases(db, outbox, clock, rates, online)
+
+    @Provides
+    @Singleton
+    fun warranties(db: AppDatabase, clock: ServerClock): WarrantyUseCases = WarrantyUseCases(db, clock)
+
+    @Provides
+    @Singleton
+    fun budgets(db: AppDatabase, outbox: Outbox, clock: ServerClock, rates: DeviceRates, source: StatisticsSource): BudgetUseCases =
+        BudgetUseCases(db, outbox, clock, rates, source)
+
+    @Provides
+    @Singleton
+    fun onlineCommands(
+        @ApplicationContext context: Context, db: AppDatabase, api: CommandApi, uploader: OutboxUploader, clock: ServerClock, downloader: ChangeDownloader,
+    ): OnlineCommands = OnlineCommands(db, api, uploader, clock, { NetworkState.online(context) }, refresh = { downloader.download() })
+
+    @Provides
+    @Singleton
+    fun shopping(@ApplicationContext context: Context, db: AppDatabase, outbox: Outbox, clock: ServerClock, online: OnlineCommands): ShoppingUseCases =
+        ShoppingUseCases(db, outbox, clock, online) { NetworkState.online(context) }
+
+    @Provides
+    @Singleton
+    fun groups(db: AppDatabase, online: OnlineCommands, rates: DeviceRates, clock: ServerClock): GroupUseCases = GroupUseCases(db, online, rates, clock)
+
+    @Provides
+    @Singleton
+    fun jointAccounts(@ApplicationContext context: Context, db: AppDatabase, online: OnlineCommands, api: ApiClient, downloader: ChangeDownloader): JointAccountUseCases =
+        JointAccountUseCases(db, online, HttpJointAccountApi(api), { NetworkState.online(context) }) { downloader.download() }
 
     @Provides
     @Singleton
@@ -158,7 +339,43 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun categoryNames(@ApplicationContext context: Context): DefaultCategoryNames = ResourceCategoryNames(context)
+    fun categoryNames(@ApplicationContext context: Context, language: AppLanguage): DefaultCategoryNames = ResourceCategoryNames(context) { language.current }
+
+    @Provides
+    @Singleton
+    fun appLanguage(): AppLanguage = AppLanguage()
+
+    @Provides
+    @Singleton
+    fun settings(db: AppDatabase, outbox: Outbox, clock: ServerClock, language: AppLanguage, names: DefaultCategoryNames): SettingsUseCases =
+        SettingsUseCases(db, outbox, clock, language, names)
+
+    @Provides
+    @Singleton
+    fun tags(db: AppDatabase, outbox: Outbox, clock: ServerClock): TagUseCases = TagUseCases(db, outbox, clock)
+
+    /** One per process: the app starts locked when the lock is on (BR-SET-005). */
+    @Provides
+    @Singleton
+    fun deviceLock(@ApplicationContext context: Context): DeviceLock = DeviceLock(KeystoreSecretStore(context), PlatformBiometricSupport(context))
+
+    @Provides
+    @Singleton
+    fun streaks(@ApplicationContext context: Context, api: ApiClient): StreakUseCases = StreakUseCases(HttpStreakApi(api)) { NetworkState.online(context) }
+
+    /** DEC-158: the only caller of the streak's opening; the application wires it to the foreground, the network and unlocking. */
+    @Provides
+    @Singleton
+    fun streakReporter(@ApplicationContext context: Context, api: ApiClient, identity: FirebaseIdentity, lock: DeviceLock): StreakReporter =
+        StreakReporter(HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }).also { reporter ->
+            // Unlocking with the PIN or the fingerprint tells the reporter (DEC-158).
+            lock.onUnlocked = { CoroutineScope(Dispatchers.IO).launch { guardedSuspend("streak unlock", Unit) { reporter.unlocked() } } }
+        }
+
+    @Provides
+    @Singleton
+    fun accountDeletion(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader, identity: FirebaseIdentity, lock: DeviceLock): AccountDeletion =
+        AccountDeletion(db, HttpDeletionApi(api), { NetworkState.online(context) }, { downloader.download() }, { identity.signOut() }, lock)
 
     @Provides
     @Singleton
@@ -175,8 +392,26 @@ object AppModule {
     fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): TransactionUseCases =
         TransactionUseCases(db, outbox, clock, names)
 
+    /** BR-TRX-016: one per process, so the filters last until the app starts again. */
+    @Provides
+    @Singleton
+    fun historyFilters(): HistoryFilterState = HistoryFilterState()
+
+    @Provides
+    @Singleton
+    fun history(db: AppDatabase): TransactionHistory = TransactionHistory(db)
+
+    @Provides
+    @Singleton
+    fun categoryLabels(db: AppDatabase, names: DefaultCategoryNames): CategoryLabels = CategoryLabels(db, names)
+
     @Provides
     @Singleton
     fun plannedPayments(db: AppDatabase, outbox: Outbox, clock: ServerClock, transactions: TransactionUseCases): PlannedPaymentUseCases =
         PlannedPaymentUseCases(db, outbox, clock, transactions)
+
+    @Provides
+    @Singleton
+    fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases, outbox: Outbox, clock: ServerClock): SharedPlanUseCases =
+        SharedPlanUseCases(db, online, planned)
 }

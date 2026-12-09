@@ -1,0 +1,175 @@
+package com.yourfinanceapp.app.statistics.domain
+
+import com.yourfinanceapp.rules.statistics.DebtPayment
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.time.ServerClock
+import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.TransactionOrigin
+import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.statistics.Nature
+import com.yourfinanceapp.rules.statistics.OccurrenceState
+import com.yourfinanceapp.rules.statistics.PlannedOccurrence
+import com.yourfinanceapp.rules.statistics.StatAccount
+import com.yourfinanceapp.rules.statistics.StatTransaction
+import com.yourfinanceapp.rules.time.PeriodCalculator
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** One of the user's own transactions with what budgets and statistics need of it. */
+class OwnTransaction(
+    val id: String,
+    val type: TransactionType,
+    val origin: TransactionOrigin,
+    val date: LocalDate,
+    val amountMinor: Long,
+    val grossAmountMinor: Long?,
+    val currency: String,
+    val storedLocalRate: String?,
+    val accountId: String?,
+    val accountExcluded: Boolean,
+    val categoryId: String?,
+    val topCategoryId: String?,
+    val nature: Nature,
+    val tagIds: Set<String>,
+)
+
+/** The user's debts still outstanding, in the local currency. */
+class DebtTotals(val lentMinor: Long, val overdueLentMinor: Long, val borrowedMinor: Long)
+
+/**
+ * What statistics and budgets read from the device database (STA, BUD), with or without a connection.
+ * Only the user's own transactions count (BR-ACC-023): what other members recorded in a joint account is
+ * in the account's history and balance, never in the user's spending, cash flow or budgets. Amounts in
+ * another currency use the rate of their date (BR-CUR-005); what has no rate yet is left out.
+ */
+class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRates, private val clock: ServerClock) {
+    private companion object {
+        /** The default category of loan interest (BR-STA-007). */
+        const val LOANS_INTEREST = "financial_expenses_loans_interest"
+    }
+
+    suspend fun today(): LocalDate = clock.now().let { it.instant.atZone(ZoneId.of(it.zone)).toLocalDate() }
+
+    private suspend fun zone(): ZoneId = ZoneId.of(clock.now().zone)
+
+    /** BR-SET-006: months start on the user's month start day. */
+    suspend fun monthStartDay(): Int = db.preferences().get()?.monthStartDay ?: 1
+
+    suspend fun calculator(): PeriodCalculator = PeriodCalculator(monthStartDay())
+
+    suspend fun localCurrency(): String? = db.currencies().local()?.code
+
+    /** BR-ACC-023: the user's own transactions, deleted ones included (the rules leave them out). */
+    suspend fun ownTransactions(): List<OwnTransaction> {
+        val zone = zone()
+        val accounts = db.planning().accounts().associateBy { it.id }
+        val categories = db.ledger().categories().associateBy { it.id }
+        val tags = db.planning().transactionTags().groupBy({ it.transactionId }, { it.tagId })
+        return db.planning().ownTransactions().filter { !it.deleted }.map { row ->
+            val category = categories[row.categoryId]
+            val top = category?.parentId?.let(categories::get) ?: category
+            OwnTransaction(
+                id = row.id, type = TransactionType.fromCode(row.type), origin = TransactionOrigin.fromCode(row.origin),
+                date = Instant.ofEpochMilli(row.recordedAt).atZone(zone).toLocalDate(), amountMinor = row.amountMinor, grossAmountMinor = row.grossAmountMinor,
+                currency = row.currency, storedLocalRate = row.localRate, accountId = row.accountId,
+                accountExcluded = accounts[row.accountId]?.excludedFromStatistics == true, categoryId = row.categoryId, topCategoryId = top?.id,
+                nature = nature(category, top), tagIds = tags[row.id].orEmpty().toSet(),
+            )
+        }
+    }
+
+    /** BR-CAT-003: a subcategory without a nature of its own takes its category's. */
+    private fun nature(category: CategoryEntity?, top: CategoryEntity?): Nature {
+        val own = category?.nature?.let(Nature::fromCode)?.takeIf { it != Nature.NONE }
+        return Nature.resolve(own, top?.nature?.let(Nature::fromCode) ?: Nature.NONE)
+    }
+
+    /** The user's own transactions in the local currency, for the statistics rules. */
+    suspend fun transactions(): List<StatTransaction> {
+        val local = localCurrency() ?: return emptyList()
+        return ownTransactions().mapNotNull { own ->
+            val rate = own.storedLocalRate?.let(::BigDecimal) ?: rates.rate(own.currency, local, own.date)?.rate ?: return@mapNotNull null
+            StatTransaction(
+                own.id, own.type, own.origin, deleted = false, accountExcluded = own.accountExcluded, date = own.date, amountMinor = own.amountMinor,
+                rateToLocal = rate, grossAmountMinor = own.grossAmountMinor, categoryId = own.categoryId, topCategoryId = own.topCategoryId, nature = own.nature,
+                tagIds = own.tagIds,
+            )
+        }
+    }
+
+    /**
+     * The accounts that count in the user's balances: their own and the joint ones they are in, whose
+     * balance counts in every member's total (BR-ACC-023), at the latest rate. Accounts a group only shows
+     * are never here (FR-GRP-004).
+     */
+    suspend fun accounts(): List<StatAccount> {
+        val local = localCurrency() ?: return emptyList()
+        val today = today()
+        return db.planning().accounts().mapNotNull { account ->
+            val rate = rates.rate(account.currency, local, today)?.rate ?: return@mapNotNull null
+            StatAccount(account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor, rate, account.excludedFromStatistics, account.creditLimitMinor)
+        }
+    }
+
+    /** The occurrences of the user's planned payments and installments, in the local currency. */
+    suspend fun occurrences(): List<PlannedOccurrence> {
+        val local = localCurrency() ?: return emptyList()
+        val today = today()
+        val payments = db.planning().plannedPayments().associateBy { it.id }
+        val categories = db.ledger().categories().associateBy { it.id }
+        return db.planning().occurrences().mapNotNull { occurrence ->
+            val payment = payments[occurrence.plannedPaymentId] ?: return@mapNotNull null
+            val rate = rates.rate(payment.currency, local, today)?.rate ?: return@mapNotNull null
+            // An installment is its principal plus its interest; any other occurrence, the planned amount.
+            val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor
+            val category = categories[payment.categoryId]
+            PlannedOccurrence(
+                occurrence.id, TransactionType.fromCode(payment.type), OccurrenceState.fromCode(occurrence.state), LocalDate.parse(occurrence.dueDate), amount, rate,
+                category?.parentId ?: category?.id,
+            )
+        }
+    }
+
+    /**
+     * BR-STA-007: recurring debt payments in the local currency: the installments (principal plus interest)
+     * of credit card, loan and mortgage plans, and recurring planned payments in "Loans, interest". A skipped
+     * occurrence is not a payment.
+     */
+    suspend fun debtPayments(): List<DebtPayment> {
+        val local = localCurrency() ?: return emptyList()
+        val today = today()
+        val payments = db.planning().plannedPayments().associateBy { it.id }
+        val categories = db.ledger().categories().associateBy { it.id }
+        return db.planning().occurrences().mapNotNull { occurrence ->
+            val payment = payments[occurrence.plannedPaymentId] ?: return@mapNotNull null
+            val loanInterest = payment.frequency == "recurring" && categories[payment.categoryId]?.defaultKey == LOANS_INTEREST
+            if (occurrence.state == "skipped" || (payment.installmentPlanId == null && !loanInterest)) return@mapNotNull null
+            val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor
+            val converted = rates.propose(amount, payment.currency, local, today) ?: return@mapNotNull null
+            DebtPayment(payment.installmentPlanId ?: payment.id, LocalDate.parse(occurrence.dueDate), converted, recurring = true)
+        }
+    }
+
+    /** Debts with people still outstanding (BR-STA-007); a lent debt past its due date is overdue. */
+    suspend fun debts(): DebtTotals {
+        val local = localCurrency() ?: return DebtTotals(0, 0, 0)
+        val today = today()
+        var lent = 0L
+        var overdue = 0L
+        var borrowed = 0L
+        for (debt in db.planning().debts()) {
+            val amount = rates.propose(debt.outstandingMinor, debt.currency, local, today) ?: continue
+            if (debt.kind == "lent") {
+                lent += amount
+                if (LocalDate.parse(debt.dueDate).isBefore(today)) overdue += amount
+            } else {
+                borrowed += amount
+            }
+        }
+        return DebtTotals(lent, overdue, borrowed)
+    }
+}

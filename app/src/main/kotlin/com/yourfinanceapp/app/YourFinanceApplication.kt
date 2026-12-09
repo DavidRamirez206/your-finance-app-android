@@ -1,8 +1,14 @@
 package com.yourfinanceapp.app
 
+import com.yourfinanceapp.app.streaks.data.StreakOpenings
+import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.yourfinanceapp.app.core.guarded
+import com.yourfinanceapp.app.core.sync.ForegroundSync
+import com.yourfinanceapp.app.core.sync.SyncTriggers
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.notifications.push.PushChannel
 import com.yourfinanceapp.app.planned.domain.HorizonWorker
@@ -12,17 +18,25 @@ import javax.inject.Inject
 @HiltAndroidApp
 class YourFinanceApplication : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
+    // Made on the first signal, so the start-up never opens the database or the keystore for it.
+    @Inject lateinit var streaks: dagger.Lazy<StreakReporter>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
         super.onCreate()
+        // Each start-up step on its own: one that fails is logged and retried at the next start, never a crash.
         // ADR-0012: pushes arrive on this channel.
-        PushChannel.create(this)
+        guarded("push channel", Unit) { PushChannel.create(this) }
         // Changes made while the app was closed or offline are uploaded as soon as there is a connection.
-        UploadWorker.schedule(this)
+        guarded("upload schedule", Unit) { UploadWorker.schedule(this) }
+        // FR-XCT-012: a sync each time the app comes to the foreground, and every 12 hours as a safety net.
+        guarded("foreground sync", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(ForegroundSync(this)) }
+        guarded("safety sync", Unit) { SyncTriggers.scheduleSafetySync(this) }
         // ADR-0024: occurrences up to the horizon, also when no occurrence was confirmed or skipped for a while.
-        HorizonWorker.schedule(this)
+        guarded("horizon schedule", Unit) { HorizonWorker.schedule(this) }
+        // DEC-158: only a real opening counts for the streak: the foreground, unlocking, or the connection coming back while open.
+        guarded("streak openings", Unit) { StreakOpenings.watch(this) { streaks.get() } }
     }
 }

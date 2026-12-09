@@ -20,20 +20,27 @@ fun interface DefaultCategoryNames {
     fun nameOf(category: CategoryEntity): String? = category.defaultKey?.let(::of) ?: category.name
 }
 
-/** Reads the names from the string resources `category_<default key>`. */
-class ResourceCategoryNames(private val context: Context) : DefaultCategoryNames {
+/**
+ * Reads the names from the string resources `category_<default key>`, in the user's language when
+ * [language] gives one (ADR-0013), otherwise in the device's.
+ */
+class ResourceCategoryNames(private val context: Context, private val language: () -> String? = { null }) : DefaultCategoryNames {
     override fun of(defaultKey: String): String? {
         val id = context.resources.getIdentifier(PREFIX + defaultKey, "string", context.packageName)
-        return if (id == 0) null else context.getString(id)
+        if (id == 0) return null
+        val wanted = language() ?: return context.getString(id)
+        return inLanguage(wanted).getString(id)
+    }
+
+    private fun inLanguage(language: String): Context {
+        val configuration = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
+        return context.createConfigurationContext(configuration)
     }
 
     override fun inEveryLanguage(defaultKey: String): List<String> {
         val id = context.resources.getIdentifier(PREFIX + defaultKey, "string", context.packageName)
         if (id == 0) return emptyList()
-        return LANGUAGES.map { language ->
-            val configuration = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
-            context.createConfigurationContext(configuration).getString(id)
-        }.distinct()
+        return LANGUAGES.map { language -> inLanguage(language).getString(id) }.distinct()
     }
 
     companion object {
