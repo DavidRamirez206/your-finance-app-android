@@ -219,17 +219,42 @@ sealed interface SignOutResult {
     data class ConfirmLoss(val pending: Int) : SignOutResult
 }
 
+/** What signing out removes besides the device's database (DEC-159). */
+interface AccountTraces {
+    /** While still signed in: the server forgets this installation and its push token is dropped. */
+    suspend fun forgetDevice()
+
+    /** The app lock, the registration kept for the email, the notifications shown and what lives in memory. */
+    fun clearLocal()
+
+    companion object {
+        val NONE = object : AccountTraces {
+            override suspend fun forgetDevice() = Unit
+            override fun clearLocal() = Unit
+        }
+    }
+}
+
 /**
- * Signing out on this device only (FR-AUT-006): other devices stay signed in. The device's copy of the
- * data is removed, so changes still waiting are lost; with any, the user confirms first.
+ * Signing out on this device only (FR-AUT-006): other devices stay signed in. Nothing of the account stays
+ * on the device for the next one (DEC-159): the database is emptied and compacted, so its rows are not left
+ * in free pages, and every other trace goes too. Changes still waiting are lost; with any, the user confirms first.
  */
-class SignOut(private val db: AppDatabase, private val signOut: () -> Unit) {
+class SignOut(private val db: AppDatabase, private val traces: AccountTraces = AccountTraces.NONE, private val signOut: () -> Unit) {
     suspend fun request(confirmed: Boolean): SignOutResult {
         // When the queue cannot be read, the user is asked as if changes were waiting: nothing is lost unasked.
         val pending = guardedSuspend("signOut.count", -1) { db.outbox().count() }
         if (pending != 0 && !confirmed) return SignOutResult.ConfirmLoss(maxOf(pending, 0))
-        // Signing out always ends the session, even if the local data cannot be cleared now.
+        // Each step on its own: signing out always ends the session, even if one of them fails now.
+        guardedSuspend("signOut.device", Unit) { traces.forgetDevice() }
         guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
+        guarded("signOut.compact", Unit) {
+            val sqlite = db.openHelper.writableDatabase
+            sqlite.execSQL("VACUUM")
+            // The write-ahead log may still hold pages of the removed rows.
+            sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        }
+        guarded("signOut.local", Unit) { traces.clearLocal() }
         guarded("signOut", Unit) { signOut() }
         return SignOutResult.SignedOut
     }

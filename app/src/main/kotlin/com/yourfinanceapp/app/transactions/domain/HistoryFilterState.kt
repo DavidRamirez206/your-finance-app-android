@@ -25,6 +25,12 @@ class HistoryFilterState {
         state.update { it.copy(accountIds = setOf(accountId)) }
     }
 
+    /** DEC-159: after signing out, nothing of the previous account's filters stays. */
+    fun reset() {
+        fromAccountDetail = null
+        state.value = HistoryFilters()
+    }
+
     /** Back on the account detail: the account filter it set is cleared; the other filters stay. */
     fun returnToAccountDetail() {
         val accountId = fromAccountDetail ?: return

@@ -56,7 +56,10 @@ class PushService : FirebaseMessagingService() {
 
     // DEC-156: the count of a chat's notification lives in the local database; the push thread can wait for it.
     private val handler by lazy {
-        PushHandler(SystemNotifications(this), { conversation -> runBlocking { guardedSuspend("chat count", 1) { chat.pushed(conversation) } } }) { UploadWorker.schedule(this) }
+        PushHandler(
+            SystemNotifications(this), { conversation -> runBlocking { guardedSuspend("chat count", 1) { chat.pushed(conversation) } } },
+            signedIn = { FirebasePushIdentity(this).accountId() != null },
+        ) { UploadWorker.schedule(this) }
     }
 
     override fun onNewToken(token: String) = guarded("new token", Unit) { handler.tokenChanged(token) }
@@ -88,6 +91,11 @@ class SystemNotifications(private val context: Context) : LocalPush {
             .setAutoCancel(true)
         open(id, targetType, targetId)?.let(builder::setContentIntent)
         guarded("show notification", Unit) { NotificationManagerCompat.from(context).notify(id, id.hashCode(), builder.build()) }
+    }
+
+    /** DEC-159: what a previous account left in the notification shade goes when signing out. */
+    override fun clearAll() {
+        guarded("clear notifications", Unit) { NotificationManagerCompat.from(context).cancelAll() }
     }
 
     /** DEC-156: one notification per chat, replaced by the next, with how many messages are new. */
@@ -151,6 +159,10 @@ class FirebasePushIdentity(private val context: Context) : PushIdentity {
     }
 
     override fun accountId(): String? = if (ready()) FirebaseAuth.getInstance().currentUser?.uid else null
+
+    override suspend fun deleteToken() {
+        if (ready()) FirebaseMessaging.getInstance().deleteToken().await()
+    }
 }
 
 /** Kept in the app's private preferences: the installation id is generated once. */

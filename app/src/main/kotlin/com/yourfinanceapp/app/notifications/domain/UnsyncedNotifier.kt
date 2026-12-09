@@ -26,6 +26,9 @@ fun interface LocalPush {
 
     /** DEC-156: the notification of a chat, replaced by the next one: the last message and how many are new. */
     fun showChat(conversationId: String, title: String, body: String, newMessages: Int) = show(conversationId, title, body, "conversation", conversationId)
+
+    /** DEC-159: removes every notification this app shows. */
+    fun clearAll() = Unit
 }
 
 /**

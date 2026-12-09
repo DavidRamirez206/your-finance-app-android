@@ -16,9 +16,12 @@ class IncomingPush(val data: Map<String, String>, val title: String?, val body: 
 class PushHandler(
     private val notifications: LocalPush,
     private val chatPushes: (String) -> Int = { 1 },
+    /** DEC-159: with nobody signed in, a push still on its way for a previous account is dropped. */
+    private val signedIn: () -> Boolean = { true },
     private val sync: () -> Unit,
 ) {
     fun received(push: IncomingPush) {
+        if (!guarded("push session", false) { signedIn() }) return
         if (SyncTriggers.isChangeNotice(push.data)) return startSync()
         if (push.data["type"] == CHAT) return chat(push.data)
         val title = push.title?.trim()?.takeIf { it.isNotEmpty() }

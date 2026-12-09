@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.auth.DeviceAccountTraces
 import com.yourfinanceapp.app.streaks.domain.StreakUseCases
 import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.streaks.data.HttpStreakApi
@@ -190,7 +191,23 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun signOut(db: AppDatabase, identity: FirebaseIdentity): SignOut = SignOut(db) { identity.signOut() }
+    fun signOut(
+        @ApplicationContext context: Context,
+        db: AppDatabase,
+        identity: FirebaseIdentity,
+        api: ApiClient,
+        lock: DeviceLock,
+        store: AuthDeviceStore,
+        filters: HistoryFilterState,
+        socket: ChatSocket,
+    ): SignOut {
+        // DEC-159: nothing of the account stays on the device for the next one.
+        val traces = DeviceAccountTraces(
+            api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
+            listOf(filters::reset, socket::hide),
+        )
+        return SignOut(db, traces) { identity.signOut() }
+    }
 
     @Provides
     @Singleton

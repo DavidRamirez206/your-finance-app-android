@@ -15,6 +15,9 @@ interface PushIdentity {
 
     /** Id of the signed-in account, or null when nobody is signed in. */
     fun accountId(): String?
+
+    /** DEC-159: drops this installation's push token, so pushes sent to it no longer arrive. */
+    suspend fun deleteToken() = Unit
 }
 
 /** Small values kept between runs: the installation id and what was last registered. */
