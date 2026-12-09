@@ -9,11 +9,16 @@ plugins {
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
     id("com.google.gms.google-services") apply false
+    id("com.google.firebase.crashlytics") apply false
 }
 
 // Firebase configuration of the app (see README): without the file the app builds, and signing in reports
 // that it is not configured.
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+    // ADR-0019: crash reports; the release build uploads its mapping file so reports read as source.
+    apply(plugin = "com.google.firebase.crashlytics")
+}
 
 // Configuration: .env of the repository root, overridden by environment variables (see .env.example).
 val env = Properties().apply {
@@ -178,6 +183,7 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-crashlytics")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
