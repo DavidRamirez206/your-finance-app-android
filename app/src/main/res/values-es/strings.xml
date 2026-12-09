@@ -234,4 +234,7 @@
     <string name="msg_dbt_linked_adjust">El monto de una deuda vinculada cambia con un ajuste que tu amigo acepta.</string>
     <!-- DEC-154: the debt-to-income ratio and the payables gauge of a month without income. -->
     <string name="sta_no_income_yet">Sin ingresos aún</string>
+    <string name="msg_rule_hom_001">La tarjeta de cuentas muestra de 1 a 3 de tus cuentas: quita una antes de elegir otra y deja al menos una.</string>
+    <string name="msg_rule_hom_002">Esta tarjeta no ofrece ese periodo.</string>
+    <string name="msg_rule_hom_004">Esa tarjeta ya está en tu inicio.</string>
 </resources>

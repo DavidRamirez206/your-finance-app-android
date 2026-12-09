@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.core.net.TunnelHeader
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
 import com.yourfinanceapp.app.accounts.data.HttpJointAccountApi
@@ -127,6 +128,8 @@ object AppModule {
     fun httpClient(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        // The local test server behind an ngrok tunnel (README); never in a release build.
+        .apply { if (BuildConfig.DEBUG) addInterceptor(TunnelHeader()) }
         .build()
 
     @Provides

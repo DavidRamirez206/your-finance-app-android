@@ -99,6 +99,27 @@ adb reverse tcp:8080 tcp:8080     # again after reconnecting the phone
 ./gradlew :app:installDebug
 ```
 
+### On a phone through the local test server
+
+When the backend runs as the local test server of the backend repository (README, "Local test server"),
+behind the ngrok tunnel, point the debug build at the tunnel over HTTPS; no plain HTTP is needed:
+
+```
+# local.properties
+yfa.apiBaseUrl=https://<your-domain>.ngrok-free.dev
+```
+
+Then install the debug build on the phone:
+
+1. On the phone, enable *Developer options* (tap *Build number* seven times in *About phone*) and turn
+   on *USB debugging*.
+2. Connect it by USB, accept the computer's key, and check that `adb devices` lists it.
+3. `./gradlew :app:installDebug` (again after every change of `local.properties`: the address is fixed
+   when the app is built).
+
+The phone then reaches the server from any network, not only over USB. Debug builds add
+`ngrok-skip-browser-warning` to requests to ngrok domains.
+
 Plain HTTP is allowed only in the debug variant (`src/debug`, with its own network security
 configuration) and only to `localhost`, `127.0.0.1` and `10.0.2.2`; any other address must be `https://`,
 also in a debug build and in the address a debug build lets you enter at run time. Release builds refuse
