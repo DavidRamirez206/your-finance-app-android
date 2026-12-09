@@ -200,4 +200,45 @@ class HomeTest : SharedThingsTest() {
         assertEquals(1_000_000, ratio.paymentsMinor)
         assertEquals(0, java.math.BigDecimal(20).compareTo(ratio.percent))
     }
+
+    @Test
+    fun `BR-STA-007 recurring debt payments are installments and loan interest, never skipped ones or other payments`() = runBlocking {
+        me()
+        val wallet = account("Wallet", balance = 900_000_000)
+        val loan = "cat-loan-interest"
+        db.ledger().upsertCategory(com.yourfinanceapp.app.core.db.CategoryEntity(loan, null, "expense", null, "financial_expenses_loans_interest", "must", "cat_finance_loan_interest"))
+        fun plan(id: String, category: String?, frequency: String = "recurring", plan: String? = null, currency: String = "COP") =
+            PlannedPaymentEntity(id = id, type = "expense", name = id, categoryId = category, accountId = wallet, amountMinor = 1_000, currency = currency, paymentMethod = "cash", paymentDate = "2026-03-05", frequency = frequency, installmentPlanId = plan)
+        db.plans().upsertPayment(plan("p-loan", loan))
+        db.plans().upsertPayment(plan("p-once", loan, frequency = "one_time"))
+        db.plans().upsertPayment(plan("p-none", null))
+        db.plans().upsertPayment(plan("p-card", null, frequency = "one_time", plan = "plan-visa"))
+        db.plans().upsertPayment(plan("p-euro", loan, currency = "EUR"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-loan", "p-loan", "2026-03-05"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-skip", "p-loan", "2026-03-06", state = "skipped"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-once", "p-once", "2026-03-05"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-none", "p-none", "2026-03-05"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-card", "p-card", "2026-03-05", principalMinor = 400, interestMinor = 24))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-euro", "p-euro", "2026-03-05"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-orphan", "p-gone", "2026-03-05"))
+        // The euros have no rate yet: left out until one arrives.
+        assertEquals(listOf("p-loan" to 1_000L, "plan-visa" to 424L), source.debtPayments().map { it.groupId to it.amountMinor })
+    }
+
+    @Test
+    fun `BR-HOM-006 a profile without layout fields keeps the stored layout, and unreadable periods are ignored`() = runBlocking {
+        me()
+        profile("home_cards" to "[\"assets\"]")
+        download()
+        assertEquals(listOf(CardKind.ASSETS), home.view().cards)
+        assertEquals(emptyList(), home.shownAccounts())
+        assertEquals(PeriodOption.LAST_1_YEAR, home.period(CardKind.ASSETS))
+        profile()
+        download()
+        assertEquals(listOf(CardKind.ASSETS), home.view().cards)
+        db.home().upsert(com.yourfinanceapp.app.core.db.HomeLayoutEntity(cards = "assets,weather", periods = "assets=last_5_years,broken,weather=today,cash_flow=forever"))
+        assertEquals(listOf(CardKind.ASSETS), home.view().cards)
+        assertEquals(PeriodOption.LAST_5_YEARS, home.period(CardKind.ASSETS))
+        assertEquals(PeriodOption.THIS_MONTH, home.period(CardKind.CASH_FLOW))
+    }
 }
