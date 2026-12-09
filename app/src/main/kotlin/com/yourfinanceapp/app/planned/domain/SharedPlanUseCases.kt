@@ -5,8 +5,6 @@ import com.yourfinanceapp.app.core.db.PlanMemberEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.OnlineCommands
-import com.yourfinanceapp.app.core.sync.Outbox
-import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.planned.PlanMember
@@ -36,8 +34,6 @@ class SharedPlanUseCases(
     private val db: AppDatabase,
     private val online: OnlineCommands,
     private val planned: PlannedPaymentUseCases,
-    private val outbox: Outbox,
-    private val clock: ServerClock,
 ) {
     /** FR-PLN-009: the owner of a joint account creates the plan with its split. */
     suspend fun create(input: PlannedPaymentInput): SocialAnswer<String> =
@@ -81,20 +77,27 @@ class SharedPlanUseCases(
         return current + departed
     }
 
-    /** FR-PLN-010, DEC-144: the member accepts their share choosing one of their own accounts, and can change it. */
-    suspend fun acceptShare(planId: String, sourceAccountId: String): RuleResult<String> {
-        val plan = db.sharedPlans().plan(planId) ?: return RuleResult.rejected("BR-XCT-008", "not_found")
-        if (sourceAccountId == plan.accountId) return RuleResult.rejected(SharedPlans.SHARE_RULE, "source")
-        db.groups().ownAccount(sourceAccountId) ?: return RuleResult.rejected("BR-XCT-008", "not_found")
-        return guardedSuspend("plans.accept", RuleResult.rejected("BR-XCT-008", "not_saved")) {
+    /**
+     * FR-PLN-010, DEC-144: the member accepts their share choosing one of their own accounts, and can change
+     * it. Both are online writes, never queued (DEC-147); the device keeps the choice once it is accepted.
+     */
+    suspend fun acceptShare(planId: String, sourceAccountId: String): SocialAnswer<String> = guardedSuspend("plans.accept", SocialAnswer.NoConnection) {
+        val plan = db.sharedPlans().plan(planId) ?: return@guardedSuspend SocialAnswer.Refused("BR-XCT-008", "not_found")
+        if (sourceAccountId == plan.accountId) return@guardedSuspend SocialAnswer.Refused(SharedPlans.SHARE_RULE, "source")
+        db.groups().ownAccount(sourceAccountId) ?: return@guardedSuspend SocialAnswer.Refused("BR-XCT-008", "not_found")
+        val payload = buildJsonObject { put("planId", planId); put("sourceAccountId", sourceAccountId) }
+        val answer = online.send("AcceptPlanShare", planId, payload, OnlineCommands.jointAccount(plan.accountId))
+        if (answer is SocialAnswer.Done) {
             val current = db.sharedPlans().settings(planId)
             db.sharedPlans().upsertSettings(
                 PlanMemberEntity(current?.id ?: UUID.randomUUID().toString(), planId, sourceAccountId, current?.categoryId, current?.version ?: 0),
             )
-            outbox.enqueue("AcceptPlanShare", planId, buildJsonObject { put("planId", planId); put("sourceAccountId", sourceAccountId) }, clock.now())
-            RuleResult.ok(planId)
         }
+        done(answer, planId)
     }
+
+    /** DEC-148: the plan passed to the user without a category, which they are asked to choose. */
+    suspend fun needsCategory(planId: String): Boolean = db.sharedPlans().needsCategory(planId)
 
     /**
      * FR-PLN-010, DEC-144: the member's share of [occurrenceId] becomes a transfer from their source account
@@ -116,7 +119,8 @@ class SharedPlanUseCases(
     /** AC-PLN-009-09: the category proposed for paying the plan: the plan's for its owner, the remembered one for another member. */
     suspend fun proposedCategory(planId: String): String? {
         val plan = db.plans().payment(planId) ?: return null
-        return if (plan.ownerId == null) plan.categoryId else db.sharedPlans().settings(planId)?.categoryId
+        val remembered = db.sharedPlans().settings(planId)?.categoryId
+        return if (plan.ownerId == null) plan.categoryId ?: remembered else remembered
     }
 
     /**
@@ -128,7 +132,7 @@ class SharedPlanUseCases(
         val plan = db.sharedPlans().planOf(occurrenceId) ?: return@guardedSuspend SocialAnswer.Refused("BR-XCT-008", "not_found")
         (SharedPlans.checkPayment(db.sharedPlans().state(occurrenceId) == "pending") as? RuleResult.Rejected)?.let { return@guardedSuspend refused(it) }
         val owner = plan.ownerId == null
-        val category = SharedPlans.paymentCategory(owner, plan.categoryId.orEmpty(), categoryId, db.sharedPlans().settings(plan.id)?.categoryId)
+        val category = SharedPlans.paymentCategory(owner, plan.categoryId, categoryId, db.sharedPlans().settings(plan.id)?.categoryId)
         (category as? RuleResult.Rejected)?.let { return@guardedSuspend refused(it) }
         val transactionId = UUID.randomUUID().toString()
         val payload = buildJsonObject {

@@ -144,6 +144,26 @@ class LinkedDebtsTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-DBT-013-05 neither party deletes a movement of a linked debt`() = runBlocking {
+        me("u-luis")
+        val bank = account("Bank", balance = 50_000_000)
+        friend()
+        // His borrowed side and her lent side, each the latest movement of its account.
+        debts.create(DebtInput(id = "d-mine", transactionId = "t-mine", kind = DebtKind.BORROWED, counterpartyId = "cp-luis", accountId = bank, amountMinor = 1_000_000, dueDate = LocalDate.parse("2026-04-30")))
+        link("accepted", lender = "u-ana", borrower = "u-luis", lenderDebt = "d-x", borrowerDebt = "d-mine")
+        download()
+        val before = balance(bank)
+        assertEquals("BR-DBT-012", rule(debts.deleteMovement("t-mine")))
+        assertEquals(before, balance(bank))
+        val wallet = account("Wallet", balance = 50_000_000)
+        debts.create(DebtInput(id = "d-lent", transactionId = "t-lent", kind = DebtKind.LENT, counterpartyId = "cp-luis", accountId = wallet, amountMinor = 1_000_000, dueDate = LocalDate.parse("2026-04-30")))
+        link("accepted", lender = "u-luis", borrower = "u-ana", lenderDebt = "d-lent")
+        download()
+        assertEquals("BR-DBT-012", rule(debts.deleteMovement("t-lent")))
+        assertEquals(1_000_000, db.debts().debt("d-lent")!!.outstandingMinor)
+    }
+
+    @Test
     fun `AC-DBT-012-04 without a connection nothing is repaid`() = runBlocking {
         me("u-luis")
         val bank = account("Bank", balance = 50_000_000)

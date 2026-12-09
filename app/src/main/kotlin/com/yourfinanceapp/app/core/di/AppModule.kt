@@ -352,5 +352,5 @@ object AppModule {
     @Provides
     @Singleton
     fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases, outbox: Outbox, clock: ServerClock): SharedPlanUseCases =
-        SharedPlanUseCases(db, online, planned, outbox, clock)
+        SharedPlanUseCases(db, online, planned)
 }

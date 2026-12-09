@@ -38,6 +38,8 @@ interface SharedPlanDao {
     @Query("select p.* from planned_payment p join occurrence o on o.plannedPaymentId = p.id where o.id = :occurrenceId and p.split is not null")
     suspend fun planOf(occurrenceId: String): PlannedPaymentEntity?
     @Query("select coalesce((select state from occurrence where id = :occurrenceId), '')") suspend fun state(occurrenceId: String): String
+    @Query("select exists (select 1 from planned_payment where id = :id and split is not null and ownerId is null and categoryId is null)")
+    suspend fun needsCategory(id: String): Boolean
     /** AC-PLN-009-08: only the owner is offered changing it. */
     @Query("select exists (select 1 from planned_payment where id = :id and split is not null and ownerId is null)") suspend fun owns(id: String): Boolean
     @Query("select * from share_payment where occurrenceId = :occurrenceId order by userId") suspend fun paid(occurrenceId: String): List<SharePaymentEntity>

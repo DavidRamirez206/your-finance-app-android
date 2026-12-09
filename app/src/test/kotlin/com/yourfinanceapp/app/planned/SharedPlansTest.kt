@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 /** Shared fixed expenses on the device (FR-PLN-009 to FR-PLN-011): what touches the joint account goes online. */
 class SharedPlansTest : SharedThingsTest() {
     private val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions) }
-    private val plans by lazy { SharedPlanUseCases(db, online, planned, Outbox(db.outbox()), clock) }
+    private val plans by lazy { SharedPlanUseCases(db, online, planned) }
 
     private fun refused(answer: SocialAnswer<*>): String = assertIs<SocialAnswer.Refused>(answer, answer.toString()).let { "${it.ruleId} ${it.reason}" }
 
@@ -158,13 +158,15 @@ class SharedPlansTest : SharedThingsTest() {
         anasPlan()
         val bank = account("Bank", balance = 100_000_000)
         val savings = account("Savings")
-        assertEquals("p-rent", ok(plans.acceptShare("p-rent", bank)))
-        assertEquals("p-rent", ok(plans.acceptShare("p-rent", savings)))
+        done(plans.acceptShare("p-rent", bank))
+        done(plans.acceptShare("p-rent", savings))
         assertEquals(savings, db.sharedPlans().settings("p-rent")!!.sourceAccountId)
-        assertEquals(2, outbox().count { it.type == "AcceptPlanShare" })
-        assertEquals("BR-PLN-015 source", detail(plans.acceptShare("p-rent", "a-house")))
-        assertEquals("BR-XCT-008 not_found", detail(plans.acceptShare("p-rent", "a-none")))
-        assertEquals("BR-XCT-008 not_found", detail(plans.acceptShare("p-none", bank)))
+        assertEquals(2, api.types().count { it == "AcceptPlanShare" })
+        assertEquals(OnlineCommands.jointAccount("a-house"), api.sent.last().first)
+        assertTrue(outbox().none { it.type == "AcceptPlanShare" })
+        assertEquals("BR-PLN-015 source", refused(plans.acceptShare("p-rent", "a-house")))
+        assertEquals("BR-XCT-008 not_found", refused(plans.acceptShare("p-rent", "a-none")))
+        assertEquals("BR-XCT-008 not_found", refused(plans.acceptShare("p-none", bank)))
         // The download confirms it.
         feed.row("plan_member", """{"id":"pm-1","plan_id":"p-rent","user_id":"me","source_account_id":"$bank","category_id":null}""")
         download()
@@ -179,8 +181,8 @@ class SharedPlansTest : SharedThingsTest() {
         anasPlan()
         assertEquals(listOf(PlanShare("u-ana", 50_000_000), PlanShare("me", 50_000_000), PlanShare("u-marta", 50_000_000)), plans.shares("p-rent"))
         assertEquals("BR-PLN-015 not_accepted", refused(plans.confirmShare("o-apr")))
-        ok(plans.acceptShare("p-rent", account("Bank", balance = 100_000_000)))
-        db.outbox().deleteAll()
+        done(plans.acceptShare("p-rent", account("Bank", balance = 100_000_000)))
+        api.sent.clear()
         done(plans.confirmShare("o-apr"))
         assertEquals("ConfirmPlanShare", api.types().single())
         assertEquals(OnlineCommands.jointAccount("a-house"), api.sent.single().first)
@@ -274,5 +276,43 @@ class SharedPlansTest : SharedThingsTest() {
         db.sharing().deleteMember("m-account-$house-u-marta")
         db.sharing().deleteMember("m-account-$house-me")
         assertEquals(listOf(PlanShare("me", 150_000_000)), plans.shares("p-rent"))
+    }
+
+    @Test
+    fun `AC-PLN-010-05 without a connection accepting a share saves and queues nothing`() = runBlocking {
+        anasPlan()
+        val bank = account("Bank")
+        isOnline = false
+        assertEquals(SocialAnswer.Offline, plans.acceptShare("p-rent", bank))
+        assertNull(db.sharedPlans().settings("p-rent"))
+        assertTrue(outbox().none { it.type == "AcceptPlanShare" })
+        assertTrue(api.types().none { it == "AcceptPlanShare" })
+        // Back online, it is accepted; changing it offline leaves the choice as it was.
+        isOnline = true
+        done(plans.acceptShare("p-rent", bank))
+        isOnline = false
+        assertEquals(SocialAnswer.Offline, plans.acceptShare("p-rent", account("Savings")))
+        assertEquals(bank, db.sharedPlans().settings("p-rent")!!.sourceAccountId)
+    }
+
+    @Test
+    fun `AC-PLN-009-13 the expense passed to me without a category asks me for one`() = runBlocking {
+        anasPlan()
+        assertFalse(plans.canChange("p-rent"))
+        assertFalse(plans.needsCategory("p-rent"))
+        // AC-PLN-009-12: Ana left; "Rent" is now mine, without a category.
+        feed.row("planned_payment", """{"id":"p-rent","user_id":"me","type":"expense","name":"Rent","category_id":null,"account_id":"a-house","amount_minor":150000000,"currency":"COP",
+            "payment_method":"bank_transfer","frequency":"one_time","payment_date":"2026-04-01","reminder":"same_day","split":"equal","per_person":null,"tag_ids":[]}""")
+        download()
+        assertTrue(plans.canChange("p-rent"))
+        assertTrue(plans.needsCategory("p-rent"))
+        assertNull(plans.proposedCategory("p-rent"))
+        assertEquals("BR-PLN-016 category", refused(plans.pay("o-apr")))
+        done(plans.pay("o-apr", restaurant))
+        assertEquals(restaurant, api.payload().getValue("categoryId").jsonPrimitive.content)
+        // The category I paid it with is proposed again.
+        feed.row("plan_member", """{"id":"pm-1","plan_id":"p-rent","user_id":"me","source_account_id":null,"category_id":"$restaurant"}""")
+        download()
+        assertEquals(restaurant, plans.proposedCategory("p-rent"))
     }
 }
