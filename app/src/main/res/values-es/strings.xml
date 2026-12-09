@@ -202,4 +202,23 @@
     <string name="msg_aut_unavailable">Iniciar sesión necesita conexión. Revísala e inténtalo de nuevo.</string>
     <string name="msg_aut_google_unavailable">Iniciar sesión con Google no está disponible en esta versión de la app.</string>
     <string name="msg_aut_sign_out_loses">Algunos cambios todavía no se han subido. Si cierras sesión ahora, se perderán.</string>
+    <string name="msg_rule_acc_018">Esta cuenta no se puede compartir así. Los préstamos, las hipotecas y las tarjetas de crédito nunca son conjuntas, y una cuenta es conjunta o está compartida con un grupo, no las dos cosas.</string>
+    <string name="msg_rule_acc_019">En una cuenta conjunta no se registran ingresos. Regístralo en tu cuenta y transfiérelo.</string>
+    <string name="msg_rule_acc_020">Una cuenta conjunta solo se cambia con conexión. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="msg_rule_acc_021">Solo quien registró este movimiento puede cambiarlo.</string>
+    <string name="msg_rule_acc_026">Aún tienes pagos planificados con cargo a esta cuenta. Termínalos o pásalos a otra cuenta antes de salir.</string>
+    <string name="msg_rule_grp_001">Un grupo necesita un nombre de 1 a 30 caracteres y un color.</string>
+    <string name="msg_rule_grp_002">Solo puedes adjuntar a un grupo tus propios gastos.</string>
+    <string name="msg_rule_grp_003">No se pudo guardar la división. Cada parte debe ser mayor que 0 y las partes deben sumar el gasto.</string>
+    <string name="msg_grp_split_already">Este gasto ya está dividido.</string>
+    <string name="msg_grp_split_accepted">Alguien ya aceptó su parte, así que la división ya no se puede cancelar.</string>
+    <string name="msg_grp_split_answered">Ya respondiste a esta parte.</string>
+    <string name="msg_grp_split_expense_deleted">El gasto de esta división se eliminó, así que la parte ya no se puede aceptar.</string>
+    <string name="msg_grp_split_payer_account">Quien pagó ya no tiene la cuenta de este gasto, así que la parte no se puede aceptar.</string>
+    <string name="msg_grp_split_not_member">Todas las personas de una división deben ser miembros del grupo.</string>
+    <string name="msg_grp_split_nobody">Elige al menos a otro miembro para dividir el gasto.</string>
+    <string name="msg_rule_shp_001">Una lista necesita un nombre de 1 a 30 caracteres y una de tus monedas. Un producto necesita un nombre de 1 a 50 caracteres.</string>
+    <string name="msg_rule_shp_002">No puedes cambiar esto. Solo el dueño cambia la lista, y solo sus miembros cambian sus productos.</string>
+    <string name="msg_rule_shp_005">El precio debe estar entre 0,00 y 999.999.999,99.</string>
+    <string name="msg_rule_xct_005">Algunos cambios anteriores aún esperan para subirse. Espera un momento, o revísalos, e inténtalo de nuevo.</string>
 </resources>

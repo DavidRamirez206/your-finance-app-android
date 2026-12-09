@@ -84,6 +84,7 @@ class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
  * whatever only this device had is removed.
  */
 class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedApi) {
+    private val shared = SharedChanges(db)
 
     /** True when the device has everything the server had; false when the server could not be reached. */
     suspend fun download(): Boolean {
@@ -140,6 +141,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             // newer server) is skipped and logged, so one row never stops every later download. The database
             // constraints still stop the page, which is then tried again.
             try {
+                // Shared things, and what a group only shows, are kept apart from the ledger.
+                if (shared.apply(change, busy)) continue
                 when (change.table) {
                     "category" -> ledger.upsertCategory(
                         CategoryEntity(
@@ -196,6 +199,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 // Entries of changes still waiting on this device may be numbered above the server's.
                                 lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
                                 version = change.version, syncState = SyncState.SYNCED,
+                                // ADR-0027: a joint account of someone else, used like the user's own.
+                                ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
                             ),
                         )
                     }
@@ -213,6 +218,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 grossAmountMinor = row.number("gross_amount_minor"), installments = row.number("installments")?.toInt() ?: 1,
                                 origin = row.text("origin") ?: "manual", originRef = row.text("origin_ref"), recordedAt = row.instant("recorded_at"), recordedZone = row.text("recorded_zone")!!,
                                 localRate = row.text("local_rate"), deleted = row.flag("deleted"), version = change.version, syncState = SyncState.SYNCED,
+                                // BR-ACC-021, BR-ACC-024: who recorded it in a joint account, and whether its author still exists.
+                                recordedBy = row.text("user_id").takeIf { row.text("access") == "joint" },
+                                authorKnown = !("author_id" in row && row.text("author_id") == null), groupId = row.text("group_id"),
                             ),
                         )
                         ledger.deleteTags(id)
@@ -373,11 +381,15 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
 
     private suspend fun remove(gone: RemoteTombstone, busy: Set<String>) {
         if (gone.id in busy) return
+        shared.remove(gone)
         val ledger = db.ledger()
         when (gone.table) {
             "account" -> {
                 ledger.deleteEntriesOfAccount(gone.id)
                 ledger.deleteAccount(gone.id)
+                // A joint account the user left: what the others recorded in it goes too (BR-ACC-025).
+                ledger.deleteOthersTransactionsOf(gone.id)
+                leftThing("account", gone.id)
             }
             "category" -> ledger.deleteCategory(gone.id)
             // Only after the user deleted all data (FR-SET-009).

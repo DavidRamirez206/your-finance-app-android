@@ -131,6 +131,10 @@ plain HTTP and cannot change the address at run time.
 | `tags.domain` | Tags: create, rename, recolor and delete, listed by name and searched (FR-TAG-001 to FR-TAG-004) |
 | `settings.domain` | Preferences stored in the profile and applied at once (`SettingsUseCases`), the language of the names the app writes (`AppLanguage`), the app lock with a hashed PIN (`DeviceLock`), deleting all data or the profile after signing in again (`AccountDeletion`) |
 | `settings.data` | Secrets encrypted with an Android Keystore key; fingerprint support (ADR-0011) |
+| `shopping.domain` | Shopping lists and their items, totals and each member's contribution (FR-SHP-001 to FR-SHP-007). A list only the user is in works offline through the outbox; a shared list is changed only with a connection (BR-XCT-009) |
+| `groups.domain` | Groups: the group itself, accounts shared with it, expenses attached to it, group budgets with their progress, splits and the activity (FR-GRP-001 to FR-GRP-007, DEC-138). Read from the device database; every change online only, with a check that sends nothing before asking to confirm |
+| `accounts.data`, `accounts.domain` (joint) | Joint accounts (ADR-0027): `JointAccountUseCases.write` runs any change of transactions with all its checks and sends it to `/v1/joint-accounts/{id}/transactions` instead of storing it; the user's own alerts (`PUT /v1/joint-accounts/{id}/alerts`), the membership chat events and each member's contribution |
+| `core.sync` (online) | `OnlineCommands`: commands that need the server are sent at once, after the outbox, and never kept for later; `SharedChanges`: the rows of shared things in the change feed. What a group only shows (`access` = `group`) is stored apart from the user's ledger |
 | `planned.domain` | Planned payments: create, edit, delete, confirm and skip; their occurrences up to the 12-month horizon and those of installment plans, with the same ids the server derives (ADR-0024) |
 
 Every change is checked with the `rules` library and written, in one local transaction, together with
@@ -148,7 +152,7 @@ The Room schema of every version is exported to `app/schemas` and committed.
 - A release build without a migration for its version fails to open the database instead of deleting it.
 
 **Pending before the beta.** No version has been published yet, so the schema still changes without
-migrations (version 13 today). The version of the first build given to beta users becomes the baseline:
+migrations (version 15 today). The version of the first build given to beta users becomes the baseline:
 from then on, every new version ships with a real migration from the previous one and its
 `MigrationTestHelper` test, and the debug-only reset stops being used to cover schema changes.
 

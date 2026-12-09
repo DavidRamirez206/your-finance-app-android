@@ -15,7 +15,9 @@ import java.time.Instant
 /** `POST /v1/commands` over HTTP. */
 class HttpCommandApi(private val api: ApiClient) : CommandApi {
 
-    override suspend fun send(command: OutboxEntity): CommandResult {
+    override suspend fun send(command: OutboxEntity): CommandResult = send(command, COMMANDS)
+
+    override suspend fun send(command: OutboxEntity, path: String): CommandResult {
         val body = buildJsonObject {
             put("commandId", command.commandId)
             put("type", command.type)
@@ -23,7 +25,7 @@ class HttpCommandApi(private val api: ApiClient) : CommandApi {
             put("recordedZone", command.recordedZone)
             put("payload", Json.parseToJsonElement(command.payload))
         }
-        val answer = api.post("/v1/commands", body.toString())
+        val answer = api.post(path, body.toString())
         return when (answer.code) {
             200 -> CommandResult.Accepted
             422 -> try {
@@ -45,5 +47,6 @@ class HttpCommandApi(private val api: ApiClient) : CommandApi {
 
     companion object {
         const val MALFORMED = "malformed_command"
+        const val COMMANDS = "/v1/commands"
     }
 }

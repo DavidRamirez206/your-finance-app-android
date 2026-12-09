@@ -1,0 +1,132 @@
+package com.yourfinanceapp.app.core.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/** Shopping lists and their items (SHP). */
+@Dao
+interface ShoppingDao {
+    @Query("select * from shopping_list order by nameKey, id") fun observeLists(): Flow<List<ShoppingListEntity>>
+    @Query("select * from shopping_list where id = :id") fun observeList(id: String): Flow<ShoppingListEntity?>
+    @Query("select * from shopping_list where id = :id") suspend fun list(id: String): ShoppingListEntity?
+
+    /** FR-SHP-004: in the order they were added. */
+    @Query("select * from shopping_item where listId = :listId order by createdAt, id") fun observeItems(listId: String): Flow<List<ShoppingItemEntity>>
+    @Query("select * from shopping_item where listId = :listId order by createdAt, id") suspend fun items(listId: String): List<ShoppingItemEntity>
+    @Query("select * from shopping_item where id = :id") suspend fun item(id: String): ShoppingItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertList(list: ShoppingListEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertItem(item: ShoppingItemEntity)
+    @Query("delete from shopping_item where id = :id") suspend fun deleteItem(id: String)
+    @Query("delete from shopping_item where listId = :listId") suspend fun deleteItemsOf(listId: String)
+    @Query("delete from shopping_list where id = :id") suspend fun deleteList(id: String)
+}
+
+/** Groups and what they show (GRP). */
+@Dao
+interface GroupDao {
+    @Query("select * from grp order by name collate nocase, id") fun observeGroups(): Flow<List<GroupEntity>>
+    @Query("select * from grp where id = :id") suspend fun group(id: String): GroupEntity?
+    @Query("select count(*) from grp") suspend fun groupCount(): Int
+
+    @Query("select * from grp_shared_account where groupId = :groupId order by id") fun observeShares(groupId: String): Flow<List<GroupSharedAccountEntity>>
+    @Query("select exists (select 1 from grp_shared_account where accountId = :accountId)") suspend fun isShared(accountId: String): Boolean
+    @Query("select * from shared_account where id in (select accountId from grp_shared_account where groupId = :groupId) order by name collate nocase, id")
+    fun observeSharedAccounts(groupId: String): Flow<List<SharedAccountEntity>>
+
+    /** Other members' transactions of one shared account, newest first. */
+    @Query("select * from shared_transaction where not deleted and :accountId in (accountId, sourceAccountId, destinationAccountId) order by recordedAt desc, id")
+    fun observeSharedTransactions(accountId: String): Flow<List<SharedTransactionEntity>>
+
+    /** Other members' expenses attached to the group. */
+    @Query("select * from shared_transaction where not deleted and groupId = :groupId order by recordedAt desc, id")
+    suspend fun attachedByOthers(groupId: String): List<SharedTransactionEntity>
+
+    /** One of the user's own transactions, not deleted. */
+    @Query("select * from `transaction` where id = :id and recordedBy is null and not deleted") suspend fun ownTransaction(id: String): TransactionEntity?
+
+    /** One of the user's own accounts: never a joint account of someone else. */
+    @Query("select * from account where id = :id and ownerId is null") suspend fun ownAccount(id: String): AccountEntity?
+
+    @Query("select * from split_share where id = :id and userId = :userId") suspend fun shareOf(id: String, userId: String): SplitShareEntity?
+    @Query("select * from split where id = :id and userId = :userId") suspend fun splitOf(id: String, userId: String): SplitEntity?
+    @Query("select count(*) from split_share where splitId = :splitId and userId <> :userId and state = 'accepted'") suspend fun acceptedByOthers(splitId: String, userId: String): Int
+
+    /** The user's own expenses attached to the group. */
+    @Query("select * from `transaction` where not deleted and recordedBy is null and groupId = :groupId")
+    suspend fun attachedByMe(groupId: String): List<TransactionEntity>
+
+    @Query("select * from shared_category where id = :id") suspend fun category(id: String): SharedCategoryEntity?
+
+    @Query("select * from grp_budget where groupId = :groupId order by name collate nocase, id") fun observeBudgets(groupId: String): Flow<List<GroupBudgetEntity>>
+    @Query("select * from grp_budget where id = :id") suspend fun budget(id: String): GroupBudgetEntity?
+
+    @Query("select * from split where groupId = :groupId order by id") fun observeSplits(groupId: String): Flow<List<SplitEntity>>
+    @Query("select * from split where id = :id") suspend fun split(id: String): SplitEntity?
+    @Query("select exists (select 1 from split where transactionId = :transactionId)") suspend fun isSplit(transactionId: String): Boolean
+    @Query("select * from split_share where splitId = :splitId order by id") suspend fun shares(splitId: String): List<SplitShareEntity>
+    @Query("select * from split_share where id = :id") suspend fun share(id: String): SplitShareEntity?
+
+    /** FR-GRP-007: newest first. */
+    @Query("select * from grp_activity where groupId = :groupId order by createdAt desc, version desc") fun observeActivity(groupId: String): Flow<List<GroupActivityEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertGroup(group: GroupEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertShare(share: GroupSharedAccountEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertSharedAccount(account: SharedAccountEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertSharedTransaction(transaction: SharedTransactionEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCategory(category: SharedCategoryEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertBudget(budget: GroupBudgetEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertSplit(split: SplitEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertShareOfSplit(share: SplitShareEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertActivity(activity: GroupActivityEntity)
+
+    @Query("delete from grp_shared_account where id = :id") suspend fun deleteShare(id: String)
+    @Query("delete from shared_account where id = :id") suspend fun deleteSharedAccount(id: String)
+    @Query("delete from shared_transaction where id = :id") suspend fun deleteSharedTransaction(id: String)
+    @Query("delete from grp_budget where id = :id") suspend fun deleteBudget(id: String)
+    @Query("delete from split_share where splitId = :splitId") suspend fun deleteSharesOf(splitId: String)
+    @Query("delete from split_share where id = :id") suspend fun deleteShareOfSplit(id: String)
+    @Query("delete from split where id = :id") suspend fun deleteSplit(id: String)
+    @Query("delete from grp_activity where id = :id") suspend fun deleteActivity(id: String)
+
+    // The user left the group, or it was deleted: nothing of it stays on the device.
+    @Query("delete from grp where id = :id") suspend fun deleteGroup(id: String)
+    @Query("delete from grp_shared_account where groupId = :groupId") suspend fun deleteSharesOfGroup(groupId: String)
+    @Query("delete from grp_budget where groupId = :groupId") suspend fun deleteBudgetsOf(groupId: String)
+    @Query("delete from split_share where splitId in (select id from split where groupId = :groupId)") suspend fun deleteSplitSharesOfGroup(groupId: String)
+    @Query("delete from split where groupId = :groupId") suspend fun deleteSplitsOf(groupId: String)
+    @Query("delete from grp_activity where groupId = :groupId") suspend fun deleteActivityOf(groupId: String)
+}
+
+/** Membership chats and the user's alerts on joint accounts (ADR-0027, FR-CHT-003). */
+@Dao
+interface ChatDao {
+    @Query("select * from conversation where thingKind = :kind and thingId = :thingId") suspend fun conversationOf(kind: String, thingId: String): ConversationEntity?
+
+    /** BR-CHT-007: in the server's order. */
+    @Query(
+        "select m.* from chat_message m join conversation c on c.id = m.conversationId " +
+            "where c.thingKind = :kind and c.thingId = :thingId order by m.receivedAt, m.version",
+    )
+    fun observeMessages(kind: String, thingId: String): Flow<List<ChatMessageEntity>>
+
+    /** The transactions of an account, not deleted, in a period (FR-SHR-005). */
+    @Query(
+        "select * from `transaction` where not deleted and :accountId in (accountId, sourceAccountId, destinationAccountId) " +
+            "and recordedAt between :from and :until",
+    )
+    suspend fun movementsOf(accountId: String, from: Long, until: Long): List<TransactionEntity>
+
+    @Query("select * from account_member_setting where accountId = :accountId") fun observeSetting(accountId: String): Flow<AccountMemberSettingEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertConversation(conversation: ConversationEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertMessage(message: ChatMessageEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertSetting(setting: AccountMemberSettingEntity)
+    @Query("delete from chat_message where conversationId in (select id from conversation where thingKind = :kind and thingId = :thingId)")
+    suspend fun deleteMessagesOf(kind: String, thingId: String)
+    @Query("delete from conversation where thingKind = :kind and thingId = :thingId") suspend fun deleteConversationOf(kind: String, thingId: String)
+    @Query("delete from account_member_setting where accountId = :accountId") suspend fun deleteSetting(accountId: String)
+}

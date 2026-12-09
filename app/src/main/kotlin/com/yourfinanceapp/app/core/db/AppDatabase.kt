@@ -14,6 +14,9 @@ import androidx.room.RoomDatabase
         CurrencyEntity::class, ExchangeRateEntity::class, NotificationEntity::class, NotificationPreferenceEntity::class,
         DebtEntity::class, DebtRecordEntity::class, DebtDueDateChangeEntity::class, PreferencesEntity::class, ProfileEntity::class,
         FriendEntity::class, FriendRequestEntity::class, BlockedUserEntity::class, MembershipEntity::class, InvitationEntity::class,
+        ShoppingListEntity::class, ShoppingItemEntity::class, GroupEntity::class, GroupSharedAccountEntity::class, SharedAccountEntity::class,
+        SharedTransactionEntity::class, SharedCategoryEntity::class, GroupBudgetEntity::class, SplitEntity::class, SplitShareEntity::class,
+        GroupActivityEntity::class, ConversationEntity::class, ChatMessageEntity::class, AccountMemberSettingEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -31,9 +34,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
     abstract fun social(): SocialDao
     abstract fun sharing(): SharingDao
+    abstract fun shopping(): ShoppingDao
+    abstract fun groups(): GroupDao
+    abstract fun chat(): ChatDao
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 14
+        const val VERSION = 15
     }
 }

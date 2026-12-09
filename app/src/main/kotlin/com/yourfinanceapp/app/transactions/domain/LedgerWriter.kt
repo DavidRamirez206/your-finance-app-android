@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.transactions.domain
 
 import com.yourfinanceapp.app.core.RuleStop
+import com.yourfinanceapp.app.core.sync.requireWritable
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -25,6 +26,7 @@ class LedgerWriter(private val db: AppDatabase) {
      */
     suspend fun replaceEffects(transactionId: String, recordedAt: Long, old: Map<String, Long>, new: Map<String, Long>) {
         val accounts = (old.keys + new.keys).sorted().associateWith { db.ledger().account(it) ?: throw RuleStop("BR-XCT-008", "the account no longer exists") }
+        db.requireWritable(accounts.keys)
         val balances = accounts.mapValues { (id, account) ->
             val balance = Math.addExact(Math.subtractExact(account.balanceMinor, old[id] ?: 0L), new[id] ?: 0L)
             if (balance != account.balanceMinor) limits(account).checkBalance(balance).orStop()

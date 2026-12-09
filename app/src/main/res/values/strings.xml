@@ -203,4 +203,23 @@
     <string name="msg_aut_unavailable">Signing in needs a connection. Check it and try again.</string>
     <string name="msg_aut_google_unavailable">Signing in with Google is not available in this version of the app.</string>
     <string name="msg_aut_sign_out_loses">Some changes are not uploaded yet. If you sign out now, they will be lost.</string>
+    <string name="msg_rule_acc_018">This account cannot be shared this way. Loans, mortgages and credit cards are never joint, and an account is either joint or shared with a group, not both.</string>
+    <string name="msg_rule_acc_019">Income is not recorded in a joint account. Record it in your own account and transfer it.</string>
+    <string name="msg_rule_acc_020">A joint account is changed only with a connection. Check your connection and try again.</string>
+    <string name="msg_rule_acc_021">Only the person who recorded this transaction can change it.</string>
+    <string name="msg_rule_acc_026">You still have planned payments charged to this account. End them or move them to another account before leaving.</string>
+    <string name="msg_rule_grp_001">A group needs a name of 1 to 30 characters and a color.</string>
+    <string name="msg_rule_grp_002">Only your own expenses can be attached to a group.</string>
+    <string name="msg_rule_grp_003">The split could not be saved. Each share must be greater than 0 and the shares must add up to the expense.</string>
+    <string name="msg_grp_split_already">This expense is already split.</string>
+    <string name="msg_grp_split_accepted">Someone already accepted their share, so the split can no longer be cancelled.</string>
+    <string name="msg_grp_split_answered">You already answered this share.</string>
+    <string name="msg_grp_split_expense_deleted">The expense of this split was deleted, so the share can no longer be accepted.</string>
+    <string name="msg_grp_split_payer_account">The person who paid no longer has the account of this expense, so the share cannot be accepted.</string>
+    <string name="msg_grp_split_not_member">Everyone in a split must be a member of the group.</string>
+    <string name="msg_grp_split_nobody">Choose at least one other member to split the expense with.</string>
+    <string name="msg_rule_shp_001">A list needs a name of 1 to 30 characters and one of your currencies. An item needs a name of 1 to 50 characters.</string>
+    <string name="msg_rule_shp_002">You cannot change this. Only the owner changes the list itself, and only its members change its items.</string>
+    <string name="msg_rule_shp_005">The price must be between 0.00 and 999,999,999.99.</string>
+    <string name="msg_rule_xct_005">Some earlier changes are still waiting to be uploaded. Wait a moment, or review them, and try again.</string>
 </resources>

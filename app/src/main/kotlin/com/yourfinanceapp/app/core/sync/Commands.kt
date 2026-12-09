@@ -21,6 +21,9 @@ sealed interface CommandResult {
 /** Sends one command to `POST /v1/commands`. */
 interface CommandApi {
     suspend fun send(command: OutboxEntity): CommandResult
+
+    /** The same contract at another [path]: the online writes of a joint account (ADR-0027). */
+    suspend fun send(command: OutboxEntity, path: String): CommandResult = send(command)
 }
 
 /** The signed-in user's ID token, or null while nobody is signed in (ADR-0010). */

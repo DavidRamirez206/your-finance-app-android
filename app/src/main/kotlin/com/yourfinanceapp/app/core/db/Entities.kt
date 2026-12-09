@@ -36,6 +36,8 @@ data class AccountEntity(
     val lastSequence: Long = 0,
     val version: Long = 0,
     val syncState: SyncState = SyncState.PENDING,
+    /** The owner of a joint account the user is a member of; null for the user's own accounts (ADR-0027). */
+    val ownerId: String? = null,
 )
 
 @Entity(tableName = "category")
@@ -154,6 +156,12 @@ data class TransactionEntity(
     val noteKey: String? = null,
     /** Order in which this device first stored it: breaks ties of [recordedAt] (BR-TRX-025); kept by the DAO writes. */
     val recordSeq: Long = 0,
+    /** Another member of a joint account who recorded it; null for the user's own transactions (BR-ACC-021). */
+    val recordedBy: String? = null,
+    /** In a joint account, false once its author deleted their data: it reads "Deleted user" (BR-ACC-024). */
+    val authorKnown: Boolean = true,
+    /** The group the expense is attached to (FR-GRP-005). */
+    val groupId: String? = null,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])

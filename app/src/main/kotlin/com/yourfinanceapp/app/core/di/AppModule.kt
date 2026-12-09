@@ -1,6 +1,11 @@
 package com.yourfinanceapp.app.core.di
 
 import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
+import com.yourfinanceapp.app.accounts.data.HttpJointAccountApi
+import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
+import com.yourfinanceapp.app.core.sync.OnlineCommands
+import com.yourfinanceapp.app.groups.domain.GroupUseCases
+import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
 import com.yourfinanceapp.app.sharing.data.HttpSharingApi
 import com.yourfinanceapp.app.sharing.domain.SharingUseCases
 import com.yourfinanceapp.app.social.data.HttpSocialApi
@@ -227,6 +232,26 @@ object AppModule {
     @Provides
     @Singleton
     fun debts(db: AppDatabase, outbox: Outbox, clock: ServerClock): DebtUseCases = DebtUseCases(db, outbox, clock)
+
+    @Provides
+    @Singleton
+    fun onlineCommands(
+        @ApplicationContext context: Context, db: AppDatabase, api: CommandApi, uploader: OutboxUploader, clock: ServerClock, downloader: ChangeDownloader,
+    ): OnlineCommands = OnlineCommands(db, api, uploader, clock, { NetworkState.online(context) }) { downloader.download() }
+
+    @Provides
+    @Singleton
+    fun shopping(@ApplicationContext context: Context, db: AppDatabase, outbox: Outbox, clock: ServerClock): ShoppingUseCases =
+        ShoppingUseCases(db, outbox, clock) { NetworkState.online(context) }
+
+    @Provides
+    @Singleton
+    fun groups(db: AppDatabase, online: OnlineCommands, rates: DeviceRates, clock: ServerClock): GroupUseCases = GroupUseCases(db, online, rates, clock)
+
+    @Provides
+    @Singleton
+    fun jointAccounts(@ApplicationContext context: Context, db: AppDatabase, online: OnlineCommands, api: ApiClient, downloader: ChangeDownloader): JointAccountUseCases =
+        JointAccountUseCases(db, online, HttpJointAccountApi(api), { NetworkState.online(context) }) { downloader.download() }
 
     @Provides
     @Singleton

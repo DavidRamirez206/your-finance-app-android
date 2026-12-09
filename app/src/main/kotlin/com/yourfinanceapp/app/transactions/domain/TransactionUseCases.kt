@@ -8,6 +8,8 @@ import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.rules.ledger.History
 import com.yourfinanceapp.rules.ledger.TransactionActions
 import com.yourfinanceapp.app.core.RuleStop as Rejection
+import com.yourfinanceapp.app.core.sync.requireAuthor
+import com.yourfinanceapp.app.core.sync.requireWritable
 import java.time.ZoneId
 import com.yourfinanceapp.rules.planned.PlannedConfirmation
 import com.yourfinanceapp.app.planned.domain.PlannedSchedules
@@ -152,8 +154,13 @@ class TransactionUseCases(
         return Prepared(draft, accounts, deltas, product)
     }
 
-    private suspend fun stored(id: String): TransactionEntity =
-        db.ledger().transaction(id)?.takeIf { !it.deleted } ?: stop("BR-XCT-008", "the transaction no longer exists")
+    private suspend fun stored(id: String): TransactionEntity {
+        val transaction = db.ledger().transaction(id)?.takeIf { !it.deleted } ?: stop("BR-XCT-008", "the transaction no longer exists")
+        // ADR-0027: in a joint account, only its author changes it, and only online.
+        requireAuthor(transaction)
+        db.requireWritable(listOf(transaction.accountId, transaction.sourceAccountId, transaction.destinationAccountId))
+        return transaction
+    }
 
     /**
      * Transactions created by debts or installments change through those features; those of confirmed

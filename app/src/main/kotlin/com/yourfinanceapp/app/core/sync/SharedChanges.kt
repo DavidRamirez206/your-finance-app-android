@@ -1,0 +1,174 @@
+package com.yourfinanceapp.app.core.sync
+
+import com.yourfinanceapp.app.core.db.AccountMemberSettingEntity
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.ChatMessageEntity
+import com.yourfinanceapp.app.core.db.ConversationEntity
+import com.yourfinanceapp.app.core.db.GroupActivityEntity
+import com.yourfinanceapp.app.core.db.GroupBudgetEntity
+import com.yourfinanceapp.app.core.db.GroupEntity
+import com.yourfinanceapp.app.core.db.GroupSharedAccountEntity
+import com.yourfinanceapp.app.core.db.SharedAccountEntity
+import com.yourfinanceapp.app.core.db.SharedCategoryEntity
+import com.yourfinanceapp.app.core.db.SharedTransactionEntity
+import com.yourfinanceapp.app.core.db.ShoppingItemEntity
+import com.yourfinanceapp.app.core.db.ShoppingListEntity
+import com.yourfinanceapp.app.core.db.SplitEntity
+import com.yourfinanceapp.app.core.db.SplitShareEntity
+import com.yourfinanceapp.rules.text.TextKey
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.OffsetDateTime
+
+/**
+ * The rows of shared things in the change feed: shopping lists, groups and what they show, membership
+ * chats and the user's alerts on joint accounts (SHP, GRP, ADR-0027). An account or a transaction of
+ * another person that only a group shows (`access` = `group`) is kept apart from the user's ledger, so it
+ * never counts in their totals (FR-GRP-004).
+ */
+class SharedChanges(private val db: AppDatabase) {
+
+    /** True when the row was one of these and is stored; false leaves it to the ledger. */
+    suspend fun apply(change: RemoteChange, busy: Set<String>): Boolean {
+        val row = change.row
+        val version = change.version
+        // A list or an item with a change of its own still waiting stays as the user has it (ADR-0002).
+        if (change.table in QUEUED && row.text("id") in busy) return true
+        when (change.table) {
+            "shopping_list" -> db.shopping().upsertList(
+                ShoppingListEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("description"), row.text("currency")!!.trim(), version),
+            )
+            "shopping_item" -> db.shopping().upsertItem(
+                ShoppingItemEntity(
+                    row.text("id")!!, row.text("list_id")!!, row.text("name")!!, row.number("price_minor")!!, row.flag("bought"), row.text("created_by"),
+                    row.instant("created_at"), version,
+                ),
+            )
+            "grp" -> db.groups().upsertGroup(GroupEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, row.text("color")!!, version))
+            "grp_shared_account" -> db.groups().upsertShare(
+                GroupSharedAccountEntity(row.text("id")!!, row.text("group_id")!!, row.text("user_id")!!, row.text("account_id")!!, version),
+            )
+            "grp_budget" -> db.groups().upsertBudget(
+                GroupBudgetEntity(
+                    id = row.text("id")!!, groupId = row.text("group_id")!!, createdBy = row.text("created_by"), name = row.text("name")!!,
+                    description = row.text("description"), period = row.text("period")!!, startDate = row.text("start_date"), endDate = row.text("end_date"),
+                    amountMinor = row.number("amount_minor")!!, currency = row.text("currency")!!.trim(), tendencyAlert = row.flag("tendency_alert"),
+                    exceededAlert = row.flag("exceeded_alert"), monthStartDay = row.number("month_start_day")!!.toInt(), timeZone = row.text("time_zone")!!,
+                    version = version,
+                ),
+            )
+            "split" -> db.groups().upsertSplit(
+                SplitEntity(row.text("id")!!, row.text("user_id")!!, row.text("group_id")!!, row.text("transaction_id")!!, row.text("mode")!!, version),
+            )
+            "split_share" -> db.groups().upsertShareOfSplit(
+                SplitShareEntity(row.text("id")!!, row.text("split_id")!!, row.text("user_id")!!, row.number("amount_minor")!!, row.text("state")!!, version),
+            )
+            "grp_activity" -> db.groups().upsertActivity(
+                GroupActivityEntity(row.text("id")!!, row.text("group_id")!!, row.text("actor_id"), row.text("kind")!!, row.text("target_id"), row.instant("created_at"), version),
+            )
+            "conversation" -> db.chat().upsertConversation(
+                ConversationEntity(row.text("id")!!, row.text("kind")!!, row.text("thing_kind"), row.text("thing_id"), version),
+            )
+            "chat_message" -> db.chat().upsertMessage(
+                ChatMessageEntity(
+                    id = row.text("id")!!, conversationId = row.text("conversation_id")!!, authorId = row.text("author_id"), authorName = row.text("author_name"),
+                    kind = row.text("kind")!!, body = row.text("body"), event = row.text("event"), amountMinor = row.number("amount_minor"),
+                    currency = row.text("currency")?.trim(), receivedAt = row.instant("received_at"), version = version,
+                ),
+            )
+            "account_member_setting" -> db.chat().upsertSetting(
+                AccountMemberSettingEntity(
+                    row.text("account_id")!!, row.flag("min_alert_enabled"), row.number("min_alert_threshold_minor"), row.flag("max_alert_enabled"),
+                    row.number("max_alert_threshold_minor"), version,
+                ),
+            )
+            "account" -> {
+                if (row.text("access") != GROUP) return false
+                db.groups().upsertSharedAccount(
+                    SharedAccountEntity(
+                        row.text("id")!!, row.text("user_id")!!, row.text("name")!!, row.text("type")!!, row.text("currency")!!.trim(), row.text("color")!!,
+                        row.number("balance_minor")!!, version,
+                    ),
+                )
+            }
+            "transaction" -> {
+                category(row)
+                if (row.text("access") != GROUP) return false
+                db.groups().upsertSharedTransaction(
+                    SharedTransactionEntity(
+                        id = row.text("id")!!, userId = row.text("user_id")!!, type = row.text("type")!!, amountMinor = row.number("amount_minor")!!,
+                        currency = row.text("currency")!!.trim(), accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
+                        destinationAccountId = row.text("destination_account_id"), categoryId = row.text("category_id"), note = row.text("note"),
+                        groupId = row.text("group_id"), recordedAt = row.instant("recorded_at"), deleted = row.flag("deleted"), version = version,
+                    ),
+                )
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** BR-ACC-021, BR-GRP-002: another person's transaction brings its category, read only. */
+    private suspend fun category(row: JsonObject) {
+        val category = row.obj("category") ?: return
+        db.groups().upsertCategory(
+            SharedCategoryEntity(category.text("id")!!, category.text("type"), category.text("name"), category.text("default_key"), category.text("icon")),
+        )
+    }
+
+    /** What goes with a row the server deleted, or that the user no longer sees. */
+    suspend fun remove(gone: RemoteTombstone) {
+        val id = gone.id
+        when (gone.table) {
+            "shopping_list" -> {
+                db.shopping().deleteItemsOf(id)
+                db.shopping().deleteList(id)
+                leftChat("list", id)
+            }
+            "shopping_item" -> db.shopping().deleteItem(id)
+            // The user left the group, or it was deleted: nothing of it stays (BR-GRP-005).
+            "grp" -> {
+                db.groups().deleteSplitSharesOfGroup(id)
+                db.groups().deleteSplitsOf(id)
+                db.groups().deleteBudgetsOf(id)
+                db.groups().deleteActivityOf(id)
+                db.groups().deleteSharesOfGroup(id)
+                db.groups().deleteGroup(id)
+                leftChat("group", id)
+            }
+            "grp_shared_account" -> db.groups().deleteShare(id)
+            "grp_budget" -> db.groups().deleteBudget(id)
+            "split" -> {
+                db.groups().deleteSharesOf(id)
+                db.groups().deleteSplit(id)
+            }
+            "split_share" -> db.groups().deleteShareOfSplit(id)
+            "grp_activity" -> db.groups().deleteActivity(id)
+            // An account no longer shown by a group, or a joint account the user left.
+            "account" -> {
+                db.groups().deleteSharedAccount(id)
+                db.chat().deleteSetting(id)
+                leftChat("account", id)
+            }
+            "transaction" -> db.groups().deleteSharedTransaction(id)
+        }
+    }
+
+    private suspend fun leftChat(kind: String, thingId: String) {
+        db.chat().deleteMessagesOf(kind, thingId)
+        db.chat().deleteConversationOf(kind, thingId)
+    }
+
+    private fun JsonObject.text(key: String): String? = this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+    private fun JsonObject.number(key: String): Long? = text(key)?.toLong()
+    private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
+    private fun JsonObject.obj(key: String): JsonObject? = this[key]?.takeIf { it !is JsonNull }?.jsonObject
+    private fun JsonObject.instant(key: String): Long = OffsetDateTime.parse(text(key)!!).toInstant().toEpochMilli()
+
+    private companion object {
+        const val GROUP = "group"
+        val QUEUED = setOf("shopping_list", "shopping_item")
+    }
+}

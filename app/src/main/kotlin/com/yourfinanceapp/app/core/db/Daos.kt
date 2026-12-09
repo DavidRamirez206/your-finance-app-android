@@ -16,6 +16,10 @@ interface LedgerDao {
     @Update suspend fun updateAccount(account: AccountEntity)
 
     @Query("delete from account where id = :id") suspend fun deleteAccount(id: String)
+
+    /** Other members' transactions of a joint account the user left. */
+    @Query("delete from `transaction` where recordedBy is not null and :accountId in (accountId, sourceAccountId, destinationAccountId)")
+    suspend fun deleteOthersTransactionsOf(accountId: String)
     @Query("select * from account where id = :id") suspend fun account(id: String): AccountEntity?
     @Query("select * from account order by nameKey") fun observeAccounts(): Flow<List<AccountEntity>>
     @Query("select count(*) from account where nameKey = :nameKey and id <> :exceptId") suspend fun accountsNamed(nameKey: String, exceptId: String): Int
@@ -249,6 +253,9 @@ interface CounterpartyDao {
 @Dao
 interface ProfileDao {
     @Query("select * from profile where id = 0") suspend fun get(): ProfileEntity?
+
+    /** The signed-in user's id; empty until the profile is downloaded. */
+    @Query("select coalesce((select userId from profile where id = 0), '')") suspend fun myId(): String
     @Query("select * from profile where id = 0") fun observe(): Flow<ProfileEntity?>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(profile: ProfileEntity)
 }
@@ -308,6 +315,10 @@ interface SharingDao {
 
     @Query("select exists (select 1 from invitation where kind = :kind and thingId = :thingId and inviteeId = :userId and state = 'pending')")
     suspend fun isInvited(kind: String, thingId: String, userId: String): Boolean
+
+    /** BR-ACC-025: someone besides the owner is a member. */
+    @Query("select exists (select 1 from membership where kind = 'account' and thingId = :accountId and role = 'member')")
+    suspend fun isJoint(accountId: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertMember(member: MembershipEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertInvitation(invitation: InvitationEntity)
