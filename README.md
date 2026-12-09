@@ -225,7 +225,6 @@ by hand on a phone (see the manual tests above) until tests with a Firebase proj
 | `FirebaseIdentity` | `auth/FirebaseIdentity.kt` | Firebase Authentication: tokens, sign-in, sign-up, password changes |
 | `PushService` | `notifications/push/PushDelivery.kt` | Entry point of Firebase Cloud Messaging; passes each push and token to `PushHandler` |
 | `FirebasePushIdentity` | `notifications/push/PushDelivery.kt` | Reads the Firebase Cloud Messaging token and the signed-in Firebase account |
-| `DebugActivity` | `src/debug/.../DebugActivity.kt` | Debug builds only (source set `debug`, never in a release build): a page to try the data layer by hand before the screens phase |
 
 ### Code coverage of the earlier stages
 
@@ -254,7 +253,5 @@ The HTML report adds a column with the percentage of covered lines next to the l
 |---|---|---|
 | `FirebaseIdentity` | `auth/FirebaseIdentity.kt` | Firebase Authentication: tokens, sign-in, sign-up, password changes |
 | `FirebasePushIdentity`, `PushService` | `notifications/push/PushDelivery.kt` | Firebase Cloud Messaging token and incoming messages |
-| `AndroidLocalPush`, `ResourceUnsyncedTexts`, `PreferencesDeviceMemo` | `notifications/push/PushDelivery.kt` | System notifications and preferences, shown on a phone |
-| `DebugActivity` | `DebugActivity.kt` | Debug-only page to try the data layer by hand before the screens phase |
 | `KeystoreSecretStore`, `DatabaseKey` | `settings/data/`, `core/db/` | Android Keystore, absent from the JVM |
 

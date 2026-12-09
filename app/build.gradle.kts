@@ -189,6 +189,8 @@ fun JacocoReport.coverageOf(instrumented: Boolean) {
         "**/*_Impl*.*", "**/*Dao_Impl*.*", "**/Hilt_*.*", "**/*_HiltModules*.*", "**/*_Factory*.*",
         "**/*_MembersInjector*.*", "**/*_Provide*Factory*.*", "**/dagger/**", "**/hilt_aggregated_deps/**",
         "**/*ComposableSingletons*.*", "**/*\$\$serializer*.*",
+        // Debug builds only (source set `debug`): a page to try the data layer by hand, never shipped.
+        "**/DebugActivity*.*",
     )
     classDirectories.setFrom(
         fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) { exclude(generated) },
