@@ -2,6 +2,10 @@ package com.yourfinanceapp.app.core.sync
 
 import com.yourfinanceapp.app.core.db.AccountMemberSettingEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.BudgetEntity
+import com.yourfinanceapp.app.core.db.BudgetScopeEntity
+import com.yourfinanceapp.app.core.db.GoalAccountEntity
+import com.yourfinanceapp.app.core.db.GoalEntity
 import com.yourfinanceapp.app.core.db.ChatMessageEntity
 import com.yourfinanceapp.app.core.db.ConversationEntity
 import com.yourfinanceapp.app.core.db.GroupActivityEntity
@@ -16,6 +20,7 @@ import com.yourfinanceapp.app.core.db.ShoppingListEntity
 import com.yourfinanceapp.app.core.db.SplitEntity
 import com.yourfinanceapp.app.core.db.SplitShareEntity
 import com.yourfinanceapp.rules.text.TextKey
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -84,6 +89,31 @@ class SharedChanges(private val db: AppDatabase) {
                     row.number("max_alert_threshold_minor"), version,
                 ),
             )
+            "goal" -> {
+                val id = row.text("id")!!
+                db.planning().upsertGoal(
+                    GoalEntity(
+                        id, row.text("name")!!, row.text("description"), row.number("target_minor")!!, row.text("currency")!!.trim(), row.number("manual_saved_minor")!!,
+                        row.text("desired_date")!!, row.text("color")!!, row.text("icon")!!, version,
+                    ),
+                )
+                db.planning().unlinkAccounts(id)
+                db.planning().linkAccounts(row.ids("account_ids").map { GoalAccountEntity(id, it) })
+            }
+            "budget" -> {
+                val id = row.text("id")!!
+                db.planning().upsertBudget(
+                    BudgetEntity(
+                        id, row.text("name")!!, row.text("description"), row.text("period")!!, row.text("start_date"), row.text("end_date"),
+                        row.number("amount_minor")!!, row.text("currency")!!.trim(), row.flag("tendency_alert"), row.flag("exceeded_alert"), version,
+                    ),
+                )
+                db.planning().clearScope(id)
+                db.planning().addScope(
+                    row.ids("category_ids").map { BudgetScopeEntity(id, "category", it) } + row.ids("account_ids").map { BudgetScopeEntity(id, "account", it) } +
+                        row.ids("tag_ids").map { BudgetScopeEntity(id, "tag", it) },
+                )
+            }
             "account" -> {
                 if (row.text("access") != GROUP) return false
                 db.groups().upsertSharedAccount(
@@ -149,10 +179,19 @@ class SharedChanges(private val db: AppDatabase) {
             // An account no longer shown by a group, or a joint account the user left.
             "account" -> {
                 db.groups().deleteSharedAccount(id)
+                db.planning().unlinkAccount(id)
                 db.chat().deleteSetting(id)
                 leftChat("account", id)
             }
             "transaction" -> db.groups().deleteSharedTransaction(id)
+            "goal" -> {
+                db.planning().unlinkAccounts(id)
+                db.planning().deleteGoal(id)
+            }
+            "budget" -> {
+                db.planning().clearScope(id)
+                db.planning().deleteBudget(id)
+            }
         }
     }
 
@@ -164,11 +203,12 @@ class SharedChanges(private val db: AppDatabase) {
     private fun JsonObject.text(key: String): String? = this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
     private fun JsonObject.number(key: String): Long? = text(key)?.toLong()
     private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
+    private fun JsonObject.ids(key: String): List<String> = (this[key] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
     private fun JsonObject.obj(key: String): JsonObject? = this[key]?.takeIf { it !is JsonNull }?.jsonObject
     private fun JsonObject.instant(key: String): Long = OffsetDateTime.parse(text(key)!!).toInstant().toEpochMilli()
 
     private companion object {
         const val GROUP = "group"
-        val QUEUED = setOf("shopping_list", "shopping_item")
+        val QUEUED = setOf("shopping_list", "shopping_item", "goal", "budget")
     }
 }

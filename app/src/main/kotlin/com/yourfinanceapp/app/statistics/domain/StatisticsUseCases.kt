@@ -1,0 +1,132 @@
+package com.yourfinanceapp.app.statistics.domain
+
+import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.statistics.Balances
+import com.yourfinanceapp.rules.statistics.CashFlow
+import com.yourfinanceapp.rules.statistics.Comparison
+import com.yourfinanceapp.rules.statistics.ComparisonPeriods
+import com.yourfinanceapp.rules.statistics.Credit
+import com.yourfinanceapp.rules.statistics.CurrencyBalance
+import com.yourfinanceapp.rules.statistics.Flows
+import com.yourfinanceapp.rules.statistics.Forecast
+import com.yourfinanceapp.rules.statistics.Gauge
+import com.yourfinanceapp.rules.statistics.Gauges
+import com.yourfinanceapp.rules.statistics.IncomeExpenseLedger
+import com.yourfinanceapp.rules.statistics.KeyAmount
+import com.yourfinanceapp.rules.statistics.MoneyFlowTable
+import com.yourfinanceapp.rules.statistics.Nature
+import com.yourfinanceapp.rules.statistics.NetWorth
+import com.yourfinanceapp.rules.statistics.Outlook
+import com.yourfinanceapp.rules.statistics.TimelineEntry
+import com.yourfinanceapp.rules.statistics.Utilization
+import com.yourfinanceapp.rules.time.Period
+import com.yourfinanceapp.rules.time.PeriodOption
+import java.time.temporal.ChronoUnit
+
+/**
+ * Statistics on the device (FR-STA-004 to FR-STA-023): each card is computed by the shared rules from what
+ * the device holds, with or without a connection. Spending, cash flow and the tables count only the
+ * user's own transactions (BR-ACC-023); balances count the user's accounts and the joint accounts they
+ * are in, never what a group only shows.
+ */
+class StatisticsUseCases(private val source: StatisticsSource) {
+    /** FR-STA-023: the dates a period option covers today. */
+    suspend fun period(option: PeriodOption): Period = option.resolve(source.today(), source.calculator())
+
+    /** FR-STA-012: the period, the one before it and the same one last year. */
+    suspend fun comparison(option: PeriodOption): ComparisonPeriods = Comparison.periods(option, source.today(), source.calculator())
+
+    // ---- balance ----
+
+    /** FR-STA-004: the overall balance in the local currency. */
+    suspend fun overallBalance(): Long = Balances.overallMinor(source.accounts())
+
+    /** FR-STA-005. */
+    suspend fun balanceByAccount(): List<KeyAmount> = Balances.byAccount(source.accounts())
+
+    /** FR-STA-006. */
+    suspend fun balanceByCurrency(): List<CurrencyBalance> = Balances.byCurrency(source.accounts())
+
+    /** FR-STA-021: assets, liabilities and net worth, with what the user lent and borrowed. */
+    suspend fun netWorth(): NetWorth = source.debts().let { Balances.netWorth(source.accounts(), it.lentMinor, it.borrowedMinor) }
+
+    // ---- cash flow and spending ----
+
+    /** FR-STA-010. */
+    suspend fun cashFlow(option: PeriodOption): CashFlow = Flows.cashFlow(source.transactions(), period(option))
+
+    /** FR-STA-011: the cash flow of each part of the period. */
+    suspend fun cashFlowTrend(option: PeriodOption): List<Pair<Period, CashFlow>> = Flows.trend(source.transactions(), period(option), source.calculator())
+
+    /** FR-STA-013. */
+    suspend fun expensesByCategory(option: PeriodOption): List<KeyAmount> = Flows.expensesByCategory(source.transactions(), period(option))
+
+    suspend fun expensesByTag(option: PeriodOption): List<KeyAmount> = Flows.expensesByTag(source.transactions(), period(option))
+
+    /** FR-STA-014. */
+    suspend fun expensesByNature(option: PeriodOption): Map<Nature, Long> = Flows.expensesByNature(source.transactions(), period(option))
+
+    /** FR-STA-019. */
+    suspend fun moneyFlowTable(option: PeriodOption): MoneyFlowTable = Flows.moneyFlowTable(source.transactions(), period(option))
+
+    /** FR-STA-020. */
+    suspend fun ledger(option: PeriodOption): IncomeExpenseLedger = Flows.ledger(source.transactions(), period(option))
+
+    // ---- outlook ----
+
+    /** FR-STA-007. */
+    suspend fun plannedByCategory(option: PeriodOption): List<KeyAmount> = Outlook.plannedByCategory(source.occurrences(), period(option))
+
+    /** FR-STA-008. */
+    suspend fun plannedTimeline(option: PeriodOption): List<TimelineEntry> = Outlook.timeline(source.occurrences(), period(option))
+
+    /**
+     * FR-STA-009, BR-STA-005: where the balance will be at the end of the period: what is planned, plus what
+     * is expected from the averages of up to three complete months; without a complete month there is no estimate.
+     */
+    suspend fun forecast(option: PeriodOption): Forecast {
+        val period = period(option)
+        val transactions = source.transactions()
+        val occurrences = source.occurrences()
+        val months = Flows.completeMonths(source.today(), source.calculator(), transactions.minOfOrNull { it.date } ?: source.today())
+        return Outlook.forecast(
+            Balances.liquidMinor(source.accounts()),
+            Outlook.plannedTotalMinor(occurrences, period, TransactionType.EXPENSE),
+            Outlook.plannedTotalMinor(occurrences, period, TransactionType.INCOME),
+            Flows.averageMonthly(transactions, months, TransactionType.EXPENSE, excludePlanned = true),
+            Flows.averageMonthly(transactions, months, TransactionType.INCOME, excludePlanned = true),
+            ChronoUnit.DAYS.between(period.start, period.end).toInt() + 1,
+        )
+    }
+
+    // ---- credit ----
+
+    /** FR-STA-015: what the credit cards owe of their limits; null without a card. */
+    suspend fun creditUtilization(): Utilization? = Credit.utilization(source.accounts())
+
+    // ---- gauges ----
+
+    /**
+     * FR-STA-022: the gauges the device can compute from its own data: balance, cash flow of the month,
+     * outlook of the next 30 days, credit and receivables. One without enough data is not available.
+     */
+    suspend fun gauges(): List<Gauge> {
+        val today = source.today()
+        val calculator = source.calculator()
+        val accounts = source.accounts()
+        val transactions = source.transactions()
+        val occurrences = source.occurrences()
+        val liquid = Balances.liquidMinor(accounts)
+        val months = Flows.completeMonths(today, calculator, transactions.minOfOrNull { it.date } ?: today)
+        val month = Flows.cashFlow(transactions, PeriodOption.THIS_MONTH.resolve(today, calculator))
+        val next = PeriodOption.NEXT_30_DAYS.resolve(today, calculator)
+        val debts = source.debts()
+        return listOf(
+            Gauges.balance(liquid, Flows.averageMonthly(transactions, months, TransactionType.EXPENSE)),
+            Gauges.cashFlow(month.incomeMinor, month.expensesMinor),
+            Gauges.outlook(liquid, Outlook.plannedTotalMinor(occurrences, next, TransactionType.INCOME), Outlook.plannedTotalMinor(occurrences, next, TransactionType.EXPENSE)),
+            Gauges.credit(Credit.utilization(accounts)?.percent),
+            Gauges.receivables(debts.overdueLentMinor, debts.lentMinor),
+        )
+    }
+}

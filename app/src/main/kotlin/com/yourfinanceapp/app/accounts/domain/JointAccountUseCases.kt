@@ -7,12 +7,10 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.ChatMessageEntity
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.OnlineCommands
+import com.yourfinanceapp.app.sharing.domain.MemberContributions
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.rules.RuleResult
-import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.notification.BalanceAlerts
-import com.yourfinanceapp.rules.sharing.Contributions
-import com.yourfinanceapp.rules.sharing.JointMovement
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -47,18 +45,8 @@ class JointAccountUseCases(
      * milliseconds, inclusive): transfers in minus the outflows they recorded. The key is the member's
      * user id; null stands for "Deleted user".
      */
-    suspend fun contributions(accountId: String, from: Long, until: Long): Map<String?, Long> = guardedSuspend("joint.contributions", emptyMap()) {
-        val me = db.profile().myId()
-        Contributions.jointAccount(
-            db.chat().movementsOf(accountId, from, until).map {
-                JointMovement(
-                    authorId = if (it.authorKnown) it.recordedBy ?: me else null, type = TransactionType.fromCode(it.type),
-                    intoAccount = it.destinationAccountId == accountId || (it.accountId == accountId && it.type == TransactionType.INCOME.code),
-                    amountMinor = if (it.destinationAccountId == accountId) it.destinationAmountMinor ?: it.amountMinor else it.amountMinor,
-                )
-            },
-        )
-    }
+    suspend fun contributions(accountId: String, from: Long, until: Long): Map<String?, Long> =
+        guardedSuspend("joint.contributions", emptyMap()) { MemberContributions(db).ofAccount(accountId, from, until) }
 
     /** FR-ACC-020: the alerts of a member who is not the owner; the owner's are the account's own. */
     fun observeAlerts(accountId: String): Flow<AccountMemberSettingEntity?> = db.chat().observeSetting(accountId)

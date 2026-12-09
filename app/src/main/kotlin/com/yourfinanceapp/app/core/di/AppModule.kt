@@ -6,6 +6,10 @@ import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
 import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.groups.domain.GroupUseCases
 import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
+import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
+import com.yourfinanceapp.app.goals.domain.GoalUseCases
+import com.yourfinanceapp.app.statistics.domain.StatisticsSource
+import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.sharing.data.HttpSharingApi
 import com.yourfinanceapp.app.sharing.domain.SharingUseCases
 import com.yourfinanceapp.app.social.data.HttpSocialApi
@@ -232,6 +236,23 @@ object AppModule {
     @Provides
     @Singleton
     fun debts(db: AppDatabase, outbox: Outbox, clock: ServerClock): DebtUseCases = DebtUseCases(db, outbox, clock)
+
+    @Provides
+    @Singleton
+    fun statisticsSource(db: AppDatabase, rates: DeviceRates, clock: ServerClock): StatisticsSource = StatisticsSource(db, rates, clock)
+
+    @Provides
+    @Singleton
+    fun statistics(source: StatisticsSource): StatisticsUseCases = StatisticsUseCases(source)
+
+    @Provides
+    @Singleton
+    fun goals(db: AppDatabase, outbox: Outbox, clock: ServerClock, rates: DeviceRates): GoalUseCases = GoalUseCases(db, outbox, clock, rates)
+
+    @Provides
+    @Singleton
+    fun budgets(db: AppDatabase, outbox: Outbox, clock: ServerClock, rates: DeviceRates, source: StatisticsSource): BudgetUseCases =
+        BudgetUseCases(db, outbox, clock, rates, source)
 
     @Provides
     @Singleton

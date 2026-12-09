@@ -131,6 +131,10 @@ plain HTTP and cannot change the address at run time.
 | `tags.domain` | Tags: create, rename, recolor and delete, listed by name and searched (FR-TAG-001 to FR-TAG-004) |
 | `settings.domain` | Preferences stored in the profile and applied at once (`SettingsUseCases`), the language of the names the app writes (`AppLanguage`), the app lock with a hashed PIN (`DeviceLock`), deleting all data or the profile after signing in again (`AccountDeletion`) |
 | `settings.data` | Secrets encrypted with an Android Keystore key; fingerprint support (ADR-0011) |
+| `goals.domain` | Goals: create, edit and delete offline, with their linked savings accounts; progress from the linked balances at the latest rate (FR-GOL-001 to FR-GOL-005). The server notifies when a goal is reached |
+| `budgets.domain` | Budgets: create, edit and delete offline, with their scope; progress and projection of the current period from the user's own transactions, exceeded budgets first (FR-BUD-001 to FR-BUD-005). The server sends the alerts |
+| `statistics.domain` | `StatisticsSource`, what statistics and budgets read from the device: the user's own transactions (never what others recorded in a joint account, BR-ACC-023), the accounts that count, planned occurrences and debts; `StatisticsUseCases`, each card computed by the shared rules (FR-STA-004 to FR-STA-023) |
+| `sharing.domain` (contributions) | `MemberContributions`: what each member put into anything that lives on a joint account (BR-SHR-007), reused by joint accounts and ready for shared goals, shared fixed expenses and linked debts |
 | `shopping.domain` | Shopping lists and their items, totals and each member's contribution (FR-SHP-001 to FR-SHP-007). A list only the user is in works offline through the outbox; a shared list is changed only with a connection (BR-XCT-009) |
 | `groups.domain` | Groups: the group itself, accounts shared with it, expenses attached to it, group budgets with their progress, splits and the activity (FR-GRP-001 to FR-GRP-007, DEC-138). Read from the device database; every change online only, with a check that sends nothing before asking to confirm |
 | `accounts.data`, `accounts.domain` (joint) | Joint accounts (ADR-0027): `JointAccountUseCases.write` runs any change of transactions with all its checks and sends it to `/v1/joint-accounts/{id}/transactions` instead of storing it; the user's own alerts (`PUT /v1/joint-accounts/{id}/alerts`), the membership chat events and each member's contribution |
@@ -152,7 +156,7 @@ The Room schema of every version is exported to `app/schemas` and committed.
 - A release build without a migration for its version fails to open the database instead of deleting it.
 
 **Pending before the beta.** No version has been published yet, so the schema still changes without
-migrations (version 15 today). The version of the first build given to beta users becomes the baseline:
+migrations (version 16 today). The version of the first build given to beta users becomes the baseline:
 from then on, every new version ships with a real migration from the previous one and its
 `MigrationTestHelper` test, and the debug-only reset stops being used to cover schema changes.
 
