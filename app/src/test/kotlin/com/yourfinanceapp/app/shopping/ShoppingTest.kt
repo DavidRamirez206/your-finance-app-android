@@ -72,6 +72,15 @@ class ShoppingTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-SHP-003-04 declining the confirmation of an edit changes nothing`() = runBlocking {
+        me()
+        val id = list()
+        ok(shopping.checkUpdate(id, "Dinner", "New", "COP"))
+        assertEquals("Party" to "For Saturday", shopping.observeList(id).first()!!.let { it.name to it.description })
+        assertEquals(listOf("CreateShoppingList"), types())
+    }
+
+    @Test
     fun `AC-SHP-002-01 items are added, changed, checked off and removed`() = runBlocking {
         me()
         val id = list()
