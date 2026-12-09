@@ -164,4 +164,14 @@ class StreaksTest : DatabaseTest() {
         assertTrue(com.yourfinanceapp.app.core.di.AppModule.streaks(context, api) is StreakUseCases)
         server.shutdown()
     }
+
+    @Test
+    fun `AC-STK-001-04 an opening without a connection, left before it came, does not count`() = runBlocking {
+        online = false
+        reporter.foreground()
+        reporter.background()
+        online = true
+        reporter.connected()
+        assertEquals(0, api.opened)
+    }
 }
