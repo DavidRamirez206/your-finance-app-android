@@ -13,6 +13,7 @@ The full license texts are in `licenses/`.
 
 | Asset | Source | License |
 |---|---|---|
+| Neutral icons (239 keys, `res/drawable/<key>.xml`) | Tabler Icons 3.56.0, https://tabler.io/icons | MIT (`licenses/tabler-icons-MIT.txt`) |
 
 ## Sounds
 
