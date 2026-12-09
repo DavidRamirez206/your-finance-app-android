@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.chat.data
 
+import com.yourfinanceapp.rules.chat.ChatMessages
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.TokenSource
 import kotlin.random.Random
@@ -30,7 +31,7 @@ object ReconnectDelay {
 
 /**
  * The chat socket (ADR-0028, DEC-118): open while a chat is on screen, one connection for every kind of
- * chat. It tells the server which chat is shown, repeats it every minute, and hands every message that
+ * chat. It tells the server which chat is shown, repeats it every 30 seconds, and hands every message that
  * arrives to [received]. A lost connection comes back with growing waits, and then [reconnected] lets the
  * device download what it missed through the change feed.
  */
@@ -132,7 +133,8 @@ class ChatSocket(
 
     companion object {
         const val PATH = "/v1/chat/socket"
-        const val PING_MS = 60_000L
+        /** DEC-157: the presence of the chat on screen is refreshed every 30 seconds. */
+        val PING_MS = ChatMessages.PRESENCE_REFRESH.toMillis()
         private const val NORMAL = 1000
         private const val HIDE = """{"type":"hide"}"""
         private const val PING = """{"type":"ping"}"""
