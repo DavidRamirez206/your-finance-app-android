@@ -192,4 +192,10 @@ class TagsTest : DatabaseTest() {
         assertEquals("Trip", db.ledger().tag(id)!!.name)
         assertEquals(4, db.ledger().tag(id)!!.name.length)
     }
+
+    @Test
+    fun `BR-XCT-008 a tag the device no longer has`() = runBlocking {
+        assertEquals("BR-XCT-008", rule(tags.update("t-gone", "x", "#000000")))
+        assertEquals("BR-XCT-008", rule(tags.delete("t-gone")))
+    }
 }
