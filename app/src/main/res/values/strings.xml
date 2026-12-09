@@ -238,4 +238,26 @@
     <string name="msg_rule_hom_001">The accounts card shows 1 to 3 of your accounts: deselect one before choosing another, and keep at least one.</string>
     <string name="msg_rule_hom_002">This card does not offer that period.</string>
     <string name="msg_rule_hom_004">That card is already on your home.</string>
+    <!-- DEC-156: the notification of a chat. -->
+    <plurals name="chat_new_messages">
+        <item quantity="one">%d new message</item>
+        <item quantity="other">%d new messages</item>
+    </plurals>
+    <string name="msg_cht_terms">Accept the terms of use to use the chat.</string>
+    <string name="msg_cht_text">A message has 1 to 1,000 characters.</string>
+    <string name="msg_cht_limit">You sent many messages in a row; this one goes by itself in a moment.</string>
+    <string name="msg_cht_change">Only the author changes a message, during 15 minutes after it was sent.</string>
+    <string name="msg_cht_too_late">More than 15 minutes have passed since it was sent: it can no longer change.</string>
+    <string name="msg_cht_cannot_write">You can no longer write in this chat.</string>
+    <string name="msg_cht_blocked">You cannot write to this person: one of you blocked the other.</string>
+    <string name="msg_cht_not_friends">You can write one to one only to your friends.</string>
+    <string name="msg_cht_group">A group chat needs a name of up to 30 characters.</string>
+    <string name="msg_cht_group_full">A group chat has at most 10 people.</string>
+    <string name="msg_cht_group_not_friend">You can add only your friends.</string>
+    <string name="msg_cht_group_manager">Only whoever manages the group chat can do this.</string>
+    <string name="msg_cht_pending">This message was not sent: copy its text or discard it.</string>
+    <string name="chat_not_sent">Not sent</string>
+    <string name="chat_message_deleted">Message deleted</string>
+    <string name="chat_edited">edited</string>
+    <string name="chat_deleted_user">Deleted user</string>
 </resources>

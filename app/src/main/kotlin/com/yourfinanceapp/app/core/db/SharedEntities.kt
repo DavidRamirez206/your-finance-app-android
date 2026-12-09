@@ -127,9 +127,17 @@ data class GroupActivityEntity(
     val version: Long = 0,
 )
 
-/** The chat of a shared thing (BR-CHT-004). */
+/** A chat: one to one, a free group or the chat of a shared thing (BR-CHT-004, DEC-155). */
 @Entity(tableName = "conversation", indices = [Index(value = ["thingKind", "thingId"])])
-data class ConversationEntity(@PrimaryKey val id: String, val kind: String, val thingKind: String?, val thingId: String?, val version: Long = 0)
+data class ConversationEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val thingKind: String?,
+    val thingId: String?,
+    val version: Long = 0,
+    /** The name of a free group chat. */
+    val name: String? = null,
+)
 
 /**
  * A message of a chat. An event (spent, withdrew, joined, left) has no text: the app writes it in the
@@ -148,6 +156,11 @@ data class ChatMessageEntity(
     val currency: String?,
     val receivedAt: Long,
     val version: Long = 0,
+    /** BR-CHT-007: the place the server gave it. */
+    val position: Long = 0,
+    /** BR-CHT-003: changed by its author; deleted shows "Message deleted" and has no text on the device. */
+    val edited: Boolean = false,
+    val deleted: Boolean = false,
 )
 
 /** The user's own balance alerts on a joint account they do not own (FR-ACC-020). */

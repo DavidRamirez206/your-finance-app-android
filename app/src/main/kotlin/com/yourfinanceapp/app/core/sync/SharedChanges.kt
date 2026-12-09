@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.app.core.db.ConversationMemberEntity
 import com.yourfinanceapp.app.core.db.AccountMemberSettingEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PlanMemberEntity
@@ -78,13 +79,24 @@ class SharedChanges(private val db: AppDatabase) {
                 GroupActivityEntity(row.text("id")!!, row.text("group_id")!!, row.text("actor_id"), row.text("kind")!!, row.text("target_id"), row.instant("created_at"), version),
             )
             "conversation" -> db.chat().upsertConversation(
-                ConversationEntity(row.text("id")!!, row.text("kind")!!, row.text("thing_kind"), row.text("thing_id"), version),
+                ConversationEntity(row.text("id")!!, row.text("kind")!!, row.text("thing_kind"), row.text("thing_id"), version, row.text("name")),
             )
+            // DEC-155: the people of one-to-one and group chats, with public fields only.
+            "conversation_member" -> {
+                val member = row["member"] as? JsonObject
+                db.chatQueue().upsertMember(
+                    ConversationMemberEntity(
+                        row.text("id")!!, row.text("conversation_id")!!, row.text("user_id")!!, row.text("role")!!, row.instant("joined_at"),
+                        member?.text("first_name"), member?.text("last_name"), member?.text("username"), version,
+                    ),
+                )
+            }
             "chat_message" -> db.chat().upsertMessage(
                 ChatMessageEntity(
                     id = row.text("id")!!, conversationId = row.text("conversation_id")!!, authorId = row.text("author_id"), authorName = row.text("author_name"),
                     kind = row.text("kind")!!, body = row.text("body"), event = row.text("event"), amountMinor = row.number("amount_minor"),
                     currency = row.text("currency")?.trim(), receivedAt = row.instant("received_at"), version = version,
+                    position = row.number("position") ?: 0, edited = row.flag("edited"), deleted = row.flag("deleted"),
                 ),
             )
             "account_member_setting" -> db.chat().upsertSetting(
@@ -222,7 +234,20 @@ class SharedChanges(private val db: AppDatabase) {
                 db.planning().clearScope(id)
                 db.planning().deleteBudget(id)
             }
+            // DEC-155: someone left a chat; when it was the user, nothing of that chat stays.
+            "conversation_member" -> {
+                val member = db.chatQueue().member(id) ?: return
+                if (member.userId == db.profile().myId()) forgetChat(member.conversationId) else db.chatQueue().deleteMember(id)
+            }
         }
+    }
+
+    private suspend fun forgetChat(conversationId: String) {
+        db.chatQueue().deleteMessagesOf(conversationId)
+        db.chatQueue().deleteMembersOf(conversationId)
+        db.chatQueue().deletePendingOf(conversationId)
+        db.chatQueue().clearUnread(conversationId)
+        db.chatQueue().deleteConversation(conversationId)
     }
 
     private suspend fun leftChat(kind: String, thingId: String) {

@@ -23,6 +23,9 @@ fun interface LocalPush {
 
     /** The same, for an entry about one thing (FR-NOT-001): touching it opens the app on that thing. */
     fun show(id: String, title: String, body: String, targetType: String?, targetId: String?) = show(id, title, body)
+
+    /** DEC-156: the notification of a chat, replaced by the next one: the last message and how many are new. */
+    fun showChat(conversationId: String, title: String, body: String, newMessages: Int) = show(conversationId, title, body, "conversation", conversationId)
 }
 
 /**

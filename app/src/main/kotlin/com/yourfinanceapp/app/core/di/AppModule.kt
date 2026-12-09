@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.chat.domain.ChatUseCases
+import com.yourfinanceapp.app.chat.data.HttpChatApi
+import com.yourfinanceapp.app.chat.data.ChatSocket
 import com.yourfinanceapp.app.core.net.TunnelHeader
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
@@ -234,6 +237,17 @@ object AppModule {
     @Singleton
     fun social(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SocialUseCases =
         SocialUseCases(db, HttpSocialApi(api), { NetworkState.online(context) }) { downloader.download() }
+
+    @Provides
+    @Singleton
+    fun chat(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): ChatUseCases =
+        ChatUseCases(db, HttpChatApi(api), { NetworkState.online(context) }, refresh = { downloader.download() })
+
+    /** ADR-0028: the socket of the chat on screen; what it misses while away comes with the next sync. */
+    @Provides
+    @Singleton
+    fun chatSocket(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint, tokens: TokenSource, chat: ChatUseCases): ChatSocket =
+        ChatSocket(client, endpoint, tokens, CoroutineScope(SupervisorJob() + Dispatchers.IO), chat::receivedLive, { UploadWorker.schedule(context) })
 
     @Provides
     @Singleton

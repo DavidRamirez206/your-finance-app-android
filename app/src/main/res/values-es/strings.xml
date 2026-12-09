@@ -237,4 +237,26 @@
     <string name="msg_rule_hom_001">La tarjeta de cuentas muestra de 1 a 3 de tus cuentas: quita una antes de elegir otra y deja al menos una.</string>
     <string name="msg_rule_hom_002">Esta tarjeta no ofrece ese periodo.</string>
     <string name="msg_rule_hom_004">Esa tarjeta ya está en tu inicio.</string>
+    <!-- DEC-156: the notification of a chat. -->
+    <plurals name="chat_new_messages">
+        <item quantity="one">%d mensaje nuevo</item>
+        <item quantity="other">%d mensajes nuevos</item>
+    </plurals>
+    <string name="msg_cht_terms">Acepta los términos de uso para usar el chat.</string>
+    <string name="msg_cht_text">Un mensaje tiene de 1 a 1.000 caracteres.</string>
+    <string name="msg_cht_limit">Enviaste muchos mensajes seguidos; este sale solo en un momento.</string>
+    <string name="msg_cht_change">Solo quien escribió un mensaje lo cambia, durante 15 minutos después de enviado.</string>
+    <string name="msg_cht_too_late">Pasaron más de 15 minutos desde que se envió: ya no se puede cambiar.</string>
+    <string name="msg_cht_cannot_write">Ya no puedes escribir en este chat.</string>
+    <string name="msg_cht_blocked">No puedes escribirle a esta persona: uno de los dos bloqueó al otro.</string>
+    <string name="msg_cht_not_friends">Solo puedes escribir uno a uno a tus amigos.</string>
+    <string name="msg_cht_group">Un chat de grupo necesita un nombre de hasta 30 caracteres.</string>
+    <string name="msg_cht_group_full">Un chat de grupo tiene como máximo 10 personas.</string>
+    <string name="msg_cht_group_not_friend">Solo puedes añadir a tus amigos.</string>
+    <string name="msg_cht_group_manager">Solo quien administra el chat de grupo puede hacer esto.</string>
+    <string name="msg_cht_pending">Este mensaje no se envió: copia su texto o descártalo.</string>
+    <string name="chat_not_sent">No se envió</string>
+    <string name="chat_message_deleted">Mensaje eliminado</string>
+    <string name="chat_edited">editado</string>
+    <string name="chat_deleted_user">Usuario eliminado</string>
 </resources>
