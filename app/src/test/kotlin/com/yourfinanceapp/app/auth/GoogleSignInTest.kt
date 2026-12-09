@@ -107,4 +107,42 @@ class GoogleSignInTest : DatabaseTest() {
         assertFalse(release.override("http://192.168.1.20:8080"))
         assertEquals("https://api.example.test", release.url())
     }
+    @Test
+    fun `AC-AUT-015-05 a registration kept on the device is completed, also when it fails or is someone else's`() = runBlocking {
+        val store = MemoryAuthStore()
+        val google = GoogleSignInFlow(ProfileApi(ApiClient(OkHttpClient(), ApiEndpoint(server.url("/").toString().trimEnd('/')), { "google-token" }, clock)), store)
+        val returning = GoogleSignInResult.SignedIn(SignedInIdentity("ana@gmail.com", "Ana Pérez", isNewUser = false, hasPassword = false))
+        val withPassword = GoogleSignInResult.SignedIn(SignedInIdentity("ana@gmail.com", "Ana Pérez", isNewUser = false, hasPassword = true))
+        val noEmail = GoogleSignInResult.SignedIn(SignedInIdentity(null, null))
+        // Nothing kept: the names are proposed; the password was replaced only for an old account without one.
+        server.enqueue(MockResponse().setResponseCode(403))
+        assertEquals(SignInState.NeedsProfile("Ana", "Pérez", passwordReplaced = true), google.start { returning })
+        server.enqueue(MockResponse().setResponseCode(403))
+        assertEquals(SignInState.NeedsProfile("Ana", "Pérez", passwordReplaced = false), google.start { withPassword })
+        server.enqueue(MockResponse().setResponseCode(403))
+        assertEquals(SignInState.NeedsProfile("", ""), google.start { noEmail })
+        // Kept for this email: completed at once; a refusal or no answer is told.
+        store.pendingRegistration = PendingRegistration("ANA@gmail.com", "Ana", "Pérez", "CO", "COP")
+        server.enqueue(MockResponse().setResponseCode(403))
+        server.enqueue(MockResponse().setResponseCode(422).setBody("""{"ruleId":"BR-AUT-001","field":"country"}"""))
+        assertEquals(SignInState.Rejected("BR-AUT-001", "country"), google.start { returning })
+        server.enqueue(MockResponse().setResponseCode(403))
+        server.enqueue(MockResponse().setResponseCode(500))
+        assertEquals(SignInState.Unavailable, google.start { returning })
+        server.enqueue(MockResponse().setResponseCode(403))
+        server.enqueue(MockResponse().setResponseCode(201).setBody(profile))
+        assertEquals(true, (google.start { returning } as SignInState.SignedIn).passwordReplaced)
+        // Kept for another email: not used.
+        store.pendingRegistration = PendingRegistration("luis@gmail.com", "Luis", "Gómez", "CO", "COP")
+        server.enqueue(MockResponse().setResponseCode(403))
+        assertEquals(SignInState.NeedsProfile("Ana", "Pérez", passwordReplaced = true), google.start { returning })
+        // The profile refused or not answered at the start.
+        server.enqueue(MockResponse().setResponseCode(422).setBody("""{"ruleId":"BR-AUT-006"}"""))
+        assertEquals(SignInState.Rejected("BR-AUT-006", null), google.start { ana })
+        server.enqueue(MockResponse().setResponseCode(503))
+        assertEquals(SignInState.Unavailable, google.start { ana })
+        server.enqueue(MockResponse().setResponseCode(403))
+        assertEquals(SignInState.Unavailable, google.complete("Ana", "Pérez", "CO", "COP"))
+    }
+
 }
