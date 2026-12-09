@@ -1,0 +1,94 @@
+package com.yourfinanceapp.app.ui.theme
+
+import android.provider.Settings
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+/** What the theme depends on: the user's theme and mode, the "White text" option, and the phone's motion setting. */
+@Immutable
+data class ThemeChoice(val feminine: Boolean, val dark: Boolean, val whiteText: Boolean = false, val reduceMotion: Boolean = false)
+
+/** Tokens beyond Material's: the colors of income, expense and transfer, and the playful accent. */
+@Immutable
+data class AppColors(val income: Color, val expense: Color, val transfer: Color, val accent: Color, val outlineSoft: Color)
+
+fun hex(value: String): Color = Color(0xFF000000 or Ink.parse(value).toLong())
+
+/** Rounded shapes everywhere (DEC-160): fields 12, cards 16, sheets and pill buttons 24. */
+val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp),
+)
+
+/** Spacing on a 4 dp grid. */
+object Spacing {
+    val xs = 4.dp; val s = 8.dp; val m = 12.dp; val l = 16.dp; val xl = 24.dp; val xxl = 32.dp
+}
+
+private fun neutralScheme(dark: Boolean): ColorScheme = if (!dark) {
+    lightColorScheme(
+        primary = hex("#00943e"), onPrimary = Color.White, secondary = hex("#0065d2"), onSecondary = Color.White,
+        tertiary = hex("#f5a400"), onTertiary = Color.White, background = hex("#f5f6f8"), onBackground = hex("#1b1d21"),
+        surface = Color.White, onSurface = hex("#1b1d21"), surfaceVariant = hex("#eceef1"), onSurfaceVariant = hex("#576574"),
+        outline = hex("#b9bec4"), error = hex("#d73337"), onError = Color.White,
+    )
+} else {
+    darkColorScheme(
+        primary = hex("#00943e"), onPrimary = Color.White, secondary = hex("#0094ce"), onSecondary = Color.White,
+        tertiary = hex("#f5a400"), onTertiary = Color.White, background = hex("#111316"), onBackground = hex("#eceef1"),
+        surface = hex("#1a1d21"), onSurface = hex("#eceef1"), surfaceVariant = hex("#2f3338"), onSurfaceVariant = hex("#b9bec4"),
+        outline = hex("#576574"), error = hex("#d73337"), onError = Color.White,
+    )
+}
+
+private fun feminineScheme(dark: Boolean): ColorScheme = if (!dark) {
+    lightColorScheme(
+        primary = hex("#c94f7c"), onPrimary = Color.White, secondary = hex("#bda8fc"), onSecondary = Color.Black,
+        tertiary = hex("#f292d3"), onTertiary = Color.Black, background = hex("#fff7f9"), onBackground = hex("#3a2232"),
+        surface = Color.White, onSurface = hex("#3a2232"), surfaceVariant = hex("#fbe8ef"), onSurfaceVariant = hex("#985593"),
+        outline = hex("#f6a0c1"), error = hex("#c94f7c"), onError = Color.White,
+    )
+} else {
+    darkColorScheme(
+        primary = hex("#f292d3"), onPrimary = Color.Black, secondary = hex("#bda8fc"), onSecondary = Color.Black,
+        tertiary = hex("#fda19a"), onTertiary = Color.Black, background = hex("#1b1418"), onBackground = hex("#f6e9ef"),
+        surface = hex("#261b21"), onSurface = hex("#f6e9ef"), surfaceVariant = hex("#3a2a33"), onSurfaceVariant = hex("#d79df0"),
+        outline = hex("#985593"), error = hex("#fda19a"), onError = Color.Black,
+    )
+}
+
+private fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
+    AppColors(hex("#8fe1a1"), hex("#fda19a"), hex("#8cbaf7"), hex("#f292d3"), if (choice.dark) hex("#3a2a33") else hex("#fbe8ef"))
+} else {
+    AppColors(hex("#00943e"), hex("#d73337"), hex("#0065d2"), hex("#f5a400"), if (choice.dark) hex("#2f3338") else hex("#eceef1"))
+}
+
+val LocalThemeChoice = staticCompositionLocalOf { ThemeChoice(feminine = false, dark = false) }
+val LocalAppColors = staticCompositionLocalOf { appColors(ThemeChoice(feminine = false, dark = false)) }
+
+/** Whether the phone asks to remove animations (ADR-0033): motion becomes instant. */
+@Composable
+fun systemReducesMotion(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    return runCatching { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+}
+
+/** The app's theme (ADR-0032): Material 3 with our colors, type and shapes; nothing of Material's defaults shows. */
+@Composable
+fun AppTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
+    val scheme = if (choice.feminine) feminineScheme(choice.dark) else neutralScheme(choice.dark)
+    CompositionLocalProvider(LocalThemeChoice provides choice, LocalAppColors provides appColors(choice)) {
+        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
+    }
+}
