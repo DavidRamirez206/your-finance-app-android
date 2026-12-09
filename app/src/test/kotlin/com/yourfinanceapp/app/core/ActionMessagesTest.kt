@@ -65,4 +65,30 @@ class ActionMessagesTest {
         assertEquals(R.string.msg_aut_unavailable, ActionMessages.of(SignInState.Unavailable))
         assertEquals(R.string.msg_aut_sign_out_loses, ActionMessages.of(SignOutResult.ConfirmLoss(2)))
     }
+
+    @Test
+    fun `BR-XCT-017 every result of the account, the deletion and signing in has its words`() {
+        val profile = com.yourfinanceapp.app.auth.Profile("u-1", "ana", "Ana", "Pérez", "a@x.co", "CO", "COP")
+        assertEquals(Action.USERNAME_CHANGED.done, ActionMessages.of(Action.USERNAME_CHANGED, OnlineChange.Done))
+        assertEquals(UserMessages.noAnswer, ActionMessages.of(Action.USERNAME_CHANGED, OnlineChange.Failed))
+        assertEquals(R.string.msg_set_not_signed_in_again, ActionMessages.of(Action.DATA_DELETED, DeletionResult.NotSignedInAgain(com.yourfinanceapp.app.settings.domain.SignInAgain.WRONG_PASSWORD)))
+        assertEquals(Action.SIGNED_OUT.done, ActionMessages.of(com.yourfinanceapp.app.auth.SignOutResult.SignedOut))
+        assertEquals(R.string.msg_aut_sign_out_loses, ActionMessages.of(com.yourfinanceapp.app.auth.SignOutResult.ConfirmLoss(2)))
+        assertEquals(null, ActionMessages.of(PasswordAuthState.SignedIn(profile)))
+        assertEquals(null, ActionMessages.of(PasswordAuthState.NeedsProfile))
+        assertEquals(R.string.msg_aut_verification_sent, ActionMessages.of(PasswordAuthState.VerificationSent))
+        assertEquals(R.string.msg_aut_not_verified, ActionMessages.of(PasswordAuthState.NotVerified))
+        assertEquals(R.string.msg_aut_email_unavailable, ActionMessages.of(PasswordAuthState.EmailUnavailable))
+        assertEquals(R.string.msg_aut_try_later, ActionMessages.of(PasswordAuthState.TryLater(java.time.Instant.EPOCH)))
+        assertEquals(R.string.msg_aut_unavailable, ActionMessages.of(PasswordAuthState.Unavailable))
+        assertEquals(UserMessages.refusal("BR-AUT-007", "username"), ActionMessages.of(PasswordAuthState.Rejected("BR-AUT-007", "username")))
+        assertEquals(R.string.auth_password_replaced, ActionMessages.of(com.yourfinanceapp.app.auth.SignInState.SignedIn(profile, passwordReplaced = true)))
+        assertEquals(null, ActionMessages.of(com.yourfinanceapp.app.auth.SignInState.SignedIn(profile)))
+        assertEquals(R.string.auth_password_replaced, ActionMessages.of(com.yourfinanceapp.app.auth.SignInState.NeedsProfile("Ana", "Pérez", passwordReplaced = true)))
+        assertEquals(null, ActionMessages.of(com.yourfinanceapp.app.auth.SignInState.NeedsProfile("Ana", "Pérez")))
+        assertEquals(UserMessages.refusal("BR-AUT-007", null), ActionMessages.of(com.yourfinanceapp.app.auth.SignInState.Rejected("BR-AUT-007", null)))
+        assertEquals(null, ActionMessages.of(com.yourfinanceapp.app.auth.SignInState.Cancelled))
+        assertEquals(R.string.msg_aut_google_unavailable, ActionMessages.of(com.yourfinanceapp.app.auth.SignInState.NotConfigured))
+        assertEquals(R.string.msg_aut_unavailable, ActionMessages.of(com.yourfinanceapp.app.auth.SignInState.Unavailable))
+    }
 }

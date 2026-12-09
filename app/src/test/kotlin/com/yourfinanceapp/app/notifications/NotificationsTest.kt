@@ -243,4 +243,33 @@ class NotificationsTest : DatabaseTest() {
         assertTrue(sync.registerDevice())
         assertEquals(6, api.registered.size)
     }
+
+    @Test
+    fun `BR-NOT-004 an entry that is gone, read twice, or about something gone`() = runBlocking {
+        kotlin.test.assertNull(notifications.open("n-gone"))
+        val wallet = account("Wallet")
+        db.plans().upsertOccurrence(com.yourfinanceapp.app.core.db.OccurrenceEntity("o-1", "p-1", "2026-03-20"))
+        db.notifications().upsert(NotificationEntity("n-acc", "accounts", "T", "B", createdAt = 1, targetType = "account", targetId = wallet))
+        db.notifications().upsert(NotificationEntity("n-occ", "planned_payments", "T", "B", createdAt = 2, targetType = "occurrence", targetId = "o-1"))
+        db.notifications().upsert(NotificationEntity("n-old", "planned_payments", "T", "B", createdAt = 3, targetType = "occurrence", targetId = "o-gone"))
+        db.notifications().upsert(NotificationEntity("n-other", "goals", "T", "B", createdAt = 4, targetType = "goal", targetId = "g-1"))
+        db.notifications().upsert(NotificationEntity("n-none", "goals", "T", "B", createdAt = 5))
+        assertEquals(true, notifications.open("n-acc")!!.targetExists)
+        assertEquals(true, notifications.open("n-occ")!!.targetExists)
+        assertEquals(false, notifications.open("n-old")!!.targetExists)
+        assertEquals(false, notifications.open("n-other")!!.targetExists)
+        assertEquals(false, notifications.open("n-none")!!.targetExists)
+        // Opened again: nothing more to tell the server.
+        val queued = outbox().size
+        notifications.open("n-acc")
+        assertEquals(queued, outbox().size)
+        // Marking all read with nothing unread sends nothing.
+        notifications.markAllRead()
+        notifications.markAllRead()
+        assertEquals(queued, outbox().size)
+        // Unknown types and times off the hour are refused.
+        assertEquals("BR-NOT-001", (notifications.setEnabled("weather", false) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
+        assertEquals("BR-NOT-001", (notifications.setReminderTime("weather", java.time.LocalTime.of(9, 0)) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
+        assertEquals("BR-NOT-005", (notifications.setReminderTime("planned_payments", java.time.LocalTime.of(9, 30)) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
+    }
 }
