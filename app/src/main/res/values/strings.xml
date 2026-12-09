@@ -260,4 +260,5 @@
     <string name="chat_message_deleted">Message deleted</string>
     <string name="chat_edited">edited</string>
     <string name="chat_deleted_user">Deleted user</string>
+    <string name="msg_stk_chat">Only the two people of a one-to-one chat see its streak.</string>
 </resources>

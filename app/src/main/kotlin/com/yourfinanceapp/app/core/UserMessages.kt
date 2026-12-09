@@ -155,6 +155,7 @@ object UserMessages {
         "BR-CHT-005" to R.string.msg_cht_group,
         "BR-CHT-007" to R.string.msg_cht_cannot_write,
         "BR-CHT-008" to R.string.msg_cht_pending,
+        "BR-STK-002" to R.string.msg_stk_chat,
         "BR-GOL-001" to R.string.msg_rule_gol_001,
         "BR-GOL-002" to R.string.msg_rule_gol_002,
         "BR-GOL-004" to R.string.msg_rule_gol_004,

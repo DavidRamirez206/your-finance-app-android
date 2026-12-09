@@ -26,7 +26,8 @@ data class PublicProfile(
 data class UserPage(val users: List<PublicProfile>, val more: Boolean)
 
 /** A public profile and how the user stands with that person: self, friend, request_sent, request_received or none. */
-data class ProfileView(val profile: PublicProfile, val relation: String, val requestId: String?)
+/** Another user's profile; [currentStreak] and [bestStreak] are their personal streak (AC-SOC-002-01). */
+data class ProfileView(val profile: PublicProfile, val relation: String, val requestId: String?, val currentStreak: Int = 0, val bestStreak: Int = 0)
 
 /** The terms of use in force and the version the user accepted (BR-SOC-007). */
 data class TermsState(val currentVersion: Int, val acceptedVersion: Int?, val mustAccept: Boolean)
@@ -66,7 +67,10 @@ class HttpSocialApi(private val api: ApiClient) : SocialApi {
         }
 
     override suspend fun profile(userId: String) = read(api.get("/v1/users/$userId"), 200) { body ->
-        ProfileView(profile(body), body.getValue("relation").jsonPrimitive.content, body.text("requestId"))
+        ProfileView(
+            profile(body), body.getValue("relation").jsonPrimitive.content, body.text("requestId"),
+            body.text("currentStreak")?.toInt() ?: 0, body.text("bestStreak")?.toInt() ?: 0,
+        )
     }
 
     override suspend fun sendRequest(userId: String) =

@@ -111,4 +111,19 @@ class AppLockTest {
         assertFalse(again.needsSignIn)
         assertFalse(again.signedInAgain())
     }
+
+    @Test
+    fun `DEC-158 unlocking tells the streak, a fingerprint that is not allowed does not`() {
+        val lock = lock()
+        var told = 0
+        lock.onUnlocked = { told++ }
+        lock.unlockedWithFingerprint()
+        assertEquals(0, told)
+        lock.turnOn("1234", "1234", fingerprint = true)
+        lock.unlock("0000")
+        assertEquals(0, told)
+        lock.unlock("1234")
+        lock.unlockedWithFingerprint()
+        assertEquals(2, told)
+    }
 }

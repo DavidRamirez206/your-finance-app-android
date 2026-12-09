@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.streaks.domain.StreakUseCases
+import com.yourfinanceapp.app.streaks.domain.StreakReporter
+import com.yourfinanceapp.app.streaks.data.HttpStreakApi
 import com.yourfinanceapp.app.chat.domain.ChatUseCases
 import com.yourfinanceapp.app.chat.data.HttpChatApi
 import com.yourfinanceapp.app.chat.data.ChatSocket
@@ -338,6 +341,19 @@ object AppModule {
     @Provides
     @Singleton
     fun deviceLock(@ApplicationContext context: Context): DeviceLock = DeviceLock(KeystoreSecretStore(context), PlatformBiometricSupport(context))
+
+    @Provides
+    @Singleton
+    fun streaks(@ApplicationContext context: Context, api: ApiClient): StreakUseCases = StreakUseCases(HttpStreakApi(api)) { NetworkState.online(context) }
+
+    /** DEC-158: the only caller of the streak's opening; the application wires it to the foreground, the network and unlocking. */
+    @Provides
+    @Singleton
+    fun streakReporter(@ApplicationContext context: Context, api: ApiClient, identity: FirebaseIdentity, lock: DeviceLock): StreakReporter =
+        StreakReporter(HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }).also { reporter ->
+            // Unlocking with the PIN or the fingerprint tells the reporter (DEC-158).
+            lock.onUnlocked = { CoroutineScope(Dispatchers.IO).launch { guardedSuspend("streak unlock", Unit) { reporter.unlocked() } } }
+        }
 
     @Provides
     @Singleton

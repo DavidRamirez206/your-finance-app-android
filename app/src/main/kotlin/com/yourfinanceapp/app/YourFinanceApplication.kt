@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app
 
+import com.yourfinanceapp.app.streaks.data.StreakOpenings
+import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -16,6 +18,8 @@ import javax.inject.Inject
 @HiltAndroidApp
 class YourFinanceApplication : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
+    // Made on the first signal, so the start-up never opens the database or the keystore for it.
+    @Inject lateinit var streaks: dagger.Lazy<StreakReporter>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -32,5 +36,7 @@ class YourFinanceApplication : Application(), Configuration.Provider {
         guarded("safety sync", Unit) { SyncTriggers.scheduleSafetySync(this) }
         // ADR-0024: occurrences up to the horizon, also when no occurrence was confirmed or skipped for a while.
         guarded("horizon schedule", Unit) { HorizonWorker.schedule(this) }
+        // DEC-158: only a real opening counts for the streak: the foreground, unlocking, or the connection coming back while open.
+        guarded("streak openings", Unit) { StreakOpenings.watch(this) { streaks.get() } }
     }
 }

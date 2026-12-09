@@ -116,13 +116,21 @@ class DeviceLock(
         val salt = readOrNull(SALT) ?: return false
         val expected = readOrNull(HASH) ?: return false
         val ok = MessageDigest.isEqual(expected, hash(pin, salt))
-        if (ok) unlocked = true
+        if (ok) opened()
         return ok
+    }
+
+    /** Called after each unlock (the streak counts an opening only once unlocked, DEC-158). */
+    @Volatile var onUnlocked: () -> Unit = {}
+
+    private fun opened() {
+        unlocked = true
+        onUnlocked()
     }
 
     /** The system confirmed the fingerprint. */
     fun unlockedWithFingerprint() {
-        if (fingerprintAllowed) unlocked = true
+        if (fingerprintAllowed) opened()
     }
 
     private fun hash(pin: String, salt: ByteArray): ByteArray {

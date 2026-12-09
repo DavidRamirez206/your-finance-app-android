@@ -259,4 +259,5 @@
     <string name="chat_message_deleted">Mensaje eliminado</string>
     <string name="chat_edited">editado</string>
     <string name="chat_deleted_user">Usuario eliminado</string>
+    <string name="msg_stk_chat">Solo las dos personas de un chat uno a uno ven su racha.</string>
 </resources>
