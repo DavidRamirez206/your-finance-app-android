@@ -36,6 +36,10 @@ data class AccountEntity(
     val lastSequence: Long = 0,
     val version: Long = 0,
     val syncState: SyncState = SyncState.PENDING,
+    /** The owner of a joint account the user is a member of; null for the user's own accounts (ADR-0027). */
+    val ownerId: String? = null,
+    /** When the account was created, epoch milliseconds; its chart has no balance before it (FR-ACC-008). */
+    val createdAt: Long? = null,
 )
 
 @Entity(tableName = "category")
@@ -48,6 +52,65 @@ data class CategoryEntity(
     val nature: String = "none",
     val icon: String,
     val visible: Boolean = true,
+    val version: Long = 0,
+    /** Search key of the name shown in the current language (BR-XCT-012); kept by the DAO writes. */
+    val nameKey: String? = null,
+)
+
+/** A payer, payee or debt party (FR-CPT-001); [linkedUsername] is the user it links, if any (FR-CPT-005). */
+@Entity(tableName = "counterparty")
+data class CounterpartyEntity(
+    @PrimaryKey val id: String,
+    val firstName: String,
+    val lastName: String,
+    val linkedUsername: String? = null,
+    val version: Long = 0,
+    /** Search keys (BR-XCT-012); kept by the DAO writes. */
+    val firstNameKey: String = "",
+    val lastNameKey: String = "",
+)
+
+/**
+ * A debt with a person (FR-DBT-001, FR-DBT-002). Amounts are in the debt's [currency]; [dueDate] is an
+ * ISO date; [createdAt] is the UTC instant in milliseconds of its creation.
+ */
+@Entity(tableName = "debt")
+data class DebtEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val counterpartyId: String,
+    val accountId: String,
+    val currency: String,
+    val principalMinor: Long,
+    val outstandingMinor: Long,
+    val dueDate: String,
+    val status: String,
+    val originTransactionId: String?,
+    val createdAt: Long,
+    val version: Long = 0,
+)
+
+/** A repayment or an increase of a debt (FR-DBT-004); [transactionId] is its movement. */
+@Entity(tableName = "debt_record")
+data class DebtRecordEntity(
+    @PrimaryKey val id: String,
+    val debtId: String,
+    val action: String,
+    val accountId: String,
+    val amountMinor: Long,
+    val accountAmountMinor: Long?,
+    val transactionId: String,
+    val createdAt: Long,
+    val version: Long = 0,
+)
+
+/** A previous due date of a debt (FR-DBT-007, BR-DBT-005). */
+@Entity(tableName = "debt_due_date_change")
+data class DebtDueDateChangeEntity(
+    @PrimaryKey val id: String,
+    val debtId: String,
+    val previousDueDate: String,
+    val newDueDate: String,
     val version: Long = 0,
 )
 
@@ -74,7 +137,8 @@ data class TransactionEntity(
     val categoryId: String? = null,
     val note: String? = null,
     val counterpartyId: String? = null,
-    val paymentMethod: String,
+    /** Null only on debt movements (BR-DBT-010). */
+    val paymentMethod: String?,
     val warrantyMonths: Int? = null,
     val warrantyProduct: String? = null,
     val grossAmountMinor: Long? = null,
@@ -90,6 +154,20 @@ data class TransactionEntity(
     val deleted: Boolean = false,
     val version: Long = 0,
     val syncState: SyncState = SyncState.PENDING,
+    /** Search key of the note (BR-XCT-012); kept by the DAO writes. */
+    val noteKey: String? = null,
+    /** Order in which this device first stored it: breaks ties of [recordedAt] (BR-TRX-025); kept by the DAO writes. */
+    val recordSeq: Long = 0,
+    /** Another member of a joint account who recorded it; null for the user's own transactions (BR-ACC-021). */
+    val recordedBy: String? = null,
+    /** In a joint account, false once its author deleted their data: it reads "Deleted user" (BR-ACC-024). */
+    val authorKnown: Boolean = true,
+    /** The group the expense is attached to (FR-GRP-005). */
+    val groupId: String? = null,
+    /** The name of [recordedBy], kept when they leave the joint account (BR-GOL-005). */
+    val authorName: String? = null,
+    /** DEC-141: a repayment the lender rejected that stayed as an ordinary expense of the user. */
+    val rejectedRepayment: Boolean = false,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
@@ -131,6 +209,12 @@ data class PlannedPaymentEntity(
     val recUntil: String? = null,
     val recCount: Int? = null,
     val version: Long = 0,
+    /** FR-PLN-009: equal or per_person on a shared fixed expense; null on any other planned payment. */
+    val split: String? = null,
+    /** BR-PLN-015: member id to amount, as JSON, when [split] is per_person. */
+    val perPerson: String? = null,
+    /** The owner of a shared fixed expense the user is a member of; null for the user's own (BR-PLN-017). */
+    val ownerId: String? = null,
 )
 
 @Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])
@@ -241,4 +325,137 @@ data class NotificationPreferenceEntity(
     val enabled: Boolean,
     val reminderTime: String? = null,
     val position: Int,
+)
+
+/** A category used by a transaction at [recordedAt] (BR-CAT-005). */
+data class CategoryUseRow(val categoryId: String, val recordedAt: Long)
+
+/**
+ * The user's preferences (BR-AUT-010): one row, from the profile on the server, changed here first and
+ * uploaded with `UpdatePreferences`. Defaults are those of a new user.
+ */
+@Entity(tableName = "preferences")
+data class PreferencesEntity(
+    @PrimaryKey val id: Int = 0,
+    val language: String = "en",
+    val theme: String = "neutral",
+    val appearanceMode: String = "automatic",
+    val hideAmounts: Boolean = false,
+    val numberFormat: String = "comma_dot",
+    val monthStartDay: Int = 1,
+    val emailOptOut: Boolean = false,
+    val version: Long = 0,
+)
+
+/** The signed-in user's profile (FR-AUT-008 to FR-AUT-014); one row, from the change feed. */
+@Entity(tableName = "profile")
+data class ProfileEntity(
+    @PrimaryKey val id: Int = 0,
+    val userId: String,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val email: String,
+    val country: String,
+    val profileIcon: String,
+    /** Null when there is no photo; a new number when the photo changed on any device (ADR-0020). */
+    val photoVersion: Int?,
+    val version: Long = 0,
+)
+
+
+/**
+ * A friend (FR-SOC-004): the friendship row of the server with the friend's public fields only (BR-SOC-002).
+ * The device never holds another user's email, country or money.
+ */
+@Entity(tableName = "friend", indices = [Index(value = ["userId"], unique = true)])
+data class FriendEntity(
+    @PrimaryKey val friendshipId: String,
+    val userId: String,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val profileIcon: String,
+    val photoVersion: Int?,
+    /** UTC milliseconds of the friendship. */
+    val since: Long,
+    val version: Long = 0,
+)
+
+/**
+ * A friend request the user sent ([incoming] false) or received (FR-SOC-003, FR-SOC-004). State: pending,
+ * accepted, cancelled, declined (only on the receiver's side) or closed (a decline, as the sender sees it).
+ */
+@Entity(tableName = "friend_request")
+data class FriendRequestEntity(
+    @PrimaryKey val id: String,
+    val incoming: Boolean,
+    val userId: String,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val profileIcon: String,
+    val photoVersion: Int?,
+    val state: String,
+    val createdAt: Long,
+    val version: Long = 0,
+)
+
+/** A user the profile blocked (FR-SOC-006), with the public fields needed to unblock them. */
+@Entity(tableName = "blocked_user", indices = [Index(value = ["userId"], unique = true)])
+data class BlockedUserEntity(
+    @PrimaryKey val blockId: String,
+    val userId: String,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val profileIcon: String,
+    val photoVersion: Int?,
+    val version: Long = 0,
+)
+
+/**
+ * A person in a shared thing (ADR-0030, BR-SHR-001): [kind] is list, group, account, goal or shared_plan;
+ * [role] owner or member. Public fields only (BR-SOC-002).
+ */
+@Entity(tableName = "membership", indices = [Index(value = ["kind", "thingId"]), Index(value = ["userId"])])
+data class MembershipEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val thingId: String,
+    val userId: String,
+    val role: String,
+    /** UTC milliseconds; orders the succession (BR-SHR-004). */
+    val joinedAt: Long,
+    val username: String,
+    val firstName: String,
+    val lastName: String,
+    val profileIcon: String,
+    val photoVersion: Int?,
+    val version: Long = 0,
+)
+
+/**
+ * An invitation to a shared thing (FR-SHR-001, FR-SHR-002): received by the user ([incoming]), sent by the
+ * user, or sent by the owner of a thing the user is a member of. The other person's public fields, and the
+ * thing's name, which an invitee cannot read anywhere else. State: pending, accepted, declined, cancelled.
+ */
+@Entity(tableName = "invitation", indices = [Index(value = ["kind", "thingId"])])
+data class InvitationEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val thingId: String,
+    val thingName: String?,
+    val incoming: Boolean,
+    val inviterId: String,
+    val inviteeId: String,
+    val otherUserId: String,
+    val otherUsername: String,
+    val otherFirstName: String,
+    val otherLastName: String,
+    val otherProfileIcon: String,
+    val otherPhotoVersion: Int?,
+    val state: String,
+    val createdAt: Long,
+    val version: Long = 0,
 )

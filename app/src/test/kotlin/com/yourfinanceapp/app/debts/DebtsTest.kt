@@ -1,0 +1,273 @@
+package com.yourfinanceapp.app.debts
+
+import com.yourfinanceapp.app.core.db.upsert
+import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.db.CurrencyEntity
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.counterparties.data.CounterpartyApi
+import com.yourfinanceapp.app.counterparties.data.LinkAnswer
+import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
+import com.yourfinanceapp.app.debts.domain.DebtInput
+import com.yourfinanceapp.app.debts.domain.DebtRecordInput
+import com.yourfinanceapp.app.debts.domain.DebtUseCases
+import com.yourfinanceapp.app.support.DatabaseTest
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtKind
+import com.yourfinanceapp.rules.debt.DebtStatus
+import com.yourfinanceapp.rules.ledger.AccountType
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Debts with persons on the device (FR-DBT-001 to FR-DBT-009). */
+class DebtsTest : DatabaseTest() {
+    private val debts by lazy { DebtUseCases(db, Outbox(db.outbox()), clock) }
+    private val due = LocalDate.parse("2026-04-30")
+
+    private fun person(first: String, last: String): String = "cp-$first".also { id ->
+        runBlocking { db.counterparties().upsert(CounterpartyEntity(id, first, last)) }
+    }
+
+    private fun lend(account: String, amount: Long, counterparty: String, currency: String? = null, accountAmount: Long? = null): String = runBlocking {
+        later()
+        ok(debts.create(DebtInput(kind = DebtKind.LENT, counterpartyId = counterparty, accountId = account, amountMinor = amount, currency = currency, accountAmountMinor = accountAmount, dueDate = due)))
+    }
+
+    private fun borrow(account: String, amount: Long, counterparty: String): String = runBlocking {
+        later()
+        ok(debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = counterparty, accountId = account, amountMinor = amount, dueDate = due)))
+    }
+
+    private fun record(debt: String, action: DebtAction, account: String, amount: Long): Pair<String, RuleResult<String>> = runBlocking {
+        later()
+        val input = DebtRecordInput(debtId = debt, action = action, accountId = account, amountMinor = amount)
+        input.transactionId to debts.addRecord(input)
+    }
+
+    private fun outstanding(debt: String): Long = runBlocking { db.debts().debt(debt)!!.outstandingMinor }
+
+    private fun listed(status: DebtStatus, query: String = "", recentOnly: Boolean = false): List<String> =
+        runBlocking { debts.observe(status, query = query, recentOnly = recentOnly).first().map { it.counterpartyName } }
+
+    @Test
+    fun `AC-DBT-001-01 lend`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
+        assertEquals(20_000_000L, balance(wallet))
+        val stored = db.debts().debt(debt)!!
+        assertEquals(listOf<Any>(10_000_000L, "active"), listOf(stored.outstandingMinor, stored.status))
+        val movement = db.ledger().transaction(stored.originTransactionId!!)!!
+        // AC-DBT-001-08: no category or payment method.
+        assertEquals(listOf<Any?>("debt", "expense", null, null), listOf(movement.origin, movement.type, movement.categoryId, movement.paymentMethod))
+        assertEquals("CreateDebt", outbox().last().type)
+    }
+
+    @Test
+    fun `AC-DBT-001-03 insufficient balance`() = runBlocking {
+        val wallet = account("Wallet", balance = 5_000_000)
+        val result = debts.create(DebtInput(kind = DebtKind.LENT, counterpartyId = person("Luis", "Gómez"), accountId = wallet, amountMinor = 6_000_000, dueDate = due))
+        assertEquals("BR-ACC-004", rule(result))
+        assertEquals(5_000_000L, balance(wallet))
+        assertTrue(listed(DebtStatus.ACTIVE).isEmpty())
+        assertTrue(outbox().none { it.type == "CreateDebt" })
+    }
+
+    @Test
+    fun `AC-DBT-001-04 debt in another currency`() = runBlocking {
+        db.currencies().upsertCurrencies(listOf(CurrencyEntity("USD", "$", "US dollar", "Dólar estadounidense", hasRates = true, owned = true, isLocal = false)))
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 5_000, person("Luis", "Gómez"), currency = "USD", accountAmount = 20_000_000)
+        assertEquals(10_000_000L, balance(wallet))
+        assertEquals(listOf<Any>(5_000L, "USD"), db.debts().debt(debt)!!.let { listOf(it.outstandingMinor, it.currency) })
+    }
+
+    @Test
+    fun `AC-DBT-001-05 due date in the past`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val result = debts.create(DebtInput(kind = DebtKind.LENT, counterpartyId = person("Luis", "Gómez"), accountId = wallet, amountMinor = 1_000, dueDate = LocalDate.parse("2026-03-09")))
+        assertEquals("BR-DBT-005", rule(result))
+    }
+
+    @Test
+    fun `AC-DBT-001-07 confirmation`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val input = DebtInput(kind = DebtKind.LENT, counterpartyId = person("Luis", "Gómez"), accountId = wallet, amountMinor = 10_000_000, dueDate = due)
+        // Checked before asking to confirm; declining stops there.
+        assertIs<RuleResult.Ok<*>>(debts.checkCreate(input))
+        assertEquals(30_000_000L, balance(wallet))
+        assertNull(db.debts().debt(input.id))
+        assertNull(db.ledger().transaction(input.transactionId))
+        assertTrue(outbox().none { it.type == "CreateDebt" })
+        // A change that would be refused is refused before asking.
+        assertEquals("BR-ACC-004", rule(debts.checkCreate(input.copy(amountMinor = 40_000_000))))
+    }
+
+    @Test
+    fun `AC-DBT-002-01 borrow`() = runBlocking {
+        val checking = account("Checking", type = AccountType.CHECKING)
+        val debt = borrow(checking, 50_000_000, person("Ana", "Pérez"))
+        assertEquals(50_000_000L, balance(checking))
+        assertEquals(50_000_000L, outstanding(debt))
+        assertEquals("income", db.ledger().transaction(db.debts().debt(debt)!!.originTransactionId!!)!!.type)
+    }
+
+    @Test
+    fun `AC-DBT-002-05 counterparty required`() = runBlocking {
+        val checking = account("Checking", type = AccountType.CHECKING)
+        assertEquals("BR-DBT-007", rule(debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = null, accountId = checking, amountMinor = 1_000, dueDate = due))))
+    }
+
+    @Test
+    fun `AC-DBT-002-06 confirmation`() = runBlocking {
+        val checking = account("Checking", type = AccountType.CHECKING)
+        val input = DebtInput(kind = DebtKind.BORROWED, counterpartyId = person("Ana", "Pérez"), accountId = checking, amountMinor = 50_000_000, dueDate = due)
+        assertIs<RuleResult.Ok<*>>(debts.checkCreate(input))
+        assertEquals(0L, balance(checking))
+        assertTrue(listed(DebtStatus.ACTIVE).isEmpty())
+        assertTrue(outbox().none { it.type == "CreateDebt" })
+    }
+
+    @Test
+    fun `AC-DBT-004-01 partial repayment`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
+        val (movement, result) = record(debt, DebtAction.REPAY, wallet, 4_000_000)
+        ok(result)
+        assertEquals(6_000_000L, outstanding(debt))
+        assertEquals(24_000_000L, balance(wallet))
+        assertEquals(movement, db.ledger().latestEntry(wallet)!!.transactionId)
+        assertEquals("AddDebtRecord", outbox().last().type)
+    }
+
+    @Test
+    fun `AC-DBT-004-02 repayment above outstanding`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 6_000_000, person("Luis", "Gómez"))
+        val result = record(debt, DebtAction.REPAY, wallet, 6_000_001).second
+        assertEquals("BR-DBT-004", rule(result))
+        assertEquals("above_outstanding", assertIs<RuleResult.Rejected>(result).violation.detail)
+        assertEquals(6_000_000L, outstanding(debt))
+    }
+
+    @Test
+    fun `AC-DBT-004-04 increase`() = runBlocking {
+        val checking = account("Checking", type = AccountType.CHECKING)
+        val debt = borrow(checking, 50_000_000, person("Ana", "Pérez"))
+        ok(record(debt, DebtAction.INCREASE, checking, 20_000_000).second)
+        assertEquals(70_000_000L, outstanding(debt))
+        assertEquals(70_000_000L, balance(checking))
+    }
+
+    @Test
+    fun `AC-DBT-004-06 confirmation`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
+        val queued = outbox().size
+        later()
+        assertIs<RuleResult.Ok<*>>(debts.checkRecord(DebtRecordInput(debtId = debt, action = DebtAction.REPAY, accountId = wallet, amountMinor = 4_000_000)))
+        assertEquals(10_000_000L, outstanding(debt))
+        assertEquals(20_000_000L, balance(wallet))
+        assertEquals(emptyList(), db.debts().records(debt))
+        assertEquals(queued, outbox().size)
+    }
+
+    @Test
+    fun `AC-DBT-005-01 ten most recent`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val people = (1..12).map { person("P$it", "Last") }
+        for (counterparty in people) {
+            later(86_400)
+            lend(wallet, 1_000, counterparty)
+        }
+        val recent = listed(DebtStatus.ACTIVE, recentOnly = true)
+        assertEquals((12 downTo 3).map { "P$it Last" }, recent)
+        assertEquals(12, listed(DebtStatus.ACTIVE).size)
+    }
+
+    @Test
+    fun `AC-DBT-005-02 search`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        lend(wallet, 1_000, person("Ana", "Pérez"))
+        lend(wallet, 1_000, person("Luis", "Gómez"))
+        assertEquals(listOf("Luis Gómez"), listed(DebtStatus.ACTIVE, query = "luis"))
+        assertEquals(listOf("Ana Pérez"), listed(DebtStatus.ACTIVE, query = "ana pere"))
+    }
+
+    @Test
+    fun `AC-DBT-006-02 not in active`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 6_000_000, person("Luis", "Gómez"))
+        ok(record(debt, DebtAction.REPAY, wallet, 6_000_000).second)
+        assertEquals("closed", db.debts().debt(debt)!!.status)
+        assertEquals(emptyList(), listed(DebtStatus.ACTIVE))
+        assertEquals(listOf("Luis Gómez"), listed(DebtStatus.CLOSED))
+    }
+
+    @Test
+    fun `AC-DBT-007-01 extend twice`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
+        ok(debts.extend(debt, LocalDate.parse("2026-05-31")))
+        ok(debts.extend(debt, LocalDate.parse("2026-06-30")))
+        assertEquals("2026-06-30", db.debts().debt(debt)!!.dueDate)
+        assertEquals(listOf("2026-04-30", "2026-05-31"), db.debts().dueDateChanges(debt).map { it.previousDueDate })
+        assertEquals("BR-DBT-005", rule(debts.extend(debt, LocalDate.parse("2026-06-30"))))
+    }
+
+    @Test
+    fun `AC-DBT-009-02 reopen on deletion`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 6_000_000, person("Luis", "Gómez"))
+        val (closing, result) = record(debt, DebtAction.REPAY, wallet, 6_000_000)
+        ok(result)
+        later()
+        ok(debts.deleteMovement(closing))
+        assertEquals(listOf<Any>(6_000_000L, "active"), db.debts().debt(debt)!!.let { listOf(it.outstandingMinor, it.status) })
+        assertEquals(24_000_000L, balance(wallet))
+        assertTrue(db.ledger().transaction(closing)!!.deleted)
+    }
+
+    @Test
+    fun `BR-DBT-001 the creation goes only without records and only while latest`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 6_000_000, person("Luis", "Gómez"))
+        val creation = db.debts().debt(debt)!!.originTransactionId!!
+        val (first, _) = record(debt, DebtAction.REPAY, wallet, 1_000_000)
+        record(debt, DebtAction.REPAY, wallet, 1_000_000)
+        assertEquals("BR-TRX-010", rule(debts.deleteMovement(first)))
+        assertEquals("BR-TRX-010", rule(debts.deleteMovement(creation)))
+        // A debt whose records are on another account: the creation is the latest of its account, but has records.
+        val savings = account("Savings", type = AccountType.SAVINGS)
+        val other = lend(wallet, 1_000_000, person("Ana", "Pérez"))
+        later()
+        ok(debts.addRecord(DebtRecordInput(debtId = other, action = DebtAction.REPAY, accountId = savings, amountMinor = 500_000)))
+        assertEquals("BR-DBT-001", rule(debts.deleteMovement(db.debts().debt(other)!!.originTransactionId!!)))
+    }
+
+    @Test
+    fun `BR-CPT-004 a counterparty with a debt cannot be deleted`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val luis = person("Luis", "Gómez")
+        val debt = lend(wallet, 1_000, luis)
+        val counterparties = CounterpartyUseCases(
+            db, Outbox(db.outbox()), clock,
+            object : CounterpartyApi {
+                override suspend fun link(counterpartyId: String, username: String): LinkAnswer = LinkAnswer.NoConnection
+            },
+        )
+        assertEquals("BR-CPT-004", rule(counterparties.delete(luis)))
+        // Once the debt is deleted, only its deleted movement refers to the person (DEC-093).
+        later()
+        val movement = db.debts().debt(debt)!!.originTransactionId!!
+        ok(debts.deleteMovement(movement))
+        assertNull(db.debts().debt(debt))
+        ok(counterparties.delete(luis))
+        assertNull(db.ledger().transaction(movement)!!.counterpartyId)
+    }
+}

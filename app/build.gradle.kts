@@ -1,6 +1,7 @@
 import java.util.Properties
 
 plugins {
+    jacoco
     id("com.android.application")
     kotlin("android")
     kotlin("plugin.compose")
@@ -19,6 +20,12 @@ val env = Properties().apply {
     val file = rootProject.file(".env")
     if (file.exists()) file.inputStream().use { load(it) }
 }
+// Developer's machine only, never in the repository: `yfa.apiBaseUrl` is the backend a debug build talks to.
+val local = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 fun setting(name: String, default: String): String =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
         ?: env.getProperty(name)?.takeIf { it.isNotBlank() }
@@ -34,10 +41,20 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "API_URL", "\"${setting("YFA_API_URL", "http://10.0.2.2:8080").trimEnd('/')}\"")
+        // ADR-0017: instrumented tests, on a phone or an emulator (see README).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Debug: yfa.apiBaseUrl of local.properties, then YFA_API_URL, then the emulator's view of this machine.
+        val debugApiUrl = local.getProperty("yfa.apiBaseUrl")?.takeIf { it.isNotBlank() } ?: setting("YFA_API_URL", "http://10.0.2.2:8080")
+        buildConfigField("String", "API_URL", "\"${debugApiUrl.trim().trimEnd('/')}\"")
     }
 
     buildTypes {
+        getByName("debug") {
+            // ADR-0031: unit tests of the debug build record code coverage for JaCoCo.
+            enableUnitTestCoverage = true
+            // ADR-0031: and so do the instrumented tests, for the classes that need the device (Keystore).
+            enableAndroidTestCoverage = true
+        }
         getByName("release") {
             // NFR-SEC: a release build talks to the backend over HTTPS only; YFA_RELEASE_API_URL is checked
             // before it is built (task checkReleaseApiUrl).
@@ -58,6 +75,7 @@ android {
     sourceSets {
         getByName("main").java.srcDir("src/main/kotlin")
         getByName("test").java.srcDir("src/test/kotlin")
+        getByName("androidTest").java.srcDir("src/androidTest/kotlin")
         getByName("debug").java.srcDir("src/debug/kotlin")
     }
 
@@ -88,7 +106,7 @@ ksp {
 
 dependencies {
     // Business rules shared with the backend (ADR-0016); see settings.gradle.kts for where it comes from.
-    implementation("com.yourfinanceapp:rules:0.1.0")
+    implementation("com.yourfinanceapp:rules:0.2.0")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
@@ -103,6 +121,10 @@ dependencies {
     implementation("androidx.sqlite:sqlite-ktx:2.4.0")
 
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // FR-XCT-012: sync each time the app comes to the foreground.
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
+    // ADR-0011: the system biometric prompt.
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.dagger:hilt-android:2.58")
     ksp("com.google.dagger:hilt-compiler:2.58")
     implementation("androidx.hilt:hilt-work:1.2.0")
@@ -124,10 +146,17 @@ dependencies {
     testImplementation(kotlin("test-junit"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(testFixtures("com.yourfinanceapp:rules:0.2.0"))
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.room:room-testing:2.7.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("androidx.work:work-testing:2.9.1")
+    androidTestImplementation(kotlin("test-junit"))
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
 
 // A release build without an HTTPS backend address would not work, or would talk in clear text: stop it.
@@ -138,3 +167,69 @@ val checkReleaseApiUrl by tasks.registering {
     }
 }
 tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }.configureEach { dependsOn(checkReleaseApiUrl) }
+
+// ADR-0031: code coverage of the unit tests, as HTML in app/build/reports/jacoco/index.html and as XML.
+// Generated code (Room, Hilt, Compose resources, BuildConfig) is left out, so the figure measures our code.
+jacoco {
+    toolVersion = "0.8.14"
+}
+
+// Robolectric loads the app's classes through its own class loader; without this JaCoCo misses them.
+tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
+}
+
+// ADR-0031: one configuration for both reports; [instrumented] adds the coverage of the tests run on a phone.
+fun JacocoReport.coverageOf(instrumented: Boolean) {
+    val generated = listOf(
+        "**/R.class", "**/R$*.class", "**/BuildConfig.*", "**/Manifest*.*",
+        "**/*_Impl*.*", "**/*Dao_Impl*.*", "**/Hilt_*.*", "**/*_HiltModules*.*", "**/*_Factory*.*",
+        "**/*_MembersInjector*.*", "**/*_Provide*Factory*.*", "**/dagger/**", "**/hilt_aggregated_deps/**",
+        "**/*ComposableSingletons*.*", "**/*\$\$serializer*.*",
+        // Debug builds only (source set `debug`): a page to try the data layer by hand, never shipped.
+        "**/DebugActivity*.*",
+    )
+    classDirectories.setFrom(
+        fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) { exclude(generated) },
+    )
+    sourceDirectories.setFrom(files("src/main/kotlin"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("outputs/unit_test_code_coverage/debugUnitTest/*.exec")
+            if (instrumented) include("outputs/code_coverage/debugAndroidTest/connected/**/*.ec")
+        },
+    )
+    reports {
+        html.required.set(true)
+        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco${if (instrumented) "-full" else ""}"))
+        xml.required.set(true)
+        xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco${if (instrumented) "-full" else ""}/jacoco.xml"))
+    }
+    // The HTML tables show covered lines as a percentage too, next to the counts.
+    val linesScript = rootProject.file("gradle/jacoco-lines.js")
+    inputs.file(linesScript)
+    doLast {
+        val js = linesScript.readText()
+        fileTree(reports.html.outputLocation.get().asFile) { include("**/*.html") }.forEach { f ->
+            f.writeText(f.readText().replace("</body>", "<script>$js</script></body>"))
+        }
+    }
+}
+
+tasks.register<JacocoReport>("jacocoUnitTestReport") {
+    group = "verification"
+    description = "Runs the unit tests and writes the code coverage report."
+    dependsOn("testDebugUnitTest")
+    coverageOf(instrumented = false)
+}
+
+// Needs a phone or an emulator connected (see README): unit and instrumented tests in one report.
+tasks.register<JacocoReport>("jacocoFullReport") {
+    group = "verification"
+    description = "Runs the unit and the instrumented tests and writes one code coverage report."
+    dependsOn("testDebugUnitTest", "connectedDebugAndroidTest")
+    coverageOf(instrumented = true)
+}

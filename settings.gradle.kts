@@ -27,7 +27,8 @@ dependencyResolutionManagement {
 }
 
 // Until `rules` is published, it is built from the backend repository checked out next to this one.
-includeBuild("../your-finance-app") {
+// YFA_RULES_BUILD points at another checkout, such as the worktree of the local test server.
+includeBuild(System.getenv("YFA_RULES_BUILD")?.takeIf { it.isNotBlank() } ?: "../your-finance-app") {
     dependencySubstitution {
         substitute(module("com.yourfinanceapp:rules")).using(project(":rules"))
     }

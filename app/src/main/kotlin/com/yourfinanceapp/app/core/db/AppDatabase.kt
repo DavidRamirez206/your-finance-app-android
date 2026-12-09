@@ -9,9 +9,17 @@ import androidx.room.RoomDatabase
  */
 @Database(
     entities = [
-        AccountEntity::class, CategoryEntity::class, TagEntity::class, TransactionEntity::class, TransactionTagEntity::class,
+        AccountEntity::class, CategoryEntity::class, TagEntity::class, CounterpartyEntity::class, TransactionEntity::class, TransactionTagEntity::class,
         AccountEntryEntity::class, PlannedPaymentEntity::class, PlannedPaymentTagEntity::class, OccurrenceEntity::class, OutboxEntity::class, SyncStateEntity::class,
         CurrencyEntity::class, ExchangeRateEntity::class, NotificationEntity::class, NotificationPreferenceEntity::class,
+        DebtEntity::class, DebtRecordEntity::class, DebtDueDateChangeEntity::class, PreferencesEntity::class, ProfileEntity::class,
+        FriendEntity::class, FriendRequestEntity::class, BlockedUserEntity::class, MembershipEntity::class, InvitationEntity::class,
+        ShoppingListEntity::class, ShoppingItemEntity::class, GroupEntity::class, GroupSharedAccountEntity::class, SharedAccountEntity::class,
+        SharedTransactionEntity::class, SharedCategoryEntity::class, GroupBudgetEntity::class, SplitEntity::class, SplitShareEntity::class,
+        GroupActivityEntity::class, ConversationEntity::class, ChatMessageEntity::class, AccountMemberSettingEntity::class,
+        GoalEntity::class, GoalAccountEntity::class, BudgetEntity::class, BudgetScopeEntity::class, DebtLinkEntity::class, DebtLinkEventEntity::class,
+        PlanMemberEntity::class, SharePaymentEntity::class, HomeLayoutEntity::class,
+        ConversationMemberEntity::class, PendingChatEntity::class, ChatUnreadEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -23,9 +31,23 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sync(): SyncDao
     abstract fun currencies(): CurrencyDao
     abstract fun notifications(): NotificationDao
+    abstract fun counterparties(): CounterpartyDao
+    abstract fun debts(): DebtDao
+    abstract fun preferences(): PreferencesDao
+    abstract fun home(): HomeDao
+    abstract fun chatQueue(): ChatQueueDao
+    abstract fun profile(): ProfileDao
+    abstract fun social(): SocialDao
+    abstract fun sharing(): SharingDao
+    abstract fun shopping(): ShoppingDao
+    abstract fun groups(): GroupDao
+    abstract fun chat(): ChatDao
+    abstract fun planning(): PlanningDao
+    abstract fun links(): DebtLinkDao
+    abstract fun sharedPlans(): SharedPlanDao
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 6
+        const val VERSION = 22
     }
 }

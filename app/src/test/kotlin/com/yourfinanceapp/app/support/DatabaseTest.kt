@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.support
 
+import com.yourfinanceapp.app.core.db.upsertCategory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.yourfinanceapp.app.accounts.domain.AccountInput

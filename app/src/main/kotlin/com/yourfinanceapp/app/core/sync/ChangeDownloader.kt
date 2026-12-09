@@ -1,13 +1,31 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.app.core.db.HomeLayoutEntity
+import com.yourfinanceapp.app.home.domain.HomeUseCases
+import com.yourfinanceapp.app.core.db.upsertTransaction
+import com.yourfinanceapp.app.core.db.upsertCategory
+import com.yourfinanceapp.app.core.db.upsert
 import android.util.Log
 import java.time.format.DateTimeParseException
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.BlockedUserEntity
+import com.yourfinanceapp.app.core.db.FriendEntity
+import com.yourfinanceapp.app.core.db.FriendRequestEntity
+import com.yourfinanceapp.app.core.db.InvitationEntity
+import com.yourfinanceapp.app.core.db.MembershipEntity
+import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.core.db.ProfileEntity
+import com.yourfinanceapp.app.auth.ProfileEditor
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.db.DebtDueDateChangeEntity
+import com.yourfinanceapp.app.core.db.DebtEntity
+import com.yourfinanceapp.app.core.db.DebtRecordEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentTagEntity
@@ -68,6 +86,7 @@ class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
  * whatever only this device had is removed.
  */
 class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedApi) {
+    private val shared = SharedChanges(db)
 
     /** True when the device has everything the server had; false when the server could not be reached. */
     suspend fun download(): Boolean {
@@ -110,6 +129,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
         val plans = db.plans()
         // Their balance holds changes the server has not seen: it comes again when those are accepted.
         val waiting = ledger.accountsWithWaitingChanges().toSet()
+        val waitingDebts = db.debts().debtsWithWaitingMovements().toSet() + busy
         // In version order, rows and deletions together: a row deleted and created again with the same id stays.
         val steps = page.changes.map { it.version to it as Any } + page.tombstones.map { it.version to it as Any }
         for ((_, step) in steps.sortedBy { it.first }) {
@@ -123,6 +143,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             // newer server) is skipped and logged, so one row never stops every later download. The database
             // constraints still stop the page, which is then tried again.
             try {
+                // Shared things, and what a group only shows, are kept apart from the ledger.
+                if (shared.apply(change, busy)) continue
                 when (change.table) {
                     "category" -> ledger.upsertCategory(
                         CategoryEntity(
@@ -130,6 +152,37 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             defaultKey = row.text("default_key"), nature = row.text("nature") ?: "none", icon = row.text("icon")!!,
                             visible = row.flag("visible"), version = change.version,
                         ),
+                    )
+                    "counterparty" -> db.counterparties().upsert(
+                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version),
+                    )
+                    "debt" -> {
+                        val id = row.text("id")!!
+                        // Bank borrowing has no debt record on the device (BR-DBT-011).
+                        val counterparty = row.text("counterparty_id") ?: continue
+                        if (id in waitingDebts) continue
+                        db.debts().upsert(
+                            DebtEntity(
+                                id = id, kind = row.text("kind")!!, counterpartyId = counterparty, accountId = row.text("account_id")!!,
+                                currency = row.text("currency")!!.trim(), principalMinor = row.number("principal_minor")!!,
+                                outstandingMinor = row.number("outstanding_minor")!!, dueDate = row.text("due_date")!!, status = row.text("status")!!,
+                                originTransactionId = row.text("origin_transaction_id"), createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    "debt_record" -> {
+                        val debtId = row.text("debt_id")!!
+                        if (debtId in waitingDebts || row.text("transaction_id") in busy) continue
+                        db.debts().upsertRecord(
+                            DebtRecordEntity(
+                                id = row.text("id")!!, debtId = debtId, action = row.text("action")!!, accountId = row.text("account_id")!!,
+                                amountMinor = row.number("amount_minor")!!, accountAmountMinor = row.number("account_amount_minor"),
+                                transactionId = row.text("transaction_id")!!, createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    "debt_due_date_change" -> db.debts().upsertDueDateChange(
+                        DebtDueDateChangeEntity(row.text("id")!!, row.text("debt_id")!!, row.text("previous_due_date")!!, row.text("new_due_date")!!, change.version),
                     )
                     "tag" -> ledger.upsertTag(TagEntity(row.text("id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("color")!!, change.version))
                     "account" -> {
@@ -148,6 +201,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 // Entries of changes still waiting on this device may be numbered above the server's.
                                 lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
                                 version = change.version, syncState = SyncState.SYNCED,
+                                // ADR-0027: a joint account of someone else, used like the user's own.
+                                ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
+                                createdAt = row.text("created_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
                             ),
                         )
                     }
@@ -160,11 +216,15 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
                                 destinationAccountId = row.text("destination_account_id"), destinationAmountMinor = row.number("destination_amount_minor"),
                                 effectiveRate = row.text("effective_rate"), categoryId = row.text("category_id"), note = row.text("note"),
-                                counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method")!!,
+                                counterpartyId = row.text("counterparty_id"), paymentMethod = row.text("payment_method"),
                                 warrantyMonths = row.number("warranty_months")?.toInt(), warrantyProduct = row.text("warranty_product"),
                                 grossAmountMinor = row.number("gross_amount_minor"), installments = row.number("installments")?.toInt() ?: 1,
                                 origin = row.text("origin") ?: "manual", originRef = row.text("origin_ref"), recordedAt = row.instant("recorded_at"), recordedZone = row.text("recorded_zone")!!,
                                 localRate = row.text("local_rate"), deleted = row.flag("deleted"), version = change.version, syncState = SyncState.SYNCED,
+                                // BR-ACC-021, BR-ACC-024: who recorded it in a joint account, and whether its author still exists.
+                                recordedBy = row.text("user_id").takeIf { row.text("access") == "joint" },
+                                authorKnown = !("author_id" in row && row.text("author_id") == null), groupId = row.text("group_id"),
+                                authorName = row.text("author_name"), rejectedRepayment = row.flag("rejected_repayment"),
                             ),
                         )
                         ledger.deleteTags(id)
@@ -205,6 +265,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recMonthDay = row.number("rec_month_day")?.toInt(), recOrdinal = row.number("rec_ordinal")?.toInt(),
                                 recWeekday = row.number("rec_weekday")?.toInt(), recEnd = row.text("rec_end"), recUntil = row.text("rec_until"),
                                 recCount = row.number("rec_count")?.toInt(), version = change.version,
+                                split = row.text("split"), perPerson = row["per_person"]?.takeIf { it !is JsonNull }?.toString(),
+                                ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
                             ),
                         )
                         plans.deleteTags(id)
@@ -235,6 +297,87 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             ),
                         )
                     }
+                    "app_user" -> {
+                        // FR-AUT-008 to FR-AUT-014: names, username, email, icon and photo version.
+                        val username = row.text("username")
+                        if (ProfileEditor.ENTITY !in busy && username != null) {
+                            db.profile().upsert(
+                                ProfileEntity(
+                                    userId = row.text("id")!!, username = username, firstName = row.text("first_name")!!,
+                                    lastName = row.text("last_name")!!, email = row.text("email")!!, country = row.text("country")!!.trim(),
+                                    profileIcon = row.text("profile_icon")!!, photoVersion = row.number("profile_photo_version")?.toInt(), version = change.version,
+                                ),
+                            )
+                        }
+                        // BR-HOM-006: the home layout of the profile; a change waiting here is kept.
+                        if (HomeUseCases.ENTITY !in busy && row.containsKey("home_cards")) {
+                            fun list(key: String) = (row[key] as? kotlinx.serialization.json.JsonArray).orEmpty().map { it.jsonPrimitive.content }
+                            val periods = (row["card_periods"] as? JsonObject).orEmpty().entries.joinToString(",") { "${it.key}=${it.value.jsonPrimitive.content}" }
+                            db.home().upsert(HomeLayoutEntity(cards = list("home_cards").joinToString(","), accounts = list("home_accounts").joinToString(","), periods = periods))
+                        }
+                        if (SettingsUseCases.ENTITY !in busy) {
+                        // BR-AUT-010: the preferences stored in the profile; a change waiting here is kept.
+                        db.preferences().upsert(
+                            PreferencesEntity(
+                                language = row.text("language")!!, theme = row.text("theme")!!, appearanceMode = row.text("appearance_mode")!!,
+                                hideAmounts = row.flag("hide_amounts"), numberFormat = row.text("number_format")!!,
+                                monthStartDay = row.number("month_start_day")!!.toInt(), emailOptOut = row.flag("email_opt_out"), version = change.version,
+                            ),
+                        )
+                        }
+                    }
+                    // SOC: the other user comes with public fields only (BR-SOC-002); without them the row is skipped.
+                    "friendship" -> row.other()?.let { other ->
+                        db.social().upsertFriend(
+                            FriendEntity(
+                                friendshipId = row.text("id")!!, userId = other.text("id")!!, username = other.text("username")!!,
+                                firstName = other.text("first_name")!!, lastName = other.text("last_name")!!, profileIcon = other.text("profile_icon")!!,
+                                photoVersion = other.number("profile_photo_version")?.toInt(), since = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    "friend_request" -> row.other()?.let { other ->
+                        db.social().upsertRequest(
+                            FriendRequestEntity(
+                                id = row.text("id")!!, incoming = row.text("sender_id") == other.text("id"), userId = other.text("id")!!,
+                                username = other.text("username")!!, firstName = other.text("first_name")!!, lastName = other.text("last_name")!!,
+                                profileIcon = other.text("profile_icon")!!, photoVersion = other.number("profile_photo_version")?.toInt(),
+                                state = row.text("state")!!, createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
+                    "user_block" -> row.other()?.let { other ->
+                        db.social().upsertBlocked(
+                            BlockedUserEntity(
+                                blockId = row.text("id")!!, userId = other.text("id")!!, username = other.text("username")!!,
+                                firstName = other.text("first_name")!!, lastName = other.text("last_name")!!, profileIcon = other.text("profile_icon")!!,
+                                photoVersion = other.number("profile_photo_version")?.toInt(), version = change.version,
+                            ),
+                        )
+                    }
+                    // ADR-0030: members and invitations, with public fields only; without them the row is skipped.
+                    "membership" -> row.obj("member")?.let { member ->
+                        db.sharing().upsertMember(
+                            MembershipEntity(
+                                id = row.text("id")!!, kind = row.text("kind")!!, thingId = row.text("thing_id")!!, userId = row.text("user_id")!!,
+                                role = row.text("role")!!, joinedAt = row.instant("joined_at"), username = member.text("username")!!,
+                                firstName = member.text("first_name")!!, lastName = member.text("last_name")!!, profileIcon = member.text("profile_icon")!!,
+                                photoVersion = member.number("profile_photo_version")?.toInt(), version = change.version,
+                            ),
+                        )
+                    }
+                    "invitation" -> row.other()?.let { other ->
+                        db.sharing().upsertInvitation(
+                            InvitationEntity(
+                                id = row.text("id")!!, kind = row.text("kind")!!, thingId = row.text("thing_id")!!, thingName = row.text("thing_name"),
+                                incoming = row.text("inviter_id") == other.text("id"), inviterId = row.text("inviter_id")!!, inviteeId = row.text("invitee_id")!!,
+                                otherUserId = other.text("id")!!, otherUsername = other.text("username")!!, otherFirstName = other.text("first_name")!!,
+                                otherLastName = other.text("last_name")!!, otherProfileIcon = other.text("profile_icon")!!,
+                                otherPhotoVersion = other.number("profile_photo_version")?.toInt(), state = row.text("state")!!,
+                                createdAt = row.instant("created_at"), version = change.version,
+                            ),
+                        )
+                    }
                     // Tables of features the device does not hold yet are skipped.
                 }
             } catch (e: NullPointerException) {
@@ -250,22 +393,61 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
 
     private suspend fun remove(gone: RemoteTombstone, busy: Set<String>) {
         if (gone.id in busy) return
+        shared.remove(gone)
         val ledger = db.ledger()
         when (gone.table) {
             "account" -> {
                 ledger.deleteEntriesOfAccount(gone.id)
                 ledger.deleteAccount(gone.id)
+                // A joint account the user left: what the others recorded in it goes too (BR-ACC-025).
+                ledger.deleteOthersTransactionsOf(gone.id)
+                leftThing("account", gone.id)
             }
             "category" -> ledger.deleteCategory(gone.id)
-            "tag" -> ledger.deleteTag(gone.id)
+            // Only after the user deleted all data (FR-SET-009).
+            "transaction" -> {
+                ledger.deleteTags(gone.id)
+                ledger.deleteEntriesOfTransaction(gone.id)
+                ledger.deleteTransactionRow(gone.id)
+            }
+            "tag" -> {
+                ledger.detachTag(gone.id)
+                ledger.deleteTag(gone.id)
+            }
+            "counterparty" -> db.counterparties().delete(gone.id)
+            "debt" -> {
+                db.debts().deleteRecordsOf(gone.id)
+                db.debts().deleteDueDateChangesOf(gone.id)
+                db.debts().delete(gone.id)
+            }
+            "debt_record" -> db.debts().deleteRecord(gone.id)
+            "debt_due_date_change" -> db.debts().deleteDueDateChange(gone.id)
             "planned_payment" -> {
+                db.sharedPlans().deletePaidOfPlan(gone.id)
+                db.sharedPlans().deleteSettings(gone.id)
                 db.plans().deleteTags(gone.id)
                 db.plans().deleteOccurrencesOf(gone.id)
                 db.plans().deletePayment(gone.id)
             }
-            "occurrence" -> db.plans().deleteOccurrence(gone.id)
+            "occurrence" -> {
+                db.sharedPlans().deletePaid(gone.id)
+                db.plans().deleteOccurrence(gone.id)
+            }
             "notification" -> db.notifications().delete(gone.id)
+            "friendship" -> db.social().deleteFriend(gone.id)
+            "friend_request" -> db.social().deleteRequest(gone.id)
+            "user_block" -> db.social().deleteBlocked(gone.id)
+            "membership" -> db.sharing().deleteMember(gone.id)
+            "invitation" -> db.sharing().deleteInvitation(gone.id)
+            // The user left a shared thing, or it was deleted: its members and sent invitations go too (ADR-0030).
+            "shopping_list" -> leftThing("list", gone.id)
+            "grp" -> leftThing("group", gone.id)
         }
+    }
+
+    private suspend fun leftThing(kind: String, thingId: String) {
+        db.sharing().deleteMembersOf(kind, thingId)
+        db.sharing().deleteSentInvitationsOf(kind, thingId)
     }
 
     private fun unreadable(change: RemoteChange, e: Exception) {
@@ -275,5 +457,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
     private fun JsonObject.text(key: String): String? = this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
     private fun JsonObject.number(key: String): Long? = text(key)?.toLong()
     private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
+    private fun JsonObject.other(): JsonObject? = obj("other")
+    private fun JsonObject.obj(key: String): JsonObject? = this[key]?.takeIf { it !is JsonNull }?.jsonObject
     private fun JsonObject.instant(key: String): Long = OffsetDateTime.parse(text(key)!!).toInstant().toEpochMilli()
 }
