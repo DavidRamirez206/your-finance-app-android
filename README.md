@@ -161,9 +161,30 @@ record they prove.
 ### Code coverage pending until the real services exist
 
 `./gradlew jacocoUnitTestReport` measures every class except generated code (ADR-0031). The classes below
-need Firebase, Google Play services or the Android system itself, which unit tests replace with fakes of
-the same interfaces; they stay counted as not covered and are checked by hand on a phone (see the manual
-tests above) until instrumented tests with a Firebase project for tests exist.
+call Firebase directly and are thin shells: what to do with a push or a token is decided by `PushHandler`,
+the notifications by `SystemNotifications`, both tested. They stay counted as not covered and are checked
+by hand on a phone (see the manual tests above) until tests with a Firebase project for tests exist.
+
+| Class | File | Why no test runs it |
+|---|---|---|
+| `FirebaseIdentity` | `auth/FirebaseIdentity.kt` | Firebase Authentication: tokens, sign-in, sign-up, password changes |
+| `PushService` | `notifications/push/PushDelivery.kt` | Entry point of Firebase Cloud Messaging; passes each push and token to `PushHandler` |
+| `FirebasePushIdentity` | `notifications/push/PushDelivery.kt` | Reads the Firebase Cloud Messaging token and the signed-in Firebase account |
+| `DebugActivity` | `src/debug/.../DebugActivity.kt` | Debug builds only (source set `debug`, never in a release build): a page to try the data layer by hand before the screens phase |
+
+### Instrumented tests
+
+`KeystoreSecretStore`, `DatabaseKey` and `LocalDatabase` need the Android Keystore and SQLCipher of a real
+device; their tests are in `app/src/androidTest/` and run on a phone or an emulator (a Google APIs image).
+They use Keystore aliases, files and databases of their own, never the app's.
+
+1. Connect a phone with USB debugging on, or start an emulator (Android Studio > Device Manager, a Google
+   APIs system image). `adb devices` must list it.
+2. `./gradlew connectedDebugAndroidTest` runs them; `./gradlew jacocoFullReport` runs unit and
+   instrumented tests and writes one coverage report in `app/build/reports/jacoco-full/index.html`.
+
+Running them installs the debug build and its test package and removes both when they finish, so the
+debug app on that device loses its local data and sign-in (the server keeps everything).
 
 The HTML report adds a column with the percentage of covered lines next to the line counts
 (`gradle/jacoco-lines.js`, injected when the report is written).

@@ -4,6 +4,9 @@
     <string name="notification_unsynced_title">Cambios sin sincronizar</string>
     <string name="notification_unsynced_body">Un cambio no se pudo subir. Abre la app para revisarlo; los cambios posteriores esperan hasta entonces.</string>
     <string name="notification_unsynced_refused">Un cambio no fue aceptado. %1$s Abre la app para revisarlo; los cambios posteriores esperan hasta entonces.</string>
+    <string name="notification_data_restart_title">Datos descargados de nuevo</string>
+    <string name="notification_data_restart_body">Los datos guardados en este celular ya no se podían abrir, así que se descargaron de nuevo de tu cuenta. Se perdieron los cambios que aún no se habían subido.</string>
+    <string name="msg_set_lock_lost">El bloqueo de la app se desactivó porque este celular ya no podía leer tu PIN. Vuelve a activarlo en los ajustes.</string>
     <string name="auth_password_replaced">Tu cuenta ahora entra con Google; la contraseña anterior ya no sirve.</string>
     <string name="auth_email_change_signs_out">Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos.</string>
 

@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.settings
 
 import com.yourfinanceapp.app.settings.domain.DeviceLock
 import com.yourfinanceapp.app.settings.domain.SecretStore
+import com.yourfinanceapp.app.settings.domain.SecretUnreadable
 import com.yourfinanceapp.rules.RuleResult
 import java.time.Instant
 import org.junit.Test
@@ -79,5 +80,35 @@ class AppLockTest {
         assertFalse(lock.enabled)
         assertFalse(lock().locked)
         assertEquals(0, store.values.size)
+    }
+
+    @Test
+    fun `AC-SET-006-04 a PIN the device can no longer read keeps the lock until the user signs in again`() {
+        val lock = lock()
+        lock.turnOn("482915", "482915", fingerprint = true)
+        val unreadable = object : SecretStore {
+            override fun get(key: String): ByteArray? = if (key in store.values) throw SecretUnreadable() else null
+            override fun put(key: String, value: ByteArray) = store.put(key, value)
+            override fun remove(key: String) = store.remove(key)
+        }
+        // The app starts again on a device that lost the key.
+        val restarted = DeviceLock(unreadable, { true }, { now })
+        assertTrue(restarted.enabled)
+        assertTrue(restarted.locked)
+        assertTrue(restarted.needsSignIn)
+        assertFalse(restarted.unlock("482915"))
+        assertFalse(restarted.fingerprintAllowed)
+        restarted.unlockedWithFingerprint()
+        assertTrue(restarted.locked)
+        // Signing in again turns the lock off and says it was lost, so the user is told to set it again.
+        assertTrue(restarted.signedInAgain())
+        assertFalse(restarted.enabled)
+        assertFalse(restarted.locked)
+        assertFalse(restarted.needsSignIn)
+        // A forgotten PIN that was still readable is not a lost lock.
+        val again = lock()
+        again.turnOn("1234", "1234", fingerprint = false)
+        assertFalse(again.needsSignIn)
+        assertFalse(again.signedInAgain())
     }
 }

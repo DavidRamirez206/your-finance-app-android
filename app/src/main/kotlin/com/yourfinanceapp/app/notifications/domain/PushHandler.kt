@@ -1,0 +1,46 @@
+package com.yourfinanceapp.app.notifications.domain
+
+import com.yourfinanceapp.app.core.guarded
+import com.yourfinanceapp.app.core.sync.SyncTriggers
+
+/** A push as it reaches the device, without the messaging library: its data and its text, when it has one. */
+class IncomingPush(val data: Map<String, String>, val title: String?, val body: String?)
+
+/**
+ * What the device does with a push (FR-NOT-004, ADR-0029, BR-NOT-008). A change notice only starts a sync.
+ * A notification is shown, on the entry it names, and starts a sync, which brings the inbox entry. A push
+ * without a title or a body, or with data the app does not expect, is not shown but still starts the sync,
+ * so nothing a push carries can close the app or show a half-empty notification. A new push token starts a
+ * sync too, which registers it with the server (NotificationSync).
+ */
+class PushHandler(private val notifications: LocalPush, private val sync: () -> Unit) {
+    fun received(push: IncomingPush) {
+        if (SyncTriggers.isChangeNotice(push.data)) return startSync()
+        val title = push.title?.trim()?.takeIf { it.isNotEmpty() }
+        val body = push.body?.trim()?.takeIf { it.isNotEmpty() }
+        if (title != null && body != null) {
+            val id = push.data["notificationId"]?.takeIf(::isId) ?: UNNAMED
+            val targetType = push.data["targetType"]?.takeIf(::isId)
+            val targetId = push.data["targetId"]?.takeIf { targetType != null && isId(it) }
+            // The permission can be withdrawn while it is shown: the sync goes on anyway.
+            guarded("show push", Unit) { notifications.show(id, title.take(MAX_TITLE), body.take(MAX_BODY), targetType, targetId) }
+        }
+        startSync()
+    }
+
+    fun tokenChanged(token: String) {
+        if (token.isNotBlank()) startSync()
+    }
+
+    private fun startSync() = guarded("push sync", Unit) { sync() }
+
+    companion object {
+        /** The id of a push that does not name its entry: a later one of the same kind replaces it. */
+        const val UNNAMED = "push"
+        const val MAX_TITLE = 200
+        const val MAX_BODY = 2_000
+        private val idPattern = Regex("[A-Za-z0-9_-]{1,64}")
+
+        fun isId(value: String): Boolean = idPattern.matches(value)
+    }
+}

@@ -5,6 +5,9 @@
     <string name="notification_unsynced_title">Changes not uploaded</string>
     <string name="notification_unsynced_body">A change could not be uploaded. Open the app to review it; the changes after it wait until then.</string>
     <string name="notification_unsynced_refused">A change was not accepted. %1$s Open the app to review it; the changes after it wait until then.</string>
+    <string name="notification_data_restart_title">Data downloaded again</string>
+    <string name="notification_data_restart_body">The data saved on this phone could no longer be opened, so it was downloaded again from your account. Changes that had not been uploaded yet were lost.</string>
+    <string name="msg_set_lock_lost">The app lock was turned off because this phone could no longer read your PIN. Set it again in the settings.</string>
     <string name="auth_password_replaced">Your account now signs in with Google; the previous password no longer works.</string>
     <string name="auth_email_change_signs_out">When you confirm the new email, you will be signed out on all your devices.</string>
 

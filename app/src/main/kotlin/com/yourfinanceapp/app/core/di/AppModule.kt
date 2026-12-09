@@ -9,7 +9,6 @@ import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import android.content.Context
-import androidx.room.Room
 import com.yourfinanceapp.app.BuildConfig
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
 import com.yourfinanceapp.app.auth.FirebaseIdentity
@@ -28,7 +27,7 @@ import com.yourfinanceapp.app.notifications.data.HttpNotificationApi
 import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
-import com.yourfinanceapp.app.notifications.push.AndroidLocalPush
+import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import com.yourfinanceapp.app.notifications.push.FirebasePushIdentity
 import com.yourfinanceapp.app.notifications.push.ResourceUnsyncedTexts
 import com.yourfinanceapp.app.notifications.push.PreferencesDeviceMemo
@@ -37,7 +36,8 @@ import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
-import com.yourfinanceapp.app.core.db.DatabaseKey
+import com.yourfinanceapp.app.core.db.DataRestart
+import com.yourfinanceapp.app.core.db.LocalDatabase
 import com.yourfinanceapp.app.core.sync.CommandApi
 import com.yourfinanceapp.app.core.sync.HttpCommandApi
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -69,7 +69,13 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.guardedSuspend
+import com.yourfinanceapp.app.core.sync.UploadWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
@@ -82,19 +88,25 @@ object AppModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase {
-        System.loadLibrary("sqlcipher")
-        // A passphrase that cannot be recovered leaves a database nobody can open: it is removed (ADR-0011).
-        val passphrase = DatabaseKey(context) { context.deleteDatabase(AppDatabase.NAME) }.passphrase()
-        val builder = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
-            .openHelperFactory(SupportOpenHelperFactory(passphrase))
-        // Only a debug build may start again from an empty database when the schema changes; every version
-        // that reaches users migrates (see README).
-        if (BuildConfig.DEBUG) {
-            SchemaReset.warnIfChangesWillBeLost(context, passphrase.copyOf())
-            // Only the tables of the schema: dropping every table trips on the table named `transaction`.
-            builder.fallbackToDestructiveMigration(dropAllTables = false)
+        val opened = LocalDatabase(context, configure = { builder, passphrase ->
+            // Only a debug build may start again from an empty database when the schema changes; every version
+            // that reaches users migrates (see README).
+            if (BuildConfig.DEBUG) {
+                SchemaReset.warnIfChangesWillBeLost(context, passphrase)
+                // Only the tables of the schema: dropping every table trips on the table named `transaction`.
+                builder.fallbackToDestructiveMigration(dropAllTables = false)
+            }
+        }).open()
+        if (opened.startedAgain) {
+            // BR-XCT-021: the user is told, and everything is downloaded again.
+            val restart = DataRestart(
+                opened.database, SystemNotifications(context),
+                context.getString(R.string.notification_data_restart_title), context.getString(R.string.notification_data_restart_body),
+                sync = { UploadWorker.schedule(context) },
+            )
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { guardedSuspend("data restart", Unit) { restart.announce() } }
         }
-        return builder.build()
+        return opened.database
     }
 
     @Provides
@@ -191,7 +203,7 @@ object AppModule {
     @Provides
     @Singleton
     fun syncNotifier(@ApplicationContext context: Context, db: AppDatabase): SyncNotifier =
-        UnsyncedNotifier(db, AndroidLocalPush(context), ResourceUnsyncedTexts(context))
+        UnsyncedNotifier(db, SystemNotifications(context), ResourceUnsyncedTexts(context))
 
     @Provides
     @Singleton

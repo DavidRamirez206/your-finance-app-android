@@ -20,6 +20,9 @@ interface UnsyncedTexts {
 /** Shows a notification on this device. */
 fun interface LocalPush {
     fun show(id: String, title: String, body: String)
+
+    /** The same, for an entry about one thing (FR-NOT-001): touching it opens the app on that thing. */
+    fun show(id: String, title: String, body: String, targetType: String?, targetId: String?) = show(id, title, body)
 }
 
 /**

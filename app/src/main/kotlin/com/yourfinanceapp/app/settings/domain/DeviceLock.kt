@@ -8,8 +8,13 @@ import java.time.Instant
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
+/** A secret is stored but can no longer be read: its key was invalidated or deleted by the device (BR-SET-011). */
+class SecretUnreadable(cause: Throwable? = null) : Exception("a stored secret can no longer be read", cause)
+
 /** Small secrets of this device, encrypted with a key of the platform keystore (ADR-0011). */
 interface SecretStore {
+    /** The value, or null when none is stored; [SecretUnreadable] when one is stored but cannot be read. */
+    @Throws(SecretUnreadable::class)
     fun get(key: String): ByteArray?
     fun put(key: String, value: ByteArray)
     fun remove(key: String)
@@ -23,7 +28,8 @@ fun interface BiometricSupport {
 /**
  * The app lock of this device (FR-SET-006, BR-SET-005, ADR-0011): a PIN of 4 to 6 digits, kept only as a
  * slow salted hash, and optionally the fingerprint. Locked at start and after a minute in the background.
- * A forgotten PIN is solved by signing in again, which turns the lock off ([turnOff]).
+ * A forgotten PIN is solved by signing in again, which turns the lock off ([signedInAgain]). A PIN this
+ * device can no longer read keeps the lock on until the user signs in again (BR-SET-011).
  */
 class DeviceLock(
     private val store: SecretStore,
@@ -33,12 +39,35 @@ class DeviceLock(
     private var backgroundSince: Instant? = null
     private var unlocked = false
 
-    val enabled: Boolean get() = store.get(HASH) != null
+    /** The stored value, null when absent; [SecretUnreadable] is passed on. */
+    private fun read(key: String): ByteArray? = store.get(key)
+
+    /** BR-SET-011: true while a PIN is stored, readable or not, so an unreadable one never opens the app. */
+    val enabled: Boolean get() = try {
+        read(HASH) != null
+    } catch (e: SecretUnreadable) {
+        true
+    }
+
+    /** BR-SET-011: the stored PIN can no longer be read; only signing in again opens the app. */
+    val needsSignIn: Boolean get() = try {
+        read(HASH)
+        read(SALT)
+        false
+    } catch (e: SecretUnreadable) {
+        true
+    }
 
     /** The fingerprint is offered only where the device supports it (AC-SET-006-03). */
     val offersFingerprint: Boolean get() = AppLock.offersFingerprint(biometrics.available())
 
-    val fingerprintAllowed: Boolean get() = enabled && offersFingerprint && store.get(FINGERPRINT) != null
+    val fingerprintAllowed: Boolean get() = enabled && !needsSignIn && offersFingerprint && readOrNull(FINGERPRINT) != null
+
+    private fun readOrNull(key: String): ByteArray? = try {
+        read(key)
+    } catch (e: SecretUnreadable) {
+        null
+    }
 
     /** BR-SET-005: the PIN typed twice; the fingerprint is kept only where the device supports it. */
     fun turnOn(pin: String, confirmation: String, fingerprint: Boolean): RuleResult<Unit> {
@@ -50,6 +79,16 @@ class DeviceLock(
         if (fingerprint && offersFingerprint) store.put(FINGERPRINT, byteArrayOf(1)) else store.remove(FINGERPRINT)
         unlocked = true
         return RuleResult.ok(Unit)
+    }
+
+    /**
+     * BR-SET-005, BR-SET-011: the user signed in again after forgetting the PIN, or after the device lost it.
+     * The lock is turned off; true when it had been lost, so the user is told to set it again.
+     */
+    fun signedInAgain(): Boolean {
+        val lost = needsSignIn
+        turnOff()
+        return lost
     }
 
     /** The user turns the lock off, or signs in again after forgetting the PIN. */
@@ -74,8 +113,8 @@ class DeviceLock(
 
     /** The PIN typed to unlock; compared in constant time. */
     fun unlock(pin: String): Boolean {
-        val salt = store.get(SALT) ?: return false
-        val expected = store.get(HASH) ?: return false
+        val salt = readOrNull(SALT) ?: return false
+        val expected = readOrNull(HASH) ?: return false
         val ok = MessageDigest.isEqual(expected, hash(pin, salt))
         if (ok) unlocked = true
         return ok
