@@ -120,6 +120,32 @@ Then install the debug build on the phone:
 The phone then reaches the server from any network, not only over USB. Debug builds add
 `ngrok-skip-browser-warning` to requests to ngrok domains.
 
+#### A fixed commit, from its own worktree
+
+To keep testing one version while work goes on in this checkout, build the app from a separate git
+worktree at the app commit that matches the server's commit. Its `rules` come from the server's
+worktree (`../yfa-test-server`, created by `scripts/test-server.sh` of the backend repository), so app
+and server share the same business rules; `YFA_RULES_BUILD` points the build there. The local files
+are linked, never copied.
+
+```bash
+# once, from this repository
+git worktree add --detach ../yfa-test-app <app-commit>
+ln -s "$PWD/local.properties" ../yfa-test-app/local.properties
+ln -s "$PWD/app/google-services.json" ../yfa-test-app/app/google-services.json
+
+# build and install on the phone connected by USB
+cd ../yfa-test-app
+YFA_RULES_BUILD=../yfa-test-server ./gradlew :app:installDebug
+
+# later, another commit
+git -C ../yfa-test-app checkout --detach <other-app-commit>
+```
+
+The test build replaces any debug build already on the phone (same package, same debug key). When the
+local database version of the new build differs, the app starts with an empty local database and
+downloads everything again from the server. Remove the worktree with `git worktree remove ../yfa-test-app`.
+
 Plain HTTP is allowed only in the debug variant (`src/debug`, with its own network security
 configuration) and only to `localhost`, `127.0.0.1` and `10.0.2.2`; any other address must be `https://`,
 also in a debug build and in the address a debug build lets you enter at run time. Release builds refuse
