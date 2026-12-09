@@ -2,6 +2,8 @@ package com.yourfinanceapp.app.core.sync
 
 import com.yourfinanceapp.app.core.db.AccountMemberSettingEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.PlanMemberEntity
+import com.yourfinanceapp.app.core.db.SharePaymentEntity
 import com.yourfinanceapp.app.core.db.BudgetEntity
 import com.yourfinanceapp.app.core.db.BudgetScopeEntity
 import com.yourfinanceapp.app.core.db.GoalAccountEntity
@@ -96,6 +98,12 @@ class SharedChanges(private val db: AppDatabase) {
                     row.text("id")!!, row.text("lender_id")!!, row.text("borrower_id")!!, row.text("lender_debt_id")!!, row.text("borrower_debt_id"),
                     row.text("currency")!!.trim(), row.number("amount_minor")!!, row.text("due_date")!!, row.text("state")!!, version,
                 ),
+            )
+            "plan_member" -> db.sharedPlans().upsertSettings(
+                PlanMemberEntity(row.text("id")!!, row.text("plan_id")!!, row.text("source_account_id"), row.text("category_id"), version),
+            )
+            "share_payment" -> db.sharedPlans().upsertPaid(
+                SharePaymentEntity(row.text("id")!!, row.text("occurrence_id")!!, row.text("user_id")!!, row.number("amount_minor")!!, row.text("transaction_id")!!, version),
             )
             "debt_link_event" -> db.links().upsertEvent(
                 DebtLinkEventEntity(
@@ -204,6 +212,8 @@ class SharedChanges(private val db: AppDatabase) {
                 db.planning().unlinkAccounts(id)
                 db.planning().deleteGoal(id)
             }
+            "plan_member" -> db.sharedPlans().deleteSettings(id)
+            "share_payment" -> db.sharedPlans().deletePaid(id)
             "debt_link" -> {
                 db.links().deleteEventsOf(id)
                 db.links().deleteLink(id)

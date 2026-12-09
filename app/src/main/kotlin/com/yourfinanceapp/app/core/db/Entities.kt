@@ -207,6 +207,12 @@ data class PlannedPaymentEntity(
     val recUntil: String? = null,
     val recCount: Int? = null,
     val version: Long = 0,
+    /** FR-PLN-009: equal or per_person on a shared fixed expense; null on any other planned payment. */
+    val split: String? = null,
+    /** BR-PLN-015: member id to amount, as JSON, when [split] is per_person. */
+    val perPerson: String? = null,
+    /** The owner of a shared fixed expense the user is a member of; null for the user's own (BR-PLN-017). */
+    val ownerId: String? = null,
 )
 
 @Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])

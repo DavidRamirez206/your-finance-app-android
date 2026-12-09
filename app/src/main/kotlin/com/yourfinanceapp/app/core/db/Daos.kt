@@ -136,9 +136,14 @@ interface PlanDao {
     @Query("delete from occurrence where id = :id") suspend fun deleteOccurrence(id: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertOccurrenceIfMissing(occurrence: OccurrenceEntity): Long
     @Query("select dueDate from occurrence where plannedPaymentId = :paymentId") suspend fun occurrenceDates(paymentId: String): List<String>
-    @Query("delete from occurrence where plannedPaymentId = :paymentId and state = 'pending' and dueDate >= :today") suspend fun deleteFuturePending(paymentId: String, today: String)
+    /** A member's confirmed share keeps its occurrence (BR-PLN-017). */
+    @Query(
+        "delete from occurrence where plannedPaymentId = :paymentId and state = 'pending' and dueDate >= :today " +
+            "and not exists (select 1 from share_payment s where s.occurrenceId = occurrence.id)",
+    )
+    suspend fun deleteFuturePending(paymentId: String, today: String)
     @Query("select * from occurrence where transactionId = :transactionId") suspend fun occurrenceOfTransaction(transactionId: String): OccurrenceEntity?
-    @Query("select * from planned_payment where frequency = 'recurring' and installmentPlanId is null order by id") suspend fun recurringPayments(): List<PlannedPaymentEntity>
+    @Query("select * from planned_payment where frequency = 'recurring' and installmentPlanId is null and ownerId is null order by id") suspend fun recurringPayments(): List<PlannedPaymentEntity>
     @Query("select tagId from planned_payment_tag where plannedPaymentId = :paymentId order by tagId") suspend fun tagsOf(paymentId: String): List<String>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTags(tags: List<PlannedPaymentTagEntity>)
     @Query("delete from planned_payment_tag where plannedPaymentId = :paymentId") suspend fun deleteTags(paymentId: String)

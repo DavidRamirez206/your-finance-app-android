@@ -262,6 +262,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recMonthDay = row.number("rec_month_day")?.toInt(), recOrdinal = row.number("rec_ordinal")?.toInt(),
                                 recWeekday = row.number("rec_weekday")?.toInt(), recEnd = row.text("rec_end"), recUntil = row.text("rec_until"),
                                 recCount = row.number("rec_count")?.toInt(), version = change.version,
+                                split = row.text("split"), perPerson = row["per_person"]?.takeIf { it !is JsonNull }?.toString(),
+                                ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
                             ),
                         )
                         plans.deleteTags(id)
@@ -412,11 +414,16 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             "debt_record" -> db.debts().deleteRecord(gone.id)
             "debt_due_date_change" -> db.debts().deleteDueDateChange(gone.id)
             "planned_payment" -> {
+                db.sharedPlans().deletePaidOfPlan(gone.id)
+                db.sharedPlans().deleteSettings(gone.id)
                 db.plans().deleteTags(gone.id)
                 db.plans().deleteOccurrencesOf(gone.id)
                 db.plans().deletePayment(gone.id)
             }
-            "occurrence" -> db.plans().deleteOccurrence(gone.id)
+            "occurrence" -> {
+                db.sharedPlans().deletePaid(gone.id)
+                db.plans().deleteOccurrence(gone.id)
+            }
             "notification" -> db.notifications().delete(gone.id)
             "friendship" -> db.social().deleteFriend(gone.id)
             "friend_request" -> db.social().deleteRequest(gone.id)

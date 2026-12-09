@@ -8,6 +8,7 @@ import com.yourfinanceapp.app.groups.domain.GroupUseCases
 import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
 import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
+import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
@@ -347,4 +348,9 @@ object AppModule {
     @Singleton
     fun plannedPayments(db: AppDatabase, outbox: Outbox, clock: ServerClock, transactions: TransactionUseCases): PlannedPaymentUseCases =
         PlannedPaymentUseCases(db, outbox, clock, transactions)
+
+    @Provides
+    @Singleton
+    fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases, outbox: Outbox, clock: ServerClock): SharedPlanUseCases =
+        SharedPlanUseCases(db, online, planned, outbox, clock)
 }

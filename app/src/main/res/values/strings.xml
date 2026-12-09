@@ -124,6 +124,9 @@
     <string name="msg_rule_pln_010">Enter the amount in the account\'s currency too.</string>
     <string name="msg_rule_pln_011">The amount, account and dates of an installment are fixed by its purchase.</string>
     <string name="msg_rule_pln_013">This installment can only be undone while its movements are the latest of their accounts.</string>
+    <string name="msg_rule_pln_015">This share is not possible. A shared fixed expense is an expense in the joint account\'s currency, its amounts per person add up to its amount, and each member confirms their own share once, after choosing the account it comes from.</string>
+    <string name="msg_rule_pln_016">This payment is not possible. Each date is paid once, and you need to choose one of your categories for it.</string>
+    <string name="msg_rule_pln_017">Only the owner of a shared fixed expense changes or deletes it, and it stays on its joint account.</string>
     <string name="msg_rule_set_003">Choose one of the number formats.</string>
     <string name="msg_rule_set_004">The month start day is between 1 and 31.</string>
     <string name="msg_rule_set_005">The PIN has 4 to 6 digits and both entries must match.</string>

@@ -130,12 +130,32 @@ class LinkedDebtsTest : SharedThingsTest() {
         )
         download()
         assertEquals("BR-DBT-012", rule(debts.deleteMovement("t-old")))
+        // AC-DBT-013-02: notes are personal: Luis changes his own, with nothing sent to Ana to accept.
+        db.outbox().deleteAll()
+        assertEquals("t-old", (transactions.reclassify("t-old", "Car loan", null, emptyList()) as com.yourfinanceapp.rules.RuleResult.Ok).value)
+        assertEquals(listOf("ReclassifyTransaction"), outbox().map { it.type })
+        assertEquals("Car loan", db.ledger().transaction("t-old")!!.note)
         // A debt the friend has not accepted yet has no repayments.
         db.debts().upsert(DebtEntity("d-ana", "lent", "cp-luis", bank, "COP", 20_000_000, 20_000_000, "2026-04-30", "active", null, 0))
         link("pending", lender = "u-luis", borrower = "u-ana")
         download()
         assertEquals("BR-DBT-012", rule(debts.addRecord(DebtRecordInput(debtId = "d-ana", action = DebtAction.REPAY, accountId = bank, amountMinor = 1))))
         Unit
+    }
+
+    @Test
+    fun `AC-DBT-012-04 without a connection nothing is repaid`() = runBlocking {
+        me("u-luis")
+        val bank = account("Bank", balance = 50_000_000)
+        db.debts().upsert(DebtEntity("d-luis", "borrowed", "cp-ana", bank, "COP", 20_000_000, 20_000_000, "2026-04-30", "active", null, 0))
+        link("accepted", lender = "u-ana", borrower = "u-luis", borrowerDebt = "d-luis")
+        download()
+        db.outbox().deleteAll()
+        isOnline = false
+        assertEquals(SocialAnswer.Offline, links.repay(DebtRecordInput(debtId = "d-luis", action = DebtAction.REPAY, accountId = bank, amountMinor = 5_000_000)))
+        assertEquals(50_000_000, balance(bank))
+        assertTrue(outbox().isEmpty())
+        assertTrue(api.sent.isEmpty())
     }
 
     @Test

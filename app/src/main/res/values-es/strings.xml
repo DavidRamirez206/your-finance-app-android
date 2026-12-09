@@ -123,6 +123,9 @@
     <string name="msg_rule_pln_010">Escribe también el monto en la moneda de la cuenta.</string>
     <string name="msg_rule_pln_011">El monto, la cuenta y las fechas de una cuota los fija su compra.</string>
     <string name="msg_rule_pln_013">Esta cuota solo se puede deshacer mientras sus movimientos sean los más recientes de sus cuentas.</string>
+    <string name="msg_rule_pln_015">Esta parte no es posible. Un gasto fijo compartido es un gasto en la moneda de la cuenta conjunta, sus montos por persona suman su monto y cada miembro confirma su propia parte una vez, después de elegir la cuenta de la que sale.</string>
+    <string name="msg_rule_pln_016">Este pago no es posible. Cada fecha se paga una sola vez, y debes elegir una de tus categorías para él.</string>
+    <string name="msg_rule_pln_017">Solo el dueño de un gasto fijo compartido lo cambia o lo borra, y sigue en su cuenta conjunta.</string>
     <string name="msg_rule_set_003">Elige uno de los formatos de número.</string>
     <string name="msg_rule_set_004">El día de inicio del mes está entre 1 y 31.</string>
     <string name="msg_rule_set_005">El PIN tiene de 4 a 6 dígitos y las dos entradas deben coincidir.</string>

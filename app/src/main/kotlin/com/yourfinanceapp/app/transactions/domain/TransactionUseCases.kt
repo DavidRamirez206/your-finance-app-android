@@ -414,6 +414,8 @@ class TransactionUseCases(
         val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
         val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         if (payment.installmentPlanId != null) stop("BR-ACC-016", "an installment is paid from an account")
+        // DEC-126: the payment of a shared fixed expense has its own step, open to every member.
+        if (payment.split != null) stop(com.yourfinanceapp.rules.planned.SharedPlans.PAY_RULE, "shared")
         if (occurrence.state != "pending") stop("FR-PLN-005", "the occurrence is not pending")
         val account = db.ledger().account(payment.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
         val amount = PlannedConfirmation.amount(account.currency == payment.currency, payment.amountMinor, amountMinor).orStop()

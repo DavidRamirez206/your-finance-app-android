@@ -19,6 +19,13 @@ import com.yourfinanceapp.rules.planned.CheckedPlanned
 import com.yourfinanceapp.rules.planned.PlannedDraft
 import com.yourfinanceapp.rules.planned.PlannedPayments
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
+import com.yourfinanceapp.rules.planned.PlanSplit
+import com.yourfinanceapp.rules.planned.SharedPlans
+import com.yourfinanceapp.rules.account.JointAccounts
+import com.yourfinanceapp.rules.notification.ReminderOffset
+import com.yourfinanceapp.app.core.sync.OnlineWrite
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -47,6 +54,10 @@ data class PlannedPaymentInput(
     val reminder: String = "none",
     /** Null for a one-time planned payment. */
     val recurrence: RecurrenceSpec? = null,
+    /** FR-PLN-009: the split of a shared fixed expense charged to a joint account; null otherwise. */
+    val split: PlanSplit? = null,
+    /** BR-PLN-015: member id to amount, when [split] is per person. */
+    val perPerson: Map<String, Long>? = null,
 )
 
 /**
@@ -102,6 +113,31 @@ class PlannedPaymentUseCases(
         ).orStop()
     }
 
+    /**
+     * FR-PLN-009, BR-PLN-015 to BR-PLN-017: a shared fixed expense is an expense of the joint account's owner
+     * in the account's currency, written online; its amounts per person add up; it stays shared and on its
+     * account. Returns the input as it is stored: its reminder reaches every member on the date (DEC-145).
+     */
+    private suspend fun shared(input: PlannedPaymentInput, current: PlannedPaymentEntity?): PlannedPaymentInput {
+        if (current == null) return if (input.split == null) input else checkShared(input, creating = true)
+        if (current.ownerId != null) SharedPlans.checkOwner(false).orStop()
+        if (current.split == null && input.split == null) return input
+        if (current.split == null || input.split == null) stop(SharedPlans.CHANGE_RULE, "shared")
+        if (input.accountId != current.accountId) stop(SharedPlans.CHANGE_RULE, "account")
+        return checkShared(input, creating = false)
+    }
+
+    private suspend fun checkShared(input: PlannedPaymentInput, creating: Boolean): PlannedPaymentInput {
+        if (input.type != TransactionType.EXPENSE) stop(SharedPlans.SHARE_RULE, "expense")
+        val account = db.ledger().account(input.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        if (creating) SharedPlans.checkCreate(db.sharing().isJoint(input.accountId), account.ownerId == null).orStop()
+        if (input.currency != account.currency) stop(SharedPlans.SHARE_RULE, "currency")
+        if (currentCoroutineContext()[OnlineWrite.Key] == null) stop(JointAccounts.ONLINE_RULE, "online_only")
+        val members = db.sharing().members("account", input.accountId).map { it.userId }.toSet()
+        val perPerson = if (input.split == PlanSplit.PER_PERSON) SharedPlans.checkPerPerson(input.amountMinor, input.perPerson.orEmpty(), members).orStop() else null
+        return input.copy(perPerson = perPerson, reminder = ReminderOffset.SAME_DAY.code)
+    }
+
     private fun entity(input: PlannedPaymentInput, checked: CheckedPlanned, current: PlannedPaymentEntity?): PlannedPaymentEntity {
         val draft = checked.draft
         val r = draft.recurrence
@@ -112,7 +148,7 @@ class PlannedPaymentUseCases(
             description = draft.description, counterpartyId = input.counterpartyId, reminder = draft.reminder,
             recUnit = r?.unit, recEvery = r?.every, recWeekdays = r?.weekdays, recMonthlyMode = r?.monthlyMode, recMonthDay = r?.monthDay,
             recOrdinal = r?.ordinal, recWeekday = r?.weekday, recEnd = r?.end, recUntil = r?.untilDate?.toString(), recCount = r?.count,
-            version = current?.version ?: 0,
+            version = current?.version ?: 0, split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
         )
     }
 
@@ -136,6 +172,8 @@ class PlannedPaymentUseCases(
         putJsonArray("tagIds") { tagIds.forEach { add(JsonPrimitive(it)) } }
         put("paymentDate", p.paymentDate)
         put("reminder", p.reminder)
+        put("split", p.split)
+        p.perPerson?.let { put("perPerson", Json.parseToJsonElement(it)) }
         p.recurrenceSpec()?.let { r ->
             putJsonObject("recurrence") {
                 put("unit", r.unit)
@@ -153,7 +191,8 @@ class PlannedPaymentUseCases(
     }
 
     /** FR-PLN-001: a one-time or recurring planned payment and its occurrences. */
-    suspend fun create(input: PlannedPaymentInput): RuleResult<String> = change { time, today ->
+    suspend fun create(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
+        val input = shared(raw, null)
         val checked = check(input, today, paymentDateChanged = true)
         val payment = entity(input, checked, null)
         db.plans().upsertPayment(payment)
@@ -168,8 +207,9 @@ class PlannedPaymentUseCases(
      * the pending occurrences from today on. On an installment plan's planned payment, amount, account,
      * currency and schedule are fixed (BR-PLN-011) and a name the user writes stays (BR-PLN-014).
      */
-    suspend fun update(input: PlannedPaymentInput): RuleResult<String> = change { time, today ->
-        val current = db.plans().payment(input.id) ?: stop("BR-XCT-008", "the planned payment no longer exists")
+    suspend fun update(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
+        val current = db.plans().payment(raw.id) ?: stop("BR-XCT-008", "the planned payment no longer exists")
+        val input = shared(raw, current)
         val scheduleChanged = input.paymentDate.toString() != current.paymentDate ||
             input.recurrence?.let { PlannedPayments.complete(it, input.paymentDate) } != current.recurrenceSpec()
         if (current.installmentPlanId != null) {
@@ -202,6 +242,9 @@ class PlannedPaymentUseCases(
     suspend fun delete(id: String): RuleResult<String> = change { time, _ ->
         val current = db.plans().payment(id) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         if (current.installmentPlanId != null) stop("BR-PLN-011", "an installment plan's planned payment lives with its plan")
+        // BR-PLN-017: only the owner deletes a shared fixed expense, online.
+        if (current.ownerId != null) SharedPlans.checkOwner(false).orStop()
+        if (current.split != null && currentCoroutineContext()[OnlineWrite.Key] == null) stop(JointAccounts.ONLINE_RULE, "online_only")
         db.plans().deleteTags(id)
         db.plans().deleteOccurrencesOf(id)
         db.plans().deletePayment(id)
@@ -214,6 +257,7 @@ class PlannedPaymentUseCases(
         val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
         if (occurrence.state != "pending") stop("FR-PLN-008", "the occurrence is not pending")
         val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
+        if (payment.ownerId != null) SharedPlans.checkOwner(false).orStop()
         db.plans().upsertOccurrence(occurrence.copy(state = "skipped"))
         schedules.extend(payment, today)
         outbox.enqueue("SkipOccurrence", occurrenceId, buildJsonObject { put("occurrenceId", occurrenceId) }, time)
