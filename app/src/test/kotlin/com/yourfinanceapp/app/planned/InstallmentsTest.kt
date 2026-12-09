@@ -345,4 +345,33 @@ class InstallmentsTest : DatabaseTest() {
         assertTrue(db.plans().occurrencesOf("pp-1").isEmpty())
         assertEquals(40L, db.sync().get()!!.cursor)
     }
+
+    @Test
+    fun `AC-ACC-009-04 a new rate spares the plans that already exist`() = runBlocking {
+        val card = visa()
+        purchase(card)
+        val before = occurrences(card).map { it.interestMinor }
+        val account = db.ledger().account(card)!!
+        ok(
+            accounts.update(
+                AccountInput(
+                    id = card, name = account.name, description = account.description, type = AccountType.CREDIT_CARD, currency = "COP", color = account.color,
+                    creditLimitMinor = account.creditLimitMinor, interestRate = BigDecimal("30.00"), rateType = RateType.NAMV,
+                ),
+            ),
+        )
+        // The 3-installment plan keeps 2 % a month: 24,000.00, 16,000.00 and 8,000.00 of interest.
+        assertEquals(before, occurrences(card).map { it.interestMinor })
+        assertEquals(listOf(2_400_000L, 1_600_000L, 800_000L), before)
+        later()
+        ok(
+            transactions.record(
+                TransactionInput(type = TransactionType.EXPENSE, amountMinor = 60_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, installments = 2),
+            ),
+        )
+        // The new 2-installment plan of 600,000.00 uses 2.5 % a month: 15,000.00 and 7,500.00.
+        val newPlan = occurrences(card).filter { it.principalMinor == 30_000_000L }
+        assertEquals(listOf(1_500_000L, 750_000L), newPlan.map { it.interestMinor })
+        assertEquals(listOf(2_400_000L, 1_600_000L, 800_000L), occurrences(card).filter { it.principalMinor == 40_000_000L }.map { it.interestMinor })
+    }
 }
