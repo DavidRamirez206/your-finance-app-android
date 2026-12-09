@@ -12,6 +12,9 @@ object UserMessages {
     @StringRes val offline = R.string.msg_offline
     @StringRes val noAnswer = R.string.msg_no_answer
     @StringRes val notSaved = R.string.msg_not_saved
+
+    /** DEC-140: shown while an online change is on its way. */
+    @StringRes val sending = R.string.msg_sending
     @StringRes val notAllowed = R.string.msg_not_allowed
 
     private val refusals: Map<String, Int> = mapOf(
@@ -45,6 +48,8 @@ object UserMessages {
         "BR-SHR-003.not_friend" to R.string.msg_shr_not_friend,
         "BR-SHR-003.unavailable" to R.string.msg_soc_unavailable,
         "BR-GRP-004.too_many_groups" to R.string.msg_grp_too_many,
+        // DEC-140: an online change that got no answer in time; nothing is queued.
+        "BR-XCT-009.not_saved" to R.string.msg_not_saved,
         "BR-GRP-003.already_split" to R.string.msg_grp_split_already,
         "BR-GRP-003.accepted" to R.string.msg_grp_split_accepted,
         "BR-GRP-003.answered" to R.string.msg_grp_split_answered,

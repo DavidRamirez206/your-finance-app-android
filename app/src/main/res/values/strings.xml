@@ -222,4 +222,5 @@
     <string name="msg_rule_shp_002">You cannot change this. Only the owner changes the list itself, and only its members change its items.</string>
     <string name="msg_rule_shp_005">The price must be between 0.00 and 999,999,999.99.</string>
     <string name="msg_rule_xct_005">Some earlier changes are still waiting to be uploaded. Wait a moment, or review them, and try again.</string>
+    <string name="msg_sending">Sending…</string>
 </resources>

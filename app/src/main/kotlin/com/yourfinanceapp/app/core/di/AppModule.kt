@@ -237,12 +237,12 @@ object AppModule {
     @Singleton
     fun onlineCommands(
         @ApplicationContext context: Context, db: AppDatabase, api: CommandApi, uploader: OutboxUploader, clock: ServerClock, downloader: ChangeDownloader,
-    ): OnlineCommands = OnlineCommands(db, api, uploader, clock, { NetworkState.online(context) }) { downloader.download() }
+    ): OnlineCommands = OnlineCommands(db, api, uploader, clock, { NetworkState.online(context) }, refresh = { downloader.download() })
 
     @Provides
     @Singleton
-    fun shopping(@ApplicationContext context: Context, db: AppDatabase, outbox: Outbox, clock: ServerClock): ShoppingUseCases =
-        ShoppingUseCases(db, outbox, clock) { NetworkState.online(context) }
+    fun shopping(@ApplicationContext context: Context, db: AppDatabase, outbox: Outbox, clock: ServerClock, online: OnlineCommands): ShoppingUseCases =
+        ShoppingUseCases(db, outbox, clock, online) { NetworkState.online(context) }
 
     @Provides
     @Singleton

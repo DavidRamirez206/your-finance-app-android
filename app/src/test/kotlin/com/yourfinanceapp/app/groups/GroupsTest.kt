@@ -418,7 +418,7 @@ class GroupsTest : SharedThingsTest() {
         isOnline = true
         api.willAnswer(CommandResult.Rejected("BR-GRP-004", "error.br_grp_004.too_many_groups"))
         assertEquals("BR-GRP-004 too_many_groups", refused(groups.create("Second", "#000000")))
-        api.willAnswer(CommandResult.TechnicalFailure("network"))
+        api.willAnswer(CommandResult.TechnicalFailure("signed_out"))
         assertEquals(SocialAnswer.NoConnection, groups.create("Second", "#000000"))
     }
 }

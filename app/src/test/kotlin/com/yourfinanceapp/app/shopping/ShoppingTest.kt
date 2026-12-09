@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 
 /** Shopping lists on the device (FR-SHP-001 to FR-SHP-007). */
 class ShoppingTest : SharedThingsTest() {
-    private val shopping by lazy { ShoppingUseCases(db, com.yourfinanceapp.app.core.sync.Outbox(db.outbox()), clock) { isOnline } }
+    private val shopping by lazy { ShoppingUseCases(db, com.yourfinanceapp.app.core.sync.Outbox(db.outbox()), clock, online) { isOnline } }
 
     private fun list(name: String = "Party", vararg items: ItemInput): String = runBlocking { ok(shopping.create(name, "For Saturday", "cop", items.toList())) }
 
@@ -147,8 +147,25 @@ class ShoppingTest : SharedThingsTest() {
         assertEquals("BR-XCT-009", rule(shopping.update(id, "Dinner", null, "COP")))
         assertEquals(listOf("CreateShoppingList"), types())
         isOnline = true
+        // With a connection the change is sent at once and never queued; the download brings it (DEC-140).
         ok(shopping.check(item, true))
-        Unit
+        assertEquals(listOf("CreateShoppingList", "CheckShoppingItem"), api.types())
+        assertTrue(outbox().isEmpty())
+        assertEquals(false, shopping.observeItems(id).first().single().bought)
+        ok(shopping.addItem(id, ItemInput("Milk")))
+        ok(shopping.updateItem(item, "Loaf", 100))
+        ok(shopping.removeItem(item))
+        ok(shopping.update(id, "Dinner", null, "COP"))
+        ok(shopping.delete(id))
+        assertEquals(listOf("AddShoppingItem", "UpdateShoppingItem", "RemoveShoppingItem", "UpdateShoppingList", "DeleteShoppingList"), api.types().drop(2))
+        // The checks before confirming send nothing.
+        ok(shopping.checkUpdate(id, "Supper", null, "COP"))
+        ok(shopping.checkDelete(id))
+        ok(shopping.checkRemoveItem(item))
+        assertEquals(7, api.sent.size)
+        // What the server refuses is told with its rule.
+        api.willAnswer(com.yourfinanceapp.app.core.sync.CommandResult.Rejected("BR-SHP-002", "error.br_shp_002.not_member"))
+        assertEquals("BR-SHP-002", rule(shopping.check(item, true)))
     }
 
     @Test

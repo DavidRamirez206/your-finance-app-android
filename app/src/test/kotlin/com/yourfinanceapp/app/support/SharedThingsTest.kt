@@ -68,11 +68,22 @@ abstract class SharedThingsTest : DatabaseTest() {
     protected var refreshes = 0
     protected val downloader by lazy { ChangeDownloader(db, feed) }
     protected val uploader by lazy { OutboxUploader(db, api, notifier) }
+    /** The waits between attempts of an online write, as asked; the test's clock moves with them. */
+    protected val pauses = mutableListOf<Long>()
+    protected var elapsed = 0L
     protected val online by lazy {
-        OnlineCommands(db, api, uploader, clock, { isOnline }) {
-            refreshes++
-            downloader.download()
-        }
+        OnlineCommands(
+            db, api, uploader, clock, { isOnline },
+            elapsedMillis = { elapsed },
+            pause = {
+                pauses += it
+                elapsed += it
+            },
+            refresh = {
+                refreshes++
+                downloader.download()
+            },
+        )
     }
 
     protected fun me(id: String = "me") = runBlocking {

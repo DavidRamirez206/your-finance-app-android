@@ -216,7 +216,7 @@ class JointAccountsTest : SharedThingsTest() {
         assertEquals("BR-XCT-007 ", refused(joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) }))
         api.willAnswer(CommandResult.Rejected("BR-ACC-019", "error.br_acc_019.income"))
         assertEquals("BR-ACC-019 income", refused(joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) }))
-        api.willAnswer(CommandResult.TechnicalFailure("network"))
+        api.willAnswer(CommandResult.TechnicalFailure("signed_out"))
         assertEquals(SocialAnswer.NoConnection, joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) })
         assertEquals(3, refreshes)
         // The download failing afterwards changes nothing of the answer.

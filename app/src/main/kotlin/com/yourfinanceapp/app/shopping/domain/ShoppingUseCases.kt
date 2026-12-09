@@ -6,7 +6,9 @@ import com.yourfinanceapp.app.core.db.ShoppingItemEntity
 import com.yourfinanceapp.app.core.db.ShoppingListEntity
 import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.safely
+import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.sharing.AddedItem
@@ -31,13 +33,15 @@ data class ItemInput(val name: String, val priceMinor: Long = 0, val bought: Boo
 /**
  * Shopping lists on the device (FR-SHP-001 to FR-SHP-007). A list only the user is in works offline: each
  * change is written here and queued for the server. A shared list is changed only with a connection
- * (BR-XCT-009): offline the change is refused before anything is written. Invitations, leaving and
- * removing members are the common sharing actions (FR-SHP-008, FR-SHP-009).
+ * (BR-XCT-009): the change is checked here, sent at once and stored when the download brings it; it is
+ * never queued (DEC-140). Offline it is refused before anything is sent. Invitations, leaving and removing
+ * members are the common sharing actions (FR-SHP-008, FR-SHP-009).
  */
 class ShoppingUseCases(
     private val db: AppDatabase,
     private val outbox: Outbox,
     private val clock: ServerClock,
+    private val online: OnlineCommands,
     private val isOnline: () -> Boolean,
 ) {
     fun observeLists(): Flow<List<ShoppingListEntity>> = db.shopping().observeLists()
@@ -94,7 +98,9 @@ class ShoppingUseCases(
         }
 
     /** FR-SHP-003, BR-SHP-002: only the owner; prices are not converted when the currency changes. */
-    suspend fun update(id: String, name: String, description: String?, currency: String?): RuleResult<String> = safely("shopping.update") {
+    suspend fun update(id: String, name: String, description: String?, currency: String?): RuleResult<String> = onList(id) { updateLocal(id, name, description, currency) }
+
+    private suspend fun updateLocal(id: String, name: String, description: String?, currency: String?): RuleResult<String> = safely("shopping.update") {
         val time = clock.now()
         db.withTransaction {
             val current = when (val found = writable(id, owner = true)) {
@@ -115,7 +121,9 @@ class ShoppingUseCases(
     }
 
     /** FR-SHP-006, BR-SHP-003: only the owner; the list goes for everyone. */
-    suspend fun delete(id: String): RuleResult<String> = safely("shopping.delete") {
+    suspend fun delete(id: String): RuleResult<String> = onList(id) { deleteLocal(id) }
+
+    private suspend fun deleteLocal(id: String): RuleResult<String> = safely("shopping.delete") {
         val time = clock.now()
         db.withTransaction {
             (writable(id, owner = true) as? RuleResult.Rejected)?.let { return@withTransaction it }
@@ -127,7 +135,9 @@ class ShoppingUseCases(
     }
 
     /** FR-SHP-002: the owner and the members add items. */
-    suspend fun addItem(listId: String, item: ItemInput, id: String = UUID.randomUUID().toString()): RuleResult<String> = safely("shopping.addItem") {
+    suspend fun addItem(listId: String, item: ItemInput, id: String = UUID.randomUUID().toString()): RuleResult<String> = onList(listId) { addItemLocal(listId, item, id) }
+
+    private suspend fun addItemLocal(listId: String, item: ItemInput, id: String): RuleResult<String> = safely("shopping.addItem") {
         val time = clock.now()
         db.withTransaction {
             (writable(listId, owner = false) as? RuleResult.Rejected)?.let { return@withTransaction it }
@@ -145,7 +155,9 @@ class ShoppingUseCases(
     }
 
     /** FR-SHP-002: name and price of an item. */
-    suspend fun updateItem(itemId: String, name: String, priceMinor: Long): RuleResult<String> = safely("shopping.updateItem") {
+    suspend fun updateItem(itemId: String, name: String, priceMinor: Long): RuleResult<String> = onItem(itemId) { updateItemLocal(itemId, name, priceMinor) }
+
+    private suspend fun updateItemLocal(itemId: String, name: String, priceMinor: Long): RuleResult<String> = safely("shopping.updateItem") {
         val time = clock.now()
         db.withTransaction {
             val current = db.shopping().item(itemId) ?: return@withTransaction GONE
@@ -164,7 +176,9 @@ class ShoppingUseCases(
     }
 
     /** FR-SHP-004: marks an item as bought, or as still to buy. */
-    suspend fun check(itemId: String, bought: Boolean): RuleResult<String> = safely("shopping.check") {
+    suspend fun check(itemId: String, bought: Boolean): RuleResult<String> = onItem(itemId) { checkLocal(itemId, bought) }
+
+    private suspend fun checkLocal(itemId: String, bought: Boolean): RuleResult<String> = safely("shopping.check") {
         val time = clock.now()
         db.withTransaction {
             val current = db.shopping().item(itemId) ?: return@withTransaction GONE
@@ -176,7 +190,9 @@ class ShoppingUseCases(
     }
 
     /** FR-SHP-002: removes an item. */
-    suspend fun removeItem(itemId: String): RuleResult<String> = safely("shopping.removeItem") {
+    suspend fun removeItem(itemId: String): RuleResult<String> = onItem(itemId) { removeItemLocal(itemId) }
+
+    private suspend fun removeItemLocal(itemId: String): RuleResult<String> = safely("shopping.removeItem") {
         val time = clock.now()
         db.withTransaction {
             val current = db.shopping().item(itemId) ?: return@withTransaction GONE
@@ -192,11 +208,29 @@ class ShoppingUseCases(
     suspend fun checkCreate(name: String, description: String?, currency: String?, items: List<ItemInput> = emptyList()): RuleResult<String> =
         db.dryRun { create(name, description, currency, items) }
 
-    suspend fun checkUpdate(id: String, name: String, description: String?, currency: String?): RuleResult<String> = db.dryRun { update(id, name, description, currency) }
+    suspend fun checkUpdate(id: String, name: String, description: String?, currency: String?): RuleResult<String> = db.dryRun { updateLocal(id, name, description, currency) }
 
-    suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { delete(id) }
+    suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { deleteLocal(id) }
 
-    suspend fun checkRemoveItem(itemId: String): RuleResult<String> = db.dryRun { removeItem(itemId) }
+    suspend fun checkRemoveItem(itemId: String): RuleResult<String> = db.dryRun { removeItemLocal(itemId) }
+
+    private suspend fun onItem(itemId: String, change: suspend () -> RuleResult<String>): RuleResult<String> =
+        onList(db.shopping().item(itemId)?.listId.orEmpty(), change)
+
+    /**
+     * BR-XCT-009, DEC-140: a list someone else is in is changed on the server first: [change] runs with all
+     * its checks, is rolled back and sent at once, never queued. A list only the user is in is changed here.
+     */
+    private suspend fun onList(listId: String, change: suspend () -> RuleResult<String>): RuleResult<String> {
+        if (db.sharing().members("list", listId).size < 2) return change()
+        return when (val answer = online.sendChange(OnlineCommands.COMMANDS, change)) {
+            is SocialAnswer.Done -> RuleResult.ok(answer.value)
+            is SocialAnswer.Refused -> RuleResult.rejected(answer.ruleId, answer.reason)
+            SocialAnswer.Offline -> RuleResult.rejected(OFFLINE_RULE, "offline")
+            // No answer in time: nothing is queued; the screens offer to try again (OnlineCommands.retry).
+            SocialAnswer.NoConnection -> RuleResult.rejected(OFFLINE_RULE, NOT_SAVED)
+        }
+    }
 
     /**
      * The list, when the user may change it now: it exists, their role allows it (BR-SHP-002), and a list
@@ -217,6 +251,9 @@ class ShoppingUseCases(
     companion object {
         /** BR-XCT-009: the change needs a connection. */
         const val OFFLINE_RULE = "BR-XCT-009"
+
+        /** The reason of a shared list's change that got no answer: "Not saved", with the option to try again. */
+        const val NOT_SAVED = "not_saved"
         private val GONE = RuleResult.rejected("BR-XCT-008", "it no longer exists")
     }
 }
