@@ -228,9 +228,12 @@ by hand on a phone (see the manual tests above) until tests with a Firebase proj
 
 ### Code coverage of the earlier stages
 
-Code written before the stage of shopping lists, groups and joint accounts stands at 82.7 % of lines and
-69.0 % of branches with unit tests (87.6 % and 70.6 % with the instrumented tests too). Raising it to 95 %
-is pending and is taken up again when the remaining stages are built; new code reaches 95 % as it is written.
+On 2026-12-09 the whole app stands at 93.1 % of lines and 87.3 % of branches with unit tests, and at
+95.4 % of lines and 88.6 % of branches with the instrumented tests too (`jacocoFullReport`). The branches
+left are mostly `FirebaseIdentity` (93 branches, waiting for a Firebase project for tests) and the null
+checks the Kotlin compiler adds around `?:` in suspending code, which no test can reach. The product owner
+accepted this figure for the code written before the stages of the remaining domains; new code reaches 95 %
+as it is written.
 
 ### Instrumented tests
 
