@@ -31,6 +31,16 @@ fun setting(name: String, default: String): String =
         ?: env.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: default
 
+// Debug: yfa.apiBaseUrl of local.properties, then YFA_API_URL, then the emulator's view of this machine.
+val debugApiUrl: String = local.getProperty("yfa.apiBaseUrl")?.takeIf { it.isNotBlank() } ?: setting("YFA_API_URL", "http://10.0.2.2:8080")
+
+// The release key: keystore.properties of the developer's machine (storeFile, storePassword, keyAlias,
+// keyPassword), ignored by git. Without it the release build is left unsigned.
+val keystore = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 android {
     namespace = "com.yourfinanceapp.app"
     compileSdk = 35
@@ -43,9 +53,23 @@ android {
         versionName = "0.1.0"
         // ADR-0017: instrumented tests, on a phone or an emulator (see README).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Debug: yfa.apiBaseUrl of local.properties, then YFA_API_URL, then the emulator's view of this machine.
-        val debugApiUrl = local.getProperty("yfa.apiBaseUrl")?.takeIf { it.isNotBlank() } ?: setting("YFA_API_URL", "http://10.0.2.2:8080")
+        // The smoke test's account, from local.properties only (never in the repository).
+        listOf("yfa.smoke.email", "yfa.smoke.password").forEach { key -> local.getProperty(key)?.let { testInstrumentationRunnerArguments[key] = it } }
+        // On the minified build only the smoke test runs: the device tests reach internal classes R8 renames.
+        if (providers.gradleProperty("yfa.testBuildType").orNull == "minified") {
+            testInstrumentationRunnerArguments["class"] = "com.yourfinanceapp.app.smoke.MinifiedSmokeTest"
+        }
         buildConfigField("String", "API_URL", "\"${debugApiUrl.trim().trimEnd('/')}\"")
+    }
+
+    // ./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified runs the instrumented tests on the R8 build.
+    testBuildType = providers.gradleProperty("yfa.testBuildType").getOrElse("debug")
+
+    val releaseSigning = if (keystore.getProperty("storeFile") == null) null else signingConfigs.create("release") {
+        storeFile = rootProject.file(keystore.getProperty("storeFile"))
+        storePassword = keystore.getProperty("storePassword")
+        keyAlias = keystore.getProperty("keyAlias")
+        keyPassword = keystore.getProperty("keyPassword")
     }
 
     buildTypes {
@@ -59,6 +83,22 @@ android {
             // NFR-SEC: a release build talks to the backend over HTTPS only; YFA_RELEASE_API_URL is checked
             // before it is built (task checkReleaseApiUrl).
             buildConfigField("String", "API_URL", "\"${setting("YFA_RELEASE_API_URL", "").trimEnd('/')}\"")
+            // R8: shrinks and obfuscates; the mapping file of each build is kept in app/mappings (README).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The release key comes from keystore.properties of the developer's machine, never the repository.
+            releaseSigning?.let { signingConfig = it }
+        }
+        // The release build as R8 makes it, signed with the debug key so the smoke test can run on a phone
+        // (./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified). Its backend is the debug one.
+        create("minified") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            buildConfigField("String", "API_URL", "\"${debugApiUrl.trim().trimEnd('/')}\"")
+            testProguardFiles("proguard-test-rules.pro")
+            proguardFile("proguard-minified-rules.pro")
         }
     }
 
@@ -237,3 +277,12 @@ tasks.register<JacocoReport>("jacocoFullReport") {
     dependsOn("testDebugUnitTest", "connectedDebugAndroidTest")
     coverageOf(instrumented = true)
 }
+
+// R8: the mapping file of every release build is kept in app/mappings/<versionName>-<versionCode>/, committed,
+// to read the crash reports of that version (ADR-0019).
+val archiveReleaseMapping by tasks.registering(Copy::class) {
+    val name = "${android.defaultConfig.versionName}-${android.defaultConfig.versionCode}"
+    from(layout.buildDirectory.file("outputs/mapping/release/mapping.txt"))
+    into(layout.projectDirectory.dir("mappings/$name"))
+}
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach { finalizedBy(archiveReleaseMapping) }
