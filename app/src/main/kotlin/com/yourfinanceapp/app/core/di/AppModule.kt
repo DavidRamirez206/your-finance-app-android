@@ -39,6 +39,7 @@ import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.categories.domain.ResourceCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.Migrations
 import com.yourfinanceapp.app.core.db.SchemaReset
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
@@ -110,12 +111,12 @@ object AppModule {
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase {
         val opened = LocalDatabase(context, configure = { builder, passphrase ->
-            // Only a debug build may start again from an empty database when the schema changes; every version
-            // that reaches users migrates (see README).
+            // Only a debug build, and only from a schema older than the beta, may start again from an empty
+            // database; from the beta on every version migrates (Migrations), in every build (see README).
             if (BuildConfig.DEBUG) {
                 SchemaReset.warnIfChangesWillBeLost(context, passphrase)
                 // Only the tables of the schema: dropping every table trips on the table named `transaction`.
-                builder.fallbackToDestructiveMigration(dropAllTables = false)
+                builder.fallbackToDestructiveMigrationFrom(false, *Migrations.BEFORE_BETA)
             }
         }).open()
         if (opened.startedAgain) {

@@ -195,17 +195,15 @@ the command that uploads it. Nothing reads the network to show data.
 
 The Room schema of every version is exported to `app/schemas` and committed.
 
-- From the first version that reaches beta users, every change of `AppDatabase.VERSION` comes with its
-  migration and a test of it with `MigrationTestHelper`.
-- Only the debug variant may instead delete the local database and download it again
-  (`fallbackToDestructiveMigration`). Before that happens it writes to the log, tag `SchemaReset`,
-  whether changes that were never uploaded are being lost.
-- A release build without a migration for its version fails to open the database instead of deleting it.
-
-**Pending before the beta.** No version has been published yet, so the schema still changes without
-migrations (version 16 today). The version of the first build given to beta users becomes the baseline:
-from then on, every new version ships with a real migration from the previous one and its
-`MigrationTestHelper` test, and the debug-only reset stops being used to cover schema changes.
+- Version 22 (`Migrations.BETA`) is the baseline of the beta. From it on, every change of
+  `AppDatabase.VERSION` comes with its migration in `core/db/Migrations.kt` and keeps the user's data, in
+  every build. `MigrationsTest` fails when a version has no migration or no exported schema, and migrates a
+  database of the beta with rows to the current version with `MigrationTestHelper`; add a test with the
+  data each new migration moves.
+- A debug build may delete a database older than the beta and download it again
+  (`fallbackToDestructiveMigrationFrom`, versions 1 to 21 only); it writes to the log, tag `SchemaReset`,
+  whether changes that were never uploaded are being lost. A release build never deletes it.
+- The schemas are assets of the debug build only, so the migration tests can read them.
 
 ## Tests
 

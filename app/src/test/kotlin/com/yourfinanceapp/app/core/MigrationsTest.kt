@@ -1,0 +1,49 @@
+package com.yourfinanceapp.app.core
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.sqlite.execSQL
+import androidx.test.platform.app.InstrumentationRegistry
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.Migrations
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** From the beta on, every version of the local database migrates and keeps the user's data (ADR-0011). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MigrationsTest {
+    private val schemas = File("schemas/${AppDatabase::class.java.name}")
+    private val file = File.createTempFile("migration", ".db").apply { delete() }
+
+    @get:Rule
+    val helper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(), file, AndroidSQLiteDriver(), AppDatabase::class,
+    )
+
+    @Test
+    fun `ADR-0011 every version since the beta has its migration and its exported schema`() {
+        val steps = Migrations.ALL.map { it.startVersion to it.endVersion }
+        assertEquals((Migrations.BETA until AppDatabase.VERSION).map { it to it + 1 }, steps)
+        for (version in Migrations.BETA..AppDatabase.VERSION) assertTrue(File(schemas, "$version.json").exists(), "schema $version is exported")
+        // Debug builds start again only from before the beta.
+        assertEquals((1 until Migrations.BETA).toList(), Migrations.BEFORE_BETA.toList())
+    }
+
+    @Test
+    fun `ADR-0011 the beta's database migrates to the current version with its rows`() {
+        helper.createDatabase(Migrations.BETA).also { beta ->
+            beta.execSQL("insert into outbox (commandId, type, entityId, payload, recordedAt, recordedZone, state, attempts) values ('c-1', 'CreateTag', 't-1', '{}', 0, 'UTC', 'PENDING', 0)")
+            beta.close()
+        }
+        val current = helper.runMigrationsAndValidate(AppDatabase.VERSION, Migrations.ALL.toList())
+        current.prepare("select count(*) from outbox").use { it.step(); assertEquals(1, it.getLong(0)) }
+        current.close()
+    }
+}

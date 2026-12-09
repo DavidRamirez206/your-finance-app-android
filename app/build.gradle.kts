@@ -75,6 +75,10 @@ android {
     sourceSets {
         getByName("main").java.srcDir("src/main/kotlin")
         getByName("test").java.srcDir("src/test/kotlin")
+        // The exported Room schemas, for the migration tests (MigrationTestHelper reads them as assets). Unit
+        // tests see the debug build's assets, so they go there; a release build never carries them.
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
         getByName("androidTest").java.srcDir("src/androidTest/kotlin")
         getByName("debug").java.srcDir("src/debug/kotlin")
     }
