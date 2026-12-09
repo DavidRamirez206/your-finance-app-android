@@ -241,4 +241,15 @@ class PlannedPaymentsTest : DatabaseTest() {
         assertEquals(listOf("Rent", "Tuition"), planned.list("vivienda").map { it.payment.name })
         assertEquals(emptyList(), planned.list("zzz"))
     }
+
+    @Test
+    fun `FR-PLN-002 a custom category is searched by its name, and a payment without category or counterparty still lists`() = runBlocking {
+        setUpRent()
+        db.ledger().upsertCategory(CategoryEntity("cat-gym", null, "expense", "Gimnasio", null, "want", "cat_sport", nameKey = "gimnasio"))
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        ok(planned.create(input(checking, "2026-03-15", "Gym").copy(categoryId = "cat-gym")))
+        db.plans().upsertPayment(db.plans().payments().single().copy(id = "p-bare", name = "Bare", categoryId = null))
+        assertEquals(listOf("Gym"), planned.list("gimnasio").map { it.payment.name })
+        assertEquals(listOf("Bare"), planned.list("bare").map { it.payment.name })
+    }
 }

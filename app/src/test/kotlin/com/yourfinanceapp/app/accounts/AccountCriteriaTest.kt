@@ -118,4 +118,22 @@ class AccountCriteriaTest : SharedThingsTest() {
         dollars(listOf("2026-03-01" to "4000", "2026-03-10" to "4500"))
         assertEquals(45_000_000, statistics.overallBalance())
     }
+
+    @Test
+    fun `BR-ACC-017 a deleted transaction leaves the chart, and an account from the server keeps its creation day`() = runBlocking {
+        me()
+        val wallet = account("Wallet", balance = 10_000_000)
+        later()
+        val spent = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        later()
+        ok(transactions.delete(spent))
+        assertEquals(10_000_000, accounts.chart(wallet)!!.points.last().balanceMinor)
+        // From the server: created on 5 March; without the date, every day has the current balance.
+        feed.row("account", """{"id":"a-old","user_id":"me","name":"Old","type":"cash","currency":"COP","color":"#000000","initial_balance_minor":0,"balance_minor":700,"created_at":"2026-03-05T12:00:00Z"}""")
+        feed.row("account", """{"id":"a-plain","user_id":"me","name":"Plain","type":"cash","currency":"COP","color":"#000000","initial_balance_minor":0,"balance_minor":700}""")
+        download()
+        assertNull(accounts.chart("a-old")!!.points.first { it.date.toString() == "2026-03-04" }.balanceMinor)
+        assertEquals(700, accounts.chart("a-old")!!.points.first { it.date.toString() == "2026-03-05" }.balanceMinor)
+        assertTrue(accounts.chart("a-plain")!!.points.all { it.balanceMinor == 700L })
+    }
 }

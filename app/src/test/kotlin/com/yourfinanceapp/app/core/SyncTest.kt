@@ -1,11 +1,13 @@
 package com.yourfinanceapp.app.core
 
+import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.db.SyncState
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.CommandResult
 import com.yourfinanceapp.app.core.sync.HttpCommandApi
+import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.sync.OutboxUploader
 import com.yourfinanceapp.app.core.sync.UploadOutcome
 import com.yourfinanceapp.app.core.time.ClockOffsets
@@ -307,5 +309,18 @@ class SyncTest : DatabaseTest() {
         val id = expense(wallet, 5_000_000)
         assertTrue(id.isNotEmpty())
         assertEquals(5_000_000L, balance(wallet))
+    }
+
+    @Test
+    fun `BR-XCT-005 only a rule rejection of the same command is corrected in place`() = runBlocking {
+        fun queued(type: String, state: OutboxState, rule: String?) = runBlocking {
+            db.outbox().insert(OutboxEntity(commandId = java.util.UUID.randomUUID().toString(), type = type, entityId = "t-x", payload = "{}", recordedAt = 0, recordedZone = "UTC", state = state, failureRuleId = rule))
+        }
+        queued("EditTransaction", OutboxState.FAILED, "BR-ACC-004")
+        queued("RecordTransaction", OutboxState.FAILED, null)
+        queued("RecordTransaction", OutboxState.PENDING, null)
+        val queue = Outbox(db.outbox())
+        assertEquals(false, queue.amendRejected("RecordTransaction", "t-x", kotlinx.serialization.json.buildJsonObject {}))
+        assertEquals(3, db.outbox().count())
     }
 }
