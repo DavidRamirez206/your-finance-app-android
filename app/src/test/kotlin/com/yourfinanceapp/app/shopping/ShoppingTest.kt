@@ -191,4 +191,16 @@ class ShoppingTest : SharedThingsTest() {
         assertNull(shopping.observeList(id).first())
         assertTrue(shopping.observeItems(id).first().isEmpty())
     }
+
+    @Test
+    fun `AC-XCT-005-04 offline, adding an item to the shared list "Party" is refused and nothing waits`() = runBlocking {
+        me()
+        val id = list("Party", ItemInput("Bread"))
+        member("list", id, "me", "owner")
+        member("list", id, "u-luis")
+        isOnline = false
+        assertEquals("BR-XCT-009", rule(shopping.addItem(id, ItemInput("Ice"))))
+        assertEquals(listOf("CreateShoppingList"), types())
+        assertEquals(listOf("Bread"), shopping.observeItems(id).first().map { it.name })
+    }
 }

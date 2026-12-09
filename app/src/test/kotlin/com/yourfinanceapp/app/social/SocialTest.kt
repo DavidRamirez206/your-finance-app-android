@@ -188,4 +188,16 @@ class SocialTest : DatabaseTest() {
         assertEquals(emptyList(), outbox())
         assertEquals(listOf("u-marta"), social.received().first().map { it.userId })
     }
+
+    @Test
+    fun `AC-XCT-005-04 offline, accepting a request or blocking is refused at once and the request stays readable`() = runBlocking {
+        feed.row("friend_request", 1, """{"id":"r-luis","sender_id":"u-luis","receiver_id":"me","state":"pending","created_at":"2026-03-10T15:01:00Z","answered_at":null,"version":1,"other":${other("u-luis", "Luis")}}""")
+        assertTrue(downloader.download())
+        online = false
+        assertEquals(SocialAnswer.Offline, social.accept("r-luis"))
+        assertEquals(SocialAnswer.Offline, social.block("u-luis"))
+        assertEquals(emptyList(), api.calls)
+        assertEquals(emptyList(), outbox())
+        assertEquals(listOf("u-luis"), social.received().first().map { it.userId })
+    }
 }

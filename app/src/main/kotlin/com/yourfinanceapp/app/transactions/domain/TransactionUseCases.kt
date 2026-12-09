@@ -272,7 +272,9 @@ class TransactionUseCases(
         db.ledger().updateTransaction(entity)
         replaceTags(input.id, prepared.draft.tagIds)
         schedules.replaceForTransaction(entity)
-        outbox.enqueue("EditTransaction", input.id, payload(entity, prepared.draft.tagIds), now)
+        // BR-XCT-005: a recording the server rejected is corrected where it waits, ready to be retried.
+        val payload = payload(entity, prepared.draft.tagIds)
+        if (!outbox.amendRejected("RecordTransaction", input.id, payload)) outbox.enqueue("EditTransaction", input.id, payload, now)
         input.id
     }
 

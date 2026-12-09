@@ -195,4 +195,17 @@ class CounterpartiesTest : DatabaseTest() {
         assertEquals(LinkResult.NoConnection, counterparties.link(ana, "u-ana"))
         assertTrue(links.asked.size == 1)
     }
+
+    @Test
+    fun `AC-XCT-011-04 without a connection linking says the server cannot be reached, and it can be tried again`() = runBlocking {
+        val ana = create("Ana", "Pérez")
+        friend("u-ana", "ana.p")
+        uploaded()
+        links.reachable = false
+        val result = counterparties.link(ana, "u-ana")
+        assertEquals(LinkResult.NoConnection, result)
+        assertEquals(com.yourfinanceapp.app.R.string.msg_no_answer, com.yourfinanceapp.app.core.ActionMessages.of(result))
+        links.reachable = true
+        assertEquals(LinkResult.Linked("ana.p"), counterparties.link(ana, "u-ana"))
+    }
 }

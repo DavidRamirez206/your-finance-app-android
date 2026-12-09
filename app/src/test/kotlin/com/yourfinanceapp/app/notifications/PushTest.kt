@@ -57,6 +57,13 @@ class PushTest {
     }
 
     @Test
+    fun `AC-XCT-012-01 the notice of a change to a shared list shows nothing and downloads it`() {
+        handler.received(IncomingPush(mapOf("type" to "changes"), null, null))
+        assertTrue(shown.shown.isEmpty())
+        assertEquals(1, syncs)
+    }
+
+    @Test
     fun `FR-NOT-004 a notification is shown on its entry, with its target, and starts a sync`() {
         val id = "5b1f9a3e-2c4b-4c1e-9d2a-3b6f0a8e1d42"
         handler.received(IncomingPush(mapOf("notificationId" to id, "type" to "budgets", "targetType" to "budget", "targetId" to "b-1"), " Budget exceeded ", "Food went over"))

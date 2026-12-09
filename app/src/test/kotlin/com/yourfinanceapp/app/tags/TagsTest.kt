@@ -185,4 +185,11 @@ class TagsTest : DatabaseTest() {
         ok(transactions.reclassify(expense, null, groceries, emptyList()))
         assertEquals(emptyList(), db.ledger().tagIds(expense))
     }
+
+    @Test
+    fun `AC-XCT-010-02 a name with spaces around it is stored without them`() = runBlocking {
+        val id = create(" Trip ")
+        assertEquals("Trip", db.ledger().tag(id)!!.name)
+        assertEquals(4, db.ledger().tag(id)!!.name.length)
+    }
 }

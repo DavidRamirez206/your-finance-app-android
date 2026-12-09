@@ -101,8 +101,57 @@ class SyncTest : DatabaseTest() {
         assertNull(outbox().first().failureRuleId)
         assertEquals(UploadOutcome.DONE, uploader.upload())
         assertEquals(SyncState.SYNCED, syncState(first))
-        // The retry is the same command: the server answers it only once.
-        assertEquals(api.sent[1].commandId, api.sent[2].commandId)
+        // The server keeps answering a rejected id with its rejection: the retry goes as a new command.
+        assertTrue(api.sent[1].commandId != api.sent[2].commandId)
+    }
+
+    @Test
+    fun `BR-XCT-005 after a technical failure the retry keeps the command's id`() = runBlocking {
+        account("Wallet", balance = 10_000_000)
+        api.willAnswer(*Array(5) { CommandResult.TechnicalFailure("network") })
+        repeat(5) { uploader.upload() }
+        uploader.retry(outbox().first().position)
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(1, api.sent.map { it.commandId }.distinct().size)
+    }
+
+    @Test
+    fun `AC-XCT-007-02 a rejected expense corrected and retried is accepted and the queue continues`() = runBlocking {
+        // 30,000.00 left on the server; A asked for 40,000.00 and was rejected; B, in another account, waits behind it.
+        val wallet = account("Wallet", balance = 10_000_000)
+        val cash = account("Cash", balance = 1_000_000)
+        val a = expense(wallet, 4_000_000)
+        val b = expense(cash, 100_000)
+        api.willAnswer(CommandResult.Accepted, CommandResult.Accepted, CommandResult.Rejected("BR-ACC-004", "error.br_acc_004"))
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        // The user changes A to 30,000.00 and retries it.
+        ok(transactions.edit(TransactionInput(id = a, type = TransactionType.EXPENSE, amountMinor = 3_000_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        assertEquals(listOf("RecordTransaction", "RecordTransaction"), outbox().map { it.type })
+        uploader.retry(outbox().first().position)
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        val resent = api.sent[3]
+        assertEquals(a, resent.entityId)
+        assertEquals("3000000", Json.parseToJsonElement(resent.payload).jsonObject.getValue("amountMinor").jsonPrimitive.content)
+        assertEquals(b, api.sent[4].entityId)
+        assertTrue(outbox().isEmpty())
+        assertEquals(SyncState.SYNCED, syncState(a))
+    }
+
+    @Test
+    fun `BR-XCT-005 a correction replaces the edits that waited behind the rejected recording`() = runBlocking {
+        val wallet = account("Wallet", balance = 10_000_000)
+        val a = expense(wallet, 4_000_000)
+        ok(transactions.edit(TransactionInput(id = a, type = TransactionType.EXPENSE, amountMinor = 4_500_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        api.willAnswer(CommandResult.Accepted, CommandResult.Rejected("BR-ACC-004", "error.br_acc_004"))
+        uploader.upload()
+        assertEquals(listOf("RecordTransaction", "EditTransaction"), outbox().map { it.type })
+        ok(transactions.edit(TransactionInput(id = a, type = TransactionType.EXPENSE, amountMinor = 3_000_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        assertEquals(listOf("RecordTransaction"), outbox().map { it.type })
+        // An edit of a transaction that is not waiting rejected is a command of its own.
+        uploader.retry(outbox().first().position)
+        uploader.upload()
+        ok(transactions.edit(TransactionInput(id = a, type = TransactionType.EXPENSE, amountMinor = 2_000_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        assertEquals(listOf("EditTransaction"), outbox().map { it.type })
     }
 
     @Test
@@ -174,5 +223,89 @@ class SyncTest : DatabaseTest() {
         // Without a session nothing is sent.
         assertEquals(CommandResult.TechnicalFailure("signed_out"), HttpCommandApi(ApiClient(OkHttpClient(), ApiEndpoint("https://unused.test"), { null }, clock)).send(command))
         server.shutdown()
+    }
+
+    @Test
+    fun `AC-XCT-005-01 an expense recorded offline shows at once and is marked pending`() = runBlocking {
+        val wallet = account("Wallet", balance = 5_000_000)
+        val expense = expense(wallet, 1_000_000)
+        assertEquals(4_000_000L, balance(wallet))
+        assertEquals(SyncState.PENDING, syncState(expense))
+    }
+
+    @Test
+    fun `AC-XCT-005-03 offline the time is the device clock corrected by the last offset`() = runBlocking {
+        // −120 s: at the last contact the device was 2 minutes ahead.
+        clock.measured(serverTime = Instant.parse("2026-03-10T09:00:00Z"), deviceTime = Instant.parse("2026-03-10T09:02:00Z"))
+        deviceNow = Instant.parse("2026-03-10T10:02:00Z")
+        val wallet = account("Wallet", balance = 5_000_000)
+        val id = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        assertEquals(Instant.parse("2026-03-10T10:00:00Z").toEpochMilli(), db.ledger().transaction(id)!!.recordedAt)
+    }
+
+    @Test
+    fun `AC-XCT-006-01 A is uploaded and accepted before B is sent`() = runBlocking {
+        val wallet = account("Wallet", balance = 5_000_000)
+        val a = expense(wallet, 1_000)
+        val b = expense(wallet, 2_000)
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(listOf(a, b), api.sent.drop(1).map { it.entityId })
+        assertEquals(listOf(SyncState.SYNCED, SyncState.SYNCED), listOf(syncState(a), syncState(b)))
+    }
+
+    @Test
+    fun `AC-XCT-006-02 when A is rejected B is not uploaded and stays pending`() = runBlocking {
+        val wallet = account("Wallet", balance = 5_000_000)
+        val a = expense(wallet, 1_000)
+        val b = expense(wallet, 2_000)
+        api.willAnswer(CommandResult.Accepted, CommandResult.Rejected("BR-ACC-004", "error.br_acc_004"))
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        assertTrue(api.sent.none { it.entityId == b })
+        assertEquals(SyncState.FAILED, syncState(a))
+        assertEquals(SyncState.PENDING, syncState(b))
+    }
+
+    @Test
+    fun `AC-XCT-006-03 after 5 failed uploads A becomes failed and the user is notified`() = runBlocking {
+        account("Wallet", balance = 5_000_000)
+        api.willAnswer(*Array(5) { CommandResult.TechnicalFailure("unreachable") })
+        repeat(5) { uploader.upload() }
+        assertEquals(OutboxState.FAILED, outbox().first().state)
+        assertEquals(1, notifier.failed.size)
+    }
+
+    @Test
+    fun `AC-XCT-006-04 an expense the server refuses because another device spent first becomes failed`() = runBlocking {
+        val wallet = account("Wallet", balance = 5_000_000)
+        val mine = expense(wallet, 4_000_000)
+        // Meanwhile the other phone left 30,000.00 on the server: "Wallet" would end at −10,000.00.
+        api.willAnswer(CommandResult.Accepted, CommandResult.Rejected("BR-ACC-004", "error.br_acc_004"))
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        assertEquals(SyncState.FAILED, syncState(mine))
+        assertEquals(listOf("RecordTransaction" to "BR-ACC-004"), notifier.rejected)
+    }
+
+    @Test
+    fun `AC-XCT-007-01 discarding the failed A reverts it and B is uploaded`() = runBlocking {
+        val wallet = account("Wallet", balance = 5_000_000)
+        val a = expense(wallet, 4_000_000)
+        val b = expense(wallet, 100_000)
+        api.willAnswer(CommandResult.Accepted, CommandResult.Rejected("BR-ACC-004", "error.br_acc_004"))
+        uploader.upload()
+        uploader.discard(outbox().first().position)
+        assertNull(db.ledger().transaction(a))
+        assertEquals(4_900_000L, balance(wallet))
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(b, api.sent.last().entityId)
+    }
+
+    @Test
+    fun `AC-XCT-011-02 with the server unreachable an expense is saved at once and the balance shows it`() = runBlocking {
+        val wallet = account("Wallet", balance = 10_000_000)
+        api.willAnswer(*Array(5) { CommandResult.TechnicalFailure("unreachable") })
+        uploader.upload()
+        val id = expense(wallet, 5_000_000)
+        assertTrue(id.isNotEmpty())
+        assertEquals(5_000_000L, balance(wallet))
     }
 }

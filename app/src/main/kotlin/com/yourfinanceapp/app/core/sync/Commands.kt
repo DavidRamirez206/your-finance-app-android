@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.core.sync
 
 import com.yourfinanceapp.app.core.db.OutboxDao
 import com.yourfinanceapp.app.core.db.OutboxEntity
+import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.time.RecordedTime
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
@@ -53,4 +54,18 @@ class Outbox(private val dao: OutboxDao) {
                 recordedZone = time.zone,
             ),
         )
+
+    /**
+     * BR-XCT-005: a [type] command of [entityId] that the server rejected has not changed anything there, so
+     * the user can still edit what it carries: its payload becomes [payload], and later commands of the same
+     * row, which never left the device while it blocked the queue, are dropped because it now says
+     * everything. Returns false when there is no such command: the edit is then a command of its own.
+     */
+    suspend fun amendRejected(type: String, entityId: String, payload: JsonObject): Boolean {
+        val queued = dao.all().filter { it.entityId == entityId }
+        val rejected = queued.firstOrNull { it.type == type && it.state == OutboxState.FAILED && it.failureRuleId != null } ?: return false
+        dao.update(rejected.copy(payload = payload.toString()))
+        queued.filter { it.position > rejected.position }.forEach { dao.delete(it.position) }
+        return true
+    }
 }

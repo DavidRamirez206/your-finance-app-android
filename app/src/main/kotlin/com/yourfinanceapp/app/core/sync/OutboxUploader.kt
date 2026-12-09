@@ -6,6 +6,7 @@ import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.db.SyncState
 import com.yourfinanceapp.app.core.db.SyncStateEntity
+import java.util.UUID
 
 /** How an upload pass ended. */
 enum class UploadOutcome {
@@ -51,12 +52,17 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
         }
     }
 
-    /** The user asks to try a stopped command again (BR-XCT-005). */
+    /**
+     * The user asks to try a stopped command again (BR-XCT-005). After a technical failure it keeps its id:
+     * the server may have applied it and answers the same id only once. After a rejection the server
+     * applied nothing and keeps answering that id with the same rejection, so it goes as a new command.
+     */
     suspend fun retry(position: Long) {
         db.withTransaction {
             val command = db.outbox().byPosition(position) ?: return@withTransaction
             if (command.state != OutboxState.FAILED) return@withTransaction
-            db.outbox().update(command.copy(state = OutboxState.PENDING, attempts = 0, failureRuleId = null, failureMessageKey = null))
+            val id = if (command.failureRuleId != null) UUID.randomUUID().toString() else command.commandId
+            db.outbox().update(command.copy(commandId = id, state = OutboxState.PENDING, attempts = 0, failureRuleId = null, failureMessageKey = null))
             mark(command.entityId, SyncState.PENDING)
         }
     }
