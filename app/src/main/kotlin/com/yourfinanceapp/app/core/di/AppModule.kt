@@ -7,6 +7,7 @@ import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.groups.domain.GroupUseCases
 import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
 import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
+import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
@@ -236,6 +237,10 @@ object AppModule {
     @Provides
     @Singleton
     fun debts(db: AppDatabase, outbox: Outbox, clock: ServerClock): DebtUseCases = DebtUseCases(db, outbox, clock)
+
+    @Provides
+    @Singleton
+    fun linkedDebts(db: AppDatabase, online: OnlineCommands, debts: DebtUseCases): LinkedDebtUseCases = LinkedDebtUseCases(db, online, debts)
 
     @Provides
     @Singleton

@@ -224,4 +224,9 @@
     <string name="msg_sending">Enviando…</string>
     <string name="msg_rule_gol_005">Una meta sobre una cuenta conjunta solo puede enlazarse a esa cuenta.</string>
     <string name="msg_rule_gol_006">Solo el dueño de la cuenta conjunta puede cambiar o eliminar esta meta compartida.</string>
+    <string name="msg_rule_dbt_012">Esta deuda vinculada no se puede cambiar así. Solo se ofrece a un amigo, y sus movimientos cambian aceptando, abonando y ajustando.</string>
+    <string name="msg_rule_dbt_013">Este cambio de la deuda vinculada no es posible. Un ajuste no puede dejarla por debajo de cero, la moneda no cambia y cada propuesta la responde una vez la otra persona.</string>
+    <string name="msg_rule_dbt_014">Solo quien recibió el préstamo registra los abonos de una deuda vinculada, con conexión, y quien prestó responde cada uno una vez.</string>
+    <string name="msg_dbt_linked_pending">Tu amigo aún no ha aceptado esta deuda.</string>
+    <string name="msg_dbt_linked_adjust">El monto de una deuda vinculada cambia con un ajuste que tu amigo acepta.</string>
 </resources>

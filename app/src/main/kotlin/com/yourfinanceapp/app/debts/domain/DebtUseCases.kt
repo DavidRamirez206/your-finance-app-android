@@ -26,7 +26,10 @@ import com.yourfinanceapp.rules.debt.DebtMovement
 import com.yourfinanceapp.rules.debt.DebtSource
 import com.yourfinanceapp.rules.debt.DebtState
 import com.yourfinanceapp.rules.debt.DebtStatus
+import com.yourfinanceapp.app.core.sync.OnlineWrite
 import com.yourfinanceapp.rules.debt.Debts
+import com.yourfinanceapp.rules.debt.LinkedDebts
+import kotlinx.coroutines.currentCoroutineContext
 import com.yourfinanceapp.rules.debt.DueDates
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
@@ -59,6 +62,8 @@ data class DebtInput(
     val dueDate: LocalDate?,
     val note: String? = null,
     val tagIds: List<String> = emptyList(),
+    /** FR-DBT-010: offered to the friend the counterparty is linked to; sent online by [LinkedDebtUseCases]. */
+    val linked: Boolean = false,
 )
 
 /** A repayment or an increase (FR-DBT-004); [amountMinor] is in the debt's currency. */
@@ -172,6 +177,7 @@ class DebtUseCases(
                 put("accountAmountMinor", accountAmount.takeIf { currency != account.currency })
                 put("dueDate", input.dueDate.toString())
                 put("note", input.note)
+                put("linked", input.linked)
                 putJsonArray("tagIds") { input.tagIds.forEach { add(JsonPrimitive(it)) } }
             },
             time,
@@ -188,6 +194,13 @@ class DebtUseCases(
 
     private suspend fun addRecord(input: DebtRecordInput, now: RecordedTime): String {
         val debt = debt(input.debtId)
+        // BR-DBT-014: in a linked debt only the borrower repays, online; its amount changes by adjustments (DEC-142).
+        db.links().linkOf(debt.id)?.let { link ->
+            if (input.action == DebtAction.INCREASE) throw RuleStop(LinkedDebts.CHANGE_RULE, "adjust")
+            if (link.borrowerDebtId == null) throw RuleStop(LinkedDebts.LINK_RULE, "pending")
+            if (link.borrowerDebtId != debt.id) throw RuleStop(LinkedDebts.REPAY_RULE, "borrower_repays")
+            if (currentCoroutineContext()[OnlineWrite.Key] == null) throw RuleStop(LinkedDebts.REPAY_RULE, "online_only")
+        }
         val state = DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status))
         val next = when (val applied = Debts.applyRecord(state, input.action, input.amountMinor)) {
             is RuleResult.Ok -> applied.value
@@ -266,6 +279,8 @@ class DebtUseCases(
         val stored = db.ledger().transaction(transactionId)?.takeIf { !it.deleted && it.origin == TransactionOrigin.DEBT.code }
             ?: throw RuleStop("BR-XCT-008", "not_found")
         val debt = debt(stored.originRef ?: throw RuleStop("BR-XCT-008", "not_found"))
+        // Q-DBT-005: the movements of a linked debt change only through its own steps.
+        if (db.links().linkOf(debt.id) != null) throw RuleStop(LinkedDebts.LINK_RULE, "linked")
         val old = db.ledger().activeEntries(transactionId).associate { it.accountId to it.deltaMinor }
         writer.requireLatest(transactionId, old.keys)
         val record = db.debts().recordOf(transactionId)

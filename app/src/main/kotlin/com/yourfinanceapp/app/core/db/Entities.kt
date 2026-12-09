@@ -164,6 +164,8 @@ data class TransactionEntity(
     val groupId: String? = null,
     /** The name of [recordedBy], kept when they leave the joint account (BR-GOL-005). */
     val authorName: String? = null,
+    /** DEC-141: a repayment the lender rejected that stayed as an ordinary expense of the user. */
+    val rejectedRepayment: Boolean = false,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])

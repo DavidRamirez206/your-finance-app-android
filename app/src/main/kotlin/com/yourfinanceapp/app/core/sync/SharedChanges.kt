@@ -8,6 +8,8 @@ import com.yourfinanceapp.app.core.db.GoalAccountEntity
 import com.yourfinanceapp.app.core.db.GoalEntity
 import com.yourfinanceapp.app.core.db.ChatMessageEntity
 import com.yourfinanceapp.app.core.db.ConversationEntity
+import com.yourfinanceapp.app.core.db.DebtLinkEntity
+import com.yourfinanceapp.app.core.db.DebtLinkEventEntity
 import com.yourfinanceapp.app.core.db.GroupActivityEntity
 import com.yourfinanceapp.app.core.db.GroupBudgetEntity
 import com.yourfinanceapp.app.core.db.GroupEntity
@@ -87,6 +89,18 @@ class SharedChanges(private val db: AppDatabase) {
                 AccountMemberSettingEntity(
                     row.text("account_id")!!, row.flag("min_alert_enabled"), row.number("min_alert_threshold_minor"), row.flag("max_alert_enabled"),
                     row.number("max_alert_threshold_minor"), version,
+                ),
+            )
+            "debt_link" -> db.links().upsertLink(
+                DebtLinkEntity(
+                    row.text("id")!!, row.text("lender_id")!!, row.text("borrower_id")!!, row.text("lender_debt_id")!!, row.text("borrower_debt_id"),
+                    row.text("currency")!!.trim(), row.number("amount_minor")!!, row.text("due_date")!!, row.text("state")!!, version,
+                ),
+            )
+            "debt_link_event" -> db.links().upsertEvent(
+                DebtLinkEventEntity(
+                    row.text("id")!!, row.text("link_id")!!, row.text("kind")!!, row.text("author_id"), row.number("amount_minor"), row.text("due_date"),
+                    row.text("state")!!, row.instant("created_at"), version,
                 ),
             )
             "goal" -> {
@@ -189,6 +203,10 @@ class SharedChanges(private val db: AppDatabase) {
             "goal" -> {
                 db.planning().unlinkAccounts(id)
                 db.planning().deleteGoal(id)
+            }
+            "debt_link" -> {
+                db.links().deleteEventsOf(id)
+                db.links().deleteLink(id)
             }
             "budget" -> {
                 db.planning().clearScope(id)
