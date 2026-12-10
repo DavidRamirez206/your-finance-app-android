@@ -1117,4 +1117,12 @@
     <string name="set_lock_after_confirm">¿Volver a pedir tras: %1$s?</string>
     <string name="trx_edit_title">Editar movimiento</string>
     <string name="trx_confirm_edit_title">¿Guardar los cambios?</string>
+    <string name="dbt_note_lent">Le presté a %1$s %2$s</string>
+    <string name="dbt_note_borrowed">%1$s me prestó %2$s</string>
+    <string name="dbt_note_advance">Hice un avance desde la tarjeta %1$s por la suma de %2$s</string>
+    <string name="dbt_note_too_long">La nota es muy larga</string>
+    <string name="dbt_note_too_long_body">La descripción automática no cabe con tu nota: %1$s</string>
+    <string name="dbt_note_use_automatic">Usar la descripción</string>
+    <string name="dbt_note_keep_mine">Dejar mi nota</string>
+    <string name="dbt_note_edit_then_save">Edita la descripción y guarda de nuevo</string>
 </resources>

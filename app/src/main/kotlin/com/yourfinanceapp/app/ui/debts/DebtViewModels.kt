@@ -118,6 +118,9 @@ class DebtForm(val kind: DebtKind) {
     var dueDate by mutableStateOf<LocalDate?>(LocalDate.now().plusMonths(1))
     var note by mutableStateOf("")
 
+    /** DEC-174: the automatic description is still to be added before the note; false once the user chose. */
+    var automaticNote by mutableStateOf(true)
+
     /** BR-DBT-003: a debt in another currency than its account says what moves in the account. */
     fun needsAccountAmount(options: TransactionOptions): Boolean {
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return false

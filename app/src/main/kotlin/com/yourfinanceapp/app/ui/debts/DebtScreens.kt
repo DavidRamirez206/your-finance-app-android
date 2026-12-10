@@ -405,12 +405,33 @@ fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<DebtInput?>(null) }
     var newPerson by remember { mutableStateOf<PersonDraft?>(null) }
+    // DEC-174: the note starts with the automatic description, the user's own note below it.
+    val lentTo = stringResource(R.string.dbt_note_lent)
+    val lentMe = stringResource(R.string.dbt_note_borrowed)
+    var tooLong by remember { mutableStateOf<Pair<DebtInput, String>?>(null) }
+    fun ask(input: DebtInput) = model.check(input) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input }
     NewDebtScreen(form, options, currencies, onSave = {
         when (val input = form.input(display.format, options)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
-            is RuleResult.Ok -> model.check(input.value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
+            is RuleResult.Ok -> {
+                val person = options.people.firstOrNull { it.id == form.personId }?.name.orEmpty()
+                val amount = "${display.format.format(input.value.amountMinor)} ${input.value.currency}"
+                val automatic = (if (form.kind == DebtKind.LENT) lentTo else lentMe).format(person, amount)
+                if (!form.automaticNote) ask(input.value)
+                else when (val note = com.yourfinanceapp.rules.debt.DebtNotes.combine(automatic, input.value.note)) {
+                    null -> tooLong = input.value to automatic
+                    else -> ask(input.value.copy(note = note))
+                }
+            }
         }
     }, onCreatePerson = { d -> val refused = model.checkPerson(d.first, d.last); if (refused != null) notice.show(refused.text, true) else newPerson = d })
+    tooLong?.let { (input, automatic) ->
+        // The description and the user's note do not fit together: use the description (to edit it) or keep the note.
+        ConfirmDialog(stringResource(R.string.dbt_note_too_long), stringResource(R.string.dbt_note_too_long_body, automatic),
+            stringResource(R.string.dbt_note_use_automatic), stringResource(R.string.dbt_note_keep_mine),
+            onConfirm = { tooLong = null; form.note = automatic; form.automaticNote = false; notice.show(R.string.dbt_note_edit_then_save, false) },
+            onDismiss = { tooLong = null; form.automaticNote = false; ask(input) })
+    }
     confirming?.let { input ->
         ConfirmDialog(stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_confirm_lent else R.string.dbt_confirm_borrowed), stringResource(R.string.dbt_confirm_body),
             stringResource(R.string.action_save), stringResource(R.string.action_cancel),

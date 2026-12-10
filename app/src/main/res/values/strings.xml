@@ -1118,4 +1118,12 @@
     <string name="set_lock_after_confirm">Ask again after: %1$s?</string>
     <string name="trx_edit_title">Edit transaction</string>
     <string name="trx_confirm_edit_title">Save the changes?</string>
+    <string name="dbt_note_lent">I lent %1$s %2$s</string>
+    <string name="dbt_note_borrowed">%1$s lent me %2$s</string>
+    <string name="dbt_note_advance">I took a cash advance from card %1$s for %2$s</string>
+    <string name="dbt_note_too_long">The note is too long</string>
+    <string name="dbt_note_too_long_body">The automatic description does not fit with your note: %1$s</string>
+    <string name="dbt_note_use_automatic">Use the description</string>
+    <string name="dbt_note_keep_mine">Keep my note</string>
+    <string name="dbt_note_edit_then_save">Edit the description and save again</string>
 </resources>
