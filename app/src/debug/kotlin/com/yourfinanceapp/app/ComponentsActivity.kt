@@ -120,6 +120,10 @@ fun ComponentsPage() {
                     if (feminine) Toggle("White text", whiteText) { whiteText = it }
                     if (feminine && choice.dark) IconColorsChoice(iconColors) { iconColors = it }
                 }
+                item {
+                    SectionTitle("Sounds: candidates")
+                    SoundCandidates()
+                }
                 item { Palette() }
                 item { Typography() }
                 item { Controls() }

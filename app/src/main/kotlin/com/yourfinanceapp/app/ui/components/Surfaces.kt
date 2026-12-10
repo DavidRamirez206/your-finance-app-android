@@ -36,14 +36,18 @@ import com.yourfinanceapp.app.ui.theme.pressBounce
 /** A rounded card of the theme, with an optional press. */
 @Composable
 fun AppCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val base = if (onClick == null) modifier else modifier.pressBounce(interaction)
-    Card(
-        modifier = base, shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        onClick = onClick ?: {}, enabled = onClick != null, interactionSource = interaction,
-    ) { Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s), content = content) }
+    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    val elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    val body: @Composable ColumnScope.() -> Unit = {
+        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s), content = content)
+    }
+    if (onClick == null) {
+        // A card without an action is plain content, never drawn as disabled.
+        Card(modifier, shape = MaterialTheme.shapes.medium, colors = colors, elevation = elevation, content = body)
+    } else {
+        val interaction = remember { MutableInteractionSource() }
+        Card(onClick, modifier.pressBounce(interaction), shape = MaterialTheme.shapes.medium, colors = colors, elevation = elevation, interactionSource = interaction, content = body)
+    }
 }
 
 /** An icon on a round badge of a color (category, account), with the text rule of DEC-160 for its glyph. */
