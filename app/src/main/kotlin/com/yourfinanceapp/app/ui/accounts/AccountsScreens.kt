@@ -1,0 +1,187 @@
+package com.yourfinanceapp.app.ui.accounts
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.common.LocalNavigator
+import com.yourfinanceapp.app.ui.common.Money
+import com.yourfinanceapp.app.ui.common.colorOf
+import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.IconBadge
+import com.yourfinanceapp.app.ui.components.LineChart
+import com.yourfinanceapp.app.ui.components.PrimaryButton
+import com.yourfinanceapp.app.ui.components.QuietButton
+import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.components.inkOn
+import com.yourfinanceapp.app.ui.home.TransactionLine
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.text.Search
+
+/** UI-ACC-004: every account with its icon, a search, the totals by currency, and a new account. */
+@Composable
+fun AccountsScreen(accounts: List<AccountEntity>?, onOpen: (String) -> Unit, onNew: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = remember(accounts, query) { Search.filter(accounts.orEmpty(), query) { listOf(it.name, it.description, it.currency) } }
+    Box(Modifier.fillMaxSize().testTag("accounts")) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            item(key = "search") {
+                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("accounts-search"), icon = "act_search")
+            }
+            if (accounts != null && accounts.isNotEmpty()) {
+                item(key = "totals") { Totals(accounts) }
+            }
+            if (accounts != null && accounts.isEmpty()) {
+                item(key = "empty") {
+                    EmptyState("nav_accounts", stringResource(R.string.home_no_accounts_title), stringResource(R.string.home_no_accounts_body)) {
+                        PrimaryButton(stringResource(R.string.acc_new_title), onNew, Modifier.testTag("accounts-empty-new"), icon = "act_add")
+                    }
+                }
+            } else if (accounts != null && shown.isEmpty()) {
+                item(key = "none") { Text(stringResource(R.string.search_none), Modifier.padding(Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(shown, key = { it.id }) { AccountRow(it, Modifier.animateItem()) { onOpen(it.id) } }
+        }
+        FloatingActionButton(onNew, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l).testTag("accounts-new"),
+            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+            AppIcon("act_add", stringResource(R.string.acc_new_title), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
+}
+
+/** The overall balance is the sum of the accounts (SRC L130), one total per currency, accounts left out of statistics included. */
+@Composable
+private fun Totals(accounts: List<AccountEntity>) {
+    val totals = accounts.groupBy { it.currency }.mapValues { (_, list) -> list.sumOf { it.balanceMinor } }.toSortedMap()
+    AppCard(Modifier.fillMaxWidth().testTag("accounts-totals")) {
+        Text(stringResource(R.string.acc_total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        totals.forEach { (currency, total) -> Money(total, currency, style = MaterialTheme.typography.headlineSmall) }
+    }
+}
+
+@Composable
+private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -> Unit) {
+    val type = AccountType.fromCode(account.type)
+    AppCard(modifier.fillMaxWidth().testTag("account-row-${account.id}"), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(Labels.accountIcon(account.type), colorOf(account.color, MaterialTheme.colorScheme.primaryContainer), inkOn(safeHex(account.color)).color)
+            Spacer(Modifier.width(Spacing.m))
+            Column(Modifier.weight(1f)) {
+                Text(account.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val joint = if (account.ownerId != null) " · ${stringResource(R.string.acc_joint)}" else ""
+                Text(stringResource(Labels.accountType(type)) + joint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+/** A stored color that is not "#rrggbb" is shown with a neutral gray rather than failing. */
+fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) } ?: "#888888"
+
+/** UI-ACC-001: name, icon and type; the 30-day balance chart; the 5 newest transactions and "Show more". */
+@Composable
+fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit) {
+    if (detail == null) return
+    val account = detail.account
+    val type = AccountType.fromCode(account.type)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("account-detail"),
+        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+    ) {
+        val color = colorOf(account.color, MaterialTheme.colorScheme.primaryContainer)
+        val ink = inkOn(safeHex(account.color))
+        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(color).padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(Labels.accountIcon(account.type), null, size = 28.dp, tint = ink.color, accent = ink.color)
+                Spacer(Modifier.width(Spacing.m))
+                Column(Modifier.weight(1f)) {
+                    Text(account.name, style = MaterialTheme.typography.titleLarge.merge(ink), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(Labels.accountType(type)), style = MaterialTheme.typography.bodyMedium.merge(ink))
+                }
+            }
+            Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.headlineMedium.merge(ink), color = ink.color)
+            if (account.description.isNotBlank()) Text(account.description, style = MaterialTheme.typography.bodyMedium.merge(ink))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            PrimaryButton(stringResource(R.string.home_new_transaction), onNewTransaction, Modifier.weight(1f).testTag("account-new-transaction"), icon = "act_add")
+            if (account.ownerId == null) SecondaryButton(stringResource(R.string.action_edit), onEdit, Modifier.weight(1f).testTag("account-edit"), icon = "act_edit")
+        }
+        AppCard(Modifier.fillMaxWidth().testTag("account-chart")) {
+            Text(stringResource(R.string.acc_chart), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LineChart(detail.chart?.points?.map { it.balanceMinor }.orEmpty(), color = MaterialTheme.colorScheme.primary)
+        }
+        AppCard(Modifier.fillMaxWidth().testTag("account-latest")) {
+            Text(stringResource(R.string.card_latest_transactions), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (detail.latest.isEmpty()) {
+                Text(stringResource(R.string.home_latest_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            detail.latest.forEach { TransactionLine(it) }
+            QuietButton(stringResource(R.string.home_show_more), onShowMore, Modifier.testTag("account-show-more"))
+        }
+        Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+@Composable
+fun AccountsRoute(model: AccountsViewModel = viewModel()) {
+    val accounts by model.accounts.collectAsState()
+    val navigator = LocalNavigator.current
+    AccountsScreen(accounts, onOpen = { navigator.open(Route.AccountDetail(it)) }, onNew = { navigator.open(Route.EditAccount()) })
+}
+
+@Composable
+fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewModel()) {
+    LaunchedEffect(accountId) { model.watch(accountId) }
+    val detail by model.detail.collectAsState()
+    val gone by model.gone.collectAsState()
+    val navigator = LocalNavigator.current
+    // A deleted account (here or on another device) leaves its detail.
+    LaunchedEffect(gone) { if (gone) navigator.back() }
+    AccountDetailScreen(
+        detail,
+        onEdit = { navigator.open(Route.EditAccount(accountId)) },
+        onNewTransaction = { navigator.open(Route.NewTransaction(accountId)) },
+        onShowMore = { navigator.open(Route.Records) },
+    )
+}

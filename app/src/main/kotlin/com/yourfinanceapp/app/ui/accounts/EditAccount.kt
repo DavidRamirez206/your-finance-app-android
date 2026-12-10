@@ -1,0 +1,281 @@
+package com.yourfinanceapp.app.ui.accounts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.accounts.domain.AccountInput
+import com.yourfinanceapp.app.accounts.domain.AccountUseCases
+import com.yourfinanceapp.app.core.Action
+import com.yourfinanceapp.app.core.ActionMessages
+import com.yourfinanceapp.app.core.UserMessages
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.dryRun
+import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.common.LocalNavigator
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.ColorPicker
+import com.yourfinanceapp.app.ui.components.ConfirmDialog
+import com.yourfinanceapp.app.ui.components.PrimaryButton
+import com.yourfinanceapp.app.ui.components.SearchSheet
+import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.interest.RateType
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.money.Money
+import com.yourfinanceapp.rules.money.NumberFormat
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import javax.inject.Inject
+
+/** The account as the user fills it (UI-ACC-002); amounts are typed in the user's number format. */
+class AccountForm(private val format: NumberFormat) {
+    var id by mutableStateOf<String?>(null)
+    var name by mutableStateOf("")
+    var description by mutableStateOf("")
+    var type by mutableStateOf(AccountType.GENERAL)
+    var currency by mutableStateOf("")
+    var color by mutableStateOf("#2e7d32")
+    var initial by mutableStateOf("")
+    var creditLimit by mutableStateOf("")
+    var rate by mutableStateOf("")
+    var rateType by mutableStateOf<RateType?>(null)
+    var term by mutableStateOf("")
+    var minAlert by mutableStateOf(false)
+    var minThreshold by mutableStateOf("")
+    var maxAlert by mutableStateOf(false)
+    var maxThreshold by mutableStateOf("")
+    var excluded by mutableStateOf(false)
+
+    /** Currency, type and initial balance cannot change once the account has transactions (BR-ACC-008). */
+    var locked by mutableStateOf(false)
+
+    val isDebt: Boolean get() = type.isDebt
+    val hasCreditLimit: Boolean get() = type == AccountType.CREDIT_CARD
+    val hasRate: Boolean get() = type == AccountType.CREDIT_CARD || type == AccountType.LOAN || type == AccountType.MORTGAGE
+    val hasTerm: Boolean get() = type == AccountType.LOAN || type == AccountType.MORTGAGE
+
+    fun fill(account: AccountEntity, locked: Boolean) {
+        id = account.id; name = account.name; description = account.description; type = AccountType.fromCode(account.type)
+        currency = account.currency; color = account.color; initial = text(account.initialBalanceMinor)
+        creditLimit = account.creditLimitMinor?.let(::text).orEmpty(); rate = account.interestRate.orEmpty().replace('.', format.decimal)
+        rateType = account.rateType?.let { code -> RateType.entries.firstOrNull { it.code == code } }; term = account.termMonths?.toString().orEmpty()
+        minAlert = account.minAlertEnabled; minThreshold = account.minAlertThresholdMinor?.let(::text).orEmpty()
+        maxAlert = account.maxAlertEnabled; maxThreshold = account.maxAlertThresholdMinor?.let(::text).orEmpty()
+        excluded = account.excludedFromStatistics; this.locked = locked
+    }
+
+    private fun text(minor: Long): String = format.format(minor).replace(format.thousands.toString(), "")
+
+    private fun amount(text: String, ruleId: String, reason: String): RuleResult<Long?> {
+        if (text.isBlank()) return RuleResult.ok(null)
+        val value = format.parse(text) ?: return RuleResult.rejected(ruleId, reason)
+        if (value.scale() > Money.DECIMALS) return RuleResult.rejected(ruleId, reason)
+        return RuleResult.ok(Money.toMinor(value))
+    }
+
+    /** The input, or the first value typed here that is not a number; every rule is checked by the use case. */
+    fun input(): RuleResult<AccountInput> {
+        val initialMinor = when (val r = amount(initial, "BR-ACC-003", if (isDebt) "the initial debt must be between 0 and 999,999,999.99" else "initial balance must be between 0 and 999,999,999.99")) { is RuleResult.Ok -> r.value ?: 0; is RuleResult.Rejected -> return r }
+        val limit = if (hasCreditLimit) when (val r = amount(creditLimit, "BR-ACC-010", "credit limit must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r } else null
+        val min = when (val r = amount(minThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
+        val max = when (val r = amount(maxThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
+        val rateValue: BigDecimal? = if (hasRate && rate.isNotBlank()) format.parse(rate) ?: return RuleResult.rejected("BR-ACC-010", "interest rate must be between 0 and 100 with two decimals") else null
+        val termValue = if (hasTerm && term.isNotBlank()) term.toIntOrNull() ?: return RuleResult.rejected("BR-ACC-011", "term must be between 1 and 480 months") else null
+        return RuleResult.ok(
+            AccountInput(
+                id = id ?: java.util.UUID.randomUUID().toString(),
+                name = name, description = description, type = type, currency = currency, color = color,
+                initialBalanceMinor = initialMinor, excludedFromStatistics = excluded,
+                minAlertEnabled = minAlert, minAlertThresholdMinor = if (minAlert) min else null,
+                maxAlertEnabled = maxAlert, maxAlertThresholdMinor = if (maxAlert) max else null,
+                creditLimitMinor = limit, interestRate = rateValue, rateType = if (hasRate) rateType else null, termMonths = termValue,
+            ),
+        )
+    }
+}
+
+data class AccountSaved(val text: Int, val error: Boolean, val done: Boolean)
+
+@HiltViewModel
+class EditAccountViewModel @Inject constructor(private val db: AppDatabase, private val accounts: AccountUseCases) : ViewModel() {
+    val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { list -> list.sortedByDescending { it.isLocal }.map { it.code } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    fun load(form: AccountForm, accountId: String?) {
+        if (_loaded.value) return
+        viewModelScope.launch {
+            if (accountId != null) db.ledger().account(accountId)?.let { form.fill(it, db.ledger().entryCount(it.id) > 0) }
+            else db.currencies().local()?.let { form.currency = it.code }
+            _loaded.value = true
+        }
+    }
+
+    private fun action(editing: Boolean) = if (editing) Action.ACCOUNT_UPDATED else Action.ACCOUNT_CREATED
+
+    fun check(input: AccountInput, editing: Boolean, onResult: (AccountSaved?) -> Unit) = viewModelScope.launch {
+        val r = db.dryRun { if (editing) accounts.update(input) else accounts.create(input) }
+        onResult(if (r is RuleResult.Rejected) AccountSaved(ActionMessages.of(action(editing), r), true, false) else null)
+    }
+
+    fun save(input: AccountInput, editing: Boolean, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
+        val r = if (editing) accounts.update(input) else accounts.create(input)
+        onResult(AccountSaved(ActionMessages.of(action(editing), r), r is RuleResult.Rejected, r is RuleResult.Ok))
+    }
+
+    fun delete(id: String, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
+        val r = accounts.delete(id)
+        onResult(AccountSaved(ActionMessages.of(Action.ACCOUNT_DELETED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
+    }
+}
+
+/** UI-ACC-002: main, notifications and actions, each item with a short description of what it is. */
+@Composable
+fun EditAccountScreen(form: AccountForm, currencies: List<String>, onSave: () -> Unit, onDelete: (() -> Unit)?) {
+    var choosingCurrency by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-account"),
+        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+    ) {
+        Section(R.string.acc_section_main) {
+            AppTextField(form.name, { form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("acc-name"), hint = stringResource(R.string.acc_name_hint))
+            AppTextField(form.description, { form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("acc-description"),
+                singleLine = false, hint = stringResource(R.string.acc_description_hint))
+            Text(stringResource(R.string.acc_type), style = MaterialTheme.typography.labelLarge)
+            Hint(if (form.locked) R.string.acc_locked_hint else R.string.acc_type_hint)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                AccountType.entries.forEach { t ->
+                    AppChip(stringResource(Labels.accountType(t)), t == form.type, { if (!form.locked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
+                }
+            }
+            SecondaryButton(
+                "${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}",
+                { if (!form.locked) choosingCurrency = true }, Modifier.fillMaxWidth().testTag("acc-currency"), icon = "act_currency", enabled = !form.locked,
+            )
+            AppTextField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance),
+                Modifier.fillMaxWidth().testTag("acc-initial"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_initial_hint))
+            Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
+            ColorPicker(form.color, { form.color = it }, form.name.ifBlank { stringResource(R.string.acc_name) })
+        }
+        if (form.hasCreditLimit || form.hasRate) {
+            Section(R.string.acc_section_credit) {
+                if (form.hasCreditLimit) AppTextField(form.creditLimit, { form.creditLimit = it }, stringResource(R.string.acc_credit_limit), Modifier.fillMaxWidth().testTag("acc-limit"), keyboard = KeyboardType.Decimal)
+                AppTextField(form.rate, { form.rate = it }, stringResource(R.string.acc_rate), Modifier.fillMaxWidth().testTag("acc-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_rate_hint))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    RateType.entries.forEach { r -> AppChip(r.name, r == form.rateType, { form.rateType = r }, Modifier.testTag("acc-rate-${r.code}")) }
+                }
+                if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number)
+            }
+        }
+        Section(R.string.acc_section_notifications) {
+            SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"), description = stringResource(R.string.acc_min_alert_hint))
+            if (form.minAlert) AppTextField(form.minThreshold, { form.minThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-min-threshold"), keyboard = KeyboardType.Decimal)
+            SwitchRow(stringResource(R.string.acc_max_alert), form.maxAlert, { form.maxAlert = it }, Modifier.testTag("acc-max-alert"), description = stringResource(R.string.acc_max_alert_hint))
+            if (form.maxAlert) AppTextField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"), keyboard = KeyboardType.Decimal)
+        }
+        Section(R.string.acc_section_actions) {
+            SwitchRow(stringResource(R.string.acc_excluded), form.excluded, { form.excluded = it }, Modifier.testTag("acc-excluded"), description = stringResource(R.string.acc_excluded_hint))
+        }
+        PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("acc-save"), icon = "act_save")
+        if (onDelete != null) SecondaryButton(stringResource(R.string.acc_delete), onDelete, Modifier.fillMaxWidth().testTag("acc-delete"), icon = "act_delete")
+        Spacer(Modifier.navigationBarsPadding())
+    }
+    if (choosingCurrency) {
+        SearchSheet(stringResource(R.string.acc_currency), currencies.map { SheetRow(it, it, selected = it == form.currency) },
+            onPick = { form.currency = it; choosingCurrency = false }, onDismiss = { choosingCurrency = false }, tag = "currency")
+    }
+}
+
+@Composable
+private fun Section(title: Int, content: @Composable () -> Unit) {
+    AppCard(Modifier.fillMaxWidth()) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        content()
+    }
+}
+
+@Composable
+private fun Hint(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** New or edited account: check without writing, confirm (SRC L60), save, tell, go back. */
+@Composable
+fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel()) {
+    val display = LocalDisplay.current
+    val form = remember(display.format) { AccountForm(display.format) }
+    LaunchedEffect(accountId) { model.load(form, accountId) }
+    val currencies by model.currencies.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    var confirming by remember { mutableStateOf<AccountInput?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    val editing = accountId != null
+    EditAccountScreen(
+        form, currencies,
+        onSave = {
+            when (val input = form.input()) {
+                is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
+                is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
+            }
+        },
+        onDelete = if (editing) ({ deleting = true }) else null,
+    )
+    confirming?.let { input ->
+        ConfirmDialog(
+            stringResource(if (editing) R.string.acc_confirm_edit else R.string.acc_confirm_new), stringResource(R.string.acc_confirm_body),
+            stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; model.save(input, editing) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } },
+            onDismiss = { confirming = null },
+        )
+    }
+    if (deleting && accountId != null) {
+        ConfirmDialog(
+            stringResource(R.string.acc_confirm_delete), stringResource(R.string.acc_confirm_delete_body), stringResource(R.string.acc_delete), stringResource(R.string.action_cancel),
+            onConfirm = { deleting = false; model.delete(accountId) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } },
+            onDismiss = { deleting = false }, destructive = true,
+        )
+    }
+}
