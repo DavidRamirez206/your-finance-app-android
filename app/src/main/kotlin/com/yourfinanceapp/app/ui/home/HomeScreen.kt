@@ -162,6 +162,7 @@ private fun Summary(state: HomeState, actions: HomeActions) {
         item(key = "net-worth") { NetWorthCard(state) }
         item(key = "gauges") { GaugesCard(state.gauges, actions.onGauge) }
         item(key = "accounts") { AccountsCard(state, actions) }
+        item(key = "latest") { LatestCard(state.latest, actions) }
         items(state.cards, key = { it.kind.code }) { card ->
             val index = state.cards.indexOf(card)
             val moving = dragged == card.kind
@@ -187,7 +188,7 @@ private fun Summary(state: HomeState, actions: HomeActions) {
 }
 
 /** The fixed cards, never moved (FR-HOM-002). */
-private val fixedKeys = setOf("net-worth", "gauges", "accounts", "add-cards")
+private val fixedKeys = setOf("net-worth", "gauges", "accounts", "latest", "add-cards")
 
 /** Where a card dragged by [offset] pixels lands: past the middle of every movable card it went beyond. */
 internal fun dropIndex(list: LazyListState, key: String, offset: Float, index: Int, count: Int): Int {
@@ -198,6 +199,16 @@ internal fun dropIndex(list: LazyListState, key: String, offset: Float, index: I
     val down = others.count { it.offset > self.offset && it.offset + it.size / 2 < center }
     val up = others.count { it.offset < self.offset && it.offset + it.size / 2 > center }
     return (index + down - up).coerceIn(0, count - 1)
+}
+
+/** DEC-185: the latest transactions, fixed after the accounts: no menu, never moved nor removed. */
+@Composable
+private fun LatestCard(rows: List<TransactionRow>, actions: HomeActions) {
+    AppCard(Modifier.fillMaxWidth().testTag("card-latest_transactions")) {
+        Text(stringResource(Labels.card(CardKind.LATEST_TRANSACTIONS)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        LatestContent(HomeCard.Latest(rows))
+        QuietButton(stringResource(R.string.home_show_more), { actions.onShowMore(CardKind.LATEST_TRANSACTIONS) }, Modifier.testTag("more-latest_transactions"))
+    }
 }
 
 // ---------------------------------------------------------------- net worth (DEC-168)

@@ -280,7 +280,12 @@ fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<
             SecondaryButton(options.people.firstOrNull { it.id == form.personId }?.name ?: stringResource(R.string.dbt_choose_person), { choosing = "person" }, Modifier.fillMaxWidth().testTag("debt-person"), icon = "nav_profile")
             SecondaryButton("${stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_money_leaves else R.string.dbt_money_enters)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
                 { choosing = "account" }, Modifier.fillMaxWidth().testTag("debt-account"), icon = "nav_accounts")
-            AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("debt-amount"))
+            // BR-DBT-006: lending more than the account holds is said while typing.
+            val lendingFrom = options.accounts.firstOrNull { it.id == form.accountId }
+            val typed = parseMinor(LocalDisplay.current.format, form.amount)
+            val over = form.kind == DebtKind.LENT && lendingFrom != null && typed != null && !form.needsAccountAmount(options) && typed > lendingFrom.balanceMinor
+            AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("debt-amount"),
+                error = if (over) stringResource(R.string.trx_more_than_balance, LocalDisplay.current.shown(lendingFrom!!.balanceMinor, lendingFrom.currency)) else null)
             SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency ?: account?.currency ?: stringResource(R.string.entry_choose)}", { choosing = "currency" },
                 Modifier.fillMaxWidth().testTag("debt-currency"), icon = "act_currency")
             if (form.needsAccountAmount(options)) AmountField(form.accountAmount, { form.accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("debt-account-amount"))
@@ -362,9 +367,10 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
             { choosing = LoanChoosing.ACCOUNT }, Modifier.fillMaxWidth().testTag("loan-account"), icon = "nav_accounts")
         AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""), Modifier.fillMaxWidth().testTag("loan-amount"),
             hint = stringResource(R.string.dbt_loan_amount_hint))
-        val decimal = LocalDisplay.current.format.decimal
-        AppTextField(form.rate, { form.rate = it.filter { c -> c.isDigit() || c == decimal }.take(6) }, stringResource(R.string.dbt_rate),
-            Modifier.fillMaxWidth().testTag("loan-rate"), keyboard = KeyboardType.Decimal, suffix = "%", hint = stringResource(R.string.dbt_rate_hint))
+        val format = LocalDisplay.current.format
+        AppTextField(form.rate, { form.rate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.dbt_rate),
+            Modifier.fillMaxWidth().testTag("loan-rate"), keyboard = KeyboardType.Decimal, suffix = "%", hint = stringResource(R.string.dbt_rate_hint),
+            error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.rate, format)?.let { stringResource(it) })
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             com.yourfinanceapp.rules.interest.RateType.entries.forEach { t ->
                 AppChip(t.code.uppercase(), t == form.rateType, { form.rateType = t }, Modifier.testTag("loan-rate-type-${t.code}"))

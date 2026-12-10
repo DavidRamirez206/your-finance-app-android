@@ -19,6 +19,8 @@ data class HomeState(
     /** DEC-168: net worth and available money now, in local currency; null while unknown. */
     val netWorthMinor: Long? = null,
     val availableMinor: Long? = null,
+    /** DEC-185: the latest transactions, a fixed card always on the home. */
+    val latest: List<TransactionRow> = emptyList(),
     /** The personal streak, when the server answered (FR-STK-001). */
     val streak: Int? = null,
 )

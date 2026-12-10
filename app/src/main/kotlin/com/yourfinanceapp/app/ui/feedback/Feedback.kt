@@ -35,7 +35,8 @@ object SoundPolicy {
         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
 
-    fun allowed(enabled: Boolean, ringerMode: Int): Boolean = enabled && ringerMode == AudioManager.RINGER_MODE_NORMAL
+    /** ADR-0037: only the app's switch silences them; silent and vibrate modes do not, the media volume does. */
+    fun allowed(enabled: Boolean, @Suppress("UNUSED_PARAMETER") ringerMode: Int): Boolean = enabled
 }
 
 /**

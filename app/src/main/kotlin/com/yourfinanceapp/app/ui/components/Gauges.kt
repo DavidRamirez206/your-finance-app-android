@@ -85,7 +85,13 @@ fun GaugeDial(gauge: Gauge, modifier: Modifier = Modifier, onClick: () -> Unit) 
 @Composable
 fun gaugeValue(gauge: Gauge): String {
     val display = LocalDisplay.current
-    val value = gauge.value ?: return stringResource(R.string.home_no_data)
+    val value = gauge.value ?: return stringResource(when (gauge.kind) {
+        // DEC-169: the cushion needs a complete month of expenses to know the usual month.
+        GaugeKind.BALANCE -> R.string.gauge_cushion_waiting
+        // DEC-180: nothing lent or no debt payments is nothing pending, not missing data.
+        GaugeKind.RECEIVABLES, GaugeKind.PAYABLES -> R.string.gauge_nothing_pending
+        else -> R.string.home_no_data
+    })
     return when (gauge.kind) {
         GaugeKind.BALANCE -> stringResource(R.string.home_months, display.decimal(value))
         GaugeKind.OUTLOOK -> stringResource(R.string.home_times, display.decimal(value))

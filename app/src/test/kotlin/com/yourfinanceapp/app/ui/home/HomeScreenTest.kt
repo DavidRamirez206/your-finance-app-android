@@ -117,6 +117,14 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `DEC-185 the latest transactions are a fixed card after the accounts, without menu`() {
+        show(full.copy(cards = full.cards.filterNot { it is HomeCard.Latest }, latest = listOf(TransactionRow("t9", "expense", "Food", "cat_food", "Wallet", null, 5_000, "COP", null, 0, "UTC"))))
+        reach("card-latest_transactions")
+        compose.onNodeWithTag("trx-t9").assertExists()
+        compose.onNodeWithTag("menu-latest_transactions").assertDoesNotExist()
+    }
+
+    @Test
     fun `AC-HOM-002-02 fixed cards offer no menu, the movable ones do`() {
         show()
         compose.onNodeWithTag("menu-gauges").assertDoesNotExist()

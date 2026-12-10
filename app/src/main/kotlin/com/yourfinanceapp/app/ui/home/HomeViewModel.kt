@@ -46,12 +46,22 @@ class HomeViewModel @Inject constructor(
             ) { _, _, _, _, _ -> Unit }
                 .combine(db.preferences().observe()) { _, prefs -> prefs?.language }
                 .debounce(80)
-                .collectLatest { _state.value = runCatching { load() }.getOrElse { _state.value.copy(loading = false) } }
+                .collectLatest {
+                    _state.value = runCatching { load() }.getOrElse { _state.value.copy(loading = false) }
+                    if (_state.value.streak == null) refreshStreak()
+                }
         }
-        // The streak needs the server; without a connection the home simply does not show it.
-        viewModelScope.launch {
-            val answer = runCatching { streaks.mine() }.getOrNull()
-            if (answer is com.yourfinanceapp.app.social.data.SocialAnswer.Done) _state.value = _state.value.copy(streak = answer.value.current)
+        refreshStreak()
+    }
+
+    /**
+     * The streak needs the server; it is asked when the home opens and again after each change, so a first
+     * answer missed (no connection yet, a session still starting) is not the last one.
+     */
+    private fun refreshStreak() = viewModelScope.launch {
+        when (val answer = runCatching { streaks.mine() }.getOrNull()) {
+            is com.yourfinanceapp.app.social.data.SocialAnswer.Done -> _state.value = _state.value.copy(streak = answer.value.current)
+            else -> android.util.Log.w("YourFinanceApp", "streak not read: ${answer?.javaClass?.simpleName}")
         }
     }
 
@@ -91,8 +101,14 @@ class HomeViewModel @Inject constructor(
             gauges = home.gauges(),
             accounts = home.shownAccounts(),
             ownAccounts = accounts.values.filter { it.ownerId == null }.sortedBy { it.nameKey },
-            cards = cards,
-            addable = home.catalog().filterNot { it.onHome }.map { it.kind },
+            // DEC-185: the latest transactions card is fixed, never among the movable or addable ones.
+            cards = cards.filterNot { it.kind == CardKind.LATEST_TRANSACTIONS },
+            addable = home.catalog().filterNot { it.onHome }.map { it.kind }.filterNot { it == CardKind.LATEST_TRANSACTIONS },
+            latest = home.latestTransactions().map { t ->
+                val category = categories[t.categoryId]
+                TransactionRow(t.id, t.type, name(category), category?.icon, accounts[t.accountId ?: t.sourceAccountId]?.name, accounts[t.destinationAccountId]?.name,
+                    t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone)
+            },
             netWorthMinor = runCatching { statistics.netWorth().netMinor }.getOrNull(),
             availableMinor = runCatching { statistics.available() }.getOrNull(),
             streak = _state.value.streak,

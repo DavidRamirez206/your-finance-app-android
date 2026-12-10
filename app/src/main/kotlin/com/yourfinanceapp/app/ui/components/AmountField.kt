@@ -73,7 +73,7 @@ object AmountKeys {
  * expression while it is typed, "Cancel" and "Save". Saving keeps the result, never the expression.
  */
 @Composable
-fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null, enabled: Boolean = true) {
+fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null, enabled: Boolean = true, error: String? = null) {
     val format = LocalDisplay.current.format
     var open by rememberSaveable { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -88,7 +88,9 @@ fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifi
             Text(AmountGrouping.group(value, format).ifEmpty { "0" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 color = if (value.isEmpty() || !enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
         }
-        if (hint != null) Text(hint, Modifier.padding(start = Spacing.l, top = Spacing.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // What is wrong shows at once, under the field (BR-ACC-004, BR-XCT-001).
+        if (error != null) Text(error, Modifier.padding(start = Spacing.l, top = Spacing.xs).testTag("amount-error"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        else if (hint != null) Text(hint, Modifier.padding(start = Spacing.l, top = Spacing.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (open) AmountKeypadSheet(value, label, format, onSave = { open = false; onChange(it) }, onDismiss = { open = false })
 }
@@ -108,6 +110,11 @@ fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSa
                     fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
                 if (hasOperator && result is RuleResult.Ok) {
                     Text("= ${format.format(result.value)}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                }
+                // What is wrong is said while typing, never only when saving.
+                if (text.isNotEmpty() && result is RuleResult.Rejected && (result.violation.detail == "result above the maximum" || !hasOperator || text.last().isDigit() || text.last() == ')')) {
+                    Text(stringResource(amountProblem(result.violation.detail)), Modifier.fillMaxWidth().testTag("amount-keypad-error"), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
                 }
                 val rows = listOf(
                     listOf(AmountKeys.CLEAR, "(", ")", "÷"),
@@ -132,6 +139,14 @@ fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSa
             }
         }
     }
+}
+
+/** The text of what is wrong with an expression (BR-XCT-001). */
+fun amountProblem(detail: String?): Int = when {
+    detail == "result above the maximum" -> R.string.amount_too_big
+    detail == "division by zero" -> R.string.amount_division_by_zero
+    detail == "negative result" -> R.string.amount_negative
+    else -> R.string.amount_malformed
 }
 
 @Composable

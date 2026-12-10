@@ -532,8 +532,8 @@
     <string name="gauge_outlook">Outlook</string>
     <string name="gauge_expenses">Expenses</string>
     <string name="gauge_credit">Credit</string>
-    <string name="gauge_receivables">Receivables</string>
-    <string name="gauge_payables">Payables</string>
+    <string name="gauge_receivables">On-time collections</string>
+    <string name="gauge_payables">Debt load</string>
     <string name="acc_type_general">General</string>
     <string name="acc_type_cash">Cash</string>
     <string name="acc_type_checking">Checking</string>
@@ -1149,4 +1149,14 @@
     <string name="acc_advance_rate">Cash advance rate</string>
     <string name="acc_advance_rate_hint">From 1 to 100, of the same rate type; used for cash advances</string>
     <string name="msg_rule_dbt_015">Check the rate, its type and the term</string>
+    <string name="amount_too_big">At most 999.999.999,99</string>
+    <string name="amount_division_by_zero">It cannot be divided by zero</string>
+    <string name="amount_negative">The result cannot be negative</string>
+    <string name="amount_malformed">Finish the operation</string>
+    <string name="rate_malformed">Type only the number</string>
+    <string name="rate_too_high">At most 100 %</string>
+    <string name="rate_too_low">At least 1 %</string>
+    <string name="trx_more_than_balance">More than the account holds: %1$s</string>
+    <string name="gauge_cushion_waiting">After a full month</string>
+    <string name="gauge_nothing_pending">Nothing pending</string>
 </resources>

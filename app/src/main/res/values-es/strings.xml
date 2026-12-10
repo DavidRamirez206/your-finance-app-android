@@ -531,8 +531,8 @@
     <string name="gauge_outlook">Perspectiva</string>
     <string name="gauge_expenses">Gastos</string>
     <string name="gauge_credit">Crédito</string>
-    <string name="gauge_receivables">Por cobrar</string>
-    <string name="gauge_payables">Por pagar</string>
+    <string name="gauge_receivables">Cobros al día</string>
+    <string name="gauge_payables">Carga de deudas</string>
     <string name="acc_type_general">General</string>
     <string name="acc_type_cash">Efectivo</string>
     <string name="acc_type_checking">Corriente</string>
@@ -1148,4 +1148,14 @@
     <string name="acc_advance_rate">Tasa de avances</string>
     <string name="acc_advance_rate_hint">De 1 a 100, del mismo tipo de tasa; se usa en los avances</string>
     <string name="msg_rule_dbt_015">Revisa la tasa, su tipo y el plazo</string>
+    <string name="amount_too_big">Máximo 999.999.999,99</string>
+    <string name="amount_division_by_zero">No se puede dividir entre cero</string>
+    <string name="amount_negative">El resultado no puede ser negativo</string>
+    <string name="amount_malformed">Completa la operación</string>
+    <string name="rate_malformed">Escribe solo el número</string>
+    <string name="rate_too_high">Máximo 100 %</string>
+    <string name="rate_too_low">Mínimo 1 %</string>
+    <string name="trx_more_than_balance">Más de lo que tiene la cuenta: %1$s</string>
+    <string name="gauge_cushion_waiting">Tras un mes completo</string>
+    <string name="gauge_nothing_pending">Nada pendiente</string>
 </resources>

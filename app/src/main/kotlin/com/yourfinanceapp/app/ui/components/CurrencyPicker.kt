@@ -50,12 +50,13 @@ fun currencyRows(all: List<CurrencyEntity>, selected: String): List<SheetRow> {
 @Composable
 fun CurrencySheet(all: List<CurrencyEntity>, selected: String, onPick: (String) -> Unit, onAdd: (String, (Boolean) -> Unit) -> Unit, onDismiss: () -> Unit, tag: String = "currency") {
     var adding by remember { mutableStateOf<String?>(null) }
-    SearchSheet(stringResource(R.string.acc_currency), currencyRows(all, selected), onPick = { code ->
+    // The sheet makes way for the confirmation, so the dialog is never left behind it.
+    if (adding == null) SearchSheet(stringResource(R.string.acc_currency), currencyRows(all, selected), onPick = { code ->
         if (all.firstOrNull { it.code == code }?.owned == true) onPick(code) else adding = code
     }, onDismiss = onDismiss, tag = tag)
     adding?.let { code ->
         ConfirmDialog(stringResource(R.string.cur_add_confirm, code), stringResource(R.string.cur_add_body), stringResource(R.string.action_add), stringResource(R.string.action_cancel),
-            onConfirm = { adding = null; onAdd(code) { added -> if (added) onPick(code) } }, onDismiss = { adding = null })
+            onConfirm = { adding = null; onAdd(code) { added -> if (added) onPick(code) else onDismiss() } }, onDismiss = { adding = null })
     }
 }
 

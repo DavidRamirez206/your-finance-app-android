@@ -45,7 +45,8 @@ import javax.inject.Inject
 private fun outcome(action: Action, r: RuleResult<*>) = Outcome(ActionMessages.of(action, r), r is RuleResult.Rejected, r is RuleResult.Ok)
 
 /** Parses an amount typed in the user's number format; null when it is not one. */
-fun parseMinor(format: NumberFormat, text: String): Long? = format.parse(text)?.takeIf { it.scale() <= Money.DECIMALS && it.signum() >= 0 }?.let(Money::toMinor)
+fun parseMinor(format: NumberFormat, text: String): Long? = format.parse(text)
+    ?.takeIf { it.scale() <= Money.DECIMALS && it.signum() >= 0 && it <= Money.fromMinor(Money.MAX_AMOUNT_MINOR) }?.let(Money::toMinor)
 
 /** What the debts screen filters by (FR-DBT-005, FR-DBT-006). */
 data class DebtFilters(val query: String = "", val kind: DebtKind? = null, val showAll: Boolean = false)

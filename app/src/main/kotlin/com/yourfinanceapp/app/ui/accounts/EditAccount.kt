@@ -216,11 +216,13 @@ fun EditAccountScreen(
             Section(R.string.acc_section_credit) {
                 if (form.hasCreditLimit) AmountField(form.creditLimit, { form.creditLimit = it }, stringResource(R.string.acc_credit_limit), Modifier.fillMaxWidth().testTag("acc-limit"))
                 // DEC-173: rates are typed with the user's decimal separator; the "%" stays fixed.
-                val decimal = LocalDisplay.current.format.decimal
-                fun clean(text: String) = text.filter { it.isDigit() || it == decimal }.take(6)
-                AppTextField(form.rate, { form.rate = clean(it) }, stringResource(R.string.acc_rate), Modifier.fillMaxWidth().testTag("acc-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_rate_hint), suffix = "%")
-                if (form.type == AccountType.CREDIT_CARD) AppTextField(form.advanceRate, { form.advanceRate = clean(it) }, stringResource(R.string.acc_advance_rate),
-                    Modifier.fillMaxWidth().testTag("acc-advance-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_advance_rate_hint), suffix = "%")
+                val format = LocalDisplay.current.format
+                AppTextField(form.rate, { form.rate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.acc_rate), Modifier.fillMaxWidth().testTag("acc-rate"),
+                    keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_rate_hint), suffix = "%",
+                    error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.rate, format)?.let { stringResource(it) })
+                if (form.type == AccountType.CREDIT_CARD) AppTextField(form.advanceRate, { form.advanceRate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.acc_advance_rate),
+                    Modifier.fillMaxWidth().testTag("acc-advance-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_advance_rate_hint), suffix = "%",
+                    error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.advanceRate, format, java.math.BigDecimal.ONE)?.let { stringResource(it) })
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     RateType.entries.forEach { r -> AppChip(r.name, r == form.rateType, { form.rateType = r }, Modifier.testTag("acc-rate-${r.code}")) }
                 }

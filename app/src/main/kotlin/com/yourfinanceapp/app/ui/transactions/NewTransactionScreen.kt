@@ -171,6 +171,19 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSurface
     }
     AmountBox(sign, form.amount, currency, color, form.target == AmountTarget.AMOUNT, form, "amount", big = true) { form.target = AmountTarget.AMOUNT }
+    // BR-ACC-004: more than an account holds is said while typing, not only when saving.
+    val from = form.account(options)
+    val typed = form.preview(form.amount)
+    val holds = from != null && from.type !in setOf(com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD, com.yourfinanceapp.rules.ledger.AccountType.LOAN, com.yourfinanceapp.rules.ledger.AccountType.MORTGAGE)
+    if (form.type != TransactionType.INCOME && holds && typed != null && typed > from!!.balanceMinor) {
+        Text(stringResource(R.string.trx_more_than_balance, LocalDisplay.current.shown(from.balanceMinor, from.currency)), Modifier.fillMaxWidth().testTag("amount-over-balance"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
+    }
+    // BR-XCT-001: an amount too large is said at once.
+    val problem = form.amount.takeIf { it.isNotEmpty() }?.let { form.evaluate(it) as? com.yourfinanceapp.rules.RuleResult.Rejected }
+    if (problem != null && problem.violation.detail == "result above the maximum") {
+        Text(stringResource(R.string.amount_too_big), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
+    }
     if (form.needsReceived(options)) {
         Text(stringResource(R.string.trx_received), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AmountBox("", form.received, form.toAccount(options)?.currency.orEmpty(), MaterialTheme.colorScheme.onSurface, form.target == AmountTarget.RECEIVED, form, "received") { form.target = AmountTarget.RECEIVED }
