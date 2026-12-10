@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -40,7 +43,7 @@ fun AppCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, conten
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         onClick = onClick ?: {}, enabled = onClick != null, interactionSource = interaction,
-    ) { Column(Modifier.padding(Spacing.l), content = content) }
+    ) { Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s), content = content) }
 }
 
 /** An icon on a round badge of a color (category, account), with the text rule of DEC-160 for its glyph. */
@@ -107,3 +110,23 @@ fun EmptyState(icon: String, title: String, body: String, modifier: Modifier = M
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.padding(top = Spacing.xl, bottom = Spacing.s), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+
+/**
+ * A setting that turns on or off: the whole row responds, at least 56 dp tall, with room between the text and
+ * the switch and between consecutive rows, so nothing touches.
+ */
+@Composable
+fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, description: String? = null) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(MaterialTheme.shapes.medium)
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = Spacing.xs, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+            description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        androidx.compose.material3.Switch(checked, null)
+    }
+}

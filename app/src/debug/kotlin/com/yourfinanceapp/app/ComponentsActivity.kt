@@ -56,6 +56,7 @@ import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SectionTitle
+import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.components.inkOn
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.Ink
@@ -90,7 +91,7 @@ fun ComponentsPage() {
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
                     .padding(horizontal = Spacing.l, vertical = Spacing.m),
             ) {
-                Text("Design system", style = MaterialTheme.typography.headlineLarge)
+                Text("Design system", Modifier.padding(top = Spacing.m, bottom = Spacing.l), style = MaterialTheme.typography.headlineLarge)
                 Toggle("Feminine theme", feminine) { feminine = it }
                 Toggle("Dark mode", dark) { dark = it }
                 if (feminine) Toggle("White text", whiteText) { whiteText = it }
@@ -105,15 +106,8 @@ fun ComponentsPage() {
 }
 
 @Composable
-private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().testTag("toggle-$label").toggleable(value, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Switch(value, null)
-    }
-}
+private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) =
+    SwitchRow(label, value, onChange, Modifier.testTag("toggle-$label"))
 
 /** The palette of the theme with the text the rule gives, and the contrast report (a report, not a filter). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -121,17 +115,17 @@ private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
 private fun Palette() {
     val theme = LocalThemeChoice.current
     SectionTitle("Palette and contrast report")
-    Text("Each color with its text. Below 4.5:1 the color goes to an icon, border, bar or dot, or to large bold text.", style = MaterialTheme.typography.bodySmall)
-    Spacer(Modifier.size(Spacing.s))
+    Text("Each color with its text. Below 4.5:1 the color goes to an icon, border, bar or dot, or to large bold text.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.size(Spacing.m))
     Palettes.of(theme.feminine).forEach { color ->
         val ratio = Ink.report(color.hex, theme.feminine, theme.whiteText)
         val passes = ratio >= Ink.MIN_CONTRAST
-        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("swatch-${color.key}"), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("swatch-${color.key}"), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(150.dp).clip(MaterialTheme.shapes.small).background(hex(color.hex)).padding(10.dp)) {
                 Text(color.key, style = MaterialTheme.typography.labelLarge.merge(inkOn(color.hex)), fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.width(Spacing.s))
-            Text("%.1f:1".format(ratio), Modifier.width(56.dp), style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(Spacing.m))
+            Text("%.1f:1".format(ratio), Modifier.width(60.dp), style = MaterialTheme.typography.labelMedium)
             if (passes) {
                 Text("text on color", style = MaterialTheme.typography.bodySmall)
             } else {
@@ -148,7 +142,7 @@ private fun Typography() {
     SectionTitle("Typography: Plus Jakarta Sans")
     val t = MaterialTheme.typography
     listOf("Display" to t.displaySmall, "Headline" to t.headlineMedium, "Title" to t.titleLarge, "Body" to t.bodyLarge, "Label" to t.labelLarge).forEach { (name, style) ->
-        Text("$name · Your finances, in order", style = style)
+        Text("$name · Your finances, in order", Modifier.padding(vertical = Spacing.xs), style = style)
     }
 }
 
@@ -163,16 +157,17 @@ private fun Controls() {
     var color by remember { mutableStateOf("#00943e") }
     val app = LocalAppColors.current
     SectionTitle("Buttons")
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         PrimaryButton("Save", { amount += 50_000 }, icon = "act_save")
         SecondaryButton("Delete", { dialog = true }, icon = "act_delete")
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    Spacer(Modifier.size(Spacing.m))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
         QuietButton("Cancel", {})
         AddButton("Add a transaction", { amount += 10_000 })
     }
     SectionTitle("Amount")
-    AmountText("$ %,d".format(amount), hidden)
+    AmountText("$ %,d".format(amount), hidden, Modifier.padding(bottom = Spacing.s))
     Toggle("Hide amounts", hidden) { hidden = it }
     SectionTitle("Chips")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -188,6 +183,7 @@ private fun Controls() {
     SectionTitle("Field")
     AppTextField(text, { text = it }, "Note", icon = "act_note", error = if (text.length > 30) "At most 30 characters" else null)
     SectionTitle("Confirmation")
+    SecondaryButton("Show confirmation", { dialog = true })
     if (dialog) ConfirmDialog("Delete this transaction?", "Its effect on the account is reverted.", "Delete", "Keep", { dialog = false }, { dialog = false }, destructive = true)
     SectionTitle("Color picker")
     ColorPicker(color, { color = it }, "Savings account")
@@ -213,7 +209,7 @@ private fun Icons() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IconPairs(selected: Int, onSelect: (Int) -> Unit) {
-    Text("Icon colors in dark mode", style = MaterialTheme.typography.titleMedium)
+    Text("Icon colors in dark mode", Modifier.padding(top = Spacing.m), style = MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.padding(vertical = Spacing.s)) {
         listOf("A · Rose + Honey", "B · Lilac + Coral", "C · Orchid + Lavender").forEachIndexed { i, label ->
             AppChip(label, selected == i, { onSelect(i) }, Modifier.testTag("pair-$i"))
