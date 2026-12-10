@@ -996,4 +996,21 @@
     <string name="sta_liquidity">Dinero disponible</string>
     <string name="sta_overdue">Vencido</string>
     <string name="msg_c_share_failed">No se pudo compartir la imagen</string>
+    <string name="not_mark_all">Marcar todo como leído</string>
+    <string name="not_settings_title">Ajustes de notificaciones</string>
+    <string name="not_empty_title">Sin notificaciones</string>
+    <string name="not_empty_body">Aquí aparecen alertas y recordatorios</string>
+    <string name="not_time">Hora %1$s</string>
+    <string name="nt_usage_reminder">Recordatorio diario para registrar</string>
+    <string name="nt_accounts">Alertas de saldo de cuentas</string>
+    <string name="nt_unsynced">Movimientos sin sincronizar</string>
+    <string name="nt_budgets">Presupuestos</string>
+    <string name="nt_planned_payments">Pagos planificados</string>
+    <string name="nt_debts">Deudas por vencer</string>
+    <string name="nt_goals">Metas</string>
+    <string name="nt_sharing">Compartir</string>
+    <string name="nt_joint_account_activity">Actividad en cuentas conjuntas</string>
+    <string name="nt_friends">Amigos</string>
+    <string name="nt_warranties">Garantías</string>
+    <string name="nt_chat">Chat</string>
 </resources>

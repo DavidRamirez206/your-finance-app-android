@@ -21,6 +21,8 @@ fun AppScreen(route: Route) {
         is Route.DebtDetail -> com.yourfinanceapp.app.ui.debts.DebtDetailRoute(route.debtId)
         is Route.NewDebt -> com.yourfinanceapp.app.ui.debts.NewDebtRoute(route.kind)
         Route.BorrowChoice -> com.yourfinanceapp.app.ui.debts.BorrowChoiceRoute()
+        Route.Notifications -> com.yourfinanceapp.app.ui.notifications.NotificationsRoute()
+        Route.NotificationSettings -> com.yourfinanceapp.app.ui.notifications.NotificationSettingsRoute()
         is Route.Statistics -> com.yourfinanceapp.app.ui.statistics.StatisticsRoute(route.section)
         Route.Budgets -> com.yourfinanceapp.app.ui.planning.BudgetsRoute()
         is Route.EditBudget -> com.yourfinanceapp.app.ui.planning.EditBudgetRoute(route.budgetId)

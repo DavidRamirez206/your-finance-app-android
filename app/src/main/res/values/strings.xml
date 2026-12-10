@@ -997,4 +997,21 @@
     <string name="sta_liquidity">Available money</string>
     <string name="sta_overdue">Overdue</string>
     <string name="msg_c_share_failed">The image could not be shared</string>
+    <string name="not_mark_all">Mark all as read</string>
+    <string name="not_settings_title">Notification settings</string>
+    <string name="not_empty_title">No notifications</string>
+    <string name="not_empty_body">Alerts and reminders appear here</string>
+    <string name="not_time">Time %1$s</string>
+    <string name="nt_usage_reminder">Daily reminder to record</string>
+    <string name="nt_accounts">Account balance alerts</string>
+    <string name="nt_unsynced">Unsynced transactions</string>
+    <string name="nt_budgets">Budgets</string>
+    <string name="nt_planned_payments">Planned payments</string>
+    <string name="nt_debts">Debts due</string>
+    <string name="nt_goals">Goals</string>
+    <string name="nt_sharing">Sharing</string>
+    <string name="nt_joint_account_activity">Joint account activity</string>
+    <string name="nt_friends">Friends</string>
+    <string name="nt_warranties">Warranties</string>
+    <string name="nt_chat">Chat</string>
 </resources>

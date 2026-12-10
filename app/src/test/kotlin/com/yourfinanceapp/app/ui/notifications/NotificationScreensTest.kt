@@ -1,0 +1,80 @@
+package com.yourfinanceapp.app.ui.notifications
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
+import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.notification.NotificationType
+import java.time.LocalTime
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class NotificationScreensTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+
+    private fun content(language: String = "en", body: @Composable () -> Unit) = compose.setContent {
+        Localized(language) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() } }
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private val inbox = listOf(
+        NotificationEntity("n1", "budgets", "Food budget exceeded", "You spent 120 %", createdAt = 1_773_000_000_000),
+        NotificationEntity("n2", "accounts", "Wallet is low", "Below 50.000,00", read = true, createdAt = 1_772_000_000_000),
+    )
+
+    @Test
+    fun `FR-NOT-001 BR-NOT-004 unread entries are marked, opened one by one or all at once`() {
+        content { NotificationsScreen(inbox, "UTC", onOpen = { calls += it }, onMarkAll = { calls += "all" }, onSettings = { calls += "settings" }) }
+        compose.onNodeWithTag("not-unread-n1", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("not-unread-n2", useUnmergedTree = true).assertDoesNotExist()
+        tap("not-n1")
+        tap("not-mark-all")
+        tap("not-settings")
+        assertEquals(listOf("n1", "all", "settings"), calls)
+    }
+
+    @Test
+    fun `FR-NOT-001 without notifications a short note, and nothing to mark`() {
+        content("es") { NotificationsScreen(emptyList(), "UTC", onOpen = {}, onMarkAll = {}, onSettings = {}) }
+        compose.onNodeWithText("Sin notificaciones").assertExists()
+        compose.onNodeWithTag("not-mark-all", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `FR-NOT-003 UI-NOT-002 each type has a switch, reminders a time among the 24 hours`() {
+        val rows = listOf(
+            PreferenceRow(NotificationType.USAGE_REMINDER, true, LocalTime.of(20, 0)),
+            PreferenceRow(NotificationType.BUDGETS, true, null),
+        )
+        content { NotificationSettingsScreen(rows, onToggle = { t, on -> calls += "${t.code}:$on" }, onTime = { t, time -> calls += "${t.code}@$time" }) }
+        compose.onNodeWithText("Time 20:00").assertExists()
+        compose.onNodeWithTag("nt-time-budgets", useUnmergedTree = true).assertDoesNotExist()
+        tap("nt-budgets")
+        tap("nt-time-usage_reminder")
+        compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).let { runCatching { it.performScrollToNode(hasTestTag("nt-hours-07:00")) } }
+        tap("nt-hours-07:00")
+        assertEquals(listOf("budgets:false", "usage_reminder@07:00"), calls)
+    }
+}

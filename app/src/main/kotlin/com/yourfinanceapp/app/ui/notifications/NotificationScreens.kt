@@ -1,0 +1,190 @@
+package com.yourfinanceapp.app.ui.notifications
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.ActionMessages
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.ui.common.LocalNavigator
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.QuietButton
+import com.yourfinanceapp.app.ui.components.SearchSheet
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.home.shortDate
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.notification.NotificationType
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalTime
+import java.time.ZoneId
+import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** One type of the notification settings with its state and, for a reminder, its time (FR-NOT-003). */
+data class PreferenceRow(val type: NotificationType, val enabled: Boolean, val time: LocalTime?)
+
+@HiltViewModel
+class NotificationsViewModel @Inject constructor(private val db: AppDatabase, private val notifications: NotificationUseCases) : ViewModel() {
+    val inbox: StateFlow<List<NotificationEntity>?> = notifications.inbox().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Every type in its order (BR-NOT-001); a type the device has not downloaded yet shows its default. */
+    val preferences: StateFlow<List<PreferenceRow>> = notifications.preferences().map { stored ->
+        val byType = stored.associateBy { it.type }
+        NotificationType.entries.filter { it != NotificationType.UNSYNCED }.map { type ->
+            val row = byType[type.code]
+            PreferenceRow(type, row?.enabled ?: type.enabledByDefault, if (type.scheduled) row?.reminderTime?.let(LocalTime::parse) ?: type.defaultTime else null)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** BR-NOT-004: opening marks it read; the route of what it is about, or null when that no longer exists. */
+    fun open(id: String, done: (Route?, Boolean) -> Unit) = viewModelScope.launch {
+        val opened = notifications.open(id) ?: return@launch done(null, false)
+        val id2 = opened.targetId
+        val route = when {
+            opened.targetType == null || id2 == null -> null
+            !opened.targetExists -> return@launch done(null, true)
+            opened.targetType == "account" -> Route.AccountDetail(id2)
+            opened.targetType == "occurrence" -> db.plans().occurrence(id2)?.let { Route.PlannedDetail(it.plannedPaymentId) }
+            opened.targetType == UnsyncedNotifier.TARGET -> Route.Records
+            else -> null
+        }
+        done(route, false)
+    }
+
+    fun markAllRead() = viewModelScope.launch { notifications.markAllRead() }
+
+    fun setEnabled(type: NotificationType, on: Boolean, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setEnabled(type.code, on)) }
+
+    fun setTime(type: NotificationType, time: LocalTime, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setReminderTime(type.code, time)) }
+}
+
+/** UI-NOT-001: newest first, unread marked, "Mark all as read", and the settings at the top right. */
+@Composable
+fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: (String) -> Unit, onMarkAll: () -> Unit, onSettings: () -> Unit) {
+    Column(Modifier.fillMaxSize().testTag("notifications")) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+            if (items.orEmpty().any { !it.read }) QuietButton(stringResource(R.string.not_mark_all), onMarkAll, Modifier.testTag("not-mark-all"))
+            Spacer(Modifier.weight(1f))
+            IconButton(onSettings, Modifier.testTag("not-settings")) { AppIcon("nav_settings", stringResource(R.string.not_settings_title)) }
+        }
+        if (items != null && items.isEmpty()) {
+            EmptyState("nav_notifications", stringResource(R.string.not_empty_title), stringResource(R.string.not_empty_body), Modifier.padding(Spacing.l)) {}
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            items(items.orEmpty(), key = { it.id }) { n ->
+                AppCard(Modifier.fillMaxWidth().animateItem().testTag("not-${n.id}"), onClick = { onOpen(n.id) }) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Box(Modifier.padding(top = 6.dp).size(10.dp).clip(CircleShape)
+                            .background(if (n.read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary)
+                            .then(if (n.read) Modifier else Modifier.testTag("not-unread-${n.id}")))
+                        Spacer(Modifier.width(Spacing.m))
+                        Column(Modifier.weight(1f)) {
+                            Text(n.title, style = MaterialTheme.typography.bodyLarge, fontWeight = if (n.read) FontWeight.Normal else FontWeight.SemiBold)
+                            Text(n.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(shortDate(n.createdAt, zone), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun typeLabel(type: NotificationType): Int = when (type) {
+    NotificationType.USAGE_REMINDER -> R.string.nt_usage_reminder
+    NotificationType.ACCOUNTS -> R.string.nt_accounts
+    NotificationType.UNSYNCED -> R.string.nt_unsynced
+    NotificationType.BUDGETS -> R.string.nt_budgets
+    NotificationType.PLANNED_PAYMENTS -> R.string.nt_planned_payments
+    NotificationType.DEBTS -> R.string.nt_debts
+    NotificationType.GOALS -> R.string.nt_goals
+    NotificationType.SHARING -> R.string.nt_sharing
+    NotificationType.JOINT_ACCOUNT_ACTIVITY -> R.string.nt_joint_account_activity
+    NotificationType.FRIENDS -> R.string.nt_friends
+    NotificationType.WARRANTIES -> R.string.nt_warranties
+    NotificationType.CHAT -> R.string.nt_chat
+}
+
+/** FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen among the 24 hours. */
+@Composable
+fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    LazyColumn(Modifier.fillMaxSize().testTag("notification-settings"), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        items(rows, key = { it.type.code }) { row ->
+            AppCard(Modifier.fillMaxWidth()) {
+                SwitchRow(stringResource(typeLabel(row.type)), row.enabled, { onToggle(row.type, it) }, Modifier.testTag("nt-${row.type.code}"))
+                row.time?.let { t ->
+                    QuietButton(stringResource(R.string.not_time, t.toString()), { choosing = row.type.code }, Modifier.testTag("nt-time-${row.type.code}"))
+                }
+            }
+        }
+    }
+    val type = NotificationType.entries.firstOrNull { it.code == choosing }
+    if (type != null) {
+        val current = rows.firstOrNull { it.type == type }?.time
+        SearchSheet(stringResource(typeLabel(type)), (0..23).map { h -> LocalTime.of(h, 0).toString().let { SheetRow(it, it, selected = current?.hour == h) } },
+            onPick = { choosing = null; onTime(type, LocalTime.parse(it)) }, onDismiss = { choosing = null }, tag = "nt-hours")
+    }
+}
+
+@Composable
+fun NotificationsRoute(model: NotificationsViewModel = viewModel()) {
+    val items by model.inbox.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    NotificationsScreen(items, ZoneId.systemDefault().id, onOpen = { id ->
+        model.open(id) { route, gone -> if (gone) notice.show(R.string.msg_rule_xct_008_not_found, true) else route?.let(navigator::open) }
+    }, onMarkAll = model::markAllRead, onSettings = { navigator.open(Route.NotificationSettings) })
+}
+
+@Composable
+fun NotificationSettingsRoute(model: NotificationsViewModel = viewModel()) {
+    val rows by model.preferences.collectAsState()
+    val notice = LocalNotice.current
+    fun report(r: RuleResult<Unit>) = notice.show(ActionMessages.of(com.yourfinanceapp.app.core.Action.NOTIFICATION_SETTINGS_SAVED, r), r is RuleResult.Rejected)
+    NotificationSettingsScreen(rows, onToggle = { t, on -> model.setEnabled(t, on, ::report) }, onTime = { t, time -> model.setTime(t, time, ::report) })
+}
