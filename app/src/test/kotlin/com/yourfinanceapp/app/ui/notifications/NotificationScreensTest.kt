@@ -63,7 +63,7 @@ class NotificationScreensTest {
     }
 
     @Test
-    fun `FR-NOT-003 UI-NOT-002 each type has a switch, reminders a time among the 24 hours`() {
+    fun `FR-NOT-003 UI-NOT-002 AC-XCT-002-03 a switch applies at once, a reminder time is confirmed`() {
         val rows = listOf(
             PreferenceRow(NotificationType.USAGE_REMINDER, true, LocalTime.of(20, 0)),
             PreferenceRow(NotificationType.BUDGETS, true, null),
@@ -75,6 +75,13 @@ class NotificationScreensTest {
         tap("nt-time-usage_reminder")
         compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).let { runCatching { it.performScrollToNode(hasTestTag("nt-hours-07:00")) } }
         tap("nt-hours-07:00")
+        // AC-XCT-002-04: the time asks first; declined, nothing is saved.
+        assertEquals(listOf("budgets:false"), calls)
+        tap("confirm-no")
+        tap("nt-time-usage_reminder")
+        compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).let { runCatching { it.performScrollToNode(hasTestTag("nt-hours-07:00")) } }
+        tap("nt-hours-07:00")
+        tap("confirm-yes")
         assertEquals(listOf("budgets:false", "usage_reminder@07:00"), calls)
     }
 }

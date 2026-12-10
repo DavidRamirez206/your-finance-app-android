@@ -65,6 +65,7 @@ import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.money.NumberFormat
+import com.yourfinanceapp.rules.settings.AppLock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,14 +127,33 @@ fun AdvancedSettingsScreen(format: NumberFormat, monthStartDay: Int, onFormat: (
 
 // ---------------------------------------------------------------- security
 
-/** FR-SET-006: the app lock, with a PIN typed twice and the fingerprint where the device offers it. */
+/**
+ * FR-SET-006: the app lock, with a PIN typed twice and the fingerprint where the device offers it. Turning
+ * it on and off asks to confirm (DEC-166); [onTurnOn] gets a PIN that BR-SET-005 accepts.
+ */
 @Composable
-fun SecuritySettingsScreen(lockOn: Boolean, onTurnOn: () -> Unit, onTurnOff: () -> Unit) {
+fun SecuritySettingsScreen(lockOn: Boolean, offersFingerprint: Boolean, onTurnOn: (String, String, Boolean) -> Unit, onTurnOff: () -> Unit, onInvalidPin: (Int) -> Unit) {
+    var setting by rememberSaveable { mutableStateOf(false) }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("security-settings"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         AppCard(Modifier.fillMaxWidth()) {
-            SwitchRow(stringResource(R.string.set_lock), lockOn, { if (it) onTurnOn() else onTurnOff() }, Modifier.testTag("set-lock"), description = stringResource(R.string.set_lock_hint), icon = "act_lock")
+            SwitchRow(stringResource(R.string.set_lock), lockOn, { if (it) setting = true else removing = true }, Modifier.testTag("set-lock"), description = stringResource(R.string.set_lock_hint), icon = "act_lock")
         }
     }
+    if (setting) PinSheet(offersFingerprint, onSave = { pin, again, finger ->
+        // BR-SET-005 first, so the confirmation is only asked for a PIN that can be saved.
+        when (val r = AppLock.checkPin(pin, again)) {
+            is RuleResult.Rejected -> onInvalidPin(UserMessages.refusal(r.violation.ruleId, r.violation.detail))
+            is RuleResult.Ok -> { setting = false; pending = Triple(pin, again, finger) }
+        }
+    }, onDismiss = { setting = false })
+    pending?.let { (pin, again, finger) ->
+        ConfirmDialog(stringResource(R.string.set_lock_on_confirm), stringResource(R.string.set_lock_hint), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { pending = null; onTurnOn(pin, again, finger) }, onDismiss = { pending = null })
+    }
+    if (removing) ConfirmDialog(stringResource(R.string.set_lock_off_confirm), stringResource(R.string.set_lock_off_body), stringResource(R.string.set_lock_off), stringResource(R.string.action_cancel),
+        onConfirm = { removing = false; onTurnOff() }, onDismiss = { removing = false }, destructive = true)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -203,17 +223,12 @@ fun AdvancedSettingsRoute(model: OtherSettingsViewModel = viewModel()) {
 fun SecuritySettingsRoute(model: OtherSettingsViewModel = viewModel()) {
     val on by model.lockOn.collectAsState()
     val notice = LocalNotice.current
-    var setting by rememberSaveable { mutableStateOf(false) }
-    var removing by rememberSaveable { mutableStateOf(false) }
-    SecuritySettingsScreen(on, onTurnOn = { setting = true }, onTurnOff = { removing = true })
-    if (setting) PinSheet(model.offersFingerprint, onSave = { pin, again, finger ->
+    SecuritySettingsScreen(on, model.offersFingerprint, onTurnOn = { pin, again, finger ->
         when (val r = model.turnLockOn(pin, again, finger)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(r.violation.ruleId, r.violation.detail), true)
-            is RuleResult.Ok -> { setting = false; notice.show(R.string.msg_done_set_lock_on, false) }
+            is RuleResult.Ok -> notice.show(R.string.msg_done_set_lock_on, false)
         }
-    }, onDismiss = { setting = false })
-    if (removing) ConfirmDialog(stringResource(R.string.set_lock_off_confirm), stringResource(R.string.set_lock_off_body), stringResource(R.string.set_lock_off), stringResource(R.string.action_cancel),
-        onConfirm = { removing = false; model.turnLockOff(); notice.show(R.string.msg_done_set_lock_off, false) }, onDismiss = { removing = false }, destructive = true)
+    }, onTurnOff = { model.turnLockOff(); notice.show(R.string.msg_done_set_lock_off, false) }, onInvalidPin = { notice.show(it, true) })
 }
 
 @Composable

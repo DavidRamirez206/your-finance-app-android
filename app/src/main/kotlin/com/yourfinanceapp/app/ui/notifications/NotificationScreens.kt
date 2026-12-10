@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SearchSheet
@@ -153,6 +155,7 @@ fun typeLabel(type: NotificationType): Int = when (type) {
 @Composable
 fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    var timing by remember { mutableStateOf<Pair<String, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize().testTag("notification-settings"), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         items(rows, key = { it.type.code }) { row ->
             AppCard(Modifier.fillMaxWidth()) {
@@ -167,7 +170,13 @@ fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (Notificatio
     if (type != null) {
         val current = rows.firstOrNull { it.type == type }?.time
         SearchSheet(stringResource(typeLabel(type)), (0..23).map { h -> LocalTime.of(h, 0).toString().let { SheetRow(it, it, selected = current?.hour == h) } },
-            onPick = { choosing = null; onTime(type, LocalTime.parse(it)) }, onDismiss = { choosing = null }, tag = "nt-hours")
+            onPick = { choosing = null; timing = type.code to it }, onDismiss = { choosing = null }, tag = "nt-hours")
+    }
+    // DEC-166: a switch applies at once; a reminder time is not in that list, so it asks first.
+    timing?.let { (code, time) ->
+        val t = NotificationType.entries.first { it.code == code }
+        ConfirmDialog(stringResource(R.string.not_time_confirm, time), stringResource(typeLabel(t)), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { timing = null; onTime(t, LocalTime.parse(time)) }, onDismiss = { timing = null })
     }
 }
 

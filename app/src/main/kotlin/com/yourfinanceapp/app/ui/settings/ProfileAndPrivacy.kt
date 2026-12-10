@@ -144,6 +144,8 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
     var username by rememberSaveable(profile.username) { mutableStateOf(profile.username) }
     var email by rememberSaveable(profile.email) { mutableStateOf(profile.email) }
     var choosingIcon by rememberSaveable { mutableStateOf(false) }
+    // DEC-166: only the language applies at once; names, username and icon ask first (the email asks in its route).
+    var asking by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("profile"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(profile.profileIcon, null, Modifier.size(72.dp).clip(CircleShape).clickable { choosingIcon = true }.testTag("profile-icon"), size = 72.dp)
@@ -156,11 +158,11 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
         AppCard(Modifier.fillMaxWidth()) {
             AppTextField(first, { first = it.take(50) }, stringResource(R.string.set_first_name), Modifier.testTag("profile-first"))
             AppTextField(last, { last = it.take(50) }, stringResource(R.string.set_last_name), Modifier.testTag("profile-last"))
-            SecondaryButton(stringResource(R.string.action_save), { actions.onNames(first, last) }, Modifier.fillMaxWidth().testTag("profile-save-names"), enabled = first != profile.firstName || last != profile.lastName)
+            SecondaryButton(stringResource(R.string.action_save), { asking = R.string.set_names_confirm to { actions.onNames(first, last) } }, Modifier.fillMaxWidth().testTag("profile-save-names"), enabled = first != profile.firstName || last != profile.lastName)
         }
         AppCard(Modifier.fillMaxWidth()) {
             AppTextField(username, { username = it.trim().take(30) }, stringResource(R.string.set_username), Modifier.testTag("profile-username"), hint = stringResource(R.string.set_online_hint))
-            SecondaryButton(stringResource(R.string.set_change_username), { actions.onUsername(username) }, Modifier.fillMaxWidth().testTag("profile-save-username"), enabled = username != profile.username)
+            SecondaryButton(stringResource(R.string.set_change_username), { asking = R.string.set_username_confirm to { actions.onUsername(username) } }, Modifier.fillMaxWidth().testTag("profile-save-username"), enabled = username != profile.username)
             AppTextField(email, { email = it.trim() }, stringResource(R.string.set_email), Modifier.testTag("profile-email"), keyboard = KeyboardType.Email)
             SecondaryButton(stringResource(R.string.set_change_email), { actions.onEmail(email) }, Modifier.fillMaxWidth().testTag("profile-save-email"), enabled = email != profile.email)
         }
@@ -173,7 +175,11 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
         PrimaryButton(stringResource(R.string.set_sign_out), actions.onSignOut, Modifier.fillMaxWidth().testTag("profile-sign-out"), icon = "act_logout")
         Spacer(Modifier.navigationBarsPadding())
     }
-    if (choosingIcon) AvatarSheet(profile.profileIcon, onPick = { choosingIcon = false; if (it != profile.profileIcon) actions.onIcon(it) }, onDismiss = { choosingIcon = false })
+    asking?.let { (title, action) ->
+        ConfirmDialog(stringResource(title), stringResource(R.string.set_profile_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { asking = null; action() }, onDismiss = { asking = null })
+    }
+    if (choosingIcon) AvatarSheet(profile.profileIcon, onPick = { key -> choosingIcon = false; if (key != profile.profileIcon) asking = R.string.set_icon_confirm to { actions.onIcon(key) } }, onDismiss = { choosingIcon = false })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -202,9 +208,10 @@ private fun AvatarSheet(selected: String, onPick: (String) -> Unit, onDismiss: (
 /** UI-SET-001, "Personal data and privacy": email opt-out and the two deletions (FR-SET-008 to FR-SET-010). */
 @Composable
 fun PrivacyScreen(emailOptOut: Boolean, onOptOut: (Boolean) -> Unit, onDelete: (DeletionScope) -> Unit) {
+    var optOut by remember { mutableStateOf<Boolean?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("privacy"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         AppCard(Modifier.fillMaxWidth()) {
-            SwitchRow(stringResource(R.string.set_emails), !emailOptOut, { onOptOut(!it) }, Modifier.testTag("privacy-emails"), description = stringResource(R.string.set_emails_hint))
+            SwitchRow(stringResource(R.string.set_emails), !emailOptOut, { optOut = !it }, Modifier.testTag("privacy-emails"), description = stringResource(R.string.set_emails_hint))
         }
         AppCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.set_portability), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -213,6 +220,12 @@ fun PrivacyScreen(emailOptOut: Boolean, onOptOut: (Boolean) -> Unit, onDelete: (
             Text(stringResource(R.string.set_delete_profile_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SecondaryButton(stringResource(R.string.set_delete_profile), { onDelete(DeletionScope.PROFILE) }, Modifier.fillMaxWidth().testTag("privacy-delete-profile"), icon = "act_delete")
         }
+    }
+    // DEC-166: not in the list of settings applied at once.
+    optOut?.let { value ->
+        ConfirmDialog(stringResource(if (value) R.string.set_emails_off_confirm else R.string.set_emails_on_confirm), stringResource(R.string.set_emails_hint),
+            stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { optOut = null; onOptOut(value) }, onDismiss = { optOut = null })
     }
 }
 
@@ -247,9 +260,9 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
     fun online(action: Action, change: OnlineChange) = notice.show(ActionMessages.of(action, change), change !is OnlineChange.Done)
     ProfileScreen(p, prefs?.language ?: "en", ProfileActions(
         onNames = { f, l -> model.names(f, l, notice::show) },
-        onUsername = { model.username(it) { c -> online(Action.USERNAME_CHANGED, c) } },
+        onUsername = { u -> model.username(u) { c -> online(Action.USERNAME_CHANGED, c) } },
         onEmail = { e -> model.email(e, false) { c -> if (c is OnlineChange.ConfirmFirst) emailAsked = e else online(Action.EMAIL_CHANGE_REQUESTED, c) } },
-        onIcon = { model.icon(it, notice::show) },
+        onIcon = { i -> model.icon(i, notice::show) },
         onLanguage = { model.language(it, notice::show) },
         onSignOut = { signingOut = true },
     ))

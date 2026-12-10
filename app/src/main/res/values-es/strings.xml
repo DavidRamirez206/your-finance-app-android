@@ -1070,4 +1070,12 @@
     <string name="set_delete_profile_confirm">¿Borrar tu perfil y todos tus datos?</string>
     <string name="set_sign_in_again">Inicia sesión de nuevo para continuar</string>
     <string name="set_password">Contraseña</string>
+    <string name="not_time_confirm">¿Recordar a las %1$s?</string>
+    <string name="set_lock_on_confirm">¿Activar el bloqueo de la app?</string>
+    <string name="set_emails_off_confirm">¿Desactivar los correos opcionales?</string>
+    <string name="set_emails_on_confirm">¿Activar los correos opcionales?</string>
+    <string name="set_names_confirm">¿Guardar tu nombre?</string>
+    <string name="set_username_confirm">¿Cambiar tu usuario?</string>
+    <string name="set_icon_confirm">¿Usar este ícono?</string>
+    <string name="set_profile_confirm_body">Se ve en tu perfil</string>
 </resources>

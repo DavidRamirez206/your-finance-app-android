@@ -53,7 +53,7 @@ class OtherSettingsTest {
     }
 
     @Test
-    fun `FR-SET-004 FR-SET-005 UI-SET-002 number format and month start day`() {
+    fun `FR-SET-004 FR-SET-005 UI-SET-002 AC-XCT-002-03 the number format applies at once, the month start day is offered`() {
         content { AdvancedSettingsScreen(NumberFormat.COMMA_DOT, 1, onFormat = { calls += it.code }, onDay = { calls += "day:$it" }) }
         compose.onNodeWithText("123.456,78").assertExists()
         tap("set-format-dot_comma")
@@ -64,10 +64,35 @@ class OtherSettingsTest {
     }
 
     @Test
-    fun `FR-SET-006 the lock is turned on from its switch`() {
-        content { SecuritySettingsScreen(false, onTurnOn = { calls += "on" }, onTurnOff = { calls += "off" }) }
+    fun `FR-SET-006 AC-XCT-002-04 the lock is turned on with a valid PIN only after confirming`() {
+        content { SecuritySettingsScreen(false, false, onTurnOn = { p, a, f -> calls += "on:$p:$a:$f" }, onTurnOff = { calls += "off" }, onInvalidPin = { calls += "invalid" }) }
         tap("set-lock")
-        assertEquals(listOf("on"), calls)
+        compose.onNodeWithTag("pin").performTextInput("12")
+        compose.onNodeWithTag("pin-again").performTextInput("12")
+        tap("pin-save")
+        assertEquals(listOf("invalid"), calls)
+        compose.onNodeWithTag("pin").performTextInput("34")
+        compose.onNodeWithTag("pin-again").performTextInput("34")
+        tap("pin-save")
+        tap("confirm-no")
+        assertEquals(listOf("invalid"), calls)
+        tap("set-lock")
+        compose.onNodeWithTag("pin").performTextInput("5678")
+        compose.onNodeWithTag("pin-again").performTextInput("5678")
+        tap("pin-save")
+        tap("confirm-yes")
+        assertEquals(listOf("invalid", "on:5678:5678:false"), calls)
+    }
+
+    @Test
+    fun `FR-SET-006 turning the lock off is confirmed`() {
+        content { SecuritySettingsScreen(true, false, onTurnOn = { _, _, _ -> }, onTurnOff = { calls += "off" }, onInvalidPin = {}) }
+        tap("set-lock")
+        tap("confirm-no")
+        assertEquals(emptyList<String>(), calls)
+        tap("set-lock")
+        tap("confirm-yes")
+        assertEquals(listOf("off"), calls)
     }
 
     @Test

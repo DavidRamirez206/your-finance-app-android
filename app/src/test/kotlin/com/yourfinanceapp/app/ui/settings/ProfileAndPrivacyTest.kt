@@ -52,17 +52,24 @@ class ProfileAndPrivacyTest {
         compose.onNodeWithTag("profile-last").performTextClearance()
         compose.onNodeWithTag("profile-last").performTextInput("Gómez")
         tap("profile-save-names")
+        tap("confirm-yes")
         compose.onNodeWithTag("profile-username").performTextInput("1")
         tap("profile-save-username")
+        // AC-XCT-002-04: declined, the username stays.
+        tap("confirm-no")
+        tap("profile-save-username")
+        tap("confirm-yes")
         compose.onNodeWithTag("profile-save-email").assertIsNotEnabled()
         assertEquals(listOf("names:Ana Gómez", "user:1ana"), calls)
     }
 
     @Test
-    fun `FR-AUT-010 FR-AUT-011 icon, language and log out`() {
+    fun `FR-AUT-010 FR-AUT-011 AC-XCT-002-03 the icon is confirmed, the language applies at once, and log out`() {
         content { ProfileScreen(profile, "en", actions) }
         tap("profile-icon")
         tap("avatar-avatar_owl")
+        tap("confirm-yes")
+        // AC-XCT-002-03: the language applies at once.
         tap("profile-language-es")
         tap("profile-language-en")
         tap("profile-sign-out")
@@ -70,10 +77,13 @@ class ProfileAndPrivacyTest {
     }
 
     @Test
-    fun `FR-SET-008 FR-SET-009 FR-SET-010 optional emails and the two deletions`() {
+    fun `FR-SET-008 FR-SET-009 FR-SET-010 AC-XCT-002-04 optional emails are confirmed, and the two deletions`() {
         content("es") { PrivacyScreen(false, onOptOut = { calls += "optout:$it" }, onDelete = { calls += it.code }) }
         compose.onNodeWithText("Borrar todos mis datos").assertExists()
         tap("privacy-emails")
+        tap("confirm-no")
+        tap("privacy-emails")
+        tap("confirm-yes")
         tap("privacy-delete-data")
         tap("privacy-delete-profile")
         assertEquals(listOf("optout:true", DeletionScope.DATA.code, DeletionScope.PROFILE.code), calls)
