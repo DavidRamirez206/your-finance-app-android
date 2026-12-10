@@ -121,6 +121,10 @@ fun ComponentsPage() {
                     if (feminine && choice.dark) IconColorsChoice(iconColors) { iconColors = it }
                 }
                 item {
+                    SectionTitle("Streak flame")
+                    StreakFlamePreview()
+                }
+                item {
                     SectionTitle("Sounds")
                     SoundCandidates()
                 }

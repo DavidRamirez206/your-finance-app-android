@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.yourfinanceapp.app.ui.components.QuietButton
+import com.yourfinanceapp.app.ui.components.StreakBadge
+import com.yourfinanceapp.app.ui.components.StreakFlame
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -98,5 +107,22 @@ fun SoundCandidates() {
                 }
             }
         }
+    }
+}
+
+/** DEC-162: the streak flame lit and out; "+1" makes it jump with the streak sound, "Reset" puts it out. */
+@Composable
+fun StreakFlamePreview() {
+    val context = LocalContext.current
+    val player = remember { CandidatePlayer(context) }
+    var count by remember { mutableIntStateOf(3) }
+    Row(Modifier.fillMaxWidth().padding(vertical = Spacing.m), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        StreakFlame(count, size = 96.dp, onRise = { player.playApproved(SoundEvent.STREAK_UP) })
+        StreakFlame(0, size = 96.dp)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        StreakBadge(count)
+        SecondaryButton("+1", { count++ }, Modifier.testTag("streak-up"))
+        QuietButton("Reset", { count = 0 }, Modifier.testTag("streak-reset"))
     }
 }
