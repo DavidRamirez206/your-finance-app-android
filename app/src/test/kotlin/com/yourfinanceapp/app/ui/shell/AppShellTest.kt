@@ -1,6 +1,10 @@
 package com.yourfinanceapp.app.ui.shell
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -59,6 +63,16 @@ class AppShellTest {
         compose.onNodeWithTag("back").performClick()
         compose.waitForIdle()
         assertEquals(listOf(Route.Home), stack.toList())
+    }
+
+    @Test
+    fun `UI-XCT-003 a horizontal swipe on a screen never opens the side menu`() {
+        show()
+        compose.onRoot().performTouchInput { swipeRight(startX = 2f, endX = width * 0.9f) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Ana Pérez").assertIsNotDisplayed()
+        compose.onNodeWithTag("open-menu").performClick()
+        compose.onNodeWithText("Ana Pérez").assertIsDisplayed()
     }
 
     @Test

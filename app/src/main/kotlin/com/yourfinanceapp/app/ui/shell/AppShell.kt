@@ -106,7 +106,8 @@ fun AppShell(
     }
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = true,
+        // Only the menu button opens it: a horizontal swipe on a screen never pulls it out; once open, a swipe closes it.
+        gesturesEnabled = drawer.isOpen,
         drawerContent = {
             SideMenu(state, actions, current) { route ->
                 replace(Navigation.fromMenu(route))
