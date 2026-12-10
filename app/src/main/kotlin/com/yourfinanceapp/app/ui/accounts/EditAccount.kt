@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.accounts
 
+import com.yourfinanceapp.app.ui.components.AmountField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -201,15 +202,13 @@ fun EditAccountScreen(
                 "${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}",
                 { if (!form.locked) choosingCurrency = true }, Modifier.fillMaxWidth().testTag("acc-currency"), icon = "act_currency", enabled = !form.locked,
             )
-            AppTextField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance),
-                Modifier.fillMaxWidth().testTag("acc-initial"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format,
-                hint = stringResource(if (form.locked) R.string.acc_locked_hint else R.string.acc_initial_hint), enabled = !form.locked)
+            AmountField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance), Modifier.fillMaxWidth().testTag("acc-initial"), hint = stringResource(if (form.locked) R.string.acc_locked_hint else R.string.acc_initial_hint), enabled = !form.locked)
             Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
             ColorPicker(form.color, { form.color = it }, form.name.ifBlank { stringResource(R.string.acc_name) })
         }
         if (form.hasCreditLimit || form.hasRate) {
             Section(R.string.acc_section_credit) {
-                if (form.hasCreditLimit) AppTextField(form.creditLimit, { form.creditLimit = it }, stringResource(R.string.acc_credit_limit), Modifier.fillMaxWidth().testTag("acc-limit"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
+                if (form.hasCreditLimit) AmountField(form.creditLimit, { form.creditLimit = it }, stringResource(R.string.acc_credit_limit), Modifier.fillMaxWidth().testTag("acc-limit"))
                 AppTextField(form.rate, { form.rate = it }, stringResource(R.string.acc_rate), Modifier.fillMaxWidth().testTag("acc-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_rate_hint))
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     RateType.entries.forEach { r -> AppChip(r.name, r == form.rateType, { form.rateType = r }, Modifier.testTag("acc-rate-${r.code}")) }
@@ -219,9 +218,9 @@ fun EditAccountScreen(
         }
         Section(R.string.acc_section_notifications) {
             SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"), description = stringResource(R.string.acc_min_alert_hint))
-            if (form.minAlert) AppTextField(form.minThreshold, { form.minThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-min-threshold"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
+            if (form.minAlert) AmountField(form.minThreshold, { form.minThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-min-threshold"))
             SwitchRow(stringResource(R.string.acc_max_alert), form.maxAlert, { form.maxAlert = it }, Modifier.testTag("acc-max-alert"), description = stringResource(R.string.acc_max_alert_hint))
-            if (form.maxAlert) AppTextField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
+            if (form.maxAlert) AmountField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"))
         }
         Section(R.string.acc_section_actions) {
             SwitchRow(stringResource(R.string.acc_excluded), form.excluded, { form.excluded = it }, Modifier.testTag("acc-excluded"), description = stringResource(R.string.acc_excluded_hint))

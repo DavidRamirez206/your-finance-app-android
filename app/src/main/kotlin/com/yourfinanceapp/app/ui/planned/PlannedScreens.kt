@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.planned
 
+import com.yourfinanceapp.app.ui.components.AmountField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -232,8 +233,7 @@ fun ConfirmOccurrenceSheet(proposal: ConfirmationProposal, currency: String, onC
                     Fact(R.string.pln_interest, display.shown(proposal.interestMinor ?: 0, currency))
                     Money(proposal.amountMinor, currency, style = MaterialTheme.typography.headlineSmall)
                 } else {
-                    AppTextField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format,
-                        hint = stringResource(R.string.pln_amount_hint))
+                    AmountField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), hint = stringResource(R.string.pln_amount_hint))
                 }
                 PrimaryButton(stringResource(R.string.pln_confirm), {
                     if (installment) onConfirm(null)
@@ -281,8 +281,7 @@ fun EditPlannedScreen(form: PlannedForm, options: TransactionOptions, onSave: ()
             AppTextField(form.name, { form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("pln-name"), hint = stringResource(R.string.cat_name_hint))
             AppTextField(form.description, { form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("pln-description"), singleLine = false)
             val account = options.accounts.firstOrNull { it.id == form.accountId }
-            AppTextField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""),
-                Modifier.fillMaxWidth().testTag("pln-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
+            AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""), Modifier.fillMaxWidth().testTag("pln-amount"))
             Pick(R.string.trx_account, account?.name, "nav_accounts", "pln-account") { choosing = PlanChoosing.ACCOUNT }
             Pick(R.string.trx_category, options.categories.firstOrNull { it.id == form.categoryId }?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
         }

@@ -63,6 +63,14 @@ class PlannedScreensTest {
         compose.waitForIdle()
     }
 
+    /** FR-XCT-001: an amount is typed on the calculator keys and saved. */
+    private fun typeAmount(tag: String, keys: String) {
+        tap(tag)
+        tap("calc-C")
+        keys.forEach { tap("calc-$it") }
+        tap("amount-save")
+    }
+
     @Test
     fun `FR-PLN-002 the list shows each planned payment with its next date and creates a new one`() {
         val rows = listOf(PlannedRow("p1", "Rent", "expense", 900_000_00, "COP", "cat_home_rent", "Wallet", LocalDate.of(2026, 12, 15), recurring = true, installment = false))
@@ -104,8 +112,7 @@ class PlannedScreensTest {
         val sent = mutableListOf<Long?>()
         content { ConfirmOccurrenceSheet(ConfirmationProposal(true, 900_000_00), "COP", onConfirm = { sent += it }, onDismiss = {}) }
         tap("occurrence-confirm")
-        compose.onNodeWithTag("occurrence-amount").performTextClearance()
-        compose.onNodeWithTag("occurrence-amount").performTextInput("950000")
+        typeAmount("occurrence-amount", "950000")
         tap("occurrence-confirm")
         assertEquals(listOf<Long?>(null, 950_000_00), sent)
     }

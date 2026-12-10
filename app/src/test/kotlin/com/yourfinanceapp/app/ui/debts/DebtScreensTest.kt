@@ -67,6 +67,14 @@ class DebtScreensTest {
         compose.waitForIdle()
     }
 
+    /** FR-XCT-001: an amount is typed on the calculator keys and saved. */
+    private fun typeAmount(tag: String, keys: String) {
+        tap(tag)
+        tap("calc-C")
+        keys.forEach { tap("calc-$it") }
+        tap("amount-save")
+    }
+
     @Test
     fun `UI-DBT-001 active debts show who owes, the outstanding amount, an overdue due date and add a record`() {
         val active = listOf(DebtListEntry(debt("d1", DebtKind.LENT, "2026-12-01"), "Ana Gómez"))
@@ -106,7 +114,7 @@ class DebtScreensTest {
         val saved = mutableListOf<DebtRecordInput>()
         content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
         tap("record-increase")
-        compose.onNodeWithTag("record-amount").performTextInput("1.500,5")
+        typeAmount("record-amount", "1500,5")
         tap("record-save")
         assertEquals(DebtAction.INCREASE, saved.single().action)
         assertEquals(150_050L, saved.single().amountMinor)
@@ -143,12 +151,12 @@ class DebtScreensTest {
         tap("debt-people-p1")
         tap("debt-account")
         tap("debt-accounts-a1")
-        compose.onNodeWithTag("debt-amount").performTextInput("200000")
+        typeAmount("debt-amount", "200000")
         assertFalse(form.needsAccountAmount(options))
         tap("debt-currency")
         tap("debt-currencies-USD")
         assertTrue(form.needsAccountAmount(options))
-        compose.onNodeWithTag("debt-account-amount").performTextInput("800000")
+        typeAmount("debt-account-amount", "800000")
         val input = (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Ok).value
         assertEquals("p1", input.counterpartyId)
         assertEquals("USD", input.currency)

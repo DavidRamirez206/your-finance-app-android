@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.debts
 
+import com.yourfinanceapp.app.ui.components.AmountField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -208,9 +209,8 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
                     AppChip(stringResource(R.string.dbt_increase), action == DebtAction.INCREASE, { action = DebtAction.INCREASE }, Modifier.testTag("record-increase"))
                 }
                 SecondaryButton("${stringResource(R.string.trx_account)}: ${account?.name ?: stringResource(R.string.entry_choose)}", { choosing = true }, Modifier.fillMaxWidth().testTag("record-account"), icon = "nav_accounts")
-                AppTextField(amount, { amount = it }, "${stringResource(R.string.pln_amount)} (${draft.debt.currency})", Modifier.fillMaxWidth().testTag("record-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
-                if (otherCurrency) AppTextField(accountAmount, { accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})",
-                    Modifier.fillMaxWidth().testTag("record-account-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
+                AmountField(amount, { amount = it }, "${stringResource(R.string.pln_amount)} (${draft.debt.currency})", Modifier.fillMaxWidth().testTag("record-amount"))
+                if (otherCurrency) AmountField(accountAmount, { accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("record-account-amount"))
                 PrimaryButton(stringResource(R.string.action_save), {
                     val minor = parseMinor(display.format, amount)
                     val other = if (otherCurrency) parseMinor(display.format, accountAmount) else null
@@ -280,11 +280,10 @@ fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<
             SecondaryButton(options.people.firstOrNull { it.id == form.personId }?.name ?: stringResource(R.string.dbt_choose_person), { choosing = "person" }, Modifier.fillMaxWidth().testTag("debt-person"), icon = "nav_profile")
             SecondaryButton("${stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_money_leaves else R.string.dbt_money_enters)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
                 { choosing = "account" }, Modifier.fillMaxWidth().testTag("debt-account"), icon = "nav_accounts")
-            AppTextField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("debt-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
+            AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("debt-amount"))
             SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency ?: account?.currency ?: stringResource(R.string.entry_choose)}", { choosing = "currency" },
                 Modifier.fillMaxWidth().testTag("debt-currency"), icon = "act_currency")
-            if (form.needsAccountAmount(options)) AppTextField(form.accountAmount, { form.accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})",
-                Modifier.fillMaxWidth().testTag("debt-account-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
+            if (form.needsAccountAmount(options)) AmountField(form.accountAmount, { form.accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("debt-account-amount"))
             SecondaryButton("${stringResource(R.string.dbt_due_date)}: ${form.dueDate?.let { longDate(it.toString()) } ?: stringResource(R.string.entry_choose)}",
                 { choosing = "date" }, Modifier.fillMaxWidth().testTag("debt-due"), icon = "act_calendar")
             AppTextField(form.note, { form.note = it.take(500) }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("debt-note"), singleLine = false)

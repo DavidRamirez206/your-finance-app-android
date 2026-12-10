@@ -62,6 +62,14 @@ class PlanningScreensTest {
         compose.waitForIdle()
     }
 
+    /** FR-XCT-001: an amount is typed on the calculator keys and saved. */
+    private fun typeAmount(tag: String, keys: String) {
+        tap(tag)
+        tap("calc-C")
+        keys.forEach { tap("calc-$it") }
+        tap("amount-save")
+    }
+
     @Test
     fun `FR-BUD-003 each budget shows spent, left and percentage, an exceeded one what is over, and one at risk is marked`() {
         val rows = listOf(
@@ -100,7 +108,7 @@ class PlanningScreensTest {
         tap("bud-period-one_time")
         compose.onNodeWithTag("bud-start").assertExists()
         tap("bud-period-weekly")
-        compose.onNodeWithTag("bud-amount").performTextInput("300.000")
+        typeAmount("bud-amount", "300000")
         tap("bud-categories")
         compose.onNodeWithTag("bud-category-list-c2").assertDoesNotExist()
         tap("bud-category-list-c1")
@@ -146,8 +154,8 @@ class PlanningScreensTest {
         content { EditGoalScreen(form, listOf(savings), listOf("COP"), readOnly = false, onSave = { calls += "save" }, onDelete = null) }
         compose.onNodeWithText("What are you saving for?").assertExists()
         compose.onNodeWithTag("gol-name").performTextInput("House")
-        compose.onNodeWithTag("gol-target").performTextInput("80.000.000")
-        compose.onNodeWithTag("gol-saved").performTextInput("1.000")
+        typeAmount("gol-target", "80000000")
+        typeAmount("gol-saved", "1000")
         tap("gol-accounts")
         tap("gol-account-list-s1")
         compose.onNodeWithTag("gol-saved").assertDoesNotExist()
