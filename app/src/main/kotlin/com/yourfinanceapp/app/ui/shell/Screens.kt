@@ -8,6 +8,7 @@ import com.yourfinanceapp.app.ui.home.HomeRoute
 fun AppScreen(route: Route) {
     when (route) {
         Route.Home -> HomeRoute()
+        is Route.NewTransaction -> com.yourfinanceapp.app.ui.transactions.NewTransactionRoute(route.accountId)
         else -> PlannedScreen(route)
     }
 }

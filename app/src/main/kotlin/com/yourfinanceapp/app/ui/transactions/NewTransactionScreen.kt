@@ -1,0 +1,388 @@
+package com.yourfinanceapp.app.ui.transactions
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.draw.rotate
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.common.colorOf
+import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.ConfirmDialog
+import com.yourfinanceapp.app.ui.components.SearchSheet
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.components.inkOn
+import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.shell.keepLanguage
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.theme.pressBounce
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+
+/** Which list is open: one sheet at a time. */
+private enum class Choosing { ACCOUNT, TO_ACCOUNT, CATEGORY, PERSON }
+
+/**
+ * UI-TRX-004, UI-TRX-005: type, amount, accounts and category, the calculator keypad, and the details tab.
+ * [onSave] receives the filled form; checking, confirming and saving happen outside.
+ */
+@Composable
+fun NewTransactionScreen(form: TransactionForm, options: TransactionOptions, onSave: () -> Unit, onNewAccount: () -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
+    var details by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().testTag("new-transaction-screen")) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            TypeSelector(form.type, form::choose)
+            AmountDisplay(form, options)
+            Choices(form, options, onChoose = { choosing = it }, onNewAccount = onNewAccount)
+        }
+        Box {
+            Keypad(form, onSave)
+            // UI-TRX-005: a small tab on the right edge, centered, opens the details.
+            DetailsTab(Modifier.align(Alignment.CenterEnd)) { details = true }
+        }
+    }
+    when (choosing) {
+        Choosing.ACCOUNT, Choosing.TO_ACCOUNT -> {
+            val to = choosing == Choosing.TO_ACCOUNT
+            SearchSheet(
+                stringResource(if (to) R.string.trx_to_account else if (form.type == TransactionType.TRANSFER) R.string.trx_from_account else R.string.trx_account),
+                options.accounts.filter { !to || it.id != form.accountId }.map { a ->
+                    SheetRow(a.id, a.name, "${stringResource(Labels.accountType(a.type))} · ${a.currency}", Labels.accountIcon(a.type.code),
+                        colorOf(a.color, MaterialTheme.colorScheme.secondaryContainer), inkOn(a.color.takeIf { it.length == 7 } ?: "#888888").color,
+                        selected = a.id == (if (to) form.toAccountId else form.accountId))
+                },
+                onPick = { id -> if (to) form.toAccountId = id else { form.accountId = id; if (form.toAccountId == id) form.toAccountId = null }; choosing = null },
+                onDismiss = { choosing = null }, tag = if (to) "to-account" else "account",
+            )
+        }
+        Choosing.CATEGORY -> SearchSheet(
+            stringResource(R.string.trx_category),
+            options.categories.filter { it.type == form.type }.map { SheetRow(it.id, it.path, icon = it.icon, selected = it.id == form.categoryId) },
+            onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null }, tag = "category",
+        )
+        Choosing.PERSON -> SearchSheet(
+            stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
+            options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
+            onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "person",
+        )
+        null -> Unit
+    }
+    if (details) DetailsSheet(form, options, onPerson = { details = false; choosing = Choosing.PERSON }) { details = false }
+}
+
+@Composable
+private fun TypeSelector(type: TransactionType, onChoose: (TransactionType) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).padding(Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        listOf(TransactionType.INCOME to R.string.trx_income, TransactionType.EXPENSE to R.string.trx_expense, TransactionType.TRANSFER to R.string.trx_transfer).forEach { (option, label) ->
+            val selected = option == type
+            val background by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, label = "type")
+            val content by animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, label = "type-text")
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(50)).background(background).clickable(role = Role.Tab) { onChoose(option) }
+                    .padding(vertical = Spacing.s).testTag("type-${option.code}"),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(label).uppercase(), style = MaterialTheme.typography.labelLarge, color = content, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        }
+    }
+}
+
+/** The amount, large, shrinking as it grows so it always fits; "+", "−" or two arrows by type. */
+@Composable
+private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
+    val currency = form.account(options)?.currency ?: LocalDisplay.current.localCurrency
+    val sign = when (form.type) { TransactionType.INCOME -> "+"; TransactionType.EXPENSE -> "−"; TransactionType.TRANSFER -> "⇄" }
+    val color = when (form.type) {
+        TransactionType.INCOME -> MaterialTheme.colorScheme.tertiary
+        TransactionType.EXPENSE -> MaterialTheme.colorScheme.error
+        TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSurface
+    }
+    AmountBox(sign, form.amount, currency, color, form.target == AmountTarget.AMOUNT, form, "amount", big = true) { form.target = AmountTarget.AMOUNT }
+    if (form.needsReceived(options)) {
+        Text(stringResource(R.string.trx_received), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AmountBox("", form.received, form.toAccount(options)?.currency.orEmpty(), MaterialTheme.colorScheme.onSurface, form.target == AmountTarget.RECEIVED, form, "received") { form.target = AmountTarget.RECEIVED }
+    }
+    if (form.type == TransactionType.INCOME) {
+        Text(stringResource(R.string.trx_gross), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AmountBox("", form.gross, currency, MaterialTheme.colorScheme.onSurface, form.target == AmountTarget.GROSS, form, "gross") { form.target = AmountTarget.GROSS }
+    }
+}
+
+@Composable
+private fun AmountBox(sign: String, text: String, currency: String, color: Color, active: Boolean, form: TransactionForm, tag: String, big: Boolean = false, onClick: () -> Unit) {
+    val border by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "amount-border")
+    val shown = text.ifEmpty { "0" }
+    val preview = form.preview(text)
+    val hasOperator = text.any { it in "+−×÷()" }
+    Column(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).border(if (active) 2.dp else 1.dp, border, MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.m).testTag(tag),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (sign.isNotEmpty()) Text(sign, style = if (big) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall, color = color)
+            if (sign.isNotEmpty()) Spacer(Modifier.width(Spacing.s))
+            BasicText(
+                shown, Modifier.weight(1f).heightIn(min = if (big) 56.dp else 36.dp).testTag("$tag-text"),
+                style = TextStyle(color = if (text.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else color, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = if (big) 48.sp else 28.sp),
+            )
+            Spacer(Modifier.width(Spacing.s))
+            Text(currency, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        AnimatedVisibility(hasOperator && preview != null) {
+            Text("= ${LocalDisplay.current.format.format(preview ?: 0)}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+        }
+    }
+}
+
+@Composable
+private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose: (Choosing) -> Unit, onNewAccount: () -> Unit) {
+    if (options.accounts.isEmpty()) {
+        ChoiceRow(stringResource(R.string.trx_account), stringResource(R.string.trx_create_account), "nav_accounts", "choose-account", onNewAccount)
+        return
+    }
+    if (form.type == TransactionType.TRANSFER) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Box(Modifier.weight(1f)) {
+                ChoiceRow(stringResource(R.string.trx_from_account), form.account(options)?.name, "nav_accounts", "choose-account") { onChoose(Choosing.ACCOUNT) }
+            }
+            AppIcon("act_back", null, Modifier.size(20.dp).rotate(180f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.weight(1f)) {
+                ChoiceRow(stringResource(R.string.trx_to_account), form.toAccount(options)?.name, "nav_accounts", "choose-to-account") { onChoose(Choosing.TO_ACCOUNT) }
+            }
+        }
+    } else {
+        ChoiceRow(stringResource(R.string.trx_account), form.account(options)?.name, form.account(options)?.let { Labels.accountIcon(it.type.code) } ?: "nav_accounts", "choose-account") { onChoose(Choosing.ACCOUNT) }
+        val category = options.categories.firstOrNull { it.id == form.categoryId }
+        ChoiceRow(stringResource(R.string.trx_category), category?.path, category?.icon ?: "nav_spending", "choose-category") { onChoose(Choosing.CATEGORY) }
+    }
+}
+
+@Composable
+private fun ChoiceRow(label: String, value: String?, icon: String, tag: String, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface).pressBounce(interaction)
+            .clickable(interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
+            .padding(horizontal = Spacing.m, vertical = Spacing.m).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(icon, null, size = 24.dp, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(Spacing.m))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value ?: stringResource(R.string.entry_choose), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** UI-TRX-005: the calculator keypad; the native keyboard is not used for amounts. */
+@Composable
+private fun Keypad(form: TransactionForm, onSave: () -> Unit) {
+    val rows = listOf(
+        listOf("(", ")", "÷", TransactionForm.DELETE),
+        listOf("7", "8", "9", "×"),
+        listOf("4", "5", "6", "−"),
+        listOf("1", "2", "3", "+"),
+        listOf(form.decimal.toString(), "0", TransactionForm.EQUALS, SAVE),
+    )
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding().padding(start = Spacing.s, end = 28.dp, top = Spacing.s, bottom = Spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                row.forEach { key -> Key(key, Modifier.weight(1f)) { if (key == SAVE) onSave() else form.key(key) } }
+            }
+        }
+    }
+}
+
+private const val SAVE = "save"
+
+@Composable
+private fun Key(key: String, modifier: Modifier, onClick: () -> Unit) {
+    val operator = key in setOf("(", ")", "÷", "×", "−", "+", TransactionForm.EQUALS, TransactionForm.DELETE)
+    val save = key == SAVE
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val background = when { save -> MaterialTheme.colorScheme.primary; operator -> MaterialTheme.colorScheme.secondaryContainer; else -> MaterialTheme.colorScheme.surface }
+    val content = when { save -> MaterialTheme.colorScheme.onPrimary; operator -> MaterialTheme.colorScheme.onSecondaryContainer; else -> MaterialTheme.colorScheme.onSurface }
+    val description = when (key) { SAVE -> stringResource(R.string.action_save); TransactionForm.DELETE -> stringResource(R.string.trx_delete_digit); else -> key }
+    Box(
+        modifier.height(52.dp).clip(MaterialTheme.shapes.medium).background(background).pressBounce(interaction)
+            .clickable(interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }.testTag(if (save) "key-save" else "key-$key"),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (save) AppIcon("act_check", null, size = 26.dp, tint = content)
+        else Text(key, style = MaterialTheme.typography.titleLarge, color = content)
+    }
+}
+
+@Composable
+private fun DetailsTab(modifier: Modifier, onClick: () -> Unit) {
+    val description = stringResource(R.string.trx_details)
+    Box(
+        modifier.width(24.dp).height(72.dp).clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)).background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description }.testTag("details-tab"),
+        contentAlignment = Alignment.Center,
+    ) { AppIcon("act_back", null, size = 16.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+}
+
+/** UI-TRX-005: note, tags, payer or payee, payment method, warranty, and installments on a credit card. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onPerson: () -> Unit, onDismiss: () -> Unit) {
+    val keep = keepLanguage()
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        keep {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.xl).testTag("details"),
+                verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            ) {
+                Text(stringResource(R.string.trx_details), style = MaterialTheme.typography.titleLarge)
+                AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("note"), icon = "act_note", singleLine = false)
+                if (options.tags.isNotEmpty()) {
+                    Label(R.string.trx_tags)
+                    FlowChips(options.tags.map { it.id to it.name }, form.tagIds.toSet(), tag = "tag") { id -> if (id in form.tagIds) form.tagIds.remove(id) else form.tagIds.add(id) }
+                }
+                if (form.type != TransactionType.TRANSFER) {
+                    ChoiceRow(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
+                        options.people.firstOrNull { it.id == form.personId }?.name, "nav_profile", "choose-person", onPerson)
+                }
+                Label(R.string.trx_method)
+                FlowChips(PaymentMethod.entries.filter { it.allowedFor(form.type) }.map { it.code to stringResource(methodLabel(it)) }, setOfNotNull(form.method?.code), tag = "method") { code ->
+                    val chosen = PaymentMethod.entries.first { it.code == code }
+                    form.method = if (form.method == chosen) null else chosen
+                }
+                if (form.type == TransactionType.EXPENSE) {
+                    AppTextField(form.warrantyMonths, { v -> form.warrantyMonths = v.filter(Char::isDigit).take(3) }, stringResource(R.string.trx_warranty_months),
+                        Modifier.fillMaxWidth().testTag("warranty-months"), icon = "nav_warranties", keyboard = KeyboardType.Number)
+                    if (form.warrantyMonths.isNotBlank()) {
+                        AppTextField(form.warrantyProduct, { form.warrantyProduct = it }, stringResource(R.string.trx_warranty_product), Modifier.fillMaxWidth().testTag("warranty-product"))
+                    }
+                }
+                if (form.allowsInstallments(options)) {
+                    Label(R.string.trx_installments)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ if (form.installments > 1) form.installments-- }, Modifier.testTag("installments-less")) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                        Text("${form.installments}", Modifier.width(48.dp).testTag("installments"), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
+                        IconButton({ if (form.installments < 48) form.installments++ }, Modifier.testTag("installments-more")) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Label(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun FlowChips(items: List<Pair<String, String>>, selected: Set<String>, tag: String, onClick: (String) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        items.forEach { (id, label) -> AppChip(label, id in selected, { onClick(id) }, Modifier.testTag("$tag-$id")) }
+    }
+}
+
+fun methodLabel(method: PaymentMethod): Int = when (method) {
+    PaymentMethod.CASH -> R.string.method_cash
+    PaymentMethod.BANK_TRANSFER -> R.string.method_bank_transfer
+    PaymentMethod.DEBIT_CARD -> R.string.method_debit_card
+    PaymentMethod.CREDIT_CARD -> R.string.method_credit_card
+    PaymentMethod.MOBILE_PAYMENT -> R.string.method_mobile_payment
+    PaymentMethod.WEB_PAYMENT -> R.string.method_web_payment
+}
+
+/** The new transaction wired: check without writing, confirm (SRC L114), save, tell, and go back. */
+@Composable
+fun NewTransactionRoute(accountId: String?, model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
+    val options by model.options.collectAsState()
+    val display = LocalDisplay.current
+    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
+    val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
+    val form = remember(display.format) { TransactionForm(display.format, accountId) }
+    var confirming by remember { mutableStateOf<com.yourfinanceapp.app.transactions.domain.TransactionInput?>(null) }
+    NewTransactionScreen(
+        form, options,
+        onSave = {
+            when (val input = form.input(options)) {
+                is com.yourfinanceapp.rules.RuleResult.Rejected -> notice.show(com.yourfinanceapp.app.core.UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
+                is com.yourfinanceapp.rules.RuleResult.Ok -> model.check(input.value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
+            }
+        },
+        onNewAccount = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) },
+    )
+    confirming?.let { input ->
+        ConfirmDialog(
+            stringResource(R.string.trx_confirm_title), stringResource(R.string.trx_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = {
+                confirming = null
+                model.record(input) { result -> notice.show(result.text, result.error); if (result.done) navigator.back() }
+            },
+            onDismiss = { confirming = null },
+        )
+    }
+}
+

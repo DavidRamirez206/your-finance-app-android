@@ -40,6 +40,7 @@ interface LedgerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCategoryRow(category: CategoryEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTag(tag: TagEntity)
     @Query("select * from tag where id = :id") suspend fun tag(id: String): TagEntity?
+    @Query("select * from tag order by nameKey") suspend fun tags(): List<TagEntity>
     @Query("select nameKey from tag where id != :exceptId") suspend fun tagKeys(exceptId: String): List<String>
     @RawQuery(observedEntities = [TagEntity::class]) fun observeTagQuery(query: SupportSQLiteQuery): Flow<List<TagEntity>>
     /** BR-TAG-002 (DEC-096): deleted transactions do not count. */
