@@ -31,7 +31,7 @@ val SOUND_SLOTS = listOf(
     SoundSlot(SoundEvent.DELETE, "Delete", "Something was removed."),
     SoundSlot(SoundEvent.ERROR, "Error", "The action could not be done."),
     SoundSlot(SoundEvent.NOTICE, "Notice", "An alert or reminder arrived."),
-    SoundSlot(SoundEvent.GOAL_REACHED, "Goal reached", "A savings goal was completed: a confetti burst, up to 2.5 s."),
+    SoundSlot(SoundEvent.GOAL_REACHED, "Goal reached", "A savings goal was completed: a confetti burst."),
     SoundSlot(SoundEvent.STREAK_UP, "Streak up", "The streak grew one more day."),
     SoundSlot(SoundEvent.DEBT_CLOSED, "Debt closed", "A debt was fully paid."),
     SoundSlot(SoundEvent.MESSAGE_SENT, "Message sent", "A chat message left."),

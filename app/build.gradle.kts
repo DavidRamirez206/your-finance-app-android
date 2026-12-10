@@ -139,7 +139,6 @@ android {
         getByName("preview") {
             java.srcDir("src/debug/kotlin")
             res.srcDir("src/debug/res")
-            assets.srcDir("src/debug/assets")
             manifest.srcFile("src/debug/AndroidManifest.xml")
         }
     }
