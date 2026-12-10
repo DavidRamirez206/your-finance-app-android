@@ -349,6 +349,8 @@ data class PreferencesEntity(
     val whiteText: Boolean = false,
     /** ADR-0034: the app's sounds, on by default. */
     val soundsEnabled: Boolean = true,
+    /** DEC-161: the colors of the feminine icons in dark mode. */
+    val darkIconColors: String = "orchid_lavender",
 )
 
 /** The signed-in user's profile (FR-AUT-008 to FR-AUT-014); one row, from the change feed. */

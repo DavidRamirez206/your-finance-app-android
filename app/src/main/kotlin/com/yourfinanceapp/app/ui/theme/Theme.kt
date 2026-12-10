@@ -14,6 +14,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import com.yourfinanceapp.rules.settings.Appearance
+import com.yourfinanceapp.rules.settings.AppearanceMode
+import com.yourfinanceapp.rules.settings.DarkIconColors
+import com.yourfinanceapp.rules.settings.Theme
 
 /** What the theme depends on: the user's theme and mode, the "White text" option, and the phone's motion setting. */
 @Immutable
@@ -22,9 +29,32 @@ data class ThemeChoice(
     val dark: Boolean,
     val whiteText: Boolean = false,
     val reduceMotion: Boolean = false,
-    /** Under review (components page): which pair colors the feminine icons in dark mode, 0 to 2. */
-    val darkIconPair: Int = 0,
-)
+    /** DEC-161: the colors of the feminine icons in dark mode. */
+    val darkIconColors: DarkIconColors = DarkIconColors.DEFAULT,
+) {
+    companion object {
+        /**
+         * The theme from the user's preferences (FR-SET-001, FR-SET-002, DEC-160, DEC-161): "automatic", the
+         * default (BR-SET-009), follows the phone's light or dark setting. Unknown codes take the defaults.
+         */
+        fun from(
+            theme: String,
+            appearanceMode: String,
+            whiteText: Boolean,
+            darkIconColors: String,
+            systemDark: Boolean,
+            reduceMotion: Boolean,
+        ): ThemeChoice {
+            val mode = AppearanceMode.entries.firstOrNull { it.code == appearanceMode } ?: Appearance.DEFAULT_MODE
+            val dark = when (mode) {
+                AppearanceMode.LIGHT -> false
+                AppearanceMode.DARK -> true
+                AppearanceMode.AUTOMATIC -> systemDark
+            }
+            return ThemeChoice(theme == Theme.FEMININE.code, dark, whiteText, reduceMotion, DarkIconColors.fromCode(darkIconColors))
+        }
+    }
+}
 
 /** Tokens beyond Material's: the colors of income, expense and transfer, and the playful accent. */
 @Immutable
@@ -85,10 +115,14 @@ private fun feminineScheme(dark: Boolean): ColorScheme = if (!dark) {
 }
 
 /** Feminine icons in dark mode: the pairs under review, all from the feminine palette (DEC-160). */
-val DARK_FEMININE_ICON_PAIRS: List<Pair<String, String>> = listOf("#f6a0c1" to "#fbc77c", "#d79df0" to "#fda19a", "#f292d3" to "#bda8fc")
+fun darkFeminineIconColors(colors: DarkIconColors): Pair<String, String> = when (colors) {
+    DarkIconColors.ROSE_HONEY -> "#f6a0c1" to "#fbc77c"
+    DarkIconColors.LILAC_HEAVEN -> "#d79df0" to "#85cff3"
+    DarkIconColors.ORCHID_LAVENDER -> "#f292d3" to "#bda8fc"
+}
 
 private fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
-    val (icon, iconAccent) = if (choice.dark) DARK_FEMININE_ICON_PAIRS[choice.darkIconPair.coerceIn(0, 2)] else "#c94f7c" to "#f292d3"
+    val (icon, iconAccent) = if (choice.dark) darkFeminineIconColors(choice.darkIconColors) else "#c94f7c" to "#f292d3"
     AppColors(hex("#8fe1a1"), hex("#fda19a"), hex("#8cbaf7"), hex("#f292d3"), if (choice.dark) hex("#3a2a33") else hex("#fbe8ef"), hex(icon), hex(iconAccent))
 } else {
     val icon = if (choice.dark) "#eceef1" else "#00943e"
@@ -121,6 +155,20 @@ fun AppTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalThemeChoice provides choice, LocalAppColors provides appColors(choice)) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
+        MaterialTheme(colorScheme = animated(scheme, choice.reduceMotion), typography = AppTypography, shapes = AppShapes, content = content)
     }
+}
+
+/** A change of theme or mode fades the main colors in 300 ms instead of jumping (ADR-0033); instant with reduced motion. */
+@Composable
+private fun animated(target: ColorScheme, reduce: Boolean): ColorScheme {
+    val spec = if (reduce) snap<Color>() else tween(300)
+    @Composable fun Color.fade(label: String) = animateColorAsState(this, spec, label = label).value
+    return target.copy(
+        primary = target.primary.fade("primary"), onPrimary = target.onPrimary.fade("onPrimary"),
+        background = target.background.fade("background"), onBackground = target.onBackground.fade("onBackground"),
+        surface = target.surface.fade("surface"), onSurface = target.onSurface.fade("onSurface"),
+        surfaceVariant = target.surfaceVariant.fade("surfaceVariant"), onSurfaceVariant = target.onSurfaceVariant.fade("onSurfaceVariant"),
+        outline = target.outline.fade("outline"),
+    )
 }

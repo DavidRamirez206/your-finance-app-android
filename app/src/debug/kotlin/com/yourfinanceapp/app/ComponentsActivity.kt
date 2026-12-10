@@ -1,6 +1,16 @@
 package com.yourfinanceapp.app
 
 import android.os.Bundle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.platform.LocalConfiguration
+import com.yourfinanceapp.app.ui.components.gridColumns
+import com.yourfinanceapp.app.ui.theme.darkFeminineIconColors
+import com.yourfinanceapp.rules.settings.AppearanceMode
+import com.yourfinanceapp.rules.settings.DarkIconColors
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -78,32 +88,60 @@ class ComponentsActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ComponentsPage() {
     var feminine by remember { mutableStateOf(false) }
-    var dark by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(AppearanceMode.AUTOMATIC) }
     var whiteText by remember { mutableStateOf(false) }
-    var iconPair by remember { mutableStateOf(0) }
-    val reduce = systemReducesMotion()
-    AppTheme(ThemeChoice(feminine, dark, whiteText, reduce, iconPair)) {
+    var iconColors by remember { mutableStateOf(DarkIconColors.DEFAULT) }
+    val choice = ThemeChoice.from(
+        if (feminine) "feminine" else "neutral", mode.code, whiteText, iconColors.code, isSystemInDarkTheme(), systemReducesMotion(),
+    )
+    AppTheme(choice) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.l, vertical = Spacing.m),
+            // Only what is on screen is drawn, so switching the theme stays smooth with every icon on the page.
+            val columns = gridColumns(LocalConfiguration.current.screenWidthDp.dp - Spacing.l * 2, ICON_CELL, Spacing.m)
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("components"),
+                contentPadding = WindowInsets.safeDrawing.asPaddingValues().let {
+                    PaddingValues(start = Spacing.l, end = Spacing.l, top = it.calculateTopPadding() + Spacing.m, bottom = it.calculateBottomPadding() + Spacing.xxl)
+                },
             ) {
-                Text("Design system", Modifier.padding(top = Spacing.m, bottom = Spacing.l), style = MaterialTheme.typography.headlineLarge)
-                Toggle("Feminine theme", feminine) { feminine = it }
-                Toggle("Dark mode", dark) { dark = it }
-                if (feminine) Toggle("White text", whiteText) { whiteText = it }
-                if (feminine && dark) IconPairs(iconPair) { iconPair = it }
-                Palette()
-                Typography()
-                Controls()
-                Icons()
+                item {
+                    Text("Design system", Modifier.padding(top = Spacing.m, bottom = Spacing.l), style = MaterialTheme.typography.headlineLarge)
+                    Toggle("Feminine theme", feminine) { feminine = it }
+                    Text("Mode", Modifier.padding(top = Spacing.m), style = MaterialTheme.typography.titleMedium)
+                    FlowRow(Modifier.padding(vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        listOf(AppearanceMode.AUTOMATIC to "Automatic (phone)", AppearanceMode.LIGHT to "Light", AppearanceMode.DARK to "Dark").forEach { (m, label) ->
+                            AppChip(label, mode == m, { mode = m }, Modifier.testTag("mode-${m.code}"))
+                        }
+                    }
+                    if (feminine) Toggle("White text", whiteText) { whiteText = it }
+                    if (feminine && choice.dark) IconColorsChoice(iconColors) { iconColors = it }
+                }
+                item { Palette() }
+                item { Typography() }
+                item { Controls() }
+                item { SectionTitle(if (feminine) "Icons: feminine, all keys" else "Icons: neutral, all keys") }
+                items(IconCatalog.allKeys.chunked(columns)) { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = Spacing.m), horizontalArrangement = Arrangement.SpaceBetween) {
+                        row.forEach { key -> IconCell(key) }
+                        repeat(columns - row.size) { Spacer(Modifier.size(ICON_CELL)) }
+                    }
+                }
             }
         }
     }
 }
+
+private val ICON_CELL = 52.dp
+
+@Composable
+private fun IconCell(key: String) =
+    Box(Modifier.size(ICON_CELL).clip(MaterialTheme.shapes.small).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+        AppIcon(key, key, size = 32.dp)
+    }
 
 @Composable
 private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) =
@@ -191,28 +229,15 @@ private fun Controls() {
     EmptyState("nav_goals", "No goals yet", "Create one and watch it grow.", action = { PrimaryButton("New goal", {}) })
 }
 
+/** DEC-161: the colors of the feminine icons in dark mode, as settings will offer them. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Icons() {
-    val feminine = LocalThemeChoice.current.feminine
-    SectionTitle(if (feminine) "Icons: feminine, all keys" else "Icons: neutral, all keys")
-    val keys = IconCatalog.allKeys
-    EvenGrid(keys, cell = 52.dp) { key ->
-        Box(Modifier.size(52.dp).clip(MaterialTheme.shapes.small).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
-            AppIcon(key, key, size = 32.dp)
-        }
-    }
-    Spacer(Modifier.size(Spacing.xxl))
-}
-
-/** Under review: the pair of colors of the feminine icons in dark mode. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun IconPairs(selected: Int, onSelect: (Int) -> Unit) {
+private fun IconColorsChoice(selected: DarkIconColors, onSelect: (DarkIconColors) -> Unit) {
     Text("Icon colors in dark mode", Modifier.padding(top = Spacing.m), style = MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.padding(vertical = Spacing.s)) {
-        listOf("A · Rose + Honey", "B · Lilac + Coral", "C · Orchid + Lavender").forEachIndexed { i, label ->
-            AppChip(label, selected == i, { onSelect(i) }, Modifier.testTag("pair-$i"))
+        listOf(DarkIconColors.ROSE_HONEY to "Rose + Honey", DarkIconColors.LILAC_HEAVEN to "Lilac + Heaven", DarkIconColors.ORCHID_LAVENDER to "Orchid + Lavender").forEach { (colors, label) ->
+            val icon = darkFeminineIconColors(colors).first
+            AppChip(label, selected == colors, { onSelect(colors) }, Modifier.testTag("icons-${colors.code}"), dot = hex(icon))
         }
     }
 }

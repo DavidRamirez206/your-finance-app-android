@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.settings.domain
 
+import com.yourfinanceapp.rules.settings.DarkIconColors
 import com.yourfinanceapp.app.core.guardedSuspend
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.categories.domain.CategoryLabels
@@ -94,6 +95,9 @@ class SettingsUseCases(
 
     /** DEC-160: white text on the feminine theme's colors (threshold 0.60 and a soft shadow). */
     suspend fun setWhiteText(on: Boolean) = change({ copy(whiteText = on) }) { put("whiteText", on) }
+
+    /** DEC-161: the colors of the feminine icons in dark mode. */
+    suspend fun setDarkIconColors(colors: DarkIconColors) = change({ copy(darkIconColors = colors.code) }) { put("darkIconColors", colors.code) }
 
     /** ADR-0034: the app's sounds; the phone's silent and vibrate modes always silence them. */
     suspend fun setSounds(on: Boolean) = change({ copy(soundsEnabled = on) }) { put("soundsEnabled", on) }

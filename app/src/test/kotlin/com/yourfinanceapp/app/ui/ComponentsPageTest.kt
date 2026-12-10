@@ -18,13 +18,15 @@ class ComponentsPageTest {
     val compose = createComposeRule()
 
     @Test
-    fun `DEC-160 the components page draws in every theme and mode`() {
+    fun `DEC-160 DEC-161 the components page draws in every theme and mode`() {
         compose.setContent { ComponentsPage() }
         compose.onNodeWithTag("swatch-red").assertExists()
-        compose.onNodeWithTag("toggle-Dark mode").performClick()
+        compose.onNodeWithTag("mode-dark").performClick()
         compose.onNodeWithTag("toggle-Feminine theme").performClick()
         compose.onNodeWithTag("swatch-raspberry").assertExists()
-        compose.onNodeWithTag("toggle-Dark mode").performClick()
+        compose.onNodeWithTag("icons-lilac_heaven").performClick()
+        compose.onNodeWithTag("mode-light").performClick()
+        compose.onNodeWithTag("icons-lilac_heaven").assertDoesNotExist()
         compose.onNodeWithTag("toggle-White text").performClick()
         compose.onNodeWithTag("swatch-coral").assertExists()
     }

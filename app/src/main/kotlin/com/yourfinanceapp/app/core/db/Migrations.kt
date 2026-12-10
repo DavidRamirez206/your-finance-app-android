@@ -20,6 +20,8 @@ object Migrations {
             "ALTER TABLE `preferences` ADD COLUMN `whiteText` INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE `preferences` ADD COLUMN `soundsEnabled` INTEGER NOT NULL DEFAULT 1",
         ),
+        // DEC-161: the colors of the feminine icons in dark mode.
+        migration(23, 24, "ALTER TABLE `preferences` ADD COLUMN `darkIconColors` TEXT NOT NULL DEFAULT 'orchid_lavender'"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

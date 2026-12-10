@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.rules.settings.DarkIconColors
 import com.yourfinanceapp.app.core.db.HomeLayoutEntity
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.core.db.upsertTransaction
@@ -324,6 +325,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 monthStartDay = row.number("month_start_day")!!.toInt(), emailOptOut = row.flag("email_opt_out"), version = change.version,
                                 // Servers before DEC-160 send neither: their defaults.
                                 whiteText = row.flag("white_text"), soundsEnabled = row.text("sounds_enabled")?.toBoolean() ?: true,
+                                // Servers before DEC-161 do not send it: the default pair.
+                                darkIconColors = DarkIconColors.fromCode(row.text("dark_icon_colors")).code,
                             ),
                         )
                         }

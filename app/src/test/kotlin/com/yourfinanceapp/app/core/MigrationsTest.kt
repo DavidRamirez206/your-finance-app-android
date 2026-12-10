@@ -60,4 +60,18 @@ class MigrationsTest {
         }
         v23.close()
     }
+
+    @Test
+    fun `DEC-161 23 to 24 starts the dark icon colors on orchid and lavender`() {
+        helper.createDatabase(23).also { v23 ->
+            v23.execSQL("insert into preferences (id, language, theme, appearanceMode, hideAmounts, numberFormat, monthStartDay, emailOptOut, version, whiteText, soundsEnabled) values (0, 'es', 'feminine', 'dark', 0, 'dot_comma', 1, 0, 3, 1, 1)")
+            v23.close()
+        }
+        val v24 = helper.runMigrationsAndValidate(24, Migrations.ALL.toList())
+        v24.prepare("select whiteText, darkIconColors from preferences").use {
+            it.step()
+            assertEquals(listOf("1", "orchid_lavender"), (0..1).map { i -> it.getText(i) })
+        }
+        v24.close()
+    }
 }

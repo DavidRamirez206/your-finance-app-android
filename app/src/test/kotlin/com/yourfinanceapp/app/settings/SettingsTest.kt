@@ -152,4 +152,12 @@ class SettingsTest : DatabaseTest() {
         assertEquals(true to false, prefs().let { it.whiteText to it.soundsEnabled })
         Unit
     }
+
+    @Test
+    fun `DEC-161 dark icon colors start on orchid and lavender, are stored and sent`() = runBlocking {
+        assertEquals("orchid_lavender", prefs().darkIconColors)
+        settings.setDarkIconColors(com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY)
+        assertEquals("rose_honey", prefs().darkIconColors)
+        assertTrue(outbox().any { it.type == "UpdatePreferences" && "\"darkIconColors\":\"rose_honey\"" in it.payload })
+    }
 }
