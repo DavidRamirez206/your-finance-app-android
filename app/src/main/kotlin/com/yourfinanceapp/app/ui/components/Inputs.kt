@@ -48,10 +48,12 @@ fun AppTextField(
     password: Boolean = false,
     keyboard: KeyboardType = KeyboardType.Text,
     hint: String? = null,
+    /** An amount: shown with the thousands separator of this format while typed (BR-XCT-002). */
+    amount: com.yourfinanceapp.rules.money.NumberFormat? = null,
 ) {
     var shown by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
-        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(), label = { Text(label) },
+        value = value, onValueChange = { typed -> onValueChange(if (amount != null) AmountGrouping.clean(typed, amount) else typed) }, modifier = modifier.fillMaxWidth(), label = { Text(label) },
         singleLine = singleLine, isError = error != null, shape = MaterialTheme.shapes.small,
         supportingText = (error ?: hint)?.let { { Text(it) } },
         leadingIcon = icon?.let { { AppIcon(it, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
@@ -62,7 +64,11 @@ fun AppTextField(
                 }
             }
         },
-        visualTransformation = if (password && !shown) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = when {
+            password && !shown -> PasswordVisualTransformation()
+            amount != null -> AmountGrouping.transformation(amount)
+            else -> VisualTransformation.None
+        },
         keyboardOptions = KeyboardOptions(
             keyboardType = if (password) KeyboardType.Password else keyboard,
             autoCorrectEnabled = !password && keyboard == KeyboardType.Text,

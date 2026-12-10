@@ -232,7 +232,7 @@ fun ConfirmOccurrenceSheet(proposal: ConfirmationProposal, currency: String, onC
                     Fact(R.string.pln_interest, display.shown(proposal.interestMinor ?: 0, currency))
                     Money(proposal.amountMinor, currency, style = MaterialTheme.typography.headlineSmall)
                 } else {
-                    AppTextField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), keyboard = KeyboardType.Decimal,
+                    AppTextField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format,
                         hint = stringResource(R.string.pln_amount_hint))
                 }
                 PrimaryButton(stringResource(R.string.pln_confirm), {
@@ -282,7 +282,7 @@ fun EditPlannedScreen(form: PlannedForm, options: TransactionOptions, onSave: ()
             AppTextField(form.description, { form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("pln-description"), singleLine = false)
             val account = options.accounts.firstOrNull { it.id == form.accountId }
             AppTextField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""),
-                Modifier.fillMaxWidth().testTag("pln-amount"), keyboard = KeyboardType.Decimal)
+                Modifier.fillMaxWidth().testTag("pln-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
             Pick(R.string.trx_account, account?.name, "nav_accounts", "pln-account") { choosing = PlanChoosing.ACCOUNT }
             Pick(R.string.trx_category, options.categories.firstOrNull { it.id == form.categoryId }?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
         }

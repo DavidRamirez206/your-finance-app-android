@@ -183,7 +183,8 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
 @Composable
 private fun AmountBox(sign: String, text: String, currency: String, color: Color, active: Boolean, form: TransactionForm, tag: String, big: Boolean = false, onClick: () -> Unit) {
     val border by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "amount-border")
-    val shown = text.ifEmpty { "0" }
+    // BR-XCT-002: thousands separators appear while the amount is typed.
+    val shown = com.yourfinanceapp.app.ui.components.AmountGrouping.group(text, LocalDisplay.current.format).ifEmpty { "0" }
     val preview = form.preview(text)
     val hasOperator = text.any { it in "+−×÷()" }
     Column(
@@ -209,31 +210,35 @@ private fun AmountBox(sign: String, text: String, currency: String, color: Color
     }
 }
 
+/** What an account holds right now, so the user sees it while recording (masked when amounts are hidden). */
+@Composable
+private fun balanceOf(account: AccountOption?): String? = account?.let { stringResource(R.string.trx_balance_now, LocalDisplay.current.shown(it.balanceMinor, it.currency)) }
+
 @Composable
 private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose: (Choosing) -> Unit, onNewAccount: () -> Unit) {
     if (options.accounts.isEmpty()) {
-        ChoiceRow(stringResource(R.string.trx_account), stringResource(R.string.trx_create_account), "nav_accounts", "choose-account", onNewAccount)
+        ChoiceRow(stringResource(R.string.trx_account), stringResource(R.string.trx_create_account), "nav_accounts", "choose-account", onClick = onNewAccount)
         return
     }
     if (form.type == TransactionType.TRANSFER) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Box(Modifier.weight(1f)) {
-                ChoiceRow(stringResource(R.string.trx_from_account), form.account(options)?.name, "nav_accounts", "choose-account") { onChoose(Choosing.ACCOUNT) }
+                ChoiceRow(stringResource(R.string.trx_from_account), form.account(options)?.name, "nav_accounts", "choose-account", balanceOf(form.account(options))) { onChoose(Choosing.ACCOUNT) }
             }
             AppIcon("act_back", null, Modifier.size(20.dp).rotate(180f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.weight(1f)) {
-                ChoiceRow(stringResource(R.string.trx_to_account), form.toAccount(options)?.name, "nav_accounts", "choose-to-account") { onChoose(Choosing.TO_ACCOUNT) }
+                ChoiceRow(stringResource(R.string.trx_to_account), form.toAccount(options)?.name, "nav_accounts", "choose-to-account", balanceOf(form.toAccount(options))) { onChoose(Choosing.TO_ACCOUNT) }
             }
         }
     } else {
-        ChoiceRow(stringResource(R.string.trx_account), form.account(options)?.name, form.account(options)?.let { Labels.accountIcon(it.type.code) } ?: "nav_accounts", "choose-account") { onChoose(Choosing.ACCOUNT) }
+        ChoiceRow(stringResource(R.string.trx_account), form.account(options)?.name, form.account(options)?.let { Labels.accountIcon(it.type.code) } ?: "nav_accounts", "choose-account", balanceOf(form.account(options))) { onChoose(Choosing.ACCOUNT) }
         val category = options.categories.firstOrNull { it.id == form.categoryId }
         ChoiceRow(stringResource(R.string.trx_category), category?.path, category?.icon ?: "nav_spending", "choose-category") { onChoose(Choosing.CATEGORY) }
     }
 }
 
 @Composable
-private fun ChoiceRow(label: String, value: String?, icon: String, tag: String, onClick: () -> Unit) {
+private fun ChoiceRow(label: String, value: String?, icon: String, tag: String, detail: String? = null, onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface).pressBounce(interaction)
@@ -247,6 +252,7 @@ private fun ChoiceRow(label: String, value: String?, icon: String, tag: String, 
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value ?: stringResource(R.string.entry_choose), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("$tag-balance"))
         }
     }
 }
@@ -323,10 +329,10 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     form.tagIds.mapNotNull { id -> options.tags.firstOrNull { it.id == id } }.forEach { t -> ChosenTag(t) { removing = t.id } }
                 }
-                if (form.tagIds.size < MAX_TAGS) ChoiceRow(stringResource(R.string.trx_add_tag), null, "act_tag", "add-tag", onTags)
+                if (form.tagIds.size < MAX_TAGS) ChoiceRow(stringResource(R.string.trx_add_tag), null, "act_tag", "add-tag", onClick = onTags)
                 if (form.type != TransactionType.TRANSFER) {
                     ChoiceRow(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
-                        options.people.firstOrNull { it.id == form.personId }?.name, "nav_profile", "choose-person", onPerson)
+                        options.people.firstOrNull { it.id == form.personId }?.name, "nav_profile", "choose-person", onClick = onPerson)
                 }
                 Label(R.string.trx_method)
                 FlowChips(PaymentMethod.entries.filter { it.allowedFor(form.type) }.map { it.code to stringResource(methodLabel(it)) }, setOfNotNull(form.method?.code), tag = "method") { code ->

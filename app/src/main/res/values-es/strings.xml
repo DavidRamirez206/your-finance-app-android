@@ -641,8 +641,8 @@
     <string name="acc_section_actions">Acciones</string>
     <string name="acc_name">Nombre</string>
     <string name="acc_name_hint">Cómo reconoces esta cuenta, hasta 30 caracteres</string>
-    <string name="acc_description">Descripción</string>
-    <string name="acc_description_hint">Opcional, hasta 500 caracteres</string>
+    <string name="acc_description">Descripción (opcional)</string>
+    <string name="acc_description_hint">Para qué es la cuenta, hasta 500 caracteres</string>
     <string name="acc_type">Tipo</string>
     <string name="acc_type_hint">Define qué movimientos acepta y si puede quedar por debajo de cero</string>
     <string name="acc_locked_hint">Tipo, moneda y saldo inicial no cambian si ya tiene movimientos</string>
@@ -1078,4 +1078,5 @@
     <string name="set_username_confirm">¿Cambiar tu usuario?</string>
     <string name="set_icon_confirm">¿Usar este ícono?</string>
     <string name="set_profile_confirm_body">Se ve en tu perfil</string>
+    <string name="trx_balance_now">Saldo actual: %1$s</string>
 </resources>

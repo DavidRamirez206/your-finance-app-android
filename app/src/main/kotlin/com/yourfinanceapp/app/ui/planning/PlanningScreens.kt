@@ -150,7 +150,7 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
             }
         }
         Section(R.string.bud_section_amount) {
-            AppTextField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("bud-amount"), keyboard = KeyboardType.Decimal)
+            AppTextField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("bud-amount"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
             SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}", { choosing = BudgetChoosing.CURRENCY },
                 Modifier.fillMaxWidth().testTag("bud-currency"), icon = "act_currency")
         }
@@ -241,10 +241,10 @@ fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: Li
             }
             AppTextField(form.name, { if (!readOnly) form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("gol-name"))
             AppTextField(form.description, { if (!readOnly) form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("gol-description"), singleLine = false)
-            AppTextField(form.target, { if (!readOnly) form.target = it }, stringResource(R.string.gol_target), Modifier.fillMaxWidth().testTag("gol-target"), keyboard = KeyboardType.Decimal)
+            AppTextField(form.target, { if (!readOnly) form.target = it }, stringResource(R.string.gol_target), Modifier.fillMaxWidth().testTag("gol-target"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
             SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}", { if (!readOnly) choosing = GoalChoosing.CURRENCY },
                 Modifier.fillMaxWidth().testTag("gol-currency"), icon = "act_currency")
-            if (form.savedEditable) AppTextField(form.saved, { if (!readOnly) form.saved = it }, stringResource(R.string.gol_saved), Modifier.fillMaxWidth().testTag("gol-saved"), keyboard = KeyboardType.Decimal)
+            if (form.savedEditable) AppTextField(form.saved, { if (!readOnly) form.saved = it }, stringResource(R.string.gol_saved), Modifier.fillMaxWidth().testTag("gol-saved"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format)
             else Text(stringResource(R.string.gol_saved_linked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("gol-saved-linked"))
             SecondaryButton("${stringResource(R.string.gol_date)}: ${longDate(form.date.toString())}", { if (!readOnly) choosing = GoalChoosing.DATE }, Modifier.fillMaxWidth().testTag("gol-date"), icon = "act_calendar")
             SecondaryButton("${stringResource(R.string.gol_accounts)}: ${linkable.filter { it.id in form.accountIds }.joinToString { it.name }.ifEmpty { "–" }}",
