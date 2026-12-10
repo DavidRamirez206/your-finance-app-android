@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app
 
 import android.os.Bundle
+import com.yourfinanceapp.app.core.sync.UploadWorker
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.CompositionLocalProvider
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
@@ -67,6 +69,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var settings: SettingsUseCases
     @Inject lateinit var lock: DeviceLock
     @Inject lateinit var identity: FirebaseIdentity
+    @Inject lateinit var streakReporter: com.yourfinanceapp.app.streaks.domain.StreakReporter
 
     private val entry: EntryViewModel by viewModels()
 
@@ -81,6 +84,13 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { App() }
+        // A change saved on this phone goes up at once when there is a connection: each new command in the
+        // queue starts the upload (the counting is after the commit, so the upload always finds it).
+        lifecycleScope.launch {
+            com.yourfinanceapp.app.core.sync.UploadOnChange.watch(db.outbox().observeCount()) {
+                com.yourfinanceapp.app.core.guarded("upload on change", Unit) { UploadWorker.schedule(this@MainActivity) }
+            }
+        }
     }
 
     override fun onStart() {
@@ -105,7 +115,11 @@ class MainActivity : FragmentActivity() {
         // A sign-out shows the entry from its first step, never the step it was left on (such as "Preparing").
         var hadProfile by remember { mutableStateOf(false) }
         LaunchedEffect(profile == null) {
-            if (profile != null) hadProfile = true
+            if (profile != null) {
+                hadProfile = true
+                // DEC-158: signing in in the foreground is an opening of the day.
+                com.yourfinanceapp.app.core.guardedSuspend("streak sign-in", Unit) { streakReporter.signedIn() }
+            }
             else if (hadProfile) { hadProfile = false; entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn) }
         }
         val local by remember(db) { db.currencies().observeOwned() }.collectAsState(emptyList())

@@ -1185,4 +1185,5 @@
     <string name="pending_kind_goal">Goal</string>
     <string name="pending_kind_planned">Planned payment</string>
     <string name="pending_kind_setting">Setting</string>
+    <string name="msg_c_account_in_use">A budget, goal, planned payment or debt uses it. It cannot be deleted</string>
 </resources>

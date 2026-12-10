@@ -129,4 +129,15 @@ class AccountUseCasesTest : DatabaseTest() {
         assertEquals("BR-ACC-009", rule(accounts.delete(id)))
         assertEquals(0L, balance(id))
     }
+
+    @Test
+    fun `AC-ACC-010-03 an account linked to a goal or a budget is kept, here and on the server`() = runBlocking {
+        val goalAccount = ok(accounts.create(input(name = "Goal")))
+        db.planning().linkAccounts(listOf(com.yourfinanceapp.app.core.db.GoalAccountEntity("g1", goalAccount)))
+        assertEquals("BR-ACC-009", rule(accounts.delete(goalAccount)))
+        val budgetAccount = ok(accounts.create(input(name = "Budget")))
+        db.planning().addScope(listOf(com.yourfinanceapp.app.core.db.BudgetScopeEntity("b1", "account", budgetAccount)))
+        assertEquals("BR-ACC-009", rule(accounts.delete(budgetAccount)))
+        assertEquals(listOf("CreateAccount", "CreateAccount"), outbox().map { it.type })
+    }
 }

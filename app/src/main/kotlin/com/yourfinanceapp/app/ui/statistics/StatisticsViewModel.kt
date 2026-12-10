@@ -99,13 +99,13 @@ class StatisticsViewModel @Inject constructor(
     fun byTag(on: Boolean) { options.value = options.value.copy(byTag = on) }
 
     /** The seven gauges (FR-STA-022), recomputed like the cards. */
-    val gauges: StateFlow<List<com.yourfinanceapp.rules.statistics.Gauge>> = combine(db.ledger().observeHistory(), db.ledger().observeAccounts()) { _, _ -> Unit }
-        .debounce(60).mapLatest { runCatching { statistics.gauges() }.getOrDefault(emptyList()) }
+    val gauges: StateFlow<List<com.yourfinanceapp.rules.statistics.Gauge>> = com.yourfinanceapp.app.core.db.DataChanges.observe(db)
+        .debounce(120).mapLatest { runCatching { statistics.gauges() }.getOrDefault(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Recomputed when the section, a card's choices, the history or the accounts change. */
-    val cards: StateFlow<List<StatCard>?> = combine(_section, options, db.ledger().observeHistory(), db.ledger().observeAccounts()) { s, o, _, _ -> s to o }
-        .debounce(60)
+    val cards: StateFlow<List<StatCard>?> = combine(_section, options, com.yourfinanceapp.app.core.db.DataChanges.observe(db)) { s, o, _ -> s to o }
+        .debounce(120)
         .mapLatest { (section, choice) -> SECTION_CARDS.getValue(section).map { kind -> load(kind, choice) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

@@ -32,7 +32,7 @@ class HomeViewModel @Inject constructor(
     private val names: DefaultCategoryNames,
     private val statistics: com.yourfinanceapp.app.statistics.domain.StatisticsUseCases,
     private val cardsLoader: com.yourfinanceapp.app.ui.statistics.StatCardLoader,
-    private val streaks: com.yourfinanceapp.app.streaks.domain.StreakUseCases,
+    private val streaks: com.yourfinanceapp.app.streaks.domain.StreakReporter,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -40,29 +40,19 @@ class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
-            combine(
-                db.ledger().observeAccounts(), db.ledger().observeHistory(), db.home().observe(),
-                db.planning().observeGoals(), db.planning().observeBudgets(),
-            ) { _, _, _, _, _ -> Unit }
-                .combine(db.preferences().observe()) { _, prefs -> prefs?.language }
-                .debounce(80)
+            // Any write to the finance tables (the first download included) recomputes what the home shows.
+            com.yourfinanceapp.app.core.db.DataChanges.observe(db)
+                .debounce(120)
                 .collectLatest {
-                    _state.value = runCatching { load() }.getOrElse { _state.value.copy(loading = false) }
-                    if (_state.value.streak == null) refreshStreak()
+                    _state.value = runCatching { load() }.getOrElse { e ->
+                        android.util.Log.w("YourFinanceApp", "home not loaded: ${e.javaClass.simpleName}")
+                        _state.value.copy(loading = false)
+                    }
                 }
         }
-        refreshStreak()
-    }
-
-    /**
-     * The streak needs the server; it is asked when the home opens and again after each change, so a first
-     * answer missed (no connection yet, a session still starting) is not the last one.
-     */
-    private fun refreshStreak() = viewModelScope.launch {
-        when (val answer = runCatching { streaks.mine() }.getOrNull()) {
-            is com.yourfinanceapp.app.social.data.SocialAnswer.Done -> _state.value = _state.value.copy(streak = answer.value.current)
-            else -> android.util.Log.w("YourFinanceApp", "streak not read: ${answer?.javaClass?.simpleName}")
-        }
+        // The streak comes from the reporter, which hears it when the opening is told (DEC-158).
+        viewModelScope.launch { streaks.current.collect { n -> if (n != null) _state.value = _state.value.copy(streak = n) } }
+        viewModelScope.launch { if (streaks.current.value == null) streaks.refresh() }
     }
 
     private suspend fun load(): HomeState {

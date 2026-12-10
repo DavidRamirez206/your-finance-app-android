@@ -29,6 +29,15 @@ interface LedgerDao {
     /** Any transaction, even a deleted one (BR-ACC-008, BR-ACC-009). */
     @Query("select count(*) from account_entry where accountId = :accountId") suspend fun entryCount(accountId: String): Int
 
+    /** BR-ACC-009: budgets, goals, planned payments and debts that use the account (its own installment plan aside). */
+    @Query(
+        """select (select count(*) from budget_scope where kind = 'account' and refId = :accountId)
+        + (select count(*) from goal_account where accountId = :accountId)
+        + (select count(*) from planned_payment where accountId = :accountId and installmentPlanId is null)
+        + (select count(*) from debt where accountId = :accountId)""",
+    )
+    suspend fun accountUses(accountId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAccount(account: AccountEntity)
     @Query("select max(sequence) from account_entry where accountId = :accountId") suspend fun maxSequence(accountId: String): Long?
     @Query("delete from account where version = 0") suspend fun deleteUnsyncedAccounts()

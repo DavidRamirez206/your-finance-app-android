@@ -136,6 +136,7 @@ object UserMessages {
         "BR-ACC-007.threshold required" to R.string.msg_c_alert_missing,
         "BR-ACC-008.currency, type and initial balance are locked" to R.string.msg_c_account_locked,
         "BR-ACC-009.the account has transactions" to R.string.msg_c_account_has_transactions,
+        "BR-ACC-009.the account is in use" to R.string.msg_c_account_in_use,
         "BR-ACC-010.credit limit must be between 0.01 and 999,999,999.99" to R.string.msg_c_credit_limit_range,
         "BR-ACC-010.credit limit required" to R.string.msg_c_credit_limit_missing,
         "BR-ACC-010.interest rate must be between 0 and 100 with two decimals" to R.string.msg_c_rate_range,

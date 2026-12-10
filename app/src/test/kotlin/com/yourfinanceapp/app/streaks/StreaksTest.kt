@@ -56,6 +56,23 @@ class StreaksTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-STK-001-06 signing in while open counts the day and the number reaches the home at once`() = runBlocking {
+        signedIn = false
+        reporter.foreground()
+        assertEquals(0, api.opened)
+        assertEquals(null, reporter.current.value)
+        signedIn = true
+        reporter.signedIn()
+        assertEquals(1, api.opened)
+        assertEquals(3, reporter.current.value)
+        // Reading again never counts another opening.
+        api.answer = SocialAnswer.Done(StreakNumbers(4, 5))
+        reporter.refresh()
+        assertEquals(1, api.opened)
+        assertEquals(4, reporter.current.value)
+    }
+
+    @Test
     fun `AC-STK-001-06 with the lock on, an opening counts only after unlocking`() = runBlocking {
         locked = true
         reporter.foreground()

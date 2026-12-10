@@ -120,6 +120,8 @@ class AccountUseCases(
         return db.withTransaction {
             db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
             if (db.ledger().entryCount(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account has transactions")
+            // Nothing is deleted here that the server would refuse: a budget, goal, planned payment or debt keeps it.
+            if (db.ledger().accountUses(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account is in use")
             schedules.removeForAccount(id)
             db.ledger().deleteAccount(id)
             outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)

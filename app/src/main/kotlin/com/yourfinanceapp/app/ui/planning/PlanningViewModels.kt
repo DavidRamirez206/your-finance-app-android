@@ -52,7 +52,7 @@ private fun text(format: NumberFormat, minor: Long) = format.format(minor).repla
 @HiltViewModel
 class BudgetsViewModel @Inject constructor(db: AppDatabase, budgets: BudgetUseCases) : ViewModel() {
     /** FR-BUD-002, FR-BUD-003: recomputed when a budget or a transaction changes. */
-    val rows: StateFlow<List<BudgetStatus>?> = combine(budgets.observe(), db.ledger().observeHistory()) { _, _ -> Unit }
+    val rows: StateFlow<List<BudgetStatus>?> = combine(budgets.observe(), com.yourfinanceapp.app.core.db.DataChanges.observe(db)) { _, _ -> Unit }
         .debounce(80).mapLatest { budgets.list() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
@@ -131,7 +131,7 @@ data class GoalRow(val goal: GoalEntity, val progress: GoalProgress?)
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class GoalsViewModel @Inject constructor(db: AppDatabase, goals: GoalUseCases) : ViewModel() {
-    val rows: StateFlow<List<GoalRow>?> = combine(goals.observe(), db.ledger().observeAccounts()) { list, _ -> list }
+    val rows: StateFlow<List<GoalRow>?> = combine(goals.observe(), com.yourfinanceapp.app.core.db.DataChanges.observe(db)) { list, _ -> list }
         .debounce(80).mapLatest { list -> list.map { GoalRow(it, goals.progress(it.id)) } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
