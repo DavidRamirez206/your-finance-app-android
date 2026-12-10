@@ -57,6 +57,12 @@ enum class Action(@StringRes val done: Int) {
     DATA_DELETED(R.string.msg_done_set_data_deleted),
     PROFILE_DELETED(R.string.msg_done_set_profile_deleted),
     SIGNED_OUT(R.string.msg_done_aut_signed_out),
+    BUDGET_CREATED(R.string.msg_done_bud_created),
+    BUDGET_UPDATED(R.string.msg_done_bud_updated),
+    BUDGET_DELETED(R.string.msg_done_bud_deleted),
+    GOAL_CREATED(R.string.msg_done_gol_created),
+    GOAL_UPDATED(R.string.msg_done_gol_updated),
+    GOAL_DELETED(R.string.msg_done_gol_deleted),
 }
 
 /**

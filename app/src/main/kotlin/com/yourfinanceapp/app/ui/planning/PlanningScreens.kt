@@ -1,0 +1,342 @@
+package com.yourfinanceapp.app.ui.planning
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.budgets.domain.BudgetInput
+import com.yourfinanceapp.app.budgets.domain.BudgetStatus
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.goals.domain.GoalInput
+import com.yourfinanceapp.app.ui.accounts.safeHex
+import com.yourfinanceapp.app.ui.catalog.IconPickerSheet
+import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.common.LocalNavigator
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.common.Money
+import com.yourfinanceapp.app.ui.common.colorOf
+import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.ColorPicker
+import com.yourfinanceapp.app.ui.components.ConfirmDialog
+import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.IconBadge
+import com.yourfinanceapp.app.ui.components.PrimaryButton
+import com.yourfinanceapp.app.ui.components.SearchSheet
+import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.components.inkOn
+import com.yourfinanceapp.app.ui.debts.DueDateDialog
+import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.TransactionOptions
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.budget.BudgetPeriod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import java.math.RoundingMode
+import java.time.LocalDate
+
+@Composable
+private fun <T> ListWithNew(tag: String, items: List<T>?, key: (T) -> String, empty: Triple<String, Int, Int>, newLabel: Int, onNew: () -> Unit, row: @Composable (T, Modifier) -> Unit) {
+    Box(Modifier.fillMaxSize().testTag(tag)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            if (items != null && items.isEmpty()) item(key = "empty") {
+                EmptyState(empty.first, stringResource(empty.second), stringResource(empty.third)) { PrimaryButton(stringResource(newLabel), onNew, Modifier.testTag("$tag-empty-new"), icon = "act_add") }
+            }
+            items(items.orEmpty(), key = key) { row(it, Modifier.animateItem()) }
+        }
+        FloatingActionButton(onNew, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l).testTag("$tag-new"),
+            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+            AppIcon("act_add", stringResource(newLabel), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
+}
+
+fun periodLabel(p: BudgetPeriod): Int = when (p) {
+    BudgetPeriod.WEEKLY -> R.string.bud_weekly; BudgetPeriod.MONTHLY -> R.string.bud_monthly; BudgetPeriod.YEARLY -> R.string.bud_yearly; BudgetPeriod.ONE_TIME -> R.string.bud_one_time
+}
+
+// ---------------------------------------------------------------- budgets
+
+/** FR-BUD-002, FR-BUD-003: each budget with spent, left and percentage; exceeded first (UI-BUD-002). */
+@Composable
+fun BudgetsScreen(rows: List<BudgetStatus>?, today: LocalDate, onOpen: (String) -> Unit, onNew: () -> Unit) {
+    val display = LocalDisplay.current
+    ListWithNew("budgets", rows, { it.budget.id }, Triple("nav_budgets", R.string.bud_empty_title, R.string.bud_empty_body), R.string.bud_new_title, onNew) { s, modifier ->
+        val b = s.budget
+        val p = s.progress
+        val finished = b.endDate?.let(LocalDate::parse)?.isBefore(today) == true
+        val color = when { p.exceeded -> MaterialTheme.colorScheme.error; s.projection.atRisk -> Color(0xFFF59E0B); else -> MaterialTheme.colorScheme.primary }
+        AppCard(modifier.fillMaxWidth().testTag("budget-${b.id}"), onClick = { onOpen(b.id) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(b.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(periodLabel(BudgetPeriod.fromCode(b.period))) + if (finished) " · " + stringResource(R.string.bud_finished) else "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("${p.percentUsed.setScale(0, RoundingMode.HALF_UP)} %", style = MaterialTheme.typography.titleMedium, color = color, modifier = Modifier.testTag("budget-percent-${b.id}"))
+            }
+            LinearProgressIndicator({ (p.spentMinor.toFloat() / p.amountMinor.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = color)
+            Row {
+                Text(stringResource(R.string.bud_spent, display.money(p.spentMinor, b.currency)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(if (p.exceeded) stringResource(R.string.bud_over, display.money(-p.leftMinor, b.currency)) else stringResource(R.string.bud_left, display.money(p.leftMinor, b.currency)),
+                    style = MaterialTheme.typography.bodySmall, color = if (p.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (s.projection.atRisk && !p.exceeded) Text(stringResource(R.string.bud_at_risk), style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.testTag("budget-risk-${b.id}"))
+        }
+    }
+}
+
+private enum class BudgetChoosing { CURRENCY, CATEGORIES, ACCOUNTS, TAGS, START, END }
+
+/** UI-BUD-001: main, set your budget, define your budget, notifications. */
+@Composable
+fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: List<String>, onSave: () -> Unit, onDelete: (() -> Unit)?) {
+    var choosing by rememberSaveable { mutableStateOf<BudgetChoosing?>(null) }
+    val all = stringResource(R.string.bud_all)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-budget"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        Section(R.string.bud_section_main) {
+            AppTextField(form.name, { form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("bud-name"))
+            AppTextField(form.description, { form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("bud-description"), singleLine = false)
+            Text(stringResource(R.string.bud_period), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                BudgetPeriod.entries.forEach { p -> AppChip(stringResource(periodLabel(p)), form.period == p, { form.period = p }, Modifier.testTag("bud-period-${p.code}")) }
+            }
+            if (form.period == BudgetPeriod.ONE_TIME) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SecondaryButton("${stringResource(R.string.bud_start)}: ${form.start?.let { longDate(it.toString()) } ?: "–"}", { choosing = BudgetChoosing.START }, Modifier.weight(1f).testTag("bud-start"))
+                SecondaryButton("${stringResource(R.string.bud_end)}: ${form.end?.let { longDate(it.toString()) } ?: "–"}", { choosing = BudgetChoosing.END }, Modifier.weight(1f).testTag("bud-end"))
+            }
+        }
+        Section(R.string.bud_section_amount) {
+            AppTextField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("bud-amount"), keyboard = KeyboardType.Decimal)
+            SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}", { choosing = BudgetChoosing.CURRENCY },
+                Modifier.fillMaxWidth().testTag("bud-currency"), icon = "act_currency")
+        }
+        Section(R.string.bud_section_scope) {
+            SecondaryButton("${stringResource(R.string.bud_categories)}: ${options.categories.filter { it.id in form.categoryIds }.joinToString { it.path }.ifEmpty { all }}",
+                { choosing = BudgetChoosing.CATEGORIES }, Modifier.fillMaxWidth().testTag("bud-categories"), icon = "cat_other_box")
+            SecondaryButton("${stringResource(R.string.bud_accounts)}: ${options.accounts.filter { it.id in form.accountIds }.joinToString { it.name }.ifEmpty { all }}",
+                { choosing = BudgetChoosing.ACCOUNTS }, Modifier.fillMaxWidth().testTag("bud-accounts"), icon = "nav_accounts")
+            SecondaryButton("${stringResource(R.string.bud_tags)}: ${options.tags.filter { it.id in form.tagIds }.joinToString { it.name }.ifEmpty { all }}",
+                { choosing = BudgetChoosing.TAGS }, Modifier.fillMaxWidth().testTag("bud-tags"), icon = "act_tag")
+        }
+        Section(R.string.bud_section_alerts) {
+            SwitchRow(stringResource(R.string.bud_tendency), form.tendency, { form.tendency = it }, Modifier.testTag("bud-tendency"), description = stringResource(R.string.bud_tendency_hint))
+            SwitchRow(stringResource(R.string.bud_exceeded), form.exceeded, { form.exceeded = it }, Modifier.testTag("bud-exceeded"), description = stringResource(R.string.bud_exceeded_hint))
+        }
+        PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("bud-save"), icon = "act_save")
+        if (onDelete != null) SecondaryButton(stringResource(R.string.bud_delete), onDelete, Modifier.fillMaxWidth().testTag("bud-delete"), icon = "act_delete")
+        Spacer(Modifier.navigationBarsPadding())
+    }
+    fun toggle(list: MutableList<String>, id: String) { if (id in list) list.remove(id) else list.add(id) }
+    when (choosing) {
+        BudgetChoosing.CURRENCY -> SearchSheet(stringResource(R.string.acc_currency), currencies.map { SheetRow(it, it, selected = it == form.currency) },
+            onPick = { form.currency = it; choosing = null }, onDismiss = { choosing = null }, tag = "bud-currencies")
+        BudgetChoosing.CATEGORIES -> SearchSheet(stringResource(R.string.bud_categories), options.categories.filter { it.type == TransactionType.EXPENSE }.map { SheetRow(it.id, it.path, icon = it.icon, selected = it.id in form.categoryIds) },
+            onPick = { toggle(form.categoryIds, it) }, onDismiss = { choosing = null }, tag = "bud-category-list")
+        BudgetChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.bud_accounts), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id in form.accountIds) },
+            onPick = { toggle(form.accountIds, it) }, onDismiss = { choosing = null }, tag = "bud-account-list")
+        BudgetChoosing.TAGS -> SearchSheet(stringResource(R.string.bud_tags), options.tags.map { SheetRow(it.id, it.name, selected = it.id in form.tagIds) },
+            onPick = { toggle(form.tagIds, it) }, onDismiss = { choosing = null }, tag = "bud-tag-list")
+        BudgetChoosing.START -> DueDateDialog(form.start ?: LocalDate.now(), onPick = { form.start = it; choosing = null }, onDismiss = { choosing = null })
+        BudgetChoosing.END -> DueDateDialog(form.end ?: form.start ?: LocalDate.now(), onPick = { form.end = it; choosing = null }, onDismiss = { choosing = null })
+        null -> Unit
+    }
+}
+
+@Composable
+private fun Section(title: Int, content: @Composable () -> Unit) {
+    AppCard(Modifier.fillMaxWidth()) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        content()
+    }
+}
+
+// ---------------------------------------------------------------- goals
+
+/** FR-GOL-002, FR-GOL-003: each goal in its color and icon with saved, target, percentage and date. */
+@Composable
+fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Unit) {
+    val display = LocalDisplay.current
+    ListWithNew("goals", rows, { it.goal.id }, Triple("nav_goals", R.string.gol_empty_title, R.string.gol_empty_body), R.string.gol_new_title, onNew) { row, modifier ->
+        val g = row.goal
+        val color = colorOf(g.color, MaterialTheme.colorScheme.primary)
+        AppCard(modifier.fillMaxWidth().testTag("goal-${g.id}"), onClick = { onOpen(g.id) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(g.icon, color, inkOn(safeHex(g.color)).color, Modifier.size(44.dp))
+                Spacer(Modifier.width(Spacing.m))
+                Column(Modifier.weight(1f)) {
+                    Text(g.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.gol_by, longDate(g.desiredDate)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                row.progress?.let { p ->
+                    Text(if (p.reached) stringResource(R.string.gol_reached) else "${p.percent.setScale(0, RoundingMode.HALF_UP)} %", style = MaterialTheme.typography.titleMedium,
+                        color = if (p.reached) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("goal-percent-${g.id}"))
+                }
+            }
+            row.progress?.let { p ->
+                LinearProgressIndicator({ (p.savedMinor.toFloat() / p.targetMinor.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = color)
+                Text(stringResource(R.string.gol_of, display.money(p.savedMinor, g.currency), display.money(p.targetMinor, g.currency)), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+private enum class GoalChoosing { CURRENCY, DATE, ICON, ACCOUNTS }
+
+/** UI-GOL-001: "What are you saving for?" with name, description, target, already saved, date, color and icon. */
+@Composable
+fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: List<String>, readOnly: Boolean, onSave: () -> Unit, onDelete: (() -> Unit)?) {
+    var choosing by rememberSaveable { mutableStateOf<GoalChoosing?>(null) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-goal"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        Text(stringResource(R.string.gol_question), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        if (readOnly) Text(stringResource(R.string.gol_shared), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("goal-read-only"))
+        AppCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(form.icon, colorOf(form.color, MaterialTheme.colorScheme.primary), inkOn(safeHex(form.color)).color, Modifier.size(56.dp))
+                Spacer(Modifier.width(Spacing.m))
+                SecondaryButton(stringResource(R.string.cat_choose_icon), { if (!readOnly) choosing = GoalChoosing.ICON }, Modifier.weight(1f).testTag("gol-icon"), icon = "act_icon_choice")
+            }
+            AppTextField(form.name, { if (!readOnly) form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("gol-name"))
+            AppTextField(form.description, { if (!readOnly) form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("gol-description"), singleLine = false)
+            AppTextField(form.target, { if (!readOnly) form.target = it }, stringResource(R.string.gol_target), Modifier.fillMaxWidth().testTag("gol-target"), keyboard = KeyboardType.Decimal)
+            SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}", { if (!readOnly) choosing = GoalChoosing.CURRENCY },
+                Modifier.fillMaxWidth().testTag("gol-currency"), icon = "act_currency")
+            if (form.savedEditable) AppTextField(form.saved, { if (!readOnly) form.saved = it }, stringResource(R.string.gol_saved), Modifier.fillMaxWidth().testTag("gol-saved"), keyboard = KeyboardType.Decimal)
+            else Text(stringResource(R.string.gol_saved_linked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("gol-saved-linked"))
+            SecondaryButton("${stringResource(R.string.gol_date)}: ${longDate(form.date.toString())}", { if (!readOnly) choosing = GoalChoosing.DATE }, Modifier.fillMaxWidth().testTag("gol-date"), icon = "act_calendar")
+            SecondaryButton("${stringResource(R.string.gol_accounts)}: ${linkable.filter { it.id in form.accountIds }.joinToString { it.name }.ifEmpty { "–" }}",
+                { if (!readOnly) choosing = GoalChoosing.ACCOUNTS }, Modifier.fillMaxWidth().testTag("gol-accounts"), icon = "acc_type_savings")
+            Text(stringResource(R.string.gol_accounts_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
+            ColorPicker(form.color, { if (!readOnly) form.color = it }, form.name.ifBlank { stringResource(R.string.acc_name) })
+        }
+        if (!readOnly) {
+            PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("gol-save"), icon = "act_save")
+            if (onDelete != null) SecondaryButton(stringResource(R.string.gol_delete), onDelete, Modifier.fillMaxWidth().testTag("gol-delete"), icon = "act_delete")
+        }
+        Spacer(Modifier.navigationBarsPadding())
+    }
+    when (choosing) {
+        GoalChoosing.CURRENCY -> SearchSheet(stringResource(R.string.acc_currency), currencies.map { SheetRow(it, it, selected = it == form.currency) },
+            onPick = { form.currency = it; choosing = null }, onDismiss = { choosing = null }, tag = "gol-currencies")
+        GoalChoosing.DATE -> DueDateDialog(form.date, onPick = { form.date = it; choosing = null }, onDismiss = { choosing = null })
+        GoalChoosing.ICON -> IconPickerSheet(form.icon, onPick = { form.icon = it; choosing = null }, onDismiss = { choosing = null })
+        GoalChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.gol_accounts), linkable.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type), selected = it.id in form.accountIds) },
+            onPick = { id -> if (id in form.accountIds) form.accountIds.remove(id) else form.accountIds.add(id) }, onDismiss = { choosing = null }, tag = "gol-account-list")
+        null -> Unit
+    }
+}
+
+// ---------------------------------------------------------------- routes
+
+@Composable
+fun BudgetsRoute(model: BudgetsViewModel = viewModel()) {
+    val rows by model.rows.collectAsState()
+    val navigator = LocalNavigator.current
+    BudgetsScreen(rows, LocalDate.now(), onOpen = { navigator.open(Route.EditBudget(it)) }, onNew = { navigator.open(Route.EditBudget()) })
+}
+
+@Composable
+fun EditBudgetRoute(budgetId: String?, model: EditBudgetViewModel = viewModel()) {
+    val display = LocalDisplay.current
+    val form = remember(display.format) { BudgetForm(display.format) }
+    LaunchedEffect(budgetId) { model.load(form, budgetId) }
+    val options by model.options.collectAsState()
+    val currencies by model.currencies.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    var confirming by remember { mutableStateOf<BudgetInput?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    EditBudgetScreen(form, options, currencies, onSave = {
+        when (val input = form.input()) {
+            is RuleResult.Rejected -> notice.show(R.string.msg_c_amount_malformed, true)
+            is RuleResult.Ok -> model.check(budgetId, input.value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
+        }
+    }, onDelete = budgetId?.let { { deleting = true } })
+    confirming?.let { input ->
+        ConfirmDialog(stringResource(if (budgetId == null) R.string.bud_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.bud_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; model.save(budgetId, input) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })
+    }
+    if (deleting && budgetId != null) {
+        ConfirmDialog(stringResource(R.string.bud_confirm_delete), stringResource(R.string.bud_confirm_delete_body), stringResource(R.string.bud_delete), stringResource(R.string.action_cancel),
+            onConfirm = { deleting = false; model.delete(budgetId) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { deleting = false }, destructive = true)
+    }
+}
+
+@Composable
+fun GoalsRoute(model: GoalsViewModel = viewModel()) {
+    val rows by model.rows.collectAsState()
+    val navigator = LocalNavigator.current
+    GoalsScreen(rows, onOpen = { navigator.open(Route.EditGoal(it)) }, onNew = { navigator.open(Route.EditGoal()) })
+}
+
+@Composable
+fun EditGoalRoute(goalId: String?, model: EditGoalViewModel = viewModel()) {
+    val display = LocalDisplay.current
+    val form = remember(display.format) { GoalForm(display.format) }
+    LaunchedEffect(goalId) { model.load(form, goalId) }
+    val linkable by model.linkable.collectAsState()
+    val currencies by model.currencies.collectAsState()
+    val readOnly by model.readOnly.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    var confirming by remember { mutableStateOf<GoalInput?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    EditGoalScreen(form, linkable, currencies, readOnly, onSave = {
+        when (val input = form.input()) {
+            is RuleResult.Rejected -> notice.show(R.string.msg_c_amount_malformed, true)
+            is RuleResult.Ok -> model.check(goalId, input.value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
+        }
+    }, onDelete = goalId?.let { { deleting = true } })
+    confirming?.let { input ->
+        ConfirmDialog(stringResource(if (goalId == null) R.string.gol_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.gol_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; model.save(goalId, input) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })
+    }
+    if (deleting && goalId != null) {
+        ConfirmDialog(stringResource(R.string.gol_confirm_delete), stringResource(R.string.gol_confirm_delete_body), stringResource(R.string.gol_delete), stringResource(R.string.action_cancel),
+            onConfirm = { deleting = false; model.delete(goalId) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { deleting = false }, destructive = true)
+    }
+}

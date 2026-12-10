@@ -51,6 +51,10 @@ sealed interface Route : NavKey {
     @Serializable data class DebtDetail(val debtId: String) : Route
     @Serializable data class NewDebt(val kind: String) : Route
     @Serializable data object BorrowChoice : Route
+
+    /** FR-BUD-001 to FR-BUD-005, FR-GOL-001 to FR-GOL-005: the form of a new or existing budget or goal. */
+    @Serializable data class EditBudget(val budgetId: String? = null) : Route
+    @Serializable data class EditGoal(val goalId: String? = null) : Route
 }
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */
