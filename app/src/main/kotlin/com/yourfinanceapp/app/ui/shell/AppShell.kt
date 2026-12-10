@@ -178,7 +178,7 @@ fun AppShell(
                 backStack = backStack,
                 modifier = Modifier.padding(padding),
                 onBack = { replace(Navigation.back(backStack.filterIsInstance<Route>())) },
-                entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+                entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), rememberHiltViewModelNavEntryDecorator()),
                 transitionSpec = { forward(reduce) },
                 popTransitionSpec = { backward(reduce) },
                 predictivePopTransitionSpec = { backward(reduce) },
