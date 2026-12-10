@@ -241,7 +241,7 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit) {
             Text(detail.person, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(stringResource(if (d.kind == DebtKind.LENT.code) R.string.dbt_owes_you else R.string.dbt_you_owe), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Money(d.outstandingMinor, d.currency, style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.dbt_of_total, display.money(d.principalMinor, d.currency)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.dbt_of_total, display.shown(d.principalMinor, d.currency)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             detail.account?.let { Text("${stringResource(R.string.trx_account)}: $it", style = MaterialTheme.typography.bodyMedium) }
             Text(stringResource(R.string.dbt_due, longDate(d.dueDate)), style = MaterialTheme.typography.bodyMedium)
             if (d.status == "active") SecondaryButton(stringResource(R.string.dbt_extend), onExtend, Modifier.fillMaxWidth().testTag("debt-extend"), icon = "act_calendar")

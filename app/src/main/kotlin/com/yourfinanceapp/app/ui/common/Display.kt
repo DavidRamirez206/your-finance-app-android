@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.common
 
+import com.yourfinanceapp.app.ui.components.HIDDEN_AMOUNT
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -21,6 +22,9 @@ data class Display(
 ) {
     /** "1,234.56 USD": two decimals always (D07), the code after the figure. */
     fun money(minor: Long, currency: String): String = "${format.format(minor)} $currency"
+
+    /** [money] inside a sentence, masked while amounts are hidden (BR-SET-002). */
+    fun shown(minor: Long, currency: String): String = if (hideAmounts) HIDDEN_AMOUNT else money(minor, currency)
 
     /** A decimal rounded half away from zero only to show it (ADR-0003), with the user's decimal separator. */
     fun decimal(value: BigDecimal, places: Int = 1): String =

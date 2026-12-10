@@ -88,7 +88,8 @@ fun AmountText(text: String, hidden: Boolean, modifier: Modifier = Modifier, sty
     ) { shown -> Text(shown, style = style, color = color) }
 }
 
-private const val HIDDEN = "••••••"
+const val HIDDEN_AMOUNT = "••••••"
+private const val HIDDEN = HIDDEN_AMOUNT
 
 /** Every change asks to confirm (SRC L60, L114): the question, what happens, and the two answers. */
 @Composable

@@ -120,8 +120,8 @@ fun BudgetsScreen(rows: List<BudgetStatus>?, today: LocalDate, onOpen: (String) 
             }
             LinearProgressIndicator({ (p.spentMinor.toFloat() / p.amountMinor.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = color)
             Row {
-                Text(stringResource(R.string.bud_spent, display.money(p.spentMinor, b.currency)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Text(if (p.exceeded) stringResource(R.string.bud_over, display.money(-p.leftMinor, b.currency)) else stringResource(R.string.bud_left, display.money(p.leftMinor, b.currency)),
+                Text(stringResource(R.string.bud_spent, display.shown(p.spentMinor, b.currency)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(if (p.exceeded) stringResource(R.string.bud_over, display.shown(-p.leftMinor, b.currency)) else stringResource(R.string.bud_left, display.shown(p.leftMinor, b.currency)),
                     style = MaterialTheme.typography.bodySmall, color = if (p.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (s.projection.atRisk && !p.exceeded) Text(stringResource(R.string.bud_at_risk), style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.testTag("budget-risk-${b.id}"))
@@ -218,7 +218,7 @@ fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Uni
             }
             row.progress?.let { p ->
                 LinearProgressIndicator({ (p.savedMinor.toFloat() / p.targetMinor.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = color)
-                Text(stringResource(R.string.gol_of, display.money(p.savedMinor, g.currency), display.money(p.targetMinor, g.currency)), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.gol_of, display.shown(p.savedMinor, g.currency), display.shown(p.targetMinor, g.currency)), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

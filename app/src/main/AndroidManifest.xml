@@ -45,6 +45,17 @@
             </intent-filter>
         </service>
 
+        <!-- Pictures shared as images (FR-XCT-004), lent read-only to the app the user picks. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_paths" />
+        </provider>
+
         <!-- WorkManager is initialized by the application, with the worker factory of the dependency graph. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

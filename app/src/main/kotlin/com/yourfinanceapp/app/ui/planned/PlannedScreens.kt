@@ -228,8 +228,8 @@ fun ConfirmOccurrenceSheet(proposal: ConfirmationProposal, currency: String, onC
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("confirm-occurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_confirm_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 if (installment) {
-                    Fact(R.string.pln_principal, display.money(proposal.principalMinor!!, currency))
-                    Fact(R.string.pln_interest, display.money(proposal.interestMinor ?: 0, currency))
+                    Fact(R.string.pln_principal, display.shown(proposal.principalMinor!!, currency))
+                    Fact(R.string.pln_interest, display.shown(proposal.interestMinor ?: 0, currency))
                     Money(proposal.amountMinor, currency, style = MaterialTheme.typography.headlineSmall)
                 } else {
                     AppTextField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), keyboard = KeyboardType.Decimal,

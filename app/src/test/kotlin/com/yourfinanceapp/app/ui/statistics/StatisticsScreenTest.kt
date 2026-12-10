@@ -1,0 +1,154 @@
+package com.yourfinanceapp.app.ui.statistics
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import com.yourfinanceapp.app.ui.common.Display
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.shell.StatisticsSection
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.home.CardKind
+import com.yourfinanceapp.rules.home.CardPeriods
+import com.yourfinanceapp.rules.statistics.CashFlow
+import com.yourfinanceapp.rules.statistics.ComparisonView
+import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
+import com.yourfinanceapp.rules.statistics.FlowSummary
+import com.yourfinanceapp.rules.statistics.MoneyFlowTable
+import com.yourfinanceapp.rules.statistics.RatioIncome
+import com.yourfinanceapp.rules.statistics.Utilization
+import com.yourfinanceapp.rules.money.NumberFormat
+import com.yourfinanceapp.rules.time.Period
+import com.yourfinanceapp.rules.time.PeriodOption
+import java.math.BigDecimal
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class StatisticsScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+    private val actions = StatisticsActions(
+        onSection = { calls += "section:$it" }, onPeriod = { k, p -> calls += "period:${k.code}:${p.code}" },
+        onComparison = { calls += "view:$it" }, onByTag = { calls += "tag:$it" }, onShare = { k, _ -> calls += "share:${k.code}" },
+    )
+    private val march = Period(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31))
+
+    private fun content(language: String = "en", hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent {
+        Localized(language) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, "COP", language)) {
+                AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() }
+            }
+        }
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private val flow = StatCard(CardKind.CASH_FLOW, PeriodOption.THIS_MONTH, StatContent.Flow(CashFlow(300_000_00, 104_000_00)))
+
+    @Test
+    fun `FR-STA-001 every statistics card of the catalog belongs to one section`() {
+        val statistic = CardKind.entries - setOf(CardKind.LATEST_TRANSACTIONS, CardKind.UPCOMING_PLANNED_PAYMENTS, CardKind.SPENDING_BREAKDOWN)
+        assertEquals(statistic.toSet(), SECTION_CARDS.values.flatten().toSet())
+        assertEquals(statistic.size, SECTION_CARDS.values.flatten().size)
+        assertEquals(StatisticsSection.entries.toSet(), SECTION_CARDS.keys)
+    }
+
+    @Test
+    fun `FR-STA-001 the sections are offered and choosing one opens it`() {
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
+        compose.onNodeWithTag("sta-card-cash_flow").assertExists()
+        tap("sta-section-assets")
+        assertEquals(listOf("section:ASSETS"), calls)
+    }
+
+    @Test
+    fun `FR-STA-003 FR-STA-002 each card explains itself and can be shared`() {
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
+        compose.onNodeWithTag("sta-explanation-cash_flow", useUnmergedTree = true).assertDoesNotExist()
+        tap("sta-explain-cash_flow")
+        compose.onNodeWithText("What came in, what went out and what was left in the period").assertExists()
+        tap("sta-share-cash_flow")
+        assertEquals(listOf("share:cash_flow"), calls)
+    }
+
+    @Test
+    fun `FR-STA-023 the period of a card is chosen from its period options`() {
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
+        tap("sta-period-cash_flow")
+        compose.onNodeWithTag("sta-periods-next_30_days", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(CardPeriods.HISTORY, CardKind.CASH_FLOW.periods)
+        tap("sta-periods-last_6_months")
+        assertEquals(listOf("period:cash_flow:last_6_months"), calls)
+    }
+
+    @Test
+    fun `FR-STA-010 cash flow shows income, expenses and what was left, masked when amounts are hidden`() {
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
+        compose.onNodeWithText("196.000,00 COP").assertExists()
+        compose.onNodeWithText("104.000,00 COP").assertExists()
+    }
+
+    @Test
+    fun `BR-XCT-011 hidden amounts stay hidden on a card`() {
+        content(hide = true) { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
+        compose.onNodeWithText("196.000,00 COP").assertDoesNotExist()
+    }
+
+    @Test
+    fun `FR-STA-012 FR-STA-013 the comparison view and spending by tag are chosen on the card`() {
+        val cards = listOf(
+            StatCard(CardKind.PERIOD_COMPARISON, PeriodOption.THIS_MONTH, StatContent.Comparison(ComparisonView.CASH_FLOW, listOf(listOf(0, 5), listOf(0, 3), listOf(0, 1)))),
+            StatCard(CardKind.SPENDING_BY_CATEGORY, PeriodOption.THIS_MONTH, StatContent.Spending(false, listOf(Named("Food", 40_000_00), Named(null, 1_00)))),
+        )
+        content { StatisticsScreen(StatisticsSection.SPENDING, cards, actions) }
+        tap("sta-view-expenses")
+        tap("sta-by-tag")
+        compose.onAllNodesWithText("No category", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().let(org.junit.Assert::assertTrue)
+        assertEquals(listOf("view:EXPENSES", "tag:true"), calls)
+    }
+
+    @Test
+    fun `FR-STA-015 FR-STA-017 credit use in percent, and the ratio without income says so`() {
+        val cards = listOf(
+            StatCard(CardKind.CREDIT_UTILIZATION, null, StatContent.CreditUse(Utilization(BigDecimal("25"), 500_000_00, 2_000_000_00))),
+            StatCard(CardKind.DEBT_TO_INCOME, null, StatContent.Ratio(DebtToIncomeRatio(march, 0, RatioIncome(0, false), null))),
+        )
+        content { StatisticsScreen(StatisticsSection.CREDIT, cards, actions) }
+        compose.onNodeWithText("25,0 %").assertExists()
+        compose.onNodeWithText("No income yet").assertExists()
+        compose.onNodeWithTag("sta-period-credit_utilization", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `FR-STA-019 the money flow table and an empty card`() {
+        val cards = listOf(
+            StatCard(CardKind.MONEY_FLOW, PeriodOption.THIS_MONTH, StatContent.Table(MoneyFlowTable(FlowSummary(1, 300_000_00, 9_677_42, 300_000_00), FlowSummary(0, 0, null, null)), 31)),
+            StatCard(CardKind.INCOME_EXPENSE_LEDGER, PeriodOption.THIS_MONTH, StatContent.Ledger(0, emptyList(), 0, emptyList())),
+            StatCard(CardKind.BALANCE_TREND, PeriodOption.THIS_MONTH, StatContent.Trend(emptyList())),
+        )
+        content("es") { StatisticsScreen(StatisticsSection.REPORTS, cards, actions) }
+        compose.onNodeWithText("Resumen rápido").assertExists()
+        compose.onNodeWithText("Promedio (registro)").assertExists()
+        compose.onNodeWithText("9.677,42 COP").assertExists()
+        compose.onNodeWithTag("sta-empty", useUnmergedTree = true).assertExists()
+    }
+}

@@ -1,0 +1,379 @@
+package com.yourfinanceapp.app.ui.statistics
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.catalog.natureLabel
+import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.common.Money
+import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.BarChart
+import com.yourfinanceapp.app.ui.components.BarGroup
+import com.yourfinanceapp.app.ui.components.BarRow
+import com.yourfinanceapp.app.ui.components.DonutChart
+import com.yourfinanceapp.app.ui.components.HorizontalBars
+import com.yourfinanceapp.app.ui.components.LegendItem
+import com.yourfinanceapp.app.ui.components.LineChart
+import com.yourfinanceapp.app.ui.components.QuietButton
+import com.yourfinanceapp.app.ui.components.RingGauge
+import com.yourfinanceapp.app.ui.components.SearchSheet
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.app.ui.shell.StatisticsSection
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.home.CardKind
+import com.yourfinanceapp.rules.statistics.Band
+import com.yourfinanceapp.rules.statistics.ComparisonView
+import com.yourfinanceapp.rules.statistics.Gauges
+import com.yourfinanceapp.rules.statistics.Nature
+import com.yourfinanceapp.rules.time.PeriodOption
+import java.math.BigDecimal
+
+/** What the statistics area does when the user acts on it. */
+data class StatisticsActions(
+    val onSection: (StatisticsSection) -> Unit = {},
+    val onPeriod: (CardKind, PeriodOption) -> Unit = { _, _ -> },
+    val onComparison: (ComparisonView) -> Unit = {},
+    val onByTag: (Boolean) -> Unit = {},
+    val onShare: (CardKind, GraphicsLayer) -> Unit = { _, _ -> },
+)
+
+@StringRes
+fun sectionLabel(section: StatisticsSection): Int = when (section) {
+    StatisticsSection.BALANCE -> R.string.menu_balance
+    StatisticsSection.OUTLOOK -> R.string.menu_outlook
+    StatisticsSection.CASH_FLOW -> R.string.menu_cash_flow
+    StatisticsSection.SPENDING -> R.string.menu_spending
+    StatisticsSection.CREDIT -> R.string.menu_credit
+    StatisticsSection.REPORTS -> R.string.menu_reports
+    StatisticsSection.ASSETS -> R.string.menu_assets
+}
+
+private typealias StringRes = androidx.annotation.StringRes
+
+/** FR-STA-003: what each card shows and how to read it. */
+@StringRes
+fun explanation(kind: CardKind): Int = when (kind) {
+    CardKind.BALANCE_TREND -> R.string.sta_explain_balance_trend
+    CardKind.BALANCE_BY_ACCOUNT -> R.string.sta_explain_balance_by_account
+    CardKind.BALANCE_BY_CURRENCY -> R.string.sta_explain_balance_by_currency
+    CardKind.PLANNED_BY_CATEGORY -> R.string.sta_explain_planned_by_category
+    CardKind.PLANNED_TIMELINE -> R.string.sta_explain_planned_timeline
+    CardKind.BALANCE_FORECAST -> R.string.sta_explain_balance_forecast
+    CardKind.CASH_FLOW -> R.string.sta_explain_cash_flow
+    CardKind.CASH_FLOW_TREND -> R.string.sta_explain_cash_flow_trend
+    CardKind.PERIOD_COMPARISON -> R.string.sta_explain_period_comparison
+    CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BREAKDOWN -> R.string.sta_explain_spending_by_category
+    CardKind.SPENDING_BY_NATURE -> R.string.sta_explain_spending_by_nature
+    CardKind.CREDIT_UTILIZATION -> R.string.sta_explain_credit_utilization
+    CardKind.UTILIZATION_BY_CARD -> R.string.sta_explain_utilization_by_card
+    CardKind.DEBT_TO_INCOME -> R.string.sta_explain_debt_to_income
+    CardKind.RECURRING_DEBT_PAYMENTS -> R.string.sta_explain_recurring_debt_payments
+    CardKind.MONEY_FLOW -> R.string.sta_explain_money_flow
+    CardKind.INCOME_EXPENSE_LEDGER -> R.string.sta_explain_income_expense_ledger
+    CardKind.ASSETS -> R.string.sta_explain_assets
+    CardKind.LATEST_TRANSACTIONS, CardKind.UPCOMING_PLANNED_PAYMENTS -> R.string.sta_no_data
+}
+
+private val Income: Color @Composable get() = com.yourfinanceapp.app.ui.theme.LocalAppColors.current.income
+private val Expense: Color @Composable get() = com.yourfinanceapp.app.ui.theme.LocalAppColors.current.expense
+private val ForecastBlue: Color @Composable get() = palette().first()
+
+/** BR-STA-014: the colors of the gauge bands. */
+@Composable
+private fun bandColor(band: Band?): Color = when (band) { Band.GOOD -> Income; Band.MEDIUM -> palette()[3]; Band.LOW -> Expense; null -> MaterialTheme.colorScheme.outline }
+
+@Composable
+private fun palette(): List<Color> = com.yourfinanceapp.app.ui.theme.LocalThemeChoice.current.let { choice ->
+    com.yourfinanceapp.app.ui.theme.Palettes.series(choice.feminine, choice.dark).map { com.yourfinanceapp.app.ui.theme.hex(it) }
+}
+
+/** UI-STA-001: section chips over the cards of the chosen section, each with its period, explanation and share. */
+@Composable
+fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions: StatisticsActions) {
+    Column(Modifier.fillMaxSize().testTag("statistics")) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            StatisticsSection.entries.forEach { s -> AppChip(stringResource(sectionLabel(s)), s == section, { actions.onSection(s) }, Modifier.testTag("sta-section-${s.name.lowercase()}")) }
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            items(cards.orEmpty(), key = { it.kind.code }) { card -> StatCardView(card, actions, Modifier.animateItem()) }
+        }
+    }
+}
+
+@Composable
+private fun StatCardView(card: StatCard, actions: StatisticsActions, modifier: Modifier) {
+    var explaining by rememberSaveable(card.kind) { mutableStateOf(false) }
+    var choosing by rememberSaveable(card.kind) { mutableStateOf(false) }
+    val layer = rememberGraphicsLayer()
+    // BR-XCT-011: the image shows the card as it is displayed, amounts masked when they are hidden.
+    AppCard(modifier.fillMaxWidth().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }.testTag("sta-card-${card.kind.code}")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Labels.card(card.kind)), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            IconButton({ explaining = !explaining }, Modifier.size(40.dp).testTag("sta-explain-${card.kind.code}")) { AppIcon("act_info", stringResource(R.string.sta_explain)) }
+            IconButton({ actions.onShare(card.kind, layer) }, Modifier.size(40.dp).testTag("sta-share-${card.kind.code}")) { AppIcon("act_share", stringResource(R.string.sta_share)) }
+        }
+        AnimatedVisibility(explaining) {
+            Text(stringResource(explanation(card.kind)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("sta-explanation-${card.kind.code}"))
+        }
+        card.period?.let { p ->
+            if (card.kind.periods.options.isNotEmpty()) QuietButton(stringResource(Labels.period(p)), { choosing = true }, Modifier.testTag("sta-period-${card.kind.code}"))
+        }
+        when (val c = card.content) {
+            null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            else -> Content(c, actions)
+        }
+    }
+    if (choosing) SearchSheet(stringResource(R.string.sta_period), card.kind.periods.options.map { SheetRow(it.code, stringResource(Labels.period(it)), selected = it == card.period) },
+        onPick = { code -> choosing = false; PeriodOption.entries.firstOrNull { it.code == code }?.let { actions.onPeriod(card.kind, it) } }, onDismiss = { choosing = false }, tag = "sta-periods")
+}
+
+@Composable
+private fun Empty() = Text(stringResource(R.string.sta_no_data), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("sta-empty"))
+
+private fun percentText(value: BigDecimal?, decimal: (BigDecimal) -> String): String = value?.let { "${decimal(it)} %" } ?: "–"
+
+@Composable
+private fun Content(content: StatContent, actions: StatisticsActions) {
+    val display = LocalDisplay.current
+    val local = display.localCurrency
+    val colors = palette()
+    when (content) {
+        is StatContent.Trend -> if (content.points.size < 2) Empty() else {
+            LineChart(content.points.map { it.valueMinor })
+            Row { Text(longDate(content.points.first().period.end.toString()), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall); Money(content.points.last().valueMinor, local, style = MaterialTheme.typography.titleSmall) }
+        }
+        is StatContent.Amounts -> if (content.rows.isEmpty()) Empty() else
+            HorizontalBars(content.rows.take(8).map { BarRow(it.name ?: stringResource(R.string.trx_uncategorized), it.amountMinor, display.shown(it.amountMinor, local)) })
+        is StatContent.Currencies -> if (content.rows.isEmpty()) Empty() else content.rows.forEach { row ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(row.currency, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Column(horizontalAlignment = Alignment.End) {
+                    Money(row.balanceMinor, row.currency, style = MaterialTheme.typography.bodyMedium)
+                    if (row.currency != local) Money(row.localMinor, local, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        is StatContent.Timeline -> if (content.rows.isEmpty()) Empty() else content.rows.take(10).forEach { row ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(row.name, style = MaterialTheme.typography.bodyMedium)
+                    Text(longDate(row.dueDate.toString()) + if (row.overdue) " · " + stringResource(R.string.sta_overdue) else "", style = MaterialTheme.typography.labelSmall,
+                        color = if (row.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Money(row.amountMinor, local, style = MaterialTheme.typography.bodyMedium)
+                    Money(row.runningMinor, local, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        is StatContent.ForecastBars -> {
+            val f = content.forecast
+            // Initial balance, planned, expected and final: green positive, red negative, blue forecast (UI-STA-001).
+            val values = listOf(f.initialBalanceMinor, -f.plannedExpensesMinor, f.plannedIncomeMinor, -f.expectedExpensesMinor, f.expectedIncomeMinor, f.finalBalanceMinor)
+            BarChart(values.map { BarGroup(listOf(it)) }, listOf(ForecastBlue), Modifier.testTag("sta-forecast-chart"))
+            val labels = listOf(R.string.sta_initial_balance, R.string.sta_planned_expenses, R.string.sta_planned_income, R.string.sta_expected_expenses, R.string.sta_expected_income, R.string.sta_final_balance)
+            labels.zip(values).forEach { (label, v) ->
+                Row { Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(v, local, style = MaterialTheme.typography.bodyMedium, color = if (v < 0) Expense else MaterialTheme.colorScheme.onSurface) }
+            }
+            if (!f.estimateAvailable) Text(stringResource(R.string.sta_no_estimate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        is StatContent.Flow -> {
+            BarChart(listOf(BarGroup(listOf(content.flow.incomeMinor, content.flow.expensesMinor))), listOf(Income, Expense), height = 120.dp)
+            FlowLines(content.flow.incomeMinor, content.flow.expensesMinor, content.flow.netMinor)
+        }
+        is StatContent.FlowTrend -> if (content.points.isEmpty()) Empty() else {
+            BarChart(content.points.map { BarGroup(listOf(it.second.incomeMinor, it.second.expensesMinor)) }, listOf(Income, Expense),
+                line = content.points.map { it.second.netMinor }, lineColor = MaterialTheme.colorScheme.onSurface)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                LegendItem(Income, stringResource(R.string.sta_income)); LegendItem(Expense, stringResource(R.string.sta_expenses)); LegendItem(MaterialTheme.colorScheme.onSurface, stringResource(R.string.sta_net))
+            }
+        }
+        is StatContent.Comparison -> {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                listOf(ComparisonView.CASH_FLOW to R.string.sta_view_cash_flow, ComparisonView.EXPENSES to R.string.sta_expenses, ComparisonView.INCOME to R.string.sta_income).forEach { (view, label) ->
+                    AppChip(stringResource(label), content.view == view, { actions.onComparison(view) }, Modifier.testTag("sta-view-${view.name.lowercase()}"))
+                }
+            }
+            val lineColors = listOf(colors[0], colors[1], colors[2])
+            // The previous periods are drawn first, so the current one is on top.
+            androidx.compose.foundation.layout.Box {
+                content.lines.indices.reversed().forEach { i -> LineChart(content.lines[i].map { it }, color = lineColors[i]) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                listOf(R.string.sta_current, R.string.sta_previous, R.string.sta_last_year).forEachIndexed { i, label -> LegendItem(lineColors[i], stringResource(label)) }
+            }
+            content.lines.firstOrNull()?.lastOrNull()?.let { Money(it, local, style = MaterialTheme.typography.titleSmall) }
+        }
+        is StatContent.Spending -> {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                AppChip(stringResource(R.string.sta_by_category), !content.byTag, { actions.onByTag(false) }, Modifier.testTag("sta-by-category"))
+                AppChip(stringResource(R.string.sta_by_tag), content.byTag, { actions.onByTag(true) }, Modifier.testTag("sta-by-tag"))
+            }
+            if (content.rows.isEmpty()) Empty() else {
+                val top = content.rows.sortedByDescending { it.amountMinor }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DonutChart(top.take(5).map { it.amountMinor } + listOf(top.drop(5).sumOf { it.amountMinor }), colors, size = 120.dp) {
+                        Text(display.shown(top.sumOf { it.amountMinor }, local).substringBefore(' '), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                    }
+                    Spacer(Modifier.width(Spacing.m))
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        top.take(5).forEachIndexed { i, row -> LegendItem(colors[i % colors.size], row.name ?: stringResource(R.string.trx_uncategorized)) }
+                    }
+                }
+                HorizontalBars(top.take(5).mapIndexed { i, it -> BarRow(it.name ?: stringResource(R.string.trx_uncategorized), it.amountMinor, display.shown(it.amountMinor, local), colors[i % colors.size]) })
+            }
+        }
+        is StatContent.Natures -> if (content.rows.values.all { it == 0L }) Empty() else
+            HorizontalBars(Nature.entries.mapNotNull { n -> content.rows[n]?.takeIf { it > 0 }?.let { BarRow(stringResource(natureLabel(n.code)), it, display.shown(it, local)) } })
+        is StatContent.CreditUse -> content.utilization?.let { u ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RingGauge(u.percent.toFloat() / 100f, bandColor(Gauges.credit(u.percent).band)) {
+                    Text(percentText(u.percent, display::decimal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("sta-credit-percent"))
+                }
+                Spacer(Modifier.width(Spacing.l))
+                Column {
+                    Text(stringResource(R.string.sta_debt), style = MaterialTheme.typography.labelMedium); Money(u.debtMinor, local, style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.sta_limit), style = MaterialTheme.typography.labelMedium); Money(u.limitMinor, local, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        } ?: Empty()
+        is StatContent.Cards -> if (content.rows.isEmpty()) Empty() else content.rows.forEach { (name, u) ->
+            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Row { Text(stringResource(R.string.sta_average), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(u.average, display::decimal)) }
+            Row { Text(stringResource(R.string.sta_maximum), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(u.maximum, display::decimal)) }
+        }
+        is StatContent.Ratio -> {
+            val r = content.ratio
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RingGauge((r.percent?.toFloat() ?: 0f) / 100f, bandColor(Gauges.payables(r.percent).band)) {
+                    Text(if (r.noIncome) stringResource(R.string.sta_no_income_yet) else percentText(r.percent, display::decimal), style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(Spacing.s).testTag("sta-ratio"))
+                }
+                Spacer(Modifier.width(Spacing.l))
+                Column {
+                    Text(stringResource(R.string.sta_payments), style = MaterialTheme.typography.labelMedium); Money(r.paymentsMinor, local, style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.sta_income), style = MaterialTheme.typography.labelMedium); Money(r.income.amountMinor, local, style = MaterialTheme.typography.bodyLarge)
+                    Text(longDate(r.period.start.toString()) + " – " + longDate(r.period.end.toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        is StatContent.Table -> {
+            // UI-STA-001: Quick summary | Income | Expenses; Count, Average (day), Average (record), Total.
+            val t = content.table
+            TableRow(stringResource(R.string.sta_quick_summary), stringResource(R.string.sta_income), stringResource(R.string.sta_expenses), header = true)
+            HorizontalDivider()
+            TableRow(stringResource(R.string.sta_count), t.income.count.toString(), t.expenses.count.toString())
+            TableRow(stringResource(R.string.sta_avg_day), t.income.averagePerDayMinor?.let { display.shown(it, local) } ?: "–", t.expenses.averagePerDayMinor?.let { display.shown(it, local) } ?: "–")
+            TableRow(stringResource(R.string.sta_avg_record), t.income.averagePerTransactionMinor?.let { display.shown(it, local) } ?: "–", t.expenses.averagePerTransactionMinor?.let { display.shown(it, local) } ?: "–")
+            TableRow(stringResource(R.string.sta_total), display.shown(t.income.totalMinor, local), display.shown(t.expenses.totalMinor, local))
+        }
+        is StatContent.Ledger -> {
+            LedgerBlock(R.string.sta_income, content.incomeMinor, content.income, Income)
+            HorizontalDivider()
+            LedgerBlock(R.string.sta_expenses, content.expensesMinor, content.expenses, Expense)
+        }
+        is StatContent.Assets -> {
+            val w = content.worth
+            Row { Text(stringResource(R.string.sta_net_worth), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Money(w.netMinor, local, Modifier.testTag("sta-net-worth")) }
+            Row { Text(stringResource(R.string.sta_assets), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(w.assetsMinor, local, style = MaterialTheme.typography.bodyMedium) }
+            Row { Text(stringResource(R.string.sta_liabilities), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(w.liabilitiesMinor, local, style = MaterialTheme.typography.bodyMedium, color = Expense) }
+            if (content.trend.size >= 2) LineChart(content.trend.map { it.valueMinor })
+            if (content.byType.isNotEmpty()) HorizontalBars(content.byType.map { (type, v) -> BarRow(stringResource(Labels.accountType(type)), v, display.shown(v, local)) })
+            Row { Text(stringResource(R.string.sta_liquidity), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(content.liquidity, display::decimal)) }
+        }
+    }
+}
+
+@Composable
+private fun FlowLines(income: Long, expenses: Long, net: Long) {
+    Row { Text(stringResource(R.string.sta_income), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(income, LocalDisplay.current.localCurrency, style = MaterialTheme.typography.bodyMedium, color = Income) }
+    Row { Text(stringResource(R.string.sta_expenses), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(expenses, LocalDisplay.current.localCurrency, style = MaterialTheme.typography.bodyMedium, color = Expense) }
+    Row { Text(stringResource(R.string.sta_net), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold); Money(net, LocalDisplay.current.localCurrency, Modifier.testTag("sta-net")) }
+}
+
+@Composable
+private fun TableRow(label: String, income: String, expenses: String, header: Boolean = false) {
+    val style = if (header) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall
+    Row {
+        Text(label, Modifier.weight(1.1f), style = style, fontWeight = if (header) FontWeight.SemiBold else null)
+        Text(income, Modifier.weight(1f), style = style, textAlign = TextAlign.End)
+        Text(expenses, Modifier.weight(1f), style = style, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun LedgerBlock(title: Int, total: Long, rows: List<Named>, color: Color) {
+    val display = LocalDisplay.current
+    Row { Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall); Money(total, display.localCurrency, style = MaterialTheme.typography.titleSmall, color = color) }
+    rows.take(6).forEach { row ->
+        Row(Modifier.padding(start = Spacing.m)) {
+            Text(row.name ?: stringResource(R.string.trx_uncategorized), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Money(row.amountMinor, display.localCurrency, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- route
+
+@androidx.compose.runtime.Composable
+fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
+    androidx.compose.runtime.LaunchedEffect(section) { model.open(section) }
+    val current by model.section.collectAsState()
+    val cards by model.cards.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val share = stringResource(R.string.sta_share)
+    StatisticsScreen(current, cards, StatisticsActions(
+        onSection = model::open, onPeriod = model::period, onComparison = model::comparison, onByTag = model::byTag,
+        onShare = { _, layer ->
+            scope.launch {
+                val intent = runCatching { com.yourfinanceapp.app.ui.common.ShareImage.intent(context, layer.toImageBitmap().asAndroidBitmap(), share) }.getOrNull()
+                if (intent == null || runCatching { context.startActivity(intent) }.isFailure) notice.show(R.string.msg_c_share_failed, true)
+            }
+        },
+    ))
+}
