@@ -1,0 +1,172 @@
+package com.yourfinanceapp.app.ui.debts
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.yourfinanceapp.app.categories.domain.CategoryUseCases
+import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.Action
+import com.yourfinanceapp.app.core.ActionMessages
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.DebtDueDateChangeEntity
+import com.yourfinanceapp.app.core.db.DebtEntity
+import com.yourfinanceapp.app.core.db.DebtRecordEntity
+import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
+import com.yourfinanceapp.app.debts.domain.DebtInput
+import com.yourfinanceapp.app.debts.domain.DebtListEntry
+import com.yourfinanceapp.app.debts.domain.DebtRecordInput
+import com.yourfinanceapp.app.debts.domain.DebtUseCases
+import com.yourfinanceapp.app.ui.catalog.Outcome
+import com.yourfinanceapp.app.ui.transactions.TransactionOptions
+import com.yourfinanceapp.app.ui.transactions.loadTransactionOptions
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtKind
+import com.yourfinanceapp.rules.debt.DebtStatus
+import com.yourfinanceapp.rules.money.Money
+import com.yourfinanceapp.rules.money.NumberFormat
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+private fun outcome(action: Action, r: RuleResult<*>) = Outcome(ActionMessages.of(action, r), r is RuleResult.Rejected, r is RuleResult.Ok)
+
+/** Parses an amount typed in the user's number format; null when it is not one. */
+fun parseMinor(format: NumberFormat, text: String): Long? = format.parse(text)?.takeIf { it.scale() <= Money.DECIMALS && it.signum() >= 0 }?.let(Money::toMinor)
+
+/** What the debts screen filters by (FR-DBT-005, FR-DBT-006). */
+data class DebtFilters(val query: String = "", val kind: DebtKind? = null, val showAll: Boolean = false)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class DebtsViewModel @Inject constructor(
+    private val db: AppDatabase,
+    private val debts: DebtUseCases,
+    private val names: DefaultCategoryNames,
+    private val categories: CategoryUseCases,
+) : ViewModel() {
+    val filters = MutableStateFlow(DebtFilters())
+
+    /** BR-DBT-008: the 10 most recent active debts, or all of them once "View all" is chosen. */
+    val active: StateFlow<List<DebtListEntry>?> = filters.flatMapLatest { f -> debts.observe(DebtStatus.ACTIVE, f.kind, f.query, recentOnly = !f.showAll) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val closed: StateFlow<List<DebtListEntry>?> = filters.flatMapLatest { f -> debts.observe(DebtStatus.CLOSED, f.kind, f.query) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _options = MutableStateFlow(TransactionOptions())
+    val options: StateFlow<TransactionOptions> = _options.asStateFlow()
+
+    init {
+        viewModelScope.launch { _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions()) }
+    }
+
+    fun checkRecord(input: DebtRecordInput, done: (Outcome?) -> Unit) = viewModelScope.launch {
+        val r = debts.checkRecord(input)
+        done(if (r is RuleResult.Rejected) outcome(Action.DEBT_RECORD_ADDED, r) else null)
+    }
+
+    fun addRecord(input: DebtRecordInput, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.DEBT_RECORD_ADDED, debts.addRecord(input))) }
+}
+
+/** One debt with its records and the history of its due date (FR-DBT-007). */
+data class DebtDetail(val debt: DebtEntity, val person: String, val account: String?, val records: List<DebtRecordEntity>, val dueChanges: List<DebtDueDateChangeEntity>)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class DebtDetailViewModel @Inject constructor(private val db: AppDatabase, private val debts: DebtUseCases) : ViewModel() {
+    private val id = MutableStateFlow<String?>(null)
+    fun watch(debtId: String) { id.value = debtId }
+
+    private val _gone = MutableStateFlow(false)
+    val gone: StateFlow<Boolean> = _gone.asStateFlow()
+
+    val detail: StateFlow<DebtDetail?> = combine(id, db.debts().observeAll()) { debtId, all -> all.firstOrNull { it.id == debtId }.also { if (debtId != null && it == null) _gone.value = true } }
+        .mapLatest { d ->
+            d ?: return@mapLatest null
+            val person = db.counterparties().counterparty(d.counterpartyId)?.let { "${it.firstName} ${it.lastName}".trim() }.orEmpty()
+            DebtDetail(d, person, db.ledger().account(d.accountId)?.name, db.debts().records(d.id), db.debts().dueDateChanges(d.id))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun checkExtend(debtId: String, date: LocalDate, done: (Outcome?) -> Unit) = viewModelScope.launch {
+        val r = debts.checkExtend(debtId, date)
+        done(if (r is RuleResult.Rejected) outcome(Action.DEBT_EXTENDED, r) else null)
+    }
+
+    fun extend(debtId: String, date: LocalDate, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.DEBT_EXTENDED, debts.extend(debtId, date))) }
+}
+
+/** A new debt with a person as the user fills it (FR-DBT-001, FR-DBT-002). */
+class DebtForm(val kind: DebtKind) {
+    var personId by mutableStateOf<String?>(null)
+    var accountId by mutableStateOf<String?>(null)
+    var amount by mutableStateOf("")
+    var currency by mutableStateOf<String?>(null)
+    var accountAmount by mutableStateOf("")
+    var dueDate by mutableStateOf<LocalDate?>(LocalDate.now().plusMonths(1))
+    var note by mutableStateOf("")
+
+    /** BR-DBT-003: a debt in another currency than its account says what moves in the account. */
+    fun needsAccountAmount(options: TransactionOptions): Boolean {
+        val account = options.accounts.firstOrNull { it.id == accountId } ?: return false
+        return currency != null && currency != account.currency
+    }
+
+    fun input(format: NumberFormat, options: TransactionOptions): RuleResult<DebtInput> {
+        val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
+        val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
+        val other = if (needsAccountAmount(options)) parseMinor(format, accountAmount) ?: return RuleResult.rejected("BR-XCT-001", "malformed") else null
+        return RuleResult.ok(DebtInput(kind = kind, counterpartyId = personId, accountId = account.id, amountMinor = minor, currency = currency ?: account.currency,
+            accountAmountMinor = other, dueDate = dueDate, note = note.trim().ifEmpty { null }))
+    }
+}
+
+@HiltViewModel
+class NewDebtViewModel @Inject constructor(
+    private val db: AppDatabase,
+    private val debts: DebtUseCases,
+    private val people: CounterpartyUseCases,
+    private val names: DefaultCategoryNames,
+    private val categories: CategoryUseCases,
+) : ViewModel() {
+    private val _options = MutableStateFlow(TransactionOptions())
+    val options: StateFlow<TransactionOptions> = _options.asStateFlow()
+    val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { list -> list.sortedByDescending { it.isLocal }.map { it.code } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init { reload() }
+
+    private fun reload(then: () -> Unit = {}) = viewModelScope.launch {
+        _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions()); then()
+    }
+
+    fun check(input: DebtInput, done: (Outcome?) -> Unit) = viewModelScope.launch {
+        val r = debts.checkCreate(input)
+        done(if (r is RuleResult.Rejected) outcome(Action.DEBT_CREATED, r) else null)
+    }
+
+    fun create(input: DebtInput, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.DEBT_CREATED, debts.create(input))) }
+
+    fun checkPerson(first: String, last: String): Outcome? = (people.check(first, last) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
+
+    fun createPerson(first: String, last: String, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
+        val r = people.create(first, last)
+        val o = outcome(Action.COUNTERPARTY_CREATED, r)
+        if (r is RuleResult.Ok) reload { done(o, r.value) } else done(o, null)
+    }
+}
+
+/** A repayment or increase being filled for one debt (FR-DBT-004). */
+data class RecordDraft(val debt: DebtEntity, val action: DebtAction = DebtAction.REPAY)

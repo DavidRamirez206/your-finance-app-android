@@ -393,12 +393,13 @@ fun methodLabel(method: PaymentMethod): Int = when (method) {
 
 /** The new transaction wired: check without writing, confirm (SRC L114), save, tell, and go back. */
 @Composable
-fun NewTransactionRoute(accountId: String?, model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
+fun NewTransactionRoute(accountId: String?, type: String? = null, model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
     val options by model.options.collectAsState()
     val display = LocalDisplay.current
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
-    val form = remember(display.format) { TransactionForm(display.format, accountId) }
+    // FR-DBT-003: a borrowing from a loan or a card opens as a transfer from that account.
+    val form = remember(display.format) { TransactionForm(display.format, accountId).also { f -> type?.let { f.choose(TransactionType.fromCode(it)) } } }
     var confirming by remember { mutableStateOf<com.yourfinanceapp.app.transactions.domain.TransactionInput?>(null) }
     var newTag by remember { mutableStateOf<TagDraft?>(null) }
     var newPerson by remember { mutableStateOf<PersonDraft?>(null) }

@@ -21,7 +21,7 @@ sealed interface Route : NavKey {
     @Serializable data object Notifications : Route
 
     /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account. */
-    @Serializable data class NewTransaction(val accountId: String? = null) : Route
+    @Serializable data class NewTransaction(val accountId: String? = null, val type: String? = null) : Route
 
     /** FR-ACC-001: a new account, or the edition of [accountId]. */
     @Serializable data class EditAccount(val accountId: String? = null) : Route
@@ -46,6 +46,11 @@ sealed interface Route : NavKey {
     /** FR-PLN-003 to FR-PLN-008: one planned payment, and its form. */
     @Serializable data class PlannedDetail(val planId: String) : Route
     @Serializable data class EditPlanned(val planId: String? = null) : Route
+
+    /** FR-DBT-001 to FR-DBT-007: one debt, a new one of [kind], and the choice of where a borrowing comes from. */
+    @Serializable data class DebtDetail(val debtId: String) : Route
+    @Serializable data class NewDebt(val kind: String) : Route
+    @Serializable data object BorrowChoice : Route
 }
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */

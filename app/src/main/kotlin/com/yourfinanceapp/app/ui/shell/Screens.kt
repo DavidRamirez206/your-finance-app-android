@@ -17,12 +17,16 @@ fun AppScreen(route: Route) {
         Route.PlannedPayments -> com.yourfinanceapp.app.ui.planned.PlannedListRoute()
         is Route.PlannedDetail -> com.yourfinanceapp.app.ui.planned.PlannedDetailRoute(route.planId)
         is Route.EditPlanned -> com.yourfinanceapp.app.ui.planned.EditPlannedRoute(route.planId)
+        Route.Debts -> com.yourfinanceapp.app.ui.debts.DebtsRoute()
+        is Route.DebtDetail -> com.yourfinanceapp.app.ui.debts.DebtDetailRoute(route.debtId)
+        is Route.NewDebt -> com.yourfinanceapp.app.ui.debts.NewDebtRoute(route.kind)
+        Route.BorrowChoice -> com.yourfinanceapp.app.ui.debts.BorrowChoiceRoute()
         Route.Records -> com.yourfinanceapp.app.ui.transactions.HistoryRoute()
         is Route.AccountHistory -> com.yourfinanceapp.app.ui.transactions.HistoryRoute(route.accountId)
         Route.Accounts -> com.yourfinanceapp.app.ui.accounts.AccountsRoute()
         is Route.AccountDetail -> com.yourfinanceapp.app.ui.accounts.AccountDetailRoute(route.accountId)
         is Route.EditAccount -> com.yourfinanceapp.app.ui.accounts.EditAccountRoute(route.accountId)
-        is Route.NewTransaction -> com.yourfinanceapp.app.ui.transactions.NewTransactionRoute(route.accountId)
+        is Route.NewTransaction -> com.yourfinanceapp.app.ui.transactions.NewTransactionRoute(route.accountId, route.type)
         else -> PlannedScreen(route)
     }
 }

@@ -48,6 +48,9 @@ fun titleOf(route: Route): Int = when (route) {
     Route.Tags -> R.string.set_tags
     Route.People -> R.string.set_people
     is Route.PlannedDetail -> R.string.menu_planned_payments
+    is Route.DebtDetail -> R.string.menu_debts
+    is Route.NewDebt -> if (route.kind == "lent") R.string.dbt_i_lent else R.string.dbt_i_borrowed
+    Route.BorrowChoice -> R.string.dbt_i_borrowed
     is Route.EditPlanned -> if (route.planId == null) R.string.pln_new_title else R.string.pln_edit_title
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.label
 }
@@ -63,5 +66,6 @@ fun iconOf(route: Route): String = when (route) {
     Route.Tags -> "act_tag"
     Route.People -> "nav_profile"
     is Route.PlannedDetail, is Route.EditPlanned -> "nav_planned_payments"
+    is Route.DebtDetail, is Route.NewDebt, Route.BorrowChoice -> "nav_debts"
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.icon
 }

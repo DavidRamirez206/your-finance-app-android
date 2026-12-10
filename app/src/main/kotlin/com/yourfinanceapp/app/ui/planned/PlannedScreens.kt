@@ -239,7 +239,7 @@ fun ConfirmOccurrenceSheet(proposal: ConfirmationProposal, currency: String, onC
                     if (installment) onConfirm(null)
                     else {
                         val value = display.format.parse(amount)
-                        if (value == null || value.scale() > MoneyRules.DECIMALS) notice.show(R.string.msg_c_calc_malformed, true)
+                        if (value == null || value.scale() > MoneyRules.DECIMALS) notice.show(R.string.msg_c_amount_malformed, true)
                         else MoneyRules.toMinor(value).let { minor -> onConfirm(minor.takeIf { it != proposal.amountMinor }) }
                     }
                 }, Modifier.fillMaxWidth().testTag("occurrence-confirm"), icon = "act_check")
