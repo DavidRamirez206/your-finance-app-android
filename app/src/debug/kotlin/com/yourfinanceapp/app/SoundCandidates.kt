@@ -17,34 +17,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.feedback.SoundEvent
 import com.yourfinanceapp.app.ui.theme.Spacing
 
 /** One event of ADR-0034 with what its sound must convey. */
-data class SoundSlot(val folder: String, val title: String, val purpose: String)
+data class SoundSlot(val event: SoundEvent, val title: String, val purpose: String)
 
-/** The events in the order of ADR-0034; their candidates live in assets/sound-candidates/<folder>. */
+/** The events in the order of ADR-0034. */
 val SOUND_SLOTS = listOf(
-    SoundSlot("save", "Save", "Something was created or updated: a short, bright, rising confirmation."),
-    SoundSlot("delete", "Delete", "Something was removed: a soft, falling sound, never alarming."),
-    SoundSlot("error", "Error", "The action could not be done: low and gentle, not a buzzer."),
-    SoundSlot("notice", "Notice", "An alert or reminder arrived: a neutral bell that asks for a look."),
-    SoundSlot("goal_reached", "Goal reached", "A savings goal was completed: a cheerful celebration, up to 2.5 s."),
-    SoundSlot("streak_up", "Streak up", "The streak grew one more day: short, energetic, rising."),
-    SoundSlot("debt_closed", "Debt closed", "A debt was fully paid: relief, a warm resolving tune."),
-    SoundSlot("message_sent", "Message sent", "A chat message left: a light whoosh or pop upward."),
-    SoundSlot("message_received", "Message received", "A chat message arrived in the open chat: a soft drop or bell."),
-    SoundSlot("tap", "Button tap", "Every button press: almost imperceptible, very short."),
+    SoundSlot(SoundEvent.SAVE, "Save", "Something was created or updated."),
+    SoundSlot(SoundEvent.DELETE, "Delete", "Something was removed."),
+    SoundSlot(SoundEvent.ERROR, "Error", "The action could not be done."),
+    SoundSlot(SoundEvent.NOTICE, "Notice", "An alert or reminder arrived."),
+    SoundSlot(SoundEvent.GOAL_REACHED, "Goal reached", "A savings goal was completed: a confetti burst, up to 2.5 s."),
+    SoundSlot(SoundEvent.STREAK_UP, "Streak up", "The streak grew one more day."),
+    SoundSlot(SoundEvent.DEBT_CLOSED, "Debt closed", "A debt was fully paid."),
+    SoundSlot(SoundEvent.MESSAGE_SENT, "Message sent", "A chat message left."),
+    SoundSlot(SoundEvent.MESSAGE_RECEIVED, "Message received", "A chat message arrived in the open chat."),
+    SoundSlot(SoundEvent.TAP, "Button tap", "Every button press."),
 )
 
 /** Plays one candidate from the debug assets; the previous one stops first. */
 class CandidatePlayer(private val context: Context) {
     private var player: MediaPlayer? = null
 
-    fun play(path: String) {
+    fun play(path: String) = start { context.assets.openFd(path) }
+
+    @android.annotation.SuppressLint("DiscouragedApi")
+    fun playApproved(event: SoundEvent) = start {
+        context.resources.openRawResourceFd(context.resources.getIdentifier(event.file, "raw", context.packageName))
+    }
+
+    private fun start(open: () -> android.content.res.AssetFileDescriptor) {
         stop()
         runCatching {
-            context.assets.openFd(path).use { fd ->
+            open().use { fd ->
                 player = MediaPlayer().apply {
                     setAudioAttributes(com.yourfinanceapp.app.ui.feedback.SoundPolicy.ATTRIBUTES)
                     setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
@@ -62,7 +71,10 @@ class CandidatePlayer(private val context: Context) {
     }
 }
 
-/** Under review (ADR-0034): every candidate sound, next to what it is for. */
+/**
+ * ADR-0034: the approved sound of each event (played even in silent mode, to review them) and, for the events
+ * still open, their candidates.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SoundCandidates() {
@@ -71,13 +83,17 @@ fun SoundCandidates() {
     DisposableEffect(Unit) { onDispose { player.stop() } }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         SOUND_SLOTS.forEach { slot ->
-            val files = remember(slot.folder) { context.assets.list("sound-candidates/${slot.folder}").orEmpty().sorted() }
-            AppCard(Modifier.fillMaxWidth().testTag("sound-${slot.folder}")) {
+            val folder = slot.event.name.lowercase()
+            val candidates = remember(folder) { context.assets.list("sound-candidates/$folder").orEmpty().sorted() }
+            @android.annotation.SuppressLint("DiscouragedApi")
+            val approved = remember(slot) { context.resources.getIdentifier(slot.event.file, "raw", context.packageName) != 0 }
+            AppCard(Modifier.fillMaxWidth().testTag("sound-$folder")) {
                 Text(slot.title, style = MaterialTheme.typography.titleMedium)
                 Text(slot.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(Modifier.padding(top = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    files.forEach { file ->
-                        SecondaryButton("Option ${file.substringBefore('-')}", { player.play("sound-candidates/${slot.folder}/$file") })
+                    if (approved) PrimaryButton("Approved", { player.playApproved(slot.event) })
+                    candidates.forEach { file ->
+                        SecondaryButton("Option ${file.substringBefore('-')}", { player.play("sound-candidates/$folder/$file") })
                     }
                 }
             }

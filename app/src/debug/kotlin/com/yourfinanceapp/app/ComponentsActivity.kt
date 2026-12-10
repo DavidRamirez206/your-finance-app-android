@@ -121,7 +121,7 @@ fun ComponentsPage() {
                     if (feminine && choice.dark) IconColorsChoice(iconColors) { iconColors = it }
                 }
                 item {
-                    SectionTitle("Sounds: candidates")
+                    SectionTitle("Sounds")
                     SoundCandidates()
                 }
                 item { Palette() }
