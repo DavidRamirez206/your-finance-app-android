@@ -182,6 +182,6 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
         detail,
         onEdit = { navigator.open(Route.EditAccount(accountId)) },
         onNewTransaction = { navigator.open(Route.NewTransaction(accountId)) },
-        onShowMore = { navigator.open(Route.Records) },
+        onShowMore = { navigator.open(Route.AccountHistory(accountId)) },
     )
 }

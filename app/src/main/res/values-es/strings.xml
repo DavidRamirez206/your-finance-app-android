@@ -668,4 +668,27 @@
     <string name="acc_confirm_body">Puedes editarla después</string>
     <string name="acc_confirm_delete">¿Borrar esta cuenta?</string>
     <string name="acc_confirm_delete_body">Solo se borra una cuenta sin movimientos</string>
+    <string name="history_empty_title">Sin movimientos</string>
+    <string name="history_empty_body">Nada coincide con estos filtros</string>
+    <string name="history_options">Opciones</string>
+    <string name="history_running_balance">Mostrar saldo acumulado</string>
+    <string name="history_planned">Mostrar pagos planificados</string>
+    <string name="history_planned_label">Pago planificado</string>
+    <string name="history_accounts">Cuentas</string>
+    <string name="history_all">Todas</string>
+    <string name="history_other_filter">Otro filtro</string>
+    <string name="history_kind_none">Ninguno</string>
+    <string name="history_kind_no_transfers">Sin transferencias</string>
+    <string name="history_kind_planned">De pagos planificados</string>
+    <string name="history_previous">Periodo anterior</string>
+    <string name="history_next">Periodo siguiente</string>
+    <string name="history_from">Desde</string>
+    <string name="history_to">Hasta</string>
+    <string name="history_date">Fecha</string>
+    <string name="history_delete">Borrar movimiento</string>
+    <string name="history_delete_title">¿Borrar este movimiento?</string>
+    <string name="history_delete_body">Se revierte su efecto en los saldos</string>
+    <string name="history_edit_title">Editar movimiento</string>
+    <string name="history_edit_confirm">¿Guardar los cambios?</string>
+    <string name="history_edit_confirm_body">Solo cambian la nota, la categoría y las etiquetas</string>
 </resources>

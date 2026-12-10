@@ -669,4 +669,27 @@
     <string name="acc_confirm_body">You can edit it later</string>
     <string name="acc_confirm_delete">Delete this account?</string>
     <string name="acc_confirm_delete_body">Only an account without transactions can be deleted</string>
+    <string name="history_empty_title">No transactions</string>
+    <string name="history_empty_body">Nothing matches these filters</string>
+    <string name="history_options">Options</string>
+    <string name="history_running_balance">Show running balance</string>
+    <string name="history_planned">Show planned payments</string>
+    <string name="history_planned_label">Planned payment</string>
+    <string name="history_accounts">Accounts</string>
+    <string name="history_all">All</string>
+    <string name="history_other_filter">Other filter</string>
+    <string name="history_kind_none">None</string>
+    <string name="history_kind_no_transfers">No transfers</string>
+    <string name="history_kind_planned">From planned payments</string>
+    <string name="history_previous">Previous period</string>
+    <string name="history_next">Next period</string>
+    <string name="history_from">From</string>
+    <string name="history_to">To</string>
+    <string name="history_date">Date</string>
+    <string name="history_delete">Delete transaction</string>
+    <string name="history_delete_title">Delete this transaction?</string>
+    <string name="history_delete_body">Its effect on the balances is reverted</string>
+    <string name="history_edit_title">Edit transaction</string>
+    <string name="history_edit_confirm">Save the changes?</string>
+    <string name="history_edit_confirm_body">Only the note, category and tags change</string>
 </resources>

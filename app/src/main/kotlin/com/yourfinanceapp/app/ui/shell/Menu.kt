@@ -42,6 +42,7 @@ fun titleOf(route: Route): Int = when (route) {
     is Route.NewTransaction -> R.string.trx_new_title
     is Route.EditAccount -> if (route.accountId == null) R.string.acc_new_title else R.string.acc_edit_title
     is Route.AccountDetail -> R.string.acc_detail_title
+    is Route.AccountHistory -> R.string.menu_records
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.label
 }
 
@@ -51,5 +52,6 @@ fun iconOf(route: Route): String = when (route) {
     Route.Notifications -> "nav_notifications"
     is Route.NewTransaction -> "nav_records"
     is Route.EditAccount, is Route.AccountDetail -> "nav_accounts"
+    is Route.AccountHistory -> "nav_records"
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.icon
 }

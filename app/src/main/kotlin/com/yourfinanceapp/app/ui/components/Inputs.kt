@@ -93,13 +93,15 @@ private const val HIDDEN = "••••••"
 /** Every change asks to confirm (SRC L60, L114): the question, what happens, and the two answers. */
 @Composable
 fun ConfirmDialog(title: String, body: String, confirm: String, dismiss: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false) {
+    // The dialog opens in a window of its own: its texts keep the app's language.
+    val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
     AlertDialog(
         onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
+        title = { keep { Text(title, style = MaterialTheme.typography.titleLarge) } },
+        text = { keep { Text(body, style = MaterialTheme.typography.bodyMedium) } },
         confirmButton = {
-            if (destructive) SecondaryButton(confirm, onConfirm) else PrimaryButton(confirm, onConfirm)
+            keep { if (destructive) SecondaryButton(confirm, onConfirm, Modifier.testTag("confirm-yes")) else PrimaryButton(confirm, onConfirm, Modifier.testTag("confirm-yes")) }
         },
-        dismissButton = { QuietButton(dismiss, onDismiss) },
+        dismissButton = { keep { QuietButton(dismiss, onDismiss, Modifier.testTag("confirm-no")) } },
     )
 }
