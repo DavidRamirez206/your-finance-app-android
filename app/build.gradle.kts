@@ -95,6 +95,16 @@ android {
             // The release key comes from keystore.properties of the developer's machine, never the repository.
             releaseSigning?.let { signingConfig = it }
         }
+        // The debug build without the debugger: Compose runs at the speed a phone gets in production, to judge
+        // animations and transitions (phase 6). Same backend, components page and signing key as debug.
+        create("preview") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            enableUnitTestCoverage = false
+            enableAndroidTestCoverage = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug")
+        }
         // The release build as R8 makes it, signed with the debug key so the smoke test can run on a phone
         // (./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified). Its backend is the debug one.
         create("minified") {
@@ -126,6 +136,11 @@ android {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
         getByName("androidTest").java.srcDir("src/androidTest/kotlin")
         getByName("debug").java.srcDir("src/debug/kotlin")
+        getByName("preview") {
+            java.srcDir("src/debug/kotlin")
+            res.srcDir("src/debug/res")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
+        }
     }
 
     testOptions {

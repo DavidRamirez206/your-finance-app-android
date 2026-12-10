@@ -191,6 +191,17 @@ plain HTTP and cannot change the address at run time.
 Every change is checked with the `rules` library and written, in one local transaction, together with
 the command that uploads it. Nothing reads the network to show data.
 
+## Components page and the preview build
+
+The debug build adds a launcher entry, "Components", with every piece of the design system in both themes,
+light, dark and automatic mode, the contrast report and every icon. A debuggable build runs Compose several
+times slower than a phone does in production, so animations and theme changes stutter there. To judge them,
+install the `preview` build: the same code, backend and components page as debug, without the debugger.
+
+```bash
+./gradlew :app:installPreview
+```
+
 ## Release build and R8
 
 The release build is shrunk and obfuscated by R8 (`app/proguard-rules.pro`: SQLCipher, kotlinx.serialization,
