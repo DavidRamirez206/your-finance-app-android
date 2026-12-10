@@ -51,6 +51,7 @@ interface LedgerDao {
 
     @Query("select * from category where id = :id") suspend fun category(id: String): CategoryEntity?
     @Query("select * from category") suspend fun categories(): List<CategoryEntity>
+    @Query("select * from category") fun observeCategories(): Flow<List<CategoryEntity>>
     @Query("update category set visible = :visible where id = :id") suspend fun setCategoryVisible(id: String, visible: Boolean)
     @Query("update category set visible = 0 where parentId = :parentId") suspend fun hideSubcategories(parentId: String)
     @Query("select count(*) from category where parentId = :id") suspend fun subcategoryCount(id: String): Long

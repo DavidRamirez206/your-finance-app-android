@@ -8,6 +8,12 @@ import com.yourfinanceapp.app.ui.home.HomeRoute
 fun AppScreen(route: Route) {
     when (route) {
         Route.Home -> HomeRoute()
+        Route.Settings -> com.yourfinanceapp.app.ui.settings.SettingsRoute()
+        Route.Categories -> com.yourfinanceapp.app.ui.catalog.CategoriesRoute()
+        is Route.CategoryDetail -> com.yourfinanceapp.app.ui.catalog.CategoryDetailRoute(route.categoryId)
+        is Route.EditCategory -> com.yourfinanceapp.app.ui.catalog.EditCategoryRoute(route.categoryId, route.parentId, route.type)
+        Route.Tags -> com.yourfinanceapp.app.ui.catalog.TagsRoute()
+        Route.People -> com.yourfinanceapp.app.ui.catalog.PeopleRoute()
         Route.Records -> com.yourfinanceapp.app.ui.transactions.HistoryRoute()
         is Route.AccountHistory -> com.yourfinanceapp.app.ui.transactions.HistoryRoute(route.accountId)
         Route.Accounts -> com.yourfinanceapp.app.ui.accounts.AccountsRoute()

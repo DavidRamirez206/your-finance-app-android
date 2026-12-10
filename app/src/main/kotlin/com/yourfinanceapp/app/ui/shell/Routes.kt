@@ -31,6 +31,17 @@ sealed interface Route : NavKey {
 
     /** BR-TRX-016: the history opened from an account detail, filtered by that account until it returns. */
     @Serializable data class AccountHistory(val accountId: String) : Route
+
+    /** FR-CAT-002 to FR-CAT-006: the categories, one category, and its form. */
+    @Serializable data object Categories : Route
+    @Serializable data class CategoryDetail(val categoryId: String) : Route
+    @Serializable data class EditCategory(val categoryId: String? = null, val parentId: String? = null, val type: String? = null) : Route
+
+    /** FR-TAG-001 to FR-TAG-004. */
+    @Serializable data object Tags : Route
+
+    /** FR-CPT-001 to FR-CPT-004. */
+    @Serializable data object People : Route
 }
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */
