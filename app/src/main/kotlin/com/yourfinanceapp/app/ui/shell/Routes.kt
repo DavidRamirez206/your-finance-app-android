@@ -20,6 +20,9 @@ sealed interface Route : NavKey {
     @Serializable data object Settings : Route
     @Serializable data object Notifications : Route
 
+    /** BR-XCT-005: the changes still to upload, a stopped one to send again or give up. */
+    @Serializable data object PendingChanges : Route
+
     /** FR-NOT-003: the switches and reminder times of the notifications. */
     @Serializable data object NotificationSettings : Route
 

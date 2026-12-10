@@ -55,36 +55,37 @@ class CounterpartyUseCases(
         db.counterparties().observeQuery(SearchSql.query("select * from counterparty", query, listOf(SearchSql.like("firstNameKey"), SearchSql.like("lastNameKey"))))
             .map { found ->
                 val byId = found.associateBy { it.id }
-                Counterparties.sorted(found.filter { it.kind == "person" }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
+                Counterparties.sorted(found.filter { it.kind == "person" && it.saved }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
             }
 
     /** DEC-172: the banks the user borrowed from, by name. */
-    fun observeBanks(): Flow<List<CounterpartyEntity>> = db.counterparties().observeAll().map { all -> all.filter { it.kind == "bank" }.sortedBy { it.firstNameKey } }
+    fun observeBanks(): Flow<List<CounterpartyEntity>> = db.counterparties().observeAll().map { all -> all.filter { it.kind == "bank" && it.saved }.sortedBy { it.firstNameKey } }
 
     /** DEC-172: a bank is saved like a person, with its name only; works offline. */
-    suspend fun createBank(name: String?, id: String = UUID.randomUUID().toString()): RuleResult<String> = safely("counterparties.createBank") {
+    suspend fun createBank(name: String?, id: String = UUID.randomUUID().toString(), saved: Boolean = true): RuleResult<String> = safely("counterparties.createBank") {
         val names = when (val checked = Counterparties.checkBankName(name)) {
             is RuleResult.Rejected -> return@safely checked
             is RuleResult.Ok -> checked.value
         }
         val time = clock.now()
         db.withTransaction {
-            db.counterparties().upsert(CounterpartyEntity(id, names.firstName, "", kind = "bank"))
-            outbox.enqueue("CreateCounterparty", id, buildJsonObject { put("id", id); put("firstName", names.firstName); put("kind", "bank") }, time)
+            db.counterparties().upsert(CounterpartyEntity(id, names.firstName, "", kind = "bank", saved = saved))
+            outbox.enqueue("CreateCounterparty", id, buildJsonObject { put("id", id); put("firstName", names.firstName); put("kind", "bank"); put("saved", saved) }, time)
         }
         RuleResult.ok(id)
     }
 
     /** FR-CPT-001: works offline; a username is linked afterwards with [link]. */
-    suspend fun create(firstName: String?, lastName: String?, id: String = UUID.randomUUID().toString()): RuleResult<String> = safely("counterparties.create") {
+    /** DEC-182: [saved] false keeps it out of the lists; it is used only by what the user is recording. */
+    suspend fun create(firstName: String?, lastName: String?, id: String = UUID.randomUUID().toString(), saved: Boolean = true): RuleResult<String> = safely("counterparties.create") {
         val names = when (val checked = check(firstName, lastName)) {
             is RuleResult.Rejected -> return@safely checked
             is RuleResult.Ok -> checked.value
         }
         val time = clock.now()
         db.withTransaction {
-            db.counterparties().upsert(CounterpartyEntity(id, names.firstName, names.lastName))
-            outbox.enqueue("CreateCounterparty", id, payload(id, names), time)
+            db.counterparties().upsert(CounterpartyEntity(id, names.firstName, names.lastName, saved = saved))
+            outbox.enqueue("CreateCounterparty", id, payload(id, names, saved), time)
         }
         RuleResult.ok(id)
     }
@@ -159,9 +160,10 @@ class CounterpartyUseCases(
         }
     }
 
-    private fun payload(id: String, names: CounterpartyNames) = buildJsonObject {
+    private fun payload(id: String, names: CounterpartyNames, saved: Boolean = true) = buildJsonObject {
         put("id", id)
         put("firstName", names.firstName)
         put("lastName", names.lastName)
+        if (!saved) put("saved", false)
     }
 }

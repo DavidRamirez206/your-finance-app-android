@@ -43,6 +43,7 @@ val OTHER = listOf(
     SettingsOption("act_lock", R.string.set_security, R.string.set_security_hint, Route.SecuritySettings, "settings-security"),
     SettingsOption("nav_settings", R.string.set_advanced, R.string.set_advanced_hint, Route.AdvancedSettings, "settings-advanced"),
     SettingsOption("act_hide", R.string.set_privacy, R.string.set_privacy_hint, Route.Privacy, "settings-privacy"),
+    SettingsOption("act_sync", R.string.pending_title, R.string.pending_hint, Route.PendingChanges, "settings-pending"),
     SettingsOption("act_info", R.string.set_about, R.string.set_about_hint, Route.About, "settings-about"),
 )
 

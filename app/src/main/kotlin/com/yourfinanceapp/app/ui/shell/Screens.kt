@@ -23,6 +23,7 @@ fun AppScreen(route: Route) {
         Route.BorrowChoice -> com.yourfinanceapp.app.ui.debts.BorrowChoiceRoute()
         is Route.EditTransaction -> com.yourfinanceapp.app.ui.transactions.NewTransactionRoute(null, editId = route.transactionId)
         Route.NewBankLoan -> com.yourfinanceapp.app.ui.debts.NewBankLoanRoute()
+        Route.PendingChanges -> com.yourfinanceapp.app.ui.sync.PendingChangesRoute()
         Route.Notifications -> com.yourfinanceapp.app.ui.notifications.NotificationsRoute()
         Route.NotificationSettings -> com.yourfinanceapp.app.ui.notifications.NotificationSettingsRoute()
         Route.SecuritySettings -> com.yourfinanceapp.app.ui.settings.SecuritySettingsRoute()

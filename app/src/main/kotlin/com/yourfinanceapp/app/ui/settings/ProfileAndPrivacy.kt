@@ -272,8 +272,11 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
     }
     if (signingOut) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.set_sign_out_body), stringResource(R.string.set_sign_out), stringResource(R.string.action_cancel),
         onConfirm = { signingOut = false; model.signOut(false) { r -> if (r is SignOutResult.ConfirmLoss) losing = true else notice.show(ActionMessages.of(r), false) } }, onDismiss = { signingOut = false })
-    if (losing) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.msg_aut_sign_out_loses), stringResource(R.string.set_sign_out), stringResource(R.string.action_cancel),
-        onConfirm = { losing = false; model.signOut(true) { r -> notice.show(ActionMessages.of(r), false) } }, onDismiss = { losing = false }, destructive = true)
+    // BR-XCT-005: with changes still to upload, the user can look at them before losing them.
+    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
+    if (losing) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.msg_aut_sign_out_loses), stringResource(R.string.set_sign_out), stringResource(R.string.pending_title),
+        onConfirm = { losing = false; model.signOut(true) { r -> notice.show(ActionMessages.of(r), false) } },
+        onDismiss = { losing = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.PendingChanges) }, destructive = true)
 }
 
 @Composable

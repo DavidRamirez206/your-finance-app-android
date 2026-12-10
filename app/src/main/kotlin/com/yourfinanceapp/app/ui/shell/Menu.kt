@@ -54,6 +54,7 @@ fun titleOf(route: Route): Int = when (route) {
     Route.BorrowChoice -> R.string.dbt_i_borrowed
     Route.NewBankLoan -> R.string.dbt_bank_loan_title
     Route.NotificationSettings -> R.string.not_settings_title
+    Route.PendingChanges -> R.string.pending_title
     is Route.EditTransaction -> R.string.trx_edit_title
     Route.SecuritySettings -> R.string.set_security
     Route.AdvancedSettings -> R.string.set_advanced
@@ -81,6 +82,7 @@ fun iconOf(route: Route): String = when (route) {
     is Route.EditBudget -> "nav_budgets"
     is Route.EditGoal -> "nav_goals"
     Route.NotificationSettings -> "nav_notifications"
+    Route.PendingChanges -> "act_sync"
     is Route.EditTransaction -> "nav_records"
     Route.SecuritySettings, Route.AdvancedSettings, Route.About, Route.Privacy -> "nav_settings"
     Route.Profile -> "nav_profile"

@@ -98,8 +98,8 @@ class NewTransactionViewModel @Inject constructor(
     fun checkPerson(first: String, last: String): SaveResult? =
         (people.check(first, last) as? RuleResult.Rejected)?.let { SaveResult(ActionMessages.of(Action.COUNTERPARTY_CREATED, it), true, false) }
 
-    fun createPerson(first: String, last: String, done: (SaveResult, String?) -> Unit) = viewModelScope.launch {
-        val r = people.create(first, last)
+    fun createPerson(first: String, last: String, saved: Boolean = true, done: (SaveResult, String?) -> Unit) = viewModelScope.launch {
+        val r = people.create(first, last, saved = saved)
         val result = SaveResult(ActionMessages.of(Action.COUNTERPARTY_CREATED, r), r is RuleResult.Rejected, r is RuleResult.Ok)
         if (r is RuleResult.Ok) reload { done(result, r.value) } else done(result, null)
     }

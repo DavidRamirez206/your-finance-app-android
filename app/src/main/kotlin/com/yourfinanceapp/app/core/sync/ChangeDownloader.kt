@@ -156,7 +156,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         ),
                     )
                     "counterparty" -> db.counterparties().upsert(
-                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version, kind = row.text("kind") ?: "person"),
+                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version, kind = row.text("kind") ?: "person", saved = row.text("saved") != "false"),
                     )
                     "debt" -> {
                         val id = row.text("id")!!

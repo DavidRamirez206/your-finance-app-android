@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -134,4 +135,27 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modi
         }
         androidx.compose.material3.Switch(checked, null)
     }
+}
+
+/**
+ * DEC-182: a person or bank created while recording: save it for next times, use it only this time, or go
+ * back. Nothing is saved for later without the user saying so.
+ */
+@Composable
+fun SaveContactDialog(title: String, body: String, onSave: () -> Unit, onOnlyOnce: () -> Unit, onCancel: () -> Unit) {
+    val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCancel, modifier = Modifier.testTag("save-contact"),
+        title = { keep { Text(title) } },
+        text = { keep { Text(body) } },
+        confirmButton = {
+            keep {
+                Column(horizontalAlignment = Alignment.End) {
+                    PrimaryButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.contact_save), onSave, Modifier.testTag("contact-save"))
+                    SecondaryButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.contact_only_once), onOnlyOnce, Modifier.testTag("contact-once"))
+                    QuietButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.action_cancel), onCancel, Modifier.testTag("contact-cancel"))
+                }
+            }
+        },
+    )
 }

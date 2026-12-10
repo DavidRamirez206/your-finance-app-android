@@ -507,8 +507,9 @@ fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
             onConfirm = { confirming = null; model.create(input) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })
     }
     newPerson?.let { d ->
-        ConfirmDialog(stringResource(R.string.cpt_confirm_new), stringResource(R.string.cpt_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { newPerson = null; model.createPerson(d.first, d.last) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }, onDismiss = { newPerson = null })
+        fun create(saved: Boolean) { newPerson = null; model.createPerson(d.first, d.last, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }
+        com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.contact_save_title, "${d.first} ${d.last}"), stringResource(R.string.contact_save_body),
+            onSave = { create(true) }, onOnlyOnce = { create(false) }, onCancel = { newPerson = null })
     }
 }
 
@@ -549,8 +550,9 @@ fun NewBankLoanRoute(model: NewDebtViewModel = viewModel()) {
         }
     }, onCreateBank = { name -> val refused = model.checkBank(name); if (refused != null) notice.show(refused.text, true) else savingBank = name })
     savingBank?.let { name ->
-        ConfirmDialog(stringResource(R.string.dbt_bank_confirm, name), stringResource(R.string.dbt_bank_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { savingBank = null; model.createBank(name) { r, id -> notice.show(r.text, r.error); if (id != null) form.bankId = id } }, onDismiss = { savingBank = null })
+        fun create(saved: Boolean) { savingBank = null; model.createBank(name, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.bankId = id } }
+        com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.dbt_bank_confirm, name), stringResource(R.string.contact_save_body),
+            onSave = { create(true) }, onOnlyOnce = { create(false) }, onCancel = { savingBank = null })
     }
     confirming?.let { input ->
         ConfirmDialog(stringResource(R.string.dbt_bank_loan_confirm), stringResource(R.string.dbt_bank_loan_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),

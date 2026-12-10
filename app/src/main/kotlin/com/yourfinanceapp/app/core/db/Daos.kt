@@ -168,6 +168,7 @@ interface OutboxDao {
     /** The oldest command: the only one that may be uploaded (BR-XCT-005). */
     @Query("select * from outbox order by position limit 1") suspend fun head(): OutboxEntity?
     @Query("select * from outbox order by position") suspend fun all(): List<OutboxEntity>
+    @Query("select * from outbox order by position") fun observeAll(): Flow<List<OutboxEntity>>
     @Query("select * from outbox where position = :position") suspend fun byPosition(position: Long): OutboxEntity?
     @Query("delete from outbox where position = :position") suspend fun delete(position: Long)
     @Query("select count(*) from outbox where entityId = :entityId") suspend fun pendingFor(entityId: String): Int

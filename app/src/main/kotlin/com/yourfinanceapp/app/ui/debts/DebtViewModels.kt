@@ -169,15 +169,15 @@ class NewDebtViewModel @Inject constructor(
 
     fun checkBank(name: String): Outcome? = (com.yourfinanceapp.rules.counterparty.Counterparties.checkBankName(name) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
 
-    fun createBank(name: String, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
-        val r = people.createBank(name)
+    fun createBank(name: String, saved: Boolean = true, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
+        val r = people.createBank(name, saved = saved)
         done(outcome(Action.COUNTERPARTY_CREATED, r), (r as? RuleResult.Ok)?.value)
     }
 
     fun checkPerson(first: String, last: String): Outcome? = (people.check(first, last) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
 
-    fun createPerson(first: String, last: String, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
-        val r = people.create(first, last)
+    fun createPerson(first: String, last: String, saved: Boolean = true, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
+        val r = people.create(first, last, saved = saved)
         val o = outcome(Action.COUNTERPARTY_CREATED, r)
         if (r is RuleResult.Ok) reload { done(o, r.value) } else done(o, null)
     }

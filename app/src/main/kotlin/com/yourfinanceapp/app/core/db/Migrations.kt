@@ -41,6 +41,8 @@ object Migrations {
         ),
         // DEC-173: a credit card's cash advance rate.
         migration(26, 27, "ALTER TABLE `account` ADD COLUMN `cashAdvanceRate` TEXT"),
+        // DEC-182: people and banks used only once.
+        migration(27, 28, "ALTER TABLE `counterparty` ADD COLUMN `saved` INTEGER NOT NULL DEFAULT 1"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

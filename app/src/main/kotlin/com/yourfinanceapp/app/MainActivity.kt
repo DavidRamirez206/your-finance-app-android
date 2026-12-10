@@ -29,6 +29,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -100,6 +102,12 @@ class MainActivity : FragmentActivity() {
             }
         }.collectAsState(Triple(PreferencesEntity(), null, 0))
         val (prefs, profile, unread) = data
+        // A sign-out shows the entry from its first step, never the step it was left on (such as "Preparing").
+        var hadProfile by remember { mutableStateOf(false) }
+        LaunchedEffect(profile == null) {
+            if (profile != null) hadProfile = true
+            else if (hadProfile) { hadProfile = false; entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn) }
+        }
         val local by remember(db) { db.currencies().observeOwned() }.collectAsState(emptyList())
         val display = Display(
             format = runCatching { NumberFormat.fromCode(prefs.numberFormat) }.getOrDefault(NumberFormat.COMMA_DOT),

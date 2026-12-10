@@ -184,7 +184,7 @@ class EditAccountViewModel @Inject constructor(private val db: AppDatabase, priv
 @Composable
 fun EditAccountScreen(
     form: AccountForm, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity>, onSave: () -> Unit, onDelete: (() -> Unit)?,
-    onAddCurrency: (String, (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
+    onAddCurrency: (String, (Boolean) -> Unit) -> (() -> Unit) = { _, done -> done(false); {} },
 ) {
     var choosingCurrency by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -281,10 +281,12 @@ fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel
         },
         onDelete = if (editing) ({ deleting = true }) else null,
         onAddCurrency = { code, done ->
-            picker.add(code) { change ->
+            val job = picker.add(code) { change ->
                 notice.show(ActionMessages.of(Action.CURRENCY_ADDED, change), change != com.yourfinanceapp.app.currencies.domain.CurrencyChange.Done)
                 done(change == com.yourfinanceapp.app.currencies.domain.CurrencyChange.Done)
             }
+            val cancel: () -> Unit = { job.cancel() }
+            cancel
         },
     )
     confirming?.let { input ->

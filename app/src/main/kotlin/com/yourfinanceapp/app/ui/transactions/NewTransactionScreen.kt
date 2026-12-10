@@ -447,9 +447,9 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
             onDismiss = { newTag = null })
     }
     newPerson?.let { d ->
-        ConfirmDialog(stringResource(R.string.cpt_confirm_new), stringResource(R.string.cpt_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { newPerson = null; model.createPerson(d.first, d.last) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } },
-            onDismiss = { newPerson = null })
+        fun create(saved: Boolean) { newPerson = null; model.createPerson(d.first, d.last, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }
+        com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.contact_save_title, "${d.first} ${d.last}"), stringResource(R.string.contact_save_body),
+            onSave = { create(true) }, onOnlyOnce = { create(false) }, onCancel = { newPerson = null })
     }
     confirming?.let { input ->
         ConfirmDialog(

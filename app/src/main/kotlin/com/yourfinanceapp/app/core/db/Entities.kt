@@ -72,6 +72,8 @@ data class CounterpartyEntity(
     val lastNameKey: String = "",
     /** person or bank (DEC-172); a bank has only [firstName], its name. */
     val kind: String = "person",
+    /** DEC-182: false for one used only while recording, kept out of the lists. */
+    val saved: Boolean = true,
 )
 
 /**
