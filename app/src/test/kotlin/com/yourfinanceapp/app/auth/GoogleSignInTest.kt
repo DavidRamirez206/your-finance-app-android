@@ -84,7 +84,7 @@ class GoogleSignInTest : DatabaseTest() {
     fun `FR-AUT-015 cancelling or a missing configuration signs nobody in and calls nothing`() = runBlocking {
         assertEquals(SignInState.Cancelled, flow.start { GoogleSignInResult.Cancelled })
         assertEquals(SignInState.NotConfigured, flow.start { GoogleSignInResult.NotConfigured })
-        assertEquals(SignInState.Unavailable, flow.start { GoogleSignInResult.Failed("network") })
+        assertEquals(SignInState.GoogleFailed("network"), flow.start { GoogleSignInResult.Failed("network") })
         assertEquals(0, server.requestCount)
         // BR-XCT-009: signing in needs the server.
         server.enqueue(MockResponse().setResponseCode(503))

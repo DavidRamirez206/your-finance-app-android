@@ -116,7 +116,10 @@ class EntryScreenTest {
     fun `AC-AUT-011-02 BR-SET-001 switching the language keeps what was typed`() {
         show()
         type("email", "ana@example.com")
-        compose.onNodeWithTag("language-es").performClick()
+        tap("language")
+        type("picker-search", "esp")
+        compose.onNodeWithTag("pick-en").assertDoesNotExist()
+        tap("pick-es")
         language = "es"
         compose.waitForIdle()
         compose.onNodeWithText("Iniciar sesión").assertExists()

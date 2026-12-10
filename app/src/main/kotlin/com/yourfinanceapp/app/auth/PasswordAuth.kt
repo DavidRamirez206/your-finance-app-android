@@ -120,7 +120,10 @@ sealed interface PasswordAuthState {
     /** BR-AUT-005: another email can be asked for at [retryAt]. */
     data class TryLater(val retryAt: Instant) : PasswordAuthState
 
-    /** Needs the server or the identity provider (BR-XCT-009). */
+    /** The device has no connection (BR-XCT-009). */
+    data object Offline : PasswordAuthState
+
+    /** Connected, but the server or the identity provider did not answer. */
     data object Unavailable : PasswordAuthState
 }
 
@@ -141,7 +144,7 @@ class PasswordAuth(
             is RuleResult.Rejected -> return@guardedSuspend PasswordAuthState.Rejected(result.violation.ruleId, result.violation.detail)
             is RuleResult.Ok -> result.value
         }
-        if (!isOnline()) return@guardedSuspend PasswordAuthState.Unavailable
+        if (!isOnline()) return@guardedSuspend PasswordAuthState.Offline
         return@guardedSuspend when (accounts.create(checked.email, checked.password)) {
             IdentityOutcome.OK -> {
                 store.savePending(PendingRegistration(checked.email, checked.firstName, checked.lastName, checked.country!!, checked.localCurrency!!))
@@ -155,7 +158,7 @@ class PasswordAuth(
                 }
             }
             IdentityOutcome.EMAIL_IN_USE -> PasswordAuthState.EmailUnavailable
-            IdentityOutcome.OFFLINE -> PasswordAuthState.Unavailable
+            IdentityOutcome.OFFLINE -> PasswordAuthState.Offline
             else -> PasswordAuthState.Unavailable
         }
     }
@@ -167,23 +170,25 @@ class PasswordAuth(
         val now = clock.instant()
         val check = VerificationResends.check(store.resends(), now)
         if (!check.allowed) return@guardedSuspend PasswordAuthState.TryLater(check.retryAt!!)
-        if (!isOnline()) return@guardedSuspend PasswordAuthState.Unavailable
+        if (!isOnline()) return@guardedSuspend PasswordAuthState.Offline
         return@guardedSuspend when (accounts.sendVerification()) {
             IdentityOutcome.OK -> {
                 store.saveResends(store.resends().filter { java.time.Duration.between(it, now) < VerificationResends.WINDOW } + now)
                 PasswordAuthState.VerificationSent
             }
+            IdentityOutcome.OFFLINE -> PasswordAuthState.Offline
             else -> PasswordAuthState.Unavailable
         }
     }
 
     /** FR-AUT-004: the same answer for an unknown email and a wrong password (BR-AUT-006). */
     suspend fun signIn(email: String, password: String): PasswordAuthState = guardedSuspend("auth.signIn", PasswordAuthState.Unavailable) {
-        if (!isOnline()) return@guardedSuspend PasswordAuthState.Unavailable
+        if (!isOnline()) return@guardedSuspend PasswordAuthState.Offline
         return@guardedSuspend when (accounts.signIn(email.trim(), password)) {
             IdentityOutcome.OK -> afterSignIn()
             IdentityOutcome.WRONG_CREDENTIALS, IdentityOutcome.EMAIL_IN_USE -> PasswordAuthState.WrongCredentials
-            IdentityOutcome.OFFLINE, IdentityOutcome.FAILED -> PasswordAuthState.Unavailable
+            IdentityOutcome.OFFLINE -> PasswordAuthState.Offline
+            IdentityOutcome.FAILED -> PasswordAuthState.Unavailable
         }
     }
 

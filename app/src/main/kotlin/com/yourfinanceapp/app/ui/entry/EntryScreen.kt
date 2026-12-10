@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,7 +62,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.auth.GoogleSignInResult
-import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.PrimaryButton
@@ -142,13 +142,16 @@ private fun TopRow(model: EntryModel, language: String) {
         }
         Spacer(Modifier.weight(1f))
         if (model.step != EntryStep.Preparing) {
-            AppIcon("act_language", null, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.size(Spacing.s))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                AppChip("English", language == "en", { model.setLanguage("en") }, Modifier.testTag("language-en"))
-                AppChip("Español", language == "es", { model.setLanguage("es") }, Modifier.testTag("language-es"))
+            var choosing by rememberSaveable { mutableStateOf(false) }
+            val focus = LocalFocusManager.current
+            IconButton({ focus.clearFocus(); choosing = true }, Modifier.testTag("language")) {
+                AppIcon("act_language", stringResource(R.string.language_title))
             }
-            Spacer(Modifier.size(Spacing.s))
+            if (choosing) {
+                val current = stringResource(R.string.language_current)
+                val rows = remember(language) { Languages.all().map { Triple(it.code, it.name, if (it.code == language) current else "") } }
+                Picker(stringResource(R.string.language_title), rows, { model.setLanguage(it); choosing = false }, { choosing = false })
+            }
         }
     }
 }
@@ -332,6 +335,9 @@ private fun Picker(title: String, rows: List<Triple<String, String, String>>, on
         Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.testTag("picker-search"), icon = "act_search")
+            if (shown.isEmpty()) {
+                Text(stringResource(R.string.search_none), Modifier.padding(vertical = Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             LazyColumn(Modifier.fillMaxWidth().testTag("picker-list")) {
                 items(shown, key = { it.first }) { (code, name, detail) ->
                     Row(

@@ -115,8 +115,8 @@ class ProfileEditorTest : DatabaseTest() {
         assertEquals(OnlineChange.ConfirmFirst(AuthNotice.EMAIL_CHANGE_SIGNS_OUT), editor.changeEmail("ana.new@example.com", confirmed = false))
         assertEquals(emptyList<String>(), identity.emailChangeLinks)
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertEquals("When you confirm the new email, you will be signed out on all your devices.", context.getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
-        assertEquals("Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos.", spanish(context).getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
+        assertEquals("When you confirm the new email, you will be signed out on all your devices", context.getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
+        assertEquals("Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos", spanish(context).getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
         assertEquals(OnlineChange.Done, editor.changeEmail("ana.new@example.com", confirmed = true))
         assertEquals(listOf("ana.new@example.com"), identity.emailChangeLinks)
     }

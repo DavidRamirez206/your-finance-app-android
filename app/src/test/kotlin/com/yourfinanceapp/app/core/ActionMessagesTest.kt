@@ -26,7 +26,7 @@ class ActionMessagesTest {
     fun `BR-XCT-017 a change saved on the device is done at once, a refusal names the rule`() {
         assertEquals(R.string.msg_done_trx_recorded, ActionMessages.of(Action.TRANSACTION_RECORDED, RuleResult.ok("t-1")))
         assertEquals(
-            R.string.msg_rule_trx_010,
+            R.string.msg_c_not_latest,
             ActionMessages.of(Action.TRANSACTION_DELETED, RuleResult.rejected("BR-TRX-010", "only the latest transaction of every affected account can be edited or deleted")),
         )
         assertEquals(R.string.msg_rule_xct_008_not_found, ActionMessages.of(Action.ACCOUNT_UPDATED, RuleResult.rejected("BR-XCT-008", "not_found")))
@@ -43,7 +43,7 @@ class ActionMessagesTest {
         assertEquals(R.string.msg_cpt_not_friend, ActionMessages.of(LinkResult.Refused("BR-CPT-003", "not_friend")))
         assertEquals(UserMessages.offline, ActionMessages.of(Action.USERNAME_CHANGED, OnlineChange.Offline))
         assertEquals(R.string.auth_email_change_signs_out, ActionMessages.of(Action.EMAIL_CHANGE_REQUESTED, OnlineChange.ConfirmFirst(AuthNotice.EMAIL_CHANGE_SIGNS_OUT)))
-        assertEquals(R.string.msg_rule_aut_007, ActionMessages.of(Action.USERNAME_CHANGED, OnlineChange.Rejected("BR-AUT-007", "username")))
+        assertEquals(R.string.msg_c_username_format, ActionMessages.of(Action.USERNAME_CHANGED, OnlineChange.Rejected("BR-AUT-007", "username")))
     }
 
     @Test

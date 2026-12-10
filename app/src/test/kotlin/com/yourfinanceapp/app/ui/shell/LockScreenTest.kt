@@ -37,7 +37,7 @@ class LockScreenTest {
         compose.onNodeWithTag("key-ok").assertIsNotEnabled()
         type("1357")
         compose.onNodeWithTag("key-ok").performClick()
-        compose.onNodeWithText("Wrong PIN. Try again.").assertExists()
+        compose.onNodeWithText("Wrong PIN").assertExists()
         type("2469")
         compose.onNodeWithTag("key-delete").performClick()
         type("8")
@@ -64,6 +64,6 @@ class LockScreenTest {
     fun `BR-SET-011 an unreadable PIN asks to sign in again and offers no keypad`() {
         show(LockState(fingerprint = false, needsSignIn = true))
         compose.onNodeWithTag("key-1").assertDoesNotExist()
-        compose.onNodeWithText("This phone can no longer read your PIN. Sign in again to open the app.").assertExists()
+        compose.onNodeWithText("Your PIN could not be read. Sign in again").assertExists()
     }
 }

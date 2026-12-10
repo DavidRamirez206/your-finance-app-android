@@ -63,7 +63,8 @@ class UserMessagesTest {
     @Test
     fun `BR-XCT-017 a reason without its own text gets a general one, never the key`() {
         assertEquals(R.string.msg_not_allowed, UserMessages.refusal("BR-SOC-099", "new_reason"))
-        assertEquals(R.string.msg_not_saved, UserMessages.refusal("BR-XCT-008", "unexpected error"))
+        assertEquals(R.string.msg_not_saved, UserMessages.refusal("BR-XCT-008", "unexpected"))
+        assertEquals(R.string.msg_c_unexpected, UserMessages.refusal("BR-XCT-008", "unexpected error"))
     }
 
     @Test

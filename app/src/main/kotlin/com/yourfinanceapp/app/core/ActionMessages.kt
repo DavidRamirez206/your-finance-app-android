@@ -116,6 +116,7 @@ object ActionMessages {
         PasswordAuthState.WrongCredentials -> UserMessages.refusal("BR-AUT-006", null)
         PasswordAuthState.EmailUnavailable -> R.string.msg_aut_email_unavailable
         is PasswordAuthState.TryLater -> R.string.msg_aut_try_later
+        PasswordAuthState.Offline -> R.string.msg_offline
         PasswordAuthState.Unavailable -> R.string.msg_aut_unavailable
     }
 
@@ -127,6 +128,7 @@ object ActionMessages {
         is SignInState.Rejected -> UserMessages.refusal(state.ruleId, state.field)
         SignInState.Cancelled -> null
         SignInState.NotConfigured -> R.string.msg_aut_google_unavailable
+        is SignInState.GoogleFailed -> R.string.msg_aut_google_failed
         SignInState.Unavailable -> R.string.msg_aut_unavailable
     }
 }
