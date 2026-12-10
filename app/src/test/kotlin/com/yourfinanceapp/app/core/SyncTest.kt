@@ -93,6 +93,27 @@ class SyncTest : DatabaseTest() {
     }
 
     @Test
+    fun `DEC-187 a change stopped by technical failures goes again on a fresh start, a rejected one waits for the user`() = runBlocking {
+        val wallet = account("Wallet", balance = 10_000_000)
+        api.willAnswer(*Array(5) { CommandResult.TechnicalFailure("network") })
+        repeat(5) { uploader.upload() }
+        assertEquals(OutboxState.FAILED, outbox().first().state)
+        uploader.resumeTechnical()
+        assertEquals(OutboxState.PENDING, outbox().first().state)
+        assertEquals(0, outbox().first().attempts)
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(SyncState.SYNCED, db.ledger().account(wallet)!!.syncState)
+        // The same id the whole time: the server may have applied it already.
+        assertEquals(1, api.sent.map { it.commandId }.distinct().size)
+
+        expense(wallet, 1_000)
+        api.willAnswer(CommandResult.Rejected("BR-ACC-004", null))
+        uploader.upload()
+        uploader.resumeTechnical()
+        assertEquals(OutboxState.FAILED, outbox().first().state)
+    }
+
+    @Test
     fun `BR-XCT-005 retrying a stopped change lets the queue continue`() = runBlocking {
         val wallet = account("Wallet", balance = 10_000_000)
         val first = expense(wallet, 1_000)

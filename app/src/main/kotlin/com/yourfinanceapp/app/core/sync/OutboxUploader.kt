@@ -53,6 +53,19 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
     }
 
     /**
+     * DEC-187: a command stopped by technical failures only (the server unreachable, never a rule) goes back
+     * to the queue with its attempts reset and its id kept; a rejected one stays for the user.
+     */
+    suspend fun resumeTechnical() {
+        db.withTransaction {
+            val head = db.outbox().head() ?: return@withTransaction
+            if (head.state != OutboxState.FAILED || head.failureRuleId != null) return@withTransaction
+            db.outbox().update(head.copy(state = OutboxState.PENDING, attempts = 0, failureMessageKey = null))
+            mark(head.entityId, SyncState.PENDING)
+        }
+    }
+
+    /**
      * The user asks to try a stopped command again (BR-XCT-005). After a technical failure it keeps its id:
      * the server may have applied it and answers the same id only once. After a rejection the server
      * applied nothing and keeps answering that id with the same rejection, so it goes as a new command.
