@@ -28,6 +28,10 @@ sealed interface Route : NavKey {
     @Serializable data object AdvancedSettings : Route
     @Serializable data object About : Route
 
+    /** FR-AUT-008 to FR-AUT-011, FR-SET-008 to FR-SET-010: the profile, and personal data and privacy. */
+    @Serializable data object Profile : Route
+    @Serializable data object Privacy : Route
+
     /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account. */
     @Serializable data class NewTransaction(val accountId: String? = null, val type: String? = null) : Route
 

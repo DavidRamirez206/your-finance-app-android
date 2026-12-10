@@ -30,6 +30,7 @@ data class SettingsOption(val icon: String, val title: Int, val description: Int
 
 /** UI-SET-001, section "General": the catalogs the user manages. */
 val GENERAL = listOf(
+    SettingsOption("nav_profile", R.string.set_profile, R.string.set_profile_hint, Route.Profile, "settings-profile"),
     SettingsOption("nav_accounts", R.string.menu_accounts, R.string.set_accounts_hint, Route.Accounts, "settings-accounts"),
     SettingsOption("cat_other_box", R.string.set_categories, R.string.set_categories_hint, Route.Categories, "settings-categories"),
     SettingsOption("act_tag", R.string.set_tags, R.string.set_tags_hint, Route.Tags, "settings-tags"),
@@ -41,6 +42,7 @@ val OTHER = listOf(
     SettingsOption("nav_notifications", R.string.not_settings_title, R.string.set_notifications_hint, Route.NotificationSettings, "settings-notifications"),
     SettingsOption("act_lock", R.string.set_security, R.string.set_security_hint, Route.SecuritySettings, "settings-security"),
     SettingsOption("nav_settings", R.string.set_advanced, R.string.set_advanced_hint, Route.AdvancedSettings, "settings-advanced"),
+    SettingsOption("act_hide", R.string.set_privacy, R.string.set_privacy_hint, Route.Privacy, "settings-privacy"),
     SettingsOption("act_info", R.string.set_about, R.string.set_about_hint, Route.About, "settings-about"),
 )
 
