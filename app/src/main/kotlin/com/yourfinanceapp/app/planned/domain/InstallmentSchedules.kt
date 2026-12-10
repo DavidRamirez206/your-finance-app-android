@@ -33,7 +33,9 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         remove(planId)
         if (transaction.installments <= 1 || transaction.deleted) return
         val card = db.ledger().account((transaction.accountId ?: transaction.sourceAccountId)!!) ?: return
-        val monthlyRate = monthlyRate(card) ?: return
+        // DEC-173: a cash advance uses the card's cash advance rate when it has one.
+        val advance = transaction.type == "transfer"
+        val monthlyRate = monthlyRate(card, advance) ?: return
         val start = Instant.ofEpochMilli(transaction.recordedAt).atZone(ZoneId.of(transaction.recordedZone)).toLocalDate()
         write(planId, card, name(card, transaction), Amortization.constantPrincipal(transaction.amountMinor, transaction.installments, monthlyRate, start))
     }
@@ -62,8 +64,8 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
 
     suspend fun removeForAccount(accountId: String) = remove(PlanIds.forAccount(accountId))
 
-    private fun monthlyRate(account: AccountEntity): BigDecimal? {
-        val rate = account.interestRate?.let(::BigDecimal) ?: return null
+    private fun monthlyRate(account: AccountEntity, advance: Boolean = false): BigDecimal? {
+        val rate = account.interestRate?.let(::BigDecimal)?.let { com.yourfinanceapp.rules.account.Accounts.cardRate(it, account.cashAdvanceRate?.let(::BigDecimal), advance) } ?: return null
         val type = RateType.entries.firstOrNull { it.code == account.rateType } ?: return null
         return Rates.monthly(rate, type)
     }

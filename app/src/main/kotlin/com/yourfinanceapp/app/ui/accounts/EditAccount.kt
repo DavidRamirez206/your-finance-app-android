@@ -82,6 +82,8 @@ class AccountForm(private val format: NumberFormat) {
     var initial by mutableStateOf("")
     var creditLimit by mutableStateOf("")
     var rate by mutableStateOf("")
+    /** DEC-173: a credit card asks the rate of its cash advances. */
+    var advanceRate by mutableStateOf("")
     var rateType by mutableStateOf<RateType?>(null)
     var term by mutableStateOf("")
     var minAlert by mutableStateOf(false)
@@ -101,7 +103,7 @@ class AccountForm(private val format: NumberFormat) {
     fun fill(account: AccountEntity, locked: Boolean) {
         id = account.id; name = account.name; description = account.description; type = AccountType.fromCode(account.type)
         currency = account.currency; color = account.color; initial = text(account.initialBalanceMinor)
-        creditLimit = account.creditLimitMinor?.let(::text).orEmpty(); rate = account.interestRate.orEmpty().replace('.', format.decimal)
+        creditLimit = account.creditLimitMinor?.let(::text).orEmpty(); rate = account.interestRate.orEmpty().replace('.', format.decimal); advanceRate = account.cashAdvanceRate.orEmpty().replace('.', format.decimal)
         rateType = account.rateType?.let { code -> RateType.entries.firstOrNull { it.code == code } }; term = account.termMonths?.toString().orEmpty()
         minAlert = account.minAlertEnabled; minThreshold = account.minAlertThresholdMinor?.let(::text).orEmpty()
         maxAlert = account.maxAlertEnabled; maxThreshold = account.maxAlertThresholdMinor?.let(::text).orEmpty()
@@ -124,6 +126,9 @@ class AccountForm(private val format: NumberFormat) {
         val min = when (val r = amount(minThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         val max = when (val r = amount(maxThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         val rateValue: BigDecimal? = if (hasRate && rate.isNotBlank()) format.parse(rate) ?: return RuleResult.rejected("BR-ACC-010", "interest rate must be between 0 and 100 with two decimals") else null
+        val card = type == AccountType.CREDIT_CARD
+        if (card && advanceRate.isBlank()) return RuleResult.rejected("BR-ACC-010", "cash advance rate must be between 1 and 100 with two decimals")
+        val advanceValue: BigDecimal? = if (card) format.parse(advanceRate) ?: return RuleResult.rejected("BR-ACC-010", "cash advance rate must be between 1 and 100 with two decimals") else null
         val termValue = if (hasTerm && term.isNotBlank()) term.toIntOrNull() ?: return RuleResult.rejected("BR-ACC-011", "term must be between 1 and 480 months") else null
         return RuleResult.ok(
             AccountInput(
@@ -132,7 +137,7 @@ class AccountForm(private val format: NumberFormat) {
                 initialBalanceMinor = initialMinor, excludedFromStatistics = excluded,
                 minAlertEnabled = minAlert, minAlertThresholdMinor = if (minAlert) min else null,
                 maxAlertEnabled = maxAlert, maxAlertThresholdMinor = if (maxAlert) max else null,
-                creditLimitMinor = limit, interestRate = rateValue, rateType = if (hasRate) rateType else null, termMonths = termValue,
+                creditLimitMinor = limit, interestRate = rateValue, rateType = if (hasRate) rateType else null, termMonths = termValue, cashAdvanceRate = advanceValue,
             ),
         )
     }
@@ -210,7 +215,12 @@ fun EditAccountScreen(
         if (form.hasCreditLimit || form.hasRate) {
             Section(R.string.acc_section_credit) {
                 if (form.hasCreditLimit) AmountField(form.creditLimit, { form.creditLimit = it }, stringResource(R.string.acc_credit_limit), Modifier.fillMaxWidth().testTag("acc-limit"))
-                AppTextField(form.rate, { form.rate = it }, stringResource(R.string.acc_rate), Modifier.fillMaxWidth().testTag("acc-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_rate_hint))
+                // DEC-173: rates are typed with the user's decimal separator; the "%" stays fixed.
+                val decimal = LocalDisplay.current.format.decimal
+                fun clean(text: String) = text.filter { it.isDigit() || it == decimal }.take(6)
+                AppTextField(form.rate, { form.rate = clean(it) }, stringResource(R.string.acc_rate), Modifier.fillMaxWidth().testTag("acc-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_rate_hint), suffix = "%")
+                if (form.type == AccountType.CREDIT_CARD) AppTextField(form.advanceRate, { form.advanceRate = clean(it) }, stringResource(R.string.acc_advance_rate),
+                    Modifier.fillMaxWidth().testTag("acc-advance-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_advance_rate_hint), suffix = "%")
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     RateType.entries.forEach { r -> AppChip(r.name, r == form.rateType, { form.rateType = r }, Modifier.testTag("acc-rate-${r.code}")) }
                 }

@@ -32,6 +32,8 @@ data class AccountEntity(
     val interestRate: String? = null,
     val rateType: String? = null,
     val termMonths: Int? = null,
+    /** DEC-173: a credit card's cash advance rate, decimal text. */
+    val cashAdvanceRate: String? = null,
     /** Highest sequence used by this account's entries. */
     val lastSequence: Long = 0,
     val version: Long = 0,

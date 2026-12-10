@@ -107,9 +107,10 @@ class AccountScreensTest {
         compose.onNodeWithTag("acc-limit").assertDoesNotExist()
         tap("acc-type-credit_card")
         compose.onNodeWithTag("acc-limit").assertExists()
-        compose.onNodeWithTag("acc-term").assertDoesNotExist()
-        tap("acc-type-loan")
-        compose.onNodeWithTag("acc-term").assertExists()
+        compose.onNodeWithTag("acc-advance-rate").assertExists()
+        // DEC-172: loans and mortgages are debts with a bank, not new accounts.
+        compose.onNodeWithTag("acc-type-loan").assertDoesNotExist()
+        compose.onNodeWithTag("acc-type-mortgage").assertDoesNotExist()
         tap("acc-currency")
         tap("currency-USD")
         assertEquals("USD", form.currency)
@@ -118,7 +119,7 @@ class AccountScreensTest {
         // BR-ACC-008: with transactions only its own type is shown and the initial balance cannot be typed.
         compose.onNodeWithTag("acc-type-cash").assertDoesNotExist()
         compose.onNodeWithTag("acc-initial").assertIsNotEnabled()
-        assertEquals(AccountType.LOAN, form.type)
+        assertEquals(AccountType.CREDIT_CARD, form.type)
         compose.onNodeWithTag("acc-delete").assertDoesNotExist()
         tap("acc-save")
         assertEquals(listOf("save"), calls)
@@ -129,11 +130,15 @@ class AccountScreensTest {
         val form = AccountForm(NumberFormat.DOT_COMMA)
         form.name = "Visa"; form.type = AccountType.CREDIT_CARD; form.currency = "COP"
         form.initial = "1.250,5"; form.creditLimit = "3000000"; form.rate = "2,5"; form.rateType = RateType.MV
+        // DEC-173: a card asks its cash advance rate.
+        assertEquals("BR-ACC-010", (form.input() as RuleResult.Rejected).violation.ruleId)
+        form.advanceRate = "3,1"
         form.minAlert = false; form.minThreshold = "10"
         val input = (form.input() as RuleResult.Ok).value
         assertEquals(125_050L, input.initialBalanceMinor)
         assertEquals(300_000_000L, input.creditLimitMinor)
         assertEquals("2.5", input.interestRate!!.toPlainString())
+        assertEquals("3.1", input.cashAdvanceRate!!.toPlainString())
         assertNull(input.minAlertThresholdMinor)
         assertNull(input.termMonths)
         form.initial = "12,345"

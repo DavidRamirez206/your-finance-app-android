@@ -39,6 +39,8 @@ object Migrations {
             "ALTER TABLE `debt` ADD COLUMN `rateType` TEXT",
             "ALTER TABLE `debt` ADD COLUMN `termMonths` INTEGER",
         ),
+        // DEC-173: a credit card's cash advance rate.
+        migration(26, 27, "ALTER TABLE `account` ADD COLUMN `cashAdvanceRate` TEXT"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

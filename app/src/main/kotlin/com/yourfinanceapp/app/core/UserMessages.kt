@@ -321,6 +321,7 @@ object UserMessages {
         "BR-DBT-004" to R.string.msg_rule_dbt_004,
         "BR-DBT-005" to R.string.msg_rule_dbt_005,
         "BR-DBT-007" to R.string.msg_rule_dbt_007,
+        "BR-DBT-015" to R.string.msg_rule_dbt_015,
         "BR-DBT-009" to R.string.msg_rule_dbt_009,
         "BR-DBT-010" to R.string.msg_rule_dbt_010,
         "BR-DBT-012" to R.string.msg_rule_dbt_012,

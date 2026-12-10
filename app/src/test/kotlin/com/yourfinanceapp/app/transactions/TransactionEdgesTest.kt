@@ -77,7 +77,8 @@ class TransactionEdgesTest : DatabaseTest() {
         assertEquals("BR-XCT-008", rule(transactions.checkEdit(expense(wallet, id = id, amount = 5_000))))
         val actions = transactions.actions(id)
         assertFalse(actions.fullEdit)
-        assertFalse(actions.delete)
+        // DEC-175: a debt's movement is deleted through its debt, like any latest movement.
+        assertTrue(actions.delete)
         assertTrue(actions.reclassify)
         ok(transactions.reclassify(id, "Lent to Ana", null, emptyList()))
         db.ledger().updateTransactionRow(db.ledger().transaction(id)!!.copy(origin = "installment"))

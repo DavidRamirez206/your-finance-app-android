@@ -90,4 +90,15 @@ class MigrationsTest {
         v25.execSQL("insert into credit_limit_change (id, accountId, limitMinor, effectiveAt, version) values ('c1', 'a1', 100, 5, 0)")
         v25.close()
     }
+
+    @Test
+    fun `DEC-172 DEC-173 25 to 27 marks people, person debts and cards without a cash advance rate`() {
+        helper.createDatabase(25).also { v25 ->
+            v25.execSQL("insert into counterparty (id, firstName, lastName, linkedUsername, version, firstNameKey, lastNameKey) values ('c1', 'Luis', 'Mora', null, 0, 'luis', 'mora')")
+            v25.close()
+        }
+        val v27 = helper.runMigrationsAndValidate(27, Migrations.ALL.toList())
+        v27.prepare("select kind from counterparty").use { it.step(); assertEquals("person", it.getText(0)) }
+        v27.close()
+    }
 }

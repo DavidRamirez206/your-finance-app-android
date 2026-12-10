@@ -47,6 +47,8 @@ data class AccountInput(
     val interestRate: BigDecimal? = null,
     val rateType: RateType? = null,
     val termMonths: Int? = null,
+    /** DEC-173: a credit card's cash advance rate. */
+    val cashAdvanceRate: BigDecimal? = null,
 )
 
 /**
@@ -145,7 +147,7 @@ class AccountUseCases(
 
     private fun AccountInput.definition() = AccountDefinition(
         name = name, description = description, type = type, color = color, initialBalanceMinor = initialBalanceMinor,
-        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths,
+        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate,
         minAlertEnabled = minAlertEnabled, minAlertThresholdMinor = minAlertThresholdMinor,
         maxAlertEnabled = maxAlertEnabled, maxAlertThresholdMinor = maxAlertThresholdMinor,
     )
@@ -156,7 +158,7 @@ class AccountUseCases(
         excludedFromStatistics = input.excludedFromStatistics, minAlertEnabled = d.minAlertEnabled,
         minAlertThresholdMinor = d.minAlertThresholdMinor, maxAlertEnabled = d.maxAlertEnabled,
         maxAlertThresholdMinor = d.maxAlertThresholdMinor, creditLimitMinor = d.creditLimitMinor,
-        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths,
+        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths, cashAdvanceRate = d.cashAdvanceRate?.toPlainString(),
         lastSequence = lastSequence, version = version,
     )
 
@@ -176,6 +178,7 @@ class AccountUseCases(
         put("maxAlertThresholdMinor", d.maxAlertThresholdMinor)
         put("creditLimitMinor", d.creditLimitMinor)
         put("interestRate", d.interestRate?.toPlainString())
+        put("cashAdvanceRate", d.cashAdvanceRate?.toPlainString())
         put("rateType", d.rateType?.code)
         put("termMonths", d.termMonths)
     }
