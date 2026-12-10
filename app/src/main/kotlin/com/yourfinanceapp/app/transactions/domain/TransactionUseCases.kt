@@ -236,7 +236,8 @@ class TransactionUseCases(
         val latest = accounts.isNotEmpty() && accounts.all { db.ledger().latestEntry(it)?.transactionId == id }
         val allowed = History.actions(latest, transaction.deleted)
         val manual = transaction.origin == TransactionOrigin.MANUAL.code || transaction.origin == TransactionOrigin.PLANNED_PAYMENT.code
-        allowed.copy(fullEdit = allowed.fullEdit && manual, delete = allowed.delete && transaction.origin != TransactionOrigin.DEBT.code)
+        // DEC-175: the movement of a debt is deleted like any latest movement, through its debt (DebtUseCases).
+        allowed.copy(fullEdit = allowed.fullEdit && manual)
     }
 
     /** Records an income, an expense, a transfer or a cash advance. */

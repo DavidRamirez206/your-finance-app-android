@@ -44,6 +44,7 @@ class HistoryViewModel @Inject constructor(
     private val state: HistoryFilterState,
     private val transactions: TransactionUseCases,
     private val names: DefaultCategoryNames,
+    private val debts: com.yourfinanceapp.app.debts.domain.DebtUseCases,
 ) : ViewModel() {
     val filters: StateFlow<HistoryFilters> = state.filters
 
@@ -95,7 +96,9 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun delete(id: String, done: (HistoryResult) -> Unit) = viewModelScope.launch {
-        val r = transactions.delete(id)
+        // DEC-175: a debt's movement is deleted through its debt, which reverts the debt or the record too.
+        val debtMovement = db.ledger().transaction(id)?.origin == com.yourfinanceapp.rules.ledger.TransactionOrigin.DEBT.code
+        val r = if (debtMovement) debts.deleteMovement(id) else transactions.delete(id)
         done(HistoryResult(ActionMessages.of(Action.TRANSACTION_DELETED, r), r is RuleResult.Rejected))
     }
 }
