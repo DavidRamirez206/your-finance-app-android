@@ -318,6 +318,24 @@ class ProfileEditorTest : DatabaseTest() {
         assertEquals(OnlineChange.Offline, editor.changeUsername("ana.otra"))
         assertEquals(OnlineChange.Offline, editor.removePhoto())
     }
+
+    @Test
+    fun `DEC-159 the session ends before the data goes, and the Google account is forgotten`() = kotlinx.coroutines.runBlocking {
+        db.profile().upsert(com.yourfinanceapp.app.core.db.ProfileEntity(userId = "me", username = "ana", firstName = "Ana", lastName = "R", email = "a@x.co", country = "CO", profileIcon = "avatar_fox", photoVersion = null))
+        var profileWhenSignedOut: Boolean? = null
+        var forgotten = false
+        val traces = object : AccountTraces {
+            override suspend fun forgetCredentials() { forgotten = true }
+            override suspend fun forgetDevice() = Unit
+            override fun clearLocal() = Unit
+        }
+        val signOut = SignOut(db, traces) { profileWhenSignedOut = kotlinx.coroutines.runBlocking { db.profile().get() != null } }
+        assertEquals(SignOutResult.SignedOut, signOut.request(confirmed = true))
+        // Signed out while the data was still there: no download can bring the profile back after the tables empty.
+        assertEquals(true, profileWhenSignedOut)
+        assertEquals(true, forgotten)
+        assertEquals(null, db.profile().get())
+    }
 }
 
 /** The app's texts in Spanish. */

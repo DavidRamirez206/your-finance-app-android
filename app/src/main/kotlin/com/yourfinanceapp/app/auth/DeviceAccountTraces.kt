@@ -19,7 +19,13 @@ class DeviceAccountTraces(
     private val store: AuthDeviceStore,
     private val notifications: LocalPush,
     private val memory: List<() -> Unit>,
+    private val context: android.content.Context? = null,
 ) : AccountTraces {
+    override suspend fun forgetCredentials() {
+        val ctx = context ?: return
+        androidx.credentials.CredentialManager.create(ctx).clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
+    }
+
     override suspend fun forgetDevice() {
         api.delete("/v1/devices/${memo.installationId()}")
         push.deleteToken()

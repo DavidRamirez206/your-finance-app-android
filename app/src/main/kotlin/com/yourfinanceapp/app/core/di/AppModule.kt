@@ -205,7 +205,7 @@ object AppModule {
         // DEC-159: nothing of the account stays on the device for the next one.
         val traces = DeviceAccountTraces(
             api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
-            listOf(filters::reset, socket::hide),
+            listOf(filters::reset, socket::hide), context,
         )
         return SignOut(db, traces) { identity.signOut() }
     }

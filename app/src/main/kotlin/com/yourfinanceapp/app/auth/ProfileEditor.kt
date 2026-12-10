@@ -221,6 +221,9 @@ sealed interface SignOutResult {
 
 /** What signing out removes besides the device's database (DEC-159). */
 interface AccountTraces {
+    /** The account chosen with Google is forgotten, so the next sign-in asks which account to use. */
+    suspend fun forgetCredentials() = Unit
+
     /** While still signed in: the server forgets this installation and its push token is dropped. */
     suspend fun forgetDevice()
 
@@ -247,6 +250,10 @@ class SignOut(private val db: AppDatabase, private val traces: AccountTraces = A
         if (pending != 0 && !confirmed) return SignOutResult.ConfirmLoss(maxOf(pending, 0))
         // Each step on its own: signing out always ends the session, even if one of them fails now.
         guardedSuspend("signOut.device", Unit) { traces.forgetDevice() }
+        // The session ends before the data goes: a download still running can no longer bring the profile
+        // back once the tables are empty.
+        guarded("signOut", Unit) { signOut() }
+        guardedSuspend("signOut.credentials", Unit) { traces.forgetCredentials() }
         guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
         guarded("signOut.compact", Unit) {
             val sqlite = db.openHelper.writableDatabase
@@ -255,7 +262,6 @@ class SignOut(private val db: AppDatabase, private val traces: AccountTraces = A
             sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
         }
         guarded("signOut.local", Unit) { traces.clearLocal() }
-        guarded("signOut", Unit) { signOut() }
         return SignOutResult.SignedOut
     }
 }
