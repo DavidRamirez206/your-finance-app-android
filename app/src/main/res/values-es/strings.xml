@@ -1109,4 +1109,10 @@
     <string name="gauge_explain_credit">Cuánto debes de los cupos de tus tarjetas: deuda ÷ cupos. Bajo más de 50 %, medio de 30 a 50 %, bueno menos de 30 %</string>
     <string name="gauge_explain_receivables">Parte de lo que te deben que ya venció: vencido ÷ total prestado pendiente. Bajo más de 25 %, medio más de 0 hasta 25 %, bueno 0 %</string>
     <string name="gauge_explain_payables">Pagos recurrentes de deudas del mes ÷ ingresos del mes. Bajo más de 43 %, medio de 36 a 43 %, bueno menos de 36 %</string>
+    <string name="set_lock_after">Volver a pedir al salir de la app</string>
+    <string name="set_lock_after_hint">La app siempre lo pide al abrirse</string>
+    <string name="lock_after_immediately">Inmediatamente</string>
+    <string name="lock_after_one_minute">1 minuto</string>
+    <string name="lock_after_five_minutes">5 minutos</string>
+    <string name="set_lock_after_confirm">¿Volver a pedir tras: %1$s?</string>
 </resources>

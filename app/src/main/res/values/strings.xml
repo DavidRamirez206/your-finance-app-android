@@ -1110,4 +1110,10 @@
     <string name="gauge_explain_credit">How much of your credit card limits you owe: debt ÷ limits. Low above 50 %, medium 30 to 50 %, good under 30 %</string>
     <string name="gauge_explain_receivables">Share of what people owe you that is past its due date: overdue ÷ outstanding lent. Low above 25 %, medium above 0 up to 25 %, good 0 %</string>
     <string name="gauge_explain_payables">Recurring debt payments of the month ÷ income of the month. Low above 43 %, medium 36 to 43 %, good under 36 %</string>
+    <string name="set_lock_after">Ask again after leaving the app</string>
+    <string name="set_lock_after_hint">The app always asks when it starts</string>
+    <string name="lock_after_immediately">Immediately</string>
+    <string name="lock_after_one_minute">1 minute</string>
+    <string name="lock_after_five_minutes">5 minutes</string>
+    <string name="set_lock_after_confirm">Ask again after: %1$s?</string>
 </resources>

@@ -66,6 +66,7 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.money.NumberFormat
 import com.yourfinanceapp.rules.settings.AppLock
+import com.yourfinanceapp.rules.settings.LockAfter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,13 +84,19 @@ class OtherSettingsViewModel @Inject constructor(private val settings: SettingsU
     /** FR-SET-006: whether the app lock is on; the lock is not observable, so it is read again after each change. */
     val lockOn: StateFlow<Boolean> = _locked.asStateFlow()
     val offersFingerprint: Boolean get() = lock.offersFingerprint
+    private val _after = MutableStateFlow(lock.lockAfter)
+
+    /** DEC-170: how long the app may stay in the background before the lock asks again. */
+    val lockAfter: StateFlow<LockAfter> = _after.asStateFlow()
+
+    fun setLockAfter(value: LockAfter) { lock.lockAfter = value; _after.value = lock.lockAfter }
 
     fun numberFormat(format: NumberFormat, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setNumberFormat(format)) }
     fun monthStartDay(day: Int, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setMonthStartDay(day)) }
     fun emailOptOut(optOut: Boolean, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setEmailOptOut(optOut)) }
 
     fun turnLockOn(pin: String, confirmation: String, fingerprint: Boolean): RuleResult<Unit> = lock.turnOn(pin, confirmation, fingerprint).also { _locked.value = lock.enabled }
-    fun turnLockOff() { lock.turnOff(); _locked.value = lock.enabled }
+    fun turnLockOff() { lock.turnOff(); _locked.value = lock.enabled; _after.value = lock.lockAfter }
 }
 
 // ---------------------------------------------------------------- advanced
@@ -132,7 +139,11 @@ fun AdvancedSettingsScreen(format: NumberFormat, monthStartDay: Int, onFormat: (
  * it on and off asks to confirm (DEC-166); [onTurnOn] gets a PIN that BR-SET-005 accepts.
  */
 @Composable
-fun SecuritySettingsScreen(lockOn: Boolean, offersFingerprint: Boolean, onTurnOn: (String, String, Boolean) -> Unit, onTurnOff: () -> Unit, onInvalidPin: (Int) -> Unit) {
+fun SecuritySettingsScreen(
+    lockOn: Boolean, offersFingerprint: Boolean, onTurnOn: (String, String, Boolean) -> Unit, onTurnOff: () -> Unit, onInvalidPin: (Int) -> Unit,
+    lockAfter: LockAfter = LockAfter.DEFAULT, onLockAfter: (LockAfter) -> Unit = {},
+) {
+    var choosingAfter by remember { mutableStateOf<LockAfter?>(null) }
     var setting by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
@@ -140,6 +151,21 @@ fun SecuritySettingsScreen(lockOn: Boolean, offersFingerprint: Boolean, onTurnOn
         AppCard(Modifier.fillMaxWidth()) {
             SwitchRow(stringResource(R.string.set_lock), lockOn, { if (it) setting = true else removing = true }, Modifier.testTag("set-lock"), description = stringResource(R.string.set_lock_hint), icon = "act_lock")
         }
+        // DEC-170: when it asks again after leaving the app; changed after confirming (DEC-166).
+        if (lockOn) AppCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.set_lock_after), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.set_lock_after_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                LockAfter.entries.forEach { option ->
+                    AppChip(stringResource(lockAfterLabel(option)), option == lockAfter, { if (option != lockAfter) choosingAfter = option }, Modifier.testTag("lock-after-${option.code}"))
+                }
+            }
+        }
+    }
+    choosingAfter?.let { option ->
+        ConfirmDialog(stringResource(R.string.set_lock_after_confirm, stringResource(lockAfterLabel(option))), stringResource(R.string.set_lock_after_hint),
+            stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { choosingAfter = null; onLockAfter(option) }, onDismiss = { choosingAfter = null })
     }
     if (setting) PinSheet(offersFingerprint, onSave = { pin, again, finger ->
         // BR-SET-005 first, so the confirmation is only asked for a PIN that can be saved.
@@ -154,6 +180,12 @@ fun SecuritySettingsScreen(lockOn: Boolean, offersFingerprint: Boolean, onTurnOn
     }
     if (removing) ConfirmDialog(stringResource(R.string.set_lock_off_confirm), stringResource(R.string.set_lock_off_body), stringResource(R.string.set_lock_off), stringResource(R.string.action_cancel),
         onConfirm = { removing = false; onTurnOff() }, onDismiss = { removing = false }, destructive = true)
+}
+
+fun lockAfterLabel(option: LockAfter): Int = when (option) {
+    LockAfter.IMMEDIATELY -> R.string.lock_after_immediately
+    LockAfter.ONE_MINUTE -> R.string.lock_after_one_minute
+    LockAfter.FIVE_MINUTES -> R.string.lock_after_five_minutes
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -222,8 +254,9 @@ fun AdvancedSettingsRoute(model: OtherSettingsViewModel = viewModel()) {
 @Composable
 fun SecuritySettingsRoute(model: OtherSettingsViewModel = viewModel()) {
     val on by model.lockOn.collectAsState()
+    val after by model.lockAfter.collectAsState()
     val notice = LocalNotice.current
-    SecuritySettingsScreen(on, model.offersFingerprint, onTurnOn = { pin, again, finger ->
+    SecuritySettingsScreen(on, model.offersFingerprint, lockAfter = after, onLockAfter = { model.setLockAfter(it); notice.show(R.string.msg_done_set_saved, false) }, onTurnOn = { pin, again, finger ->
         when (val r = model.turnLockOn(pin, again, finger)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(r.violation.ruleId, r.violation.detail), true)
             is RuleResult.Ok -> notice.show(R.string.msg_done_set_lock_on, false)

@@ -117,4 +117,20 @@ class OtherSettingsTest {
         assertEquals("Credits\n\nFont · x · OFL", text)
         assertFalse(text.contains("|"))
     }
+
+    @Test
+    fun `AC-SET-006-05 the time the lock asks again is chosen after confirming`() {
+        content { SecuritySettingsScreen(true, false, onTurnOn = { _, _, _ -> }, onTurnOff = {}, onInvalidPin = {}, lockAfter = com.yourfinanceapp.rules.settings.LockAfter.ONE_MINUTE, onLockAfter = { calls += it.code }) }
+        tap("lock-after-immediately")
+        tap("confirm-no")
+        tap("lock-after-five_minutes")
+        tap("confirm-yes")
+        assertEquals(listOf("five_minutes"), calls)
+    }
+
+    @Test
+    fun `DEC-170 without the lock there is no time to choose`() {
+        content { SecuritySettingsScreen(false, false, onTurnOn = { _, _, _ -> }, onTurnOff = {}, onInvalidPin = {}) }
+        compose.onNodeWithTag("lock-after-immediately").assertDoesNotExist()
+    }
 }
