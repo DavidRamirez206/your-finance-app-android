@@ -47,6 +47,8 @@ fun titleOf(route: Route): Int = when (route) {
     is Route.EditCategory -> if (route.categoryId == null) (if (route.parentId == null) R.string.cat_new_title else R.string.cat_new_subcategory) else R.string.cat_edit_title
     Route.Tags -> R.string.set_tags
     Route.People -> R.string.set_people
+    is Route.PlannedDetail -> R.string.menu_planned_payments
+    is Route.EditPlanned -> if (route.planId == null) R.string.pln_new_title else R.string.pln_edit_title
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.label
 }
 
@@ -60,5 +62,6 @@ fun iconOf(route: Route): String = when (route) {
     Route.Categories, is Route.CategoryDetail, is Route.EditCategory -> "cat_other_box"
     Route.Tags -> "act_tag"
     Route.People -> "nav_profile"
+    is Route.PlannedDetail, is Route.EditPlanned -> "nav_planned_payments"
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.icon
 }

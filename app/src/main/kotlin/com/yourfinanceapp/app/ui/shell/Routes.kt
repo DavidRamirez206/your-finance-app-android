@@ -42,6 +42,10 @@ sealed interface Route : NavKey {
 
     /** FR-CPT-001 to FR-CPT-004. */
     @Serializable data object People : Route
+
+    /** FR-PLN-003 to FR-PLN-008: one planned payment, and its form. */
+    @Serializable data class PlannedDetail(val planId: String) : Route
+    @Serializable data class EditPlanned(val planId: String? = null) : Route
 }
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */

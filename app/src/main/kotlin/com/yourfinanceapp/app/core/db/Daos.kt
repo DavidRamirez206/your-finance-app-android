@@ -130,6 +130,8 @@ interface PlanDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertOccurrence(occurrence: OccurrenceEntity)
     @Query("select * from planned_payment where id = :id") suspend fun payment(id: String): PlannedPaymentEntity?
     @Query("select * from planned_payment") suspend fun payments(): List<PlannedPaymentEntity>
+    @Query("select * from planned_payment") fun observePayments(): Flow<List<PlannedPaymentEntity>>
+    @Query("select * from occurrence order by dueDate") fun observeOccurrences(): Flow<List<OccurrenceEntity>>
     @Query("select * from occurrence where state = 'pending' order by dueDate") suspend fun pending(): List<OccurrenceEntity>
     @Query("select * from planned_payment where accountId = :accountId order by name") suspend fun paymentsOfAccount(accountId: String): List<PlannedPaymentEntity>
     @Query("select * from occurrence where id = :id") suspend fun occurrence(id: String): OccurrenceEntity?

@@ -1,0 +1,129 @@
+package com.yourfinanceapp.app.ui.planned
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.yourfinanceapp.app.categories.domain.CategoryUseCases
+import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.Action
+import com.yourfinanceapp.app.core.ActionMessages
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.OccurrenceEntity
+import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
+import com.yourfinanceapp.app.core.dryRun
+import com.yourfinanceapp.app.planned.domain.ConfirmationProposal
+import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
+import com.yourfinanceapp.app.ui.catalog.Outcome
+import com.yourfinanceapp.app.ui.transactions.TransactionOptions
+import com.yourfinanceapp.app.ui.transactions.loadTransactionOptions
+import com.yourfinanceapp.rules.RuleResult
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+private fun outcome(action: Action, r: RuleResult<*>) = Outcome(ActionMessages.of(action, r), r is RuleResult.Rejected, r is RuleResult.Ok)
+
+/** A line of the planned payments list (FR-PLN-002). */
+data class PlannedRow(val id: String, val name: String, val type: String, val amountMinor: Long, val currency: String, val icon: String?, val account: String?, val nextDue: LocalDate?, val recurring: Boolean, val installment: Boolean)
+
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@HiltViewModel
+class PlannedListViewModel @Inject constructor(db: AppDatabase, private val plans: PlannedPaymentUseCases) : ViewModel() {
+    val query = MutableStateFlow("")
+
+    /** Any change to the planned payments or their occurrences lists again, with the current search. */
+    val rows: StateFlow<List<PlannedRow>?> = combine(query, db.plans().observePayments(), db.plans().observeOccurrences()) { q, _, _ -> q }
+        .debounce(60)
+        .mapLatest { q ->
+            plans.list(q).map { item ->
+                val p = item.payment
+                PlannedRow(p.id, p.name, p.type, p.amountMinor, p.currency, p.categoryId?.let { db.ledger().category(it) }?.icon, db.ledger().account(p.accountId)?.name,
+                    item.nextDue, p.recUnit != null, p.installmentPlanId != null)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+}
+
+/** UI-PLN: one planned payment, its category and account names, its tags and its pending occurrences. */
+data class PlannedDetail(val payment: PlannedPaymentEntity, val category: String?, val icon: String?, val account: String?, val person: String?, val tags: List<String>, val pending: List<OccurrenceEntity>)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class PlannedDetailViewModel @Inject constructor(
+    private val db: AppDatabase,
+    private val plans: PlannedPaymentUseCases,
+    private val proposals: ConfirmationProposals,
+    private val names: DefaultCategoryNames,
+) : ViewModel() {
+    private val id = MutableStateFlow<String?>(null)
+    fun watch(planId: String) { id.value = planId }
+
+    /** Null while loading; [gone] once the planned payment no longer exists. */
+    val detail: StateFlow<PlannedDetail?> = combine(id, db.plans().observePayments(), db.plans().observeOccurrences()) { planId, payments, occurrences ->
+        val p = payments.firstOrNull { it.id == planId } ?: return@combine null
+        Triple(p, occurrences.filter { it.plannedPaymentId == p.id && it.state == "pending" }, Unit)
+    }.mapLatest { found ->
+        val (p, pending) = found ?: return@mapLatest null.also { if (id.value != null) _gone.value = true }
+        val category = p.categoryId?.let { db.ledger().category(it) }
+        val tagNames = db.plans().tagsOf(p.id).mapNotNull { db.ledger().tag(it)?.name }
+        PlannedDetail(p, category?.let(names::nameOf), category?.icon, db.ledger().account(p.accountId)?.name,
+            p.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }, tagNames, pending)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _gone = MutableStateFlow(false)
+    val gone: StateFlow<Boolean> = _gone.asStateFlow()
+
+    fun propose(occurrenceId: String, done: (ConfirmationProposal?) -> Unit) = viewModelScope.launch { done(proposals.propose(occurrenceId)) }
+
+    fun confirm(occurrenceId: String, amountMinor: Long?, done: (Outcome) -> Unit) = viewModelScope.launch {
+        done(outcome(Action.PLANNED_CONFIRMED, plans.confirm(occurrenceId, amountMinor)))
+    }
+
+    fun skip(occurrenceId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.PLANNED_SKIPPED, plans.skip(occurrenceId))) }
+
+    fun delete(planId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.PLANNED_DELETED, plans.delete(planId))) }
+}
+
+@HiltViewModel
+class EditPlannedViewModel @Inject constructor(
+    private val db: AppDatabase,
+    private val plans: PlannedPaymentUseCases,
+    private val names: DefaultCategoryNames,
+    private val categories: CategoryUseCases,
+) : ViewModel() {
+    private val _options = MutableStateFlow(TransactionOptions())
+    val options: StateFlow<TransactionOptions> = _options.asStateFlow()
+    private var loaded = false
+
+    fun load(form: PlannedForm, planId: String?) {
+        if (loaded) return
+        loaded = true
+        viewModelScope.launch {
+            _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions())
+            if (planId != null) db.plans().payment(planId)?.let { form.fill(it, db.plans().tagsOf(it.id)) }
+            else _options.value.accounts.firstOrNull()?.let { form.accountId = it.id }
+        }
+    }
+
+    private fun action(editing: Boolean) = if (editing) Action.PLANNED_UPDATED else Action.PLANNED_CREATED
+
+    fun check(input: PlannedPaymentInput, editing: Boolean, done: (Outcome?) -> Unit) = viewModelScope.launch {
+        val r = db.dryRun { if (editing) plans.update(input) else plans.create(input) }
+        done(if (r is RuleResult.Rejected) outcome(action(editing), r) else null)
+    }
+
+    fun save(input: PlannedPaymentInput, editing: Boolean, done: (Outcome) -> Unit) = viewModelScope.launch {
+        done(outcome(action(editing), if (editing) plans.update(input) else plans.create(input)))
+    }
+}

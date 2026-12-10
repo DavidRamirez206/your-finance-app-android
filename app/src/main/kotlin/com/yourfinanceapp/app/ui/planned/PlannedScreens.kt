@@ -1,0 +1,536 @@
+package com.yourfinanceapp.app.ui.planned
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.UserMessages
+import com.yourfinanceapp.app.planned.domain.ConfirmationProposal
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
+import com.yourfinanceapp.app.ui.catalog.Outcome
+import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.common.LocalNavigator
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.common.Money
+import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.ConfirmDialog
+import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.IconBadge
+import com.yourfinanceapp.app.ui.components.PrimaryButton
+import com.yourfinanceapp.app.ui.components.QuietButton
+import com.yourfinanceapp.app.ui.components.SearchSheet
+import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.shell.keepLanguage
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet
+import com.yourfinanceapp.app.ui.transactions.TransactionOptions
+import com.yourfinanceapp.app.ui.transactions.methodLabel
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.money.Money as MoneyRules
+import com.yourfinanceapp.rules.planned.RecurrenceSpec
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.TextStyle
+
+// ---------------------------------------------------------------- list (FR-PLN-002)
+
+@Composable
+fun PlannedListScreen(rows: List<PlannedRow>?, query: String, onQuery: (String) -> Unit, onOpen: (String) -> Unit, onNew: () -> Unit) {
+    Box(Modifier.fillMaxSize().testTag("planned")) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            item(key = "search") { AppTextField(query, onQuery, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("planned-search"), icon = "act_search") }
+            if (rows != null && rows.isEmpty()) {
+                item(key = "empty") {
+                    if (query.isBlank()) EmptyState("nav_planned_payments", stringResource(R.string.pln_empty_title), stringResource(R.string.pln_empty_body)) {
+                        PrimaryButton(stringResource(R.string.pln_new_title), onNew, Modifier.testTag("planned-empty-new"), icon = "act_add")
+                    } else Text(stringResource(R.string.search_none), Modifier.padding(Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            items(rows.orEmpty(), key = { it.id }) { row -> PlannedLine(row, Modifier.animateItem()) { onOpen(row.id) } }
+        }
+        FloatingActionButton(onNew, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l).testTag("planned-new"),
+            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+            AppIcon("act_add", stringResource(R.string.pln_new_title), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
+}
+
+@Composable
+private fun PlannedLine(row: PlannedRow, modifier: Modifier, onClick: () -> Unit) {
+    AppCard(modifier.fillMaxWidth().testTag("planned-${row.id}"), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(row.icon ?: "nav_planned_payments", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.size(40.dp))
+            Spacer(Modifier.width(Spacing.m))
+            Column(Modifier.weight(1f)) {
+                Text(row.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val kind = stringResource(when { row.installment -> R.string.pln_installment; row.recurring -> R.string.pln_recurring; else -> R.string.pln_one_time })
+                Text(listOfNotNull(kind, row.account).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge,
+                    color = if (row.type == "income") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+                Text(row.nextDue?.let { longDate(it.toString()) } ?: stringResource(R.string.pln_no_next), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- detail
+
+class PlannedDetailActions(
+    val onEdit: () -> Unit = {},
+    val onDelete: () -> Unit = {},
+    val onConfirm: (String) -> Unit = {},
+    val onSkip: (String) -> Unit = {},
+)
+
+/** What it is, how it repeats, and its pending occurrences, each confirmed or skipped (FR-PLN-005, FR-PLN-008). */
+@Composable
+fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: PlannedDetailActions) {
+    if (detail == null) return
+    val p = detail.payment
+    val installment = p.installmentPlanId != null
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("planned-detail"),
+        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+    ) {
+        AppCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(detail.icon ?: "nav_planned_payments", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.size(56.dp))
+                Spacer(Modifier.width(Spacing.m))
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(if (p.type == "income") R.string.trx_income else R.string.trx_expense), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!installment) IconButton(actions.onEdit, Modifier.testTag("planned-edit")) { AppIcon("act_edit", stringResource(R.string.action_edit)) }
+            }
+            Money(p.amountMinor, p.currency, style = MaterialTheme.typography.headlineSmall)
+            Fact(R.string.trx_account, detail.account)
+            Fact(R.string.trx_category, detail.category)
+            Fact(if (p.type == "income") R.string.trx_payer else R.string.trx_payee, detail.person)
+            Fact(R.string.trx_method, PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }?.let { stringResource(methodLabel(it)) })
+            Fact(R.string.pln_repeats, if (p.recUnit == null) stringResource(R.string.pln_one_time) else recurrenceText(RecurrenceSpec(p.recUnit, p.recEvery ?: 1, p.recWeekdays, p.recMonthlyMode,
+                p.recMonthDay, p.recOrdinal, p.recWeekday, p.recEnd ?: "never", p.recUntil?.let(LocalDate::parse), p.recCount)))
+            Fact(R.string.pln_reminder, stringResource(reminderLabel(p.reminder)))
+            if (detail.tags.isNotEmpty()) Fact(R.string.trx_tags, detail.tags.joinToString())
+            p.description?.let { Fact(R.string.acc_description, it) }
+        }
+        AppCard(Modifier.fillMaxWidth().testTag("planned-occurrences")) {
+            Text(stringResource(R.string.pln_upcoming), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (detail.pending.isEmpty()) Text(stringResource(R.string.pln_no_next), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Due ones and the next one can be confirmed or skipped; the rest are shown for planning.
+            val actionable = detail.pending.filter { !LocalDate.parse(it.dueDate).isAfter(today) }.map { it.id } + listOfNotNull(detail.pending.firstOrNull { LocalDate.parse(it.dueDate).isAfter(today) }?.id)
+            detail.pending.take(12).forEach { o ->
+                val due = LocalDate.parse(o.dueDate)
+                Row(Modifier.fillMaxWidth().testTag("occurrence-${o.id}"), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(longDate(o.dueDate), style = MaterialTheme.typography.bodyLarge)
+                        if (due.isBefore(today)) Text(stringResource(R.string.pln_overdue), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        else if (due == today) Text(stringResource(R.string.pln_due_today), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (o.id in actionable) {
+                        QuietButton(stringResource(R.string.pln_skip), { actions.onSkip(o.id) }, Modifier.testTag("skip-${o.id}"))
+                        PrimaryButton(stringResource(R.string.pln_confirm), { actions.onConfirm(o.id) }, Modifier.testTag("confirm-${o.id}"))
+                    }
+                }
+            }
+        }
+        if (!installment) SecondaryButton(stringResource(R.string.pln_delete), actions.onDelete, Modifier.fillMaxWidth().testTag("planned-delete"), icon = "act_delete")
+        else Text(stringResource(R.string.pln_installment_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+@Composable
+private fun Fact(label: Int, value: String?) {
+    if (value.isNullOrBlank()) return
+    Row(Modifier.fillMaxWidth()) {
+        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(1.4f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+    }
+}
+
+/** FR-PLN-005: the amount proposed for the occurrence, which the user may change before confirming. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfirmOccurrenceSheet(proposal: ConfirmationProposal, currency: String, onConfirm: (Long?) -> Unit, onDismiss: () -> Unit) {
+    val display = LocalDisplay.current
+    val installment = proposal.principalMinor != null
+    var amount by rememberSaveable { mutableStateOf(display.format.format(proposal.amountMinor).replace(display.format.thousands.toString(), "")) }
+    val notice = LocalNotice.current
+    val keep = keepLanguage()
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        keep {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("confirm-occurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(stringResource(R.string.pln_confirm_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                if (installment) {
+                    Fact(R.string.pln_principal, display.money(proposal.principalMinor!!, currency))
+                    Fact(R.string.pln_interest, display.money(proposal.interestMinor ?: 0, currency))
+                    Money(proposal.amountMinor, currency, style = MaterialTheme.typography.headlineSmall)
+                } else {
+                    AppTextField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), keyboard = KeyboardType.Decimal,
+                        hint = stringResource(R.string.pln_amount_hint))
+                }
+                PrimaryButton(stringResource(R.string.pln_confirm), {
+                    if (installment) onConfirm(null)
+                    else {
+                        val value = display.format.parse(amount)
+                        if (value == null || value.scale() > MoneyRules.DECIMALS) notice.show(R.string.msg_c_calc_malformed, true)
+                        else MoneyRules.toMinor(value).let { minor -> onConfirm(minor.takeIf { it != proposal.amountMinor }) }
+                    }
+                }, Modifier.fillMaxWidth().testTag("occurrence-confirm"), icon = "act_check")
+                Spacer(Modifier.height(Spacing.l))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- form (UI-PLN-001)
+
+private val REMINDERS = listOf("none", "same_day", "one_day", "three_days", "one_week")
+
+fun reminderLabel(code: String): Int = when (code) {
+    "same_day" -> R.string.pln_reminder_same_day; "one_day" -> R.string.pln_reminder_one_day
+    "three_days" -> R.string.pln_reminder_three_days; "one_week" -> R.string.pln_reminder_one_week; else -> R.string.pln_reminder_none
+}
+
+private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, TAGS, DATE, RECURRENCE }
+
+/** Divided into containers; the first is the income or expense selector (UI-PLN-001). */
+@Composable
+fun EditPlannedScreen(form: PlannedForm, options: TransactionOptions, onSave: () -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf<PlanChoosing?>(null) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-planned"),
+        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+    ) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).padding(Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            listOf(TransactionType.INCOME to R.string.trx_income, TransactionType.EXPENSE to R.string.trx_expense).forEach { (t, label) ->
+                val on = form.type == t
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { form.choose(t, options) }.padding(vertical = Spacing.s).testTag("pln-type-${t.code}"), contentAlignment = Alignment.Center) {
+                    Text(stringResource(label), color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        AppCard(Modifier.fillMaxWidth()) {
+            AppTextField(form.name, { form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("pln-name"), hint = stringResource(R.string.cat_name_hint))
+            AppTextField(form.description, { form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("pln-description"), singleLine = false)
+            val account = options.accounts.firstOrNull { it.id == form.accountId }
+            AppTextField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""),
+                Modifier.fillMaxWidth().testTag("pln-amount"), keyboard = KeyboardType.Decimal)
+            Pick(R.string.trx_account, account?.name, "nav_accounts", "pln-account") { choosing = PlanChoosing.ACCOUNT }
+            Pick(R.string.trx_category, options.categories.firstOrNull { it.id == form.categoryId }?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
+        }
+        AppCard(Modifier.fillMaxWidth()) {
+            Pick(R.string.pln_payment_date, longDate(form.paymentDate.toString()), "act_calendar", "pln-date") { choosing = PlanChoosing.DATE }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                AppChip(stringResource(R.string.pln_one_time), !form.recurring, { form.recurring = false }, Modifier.testTag("pln-one-time"))
+                AppChip(stringResource(R.string.pln_recurring), form.recurring, { form.recurrence.startOn(form.paymentDate); form.recurring = true; choosing = PlanChoosing.RECURRENCE }, Modifier.testTag("pln-recurring"))
+            }
+            if (form.recurring) Pick(R.string.pln_repeats, recurrenceText(form.recurrence.spec()), "act_repeat", "pln-recurrence") { choosing = PlanChoosing.RECURRENCE }
+            Text(stringResource(R.string.pln_reminder), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                REMINDERS.forEach { r -> AppChip(stringResource(reminderLabel(r)), form.reminder == r, { form.reminder = r }, Modifier.testTag("pln-reminder-$r")) }
+            }
+        }
+        AppCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.trx_method), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                PaymentMethod.entries.filter { it.allowedFor(form.type) }.forEach { m ->
+                    AppChip(stringResource(methodLabel(m)), form.method == m, { form.method = if (form.method == m) null else m }, Modifier.testTag("pln-method-${m.code}"))
+                }
+            }
+            Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.people.firstOrNull { it.id == form.personId }?.name, "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
+            Pick(R.string.trx_tags, options.tags.filter { it.id in form.tagIds }.joinToString { it.name }.ifEmpty { null }, "act_tag", "pln-tags") { choosing = PlanChoosing.TAGS }
+        }
+        PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("pln-save"), icon = "act_save")
+        Spacer(Modifier.navigationBarsPadding())
+    }
+    when (choosing) {
+        PlanChoosing.ACCOUNT -> SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
+            onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-accounts")
+        PlanChoosing.CATEGORY -> CategoryPickerSheet(options, form.type, form.categoryId, onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null })
+        PlanChoosing.PERSON -> SearchSheet(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
+            options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
+            onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-people")
+        PlanChoosing.TAGS -> SearchSheet(stringResource(R.string.trx_tags), options.tags.map { SheetRow(it.id, it.name, selected = it.id in form.tagIds) },
+            onPick = { id -> if (id in form.tagIds) form.tagIds.remove(id) else if (form.tagIds.size < 3) form.tagIds.add(id) }, onDismiss = { choosing = null }, tag = "pln-tag-list")
+        PlanChoosing.DATE -> DateDialog(form.paymentDate, onPick = { form.paymentDate = it; choosing = null }, onDismiss = { choosing = null })
+        PlanChoosing.RECURRENCE -> RecurrenceSheet(form.recurrence) { choosing = null }
+        null -> Unit
+    }
+}
+
+@Composable
+private fun Pick(label: Int, value: String?, icon: String, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = Spacing.s).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(Spacing.m))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value ?: stringResource(R.string.entry_choose), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    val keep = keepLanguage()
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { keep { QuietButton(stringResource(R.string.action_save), { state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } ?: onDismiss() }) } },
+        dismissButton = { keep { QuietButton(stringResource(R.string.action_cancel), onDismiss) } },
+    ) { keep { DatePicker(state) } }
+}
+
+/** UI-PLN-001: daily, weekly with its days, monthly by day or by weekday, yearly; and how it ends. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
+    var pickingUntil by remember { mutableStateOf(false) }
+    val keep = keepLanguage()
+    ModalBottomSheet(onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        keep {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("recurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(stringResource(R.string.pln_repeats), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    listOf("daily" to R.string.rec_daily, "weekly" to R.string.rec_weekly, "monthly" to R.string.rec_monthly, "yearly" to R.string.rec_yearly).forEach { (u, label) ->
+                        AppChip(stringResource(label), r.unit == u, { r.unit = u }, Modifier.testTag("rec-$u"))
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.rec_every), style = MaterialTheme.typography.bodyLarge)
+                    Stepper(r.every, 1..99, "rec-every") { r.every = it }
+                    Text(pluralStringResource(unitPlural(r.unit), r.every), style = MaterialTheme.typography.bodyLarge)
+                }
+                when (r.unit) {
+                    "weekly" -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        WEEK.forEach { d ->
+                            val on = d in r.weekdays
+                            Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { if (on) { if (r.weekdays.size > 1) r.weekdays.remove(d) } else r.weekdays.add(d) }.testTag("rec-day-${d.name.lowercase()}"),
+                                contentAlignment = Alignment.Center) {
+                                Text(dayName(d, TextStyle.SHORT).uppercase().take(3), style = MaterialTheme.typography.labelSmall,
+                                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    "monthly" -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.monthlyMode = "day" }.testTag("rec-mode-day")) {
+                            RadioButton(r.monthlyMode == "day", { r.monthlyMode = "day" })
+                            Text(stringResource(R.string.rec_every_day_of_month))
+                            Stepper(r.monthDay, 1..31, "rec-month-day") { r.monthDay = it }
+                        }
+                        if (r.warnsShortMonths) Text(stringResource(R.string.rec_short_months), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("rec-warning"))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.monthlyMode = "weekday" }.testTag("rec-mode-weekday")) {
+                            RadioButton(r.monthlyMode == "weekday", { r.monthlyMode = "weekday" })
+                            Text(stringResource(R.string.rec_every_weekday_of_month))
+                        }
+                        if (r.monthlyMode == "weekday") {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                listOf(R.string.rec_first, R.string.rec_second, R.string.rec_third, R.string.rec_fourth).forEachIndexed { i, label ->
+                                    AppChip(stringResource(label), r.ordinal == i + 1, { r.ordinal = i + 1 }, Modifier.testTag("rec-ordinal-${i + 1}"))
+                                }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                WEEK.forEach { d -> AppChip(dayName(d, TextStyle.FULL), r.weekday == d, { r.weekday = d }, Modifier.testTag("rec-weekday-${d.name.lowercase()}")) }
+                            }
+                        }
+                    }
+                }
+                Text(stringResource(R.string.rec_ends), style = MaterialTheme.typography.labelLarge)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "never" }.testTag("rec-end-never")) {
+                    RadioButton(r.end == "never", { r.end = "never" }); Text(stringResource(R.string.rec_never))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "until"; pickingUntil = true }.testTag("rec-end-until")) {
+                    RadioButton(r.end == "until", { r.end = "until"; pickingUntil = true })
+                    Text(stringResource(R.string.rec_until) + (r.untilDate?.let { " " + longDate(it.toString()) } ?: ""))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "count" }.testTag("rec-end-count")) {
+                    RadioButton(r.end == "count", { r.end = "count" })
+                    Text(stringResource(R.string.rec_after))
+                    Stepper(r.count, 1..99, "rec-count") { r.count = it }
+                    Text(pluralStringResource(R.plurals.rec_events, r.count))
+                }
+                PrimaryButton(stringResource(R.string.action_save), onDone, Modifier.fillMaxWidth().testTag("rec-done"))
+                Spacer(Modifier.height(Spacing.l))
+            }
+        }
+    }
+    if (pickingUntil) DateDialog(r.untilDate ?: LocalDate.now().plusMonths(12), onPick = { r.untilDate = it; pickingUntil = false }, onDismiss = { pickingUntil = false })
+}
+
+private val WEEK = listOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY)
+
+@Composable
+private fun dayName(day: DayOfWeek, style: TextStyle): String = day.getDisplayName(style, LocalConfiguration.current.locales[0])
+
+private fun unitPlural(unit: String): Int = when (unit) { "daily" -> R.plurals.rec_days; "weekly" -> R.plurals.rec_weeks; "yearly" -> R.plurals.rec_years; else -> R.plurals.rec_months }
+
+@Composable
+private fun Stepper(value: Int, range: IntRange, tag: String, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ if (value > range.first) onChange(value - 1) }, Modifier.size(36.dp).testTag("$tag-less")) { Text("−", style = MaterialTheme.typography.titleMedium) }
+        Text("$value", Modifier.width(32.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small).padding(vertical = Spacing.xs).testTag(tag),
+            textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+        IconButton({ if (value < range.last) onChange(value + 1) }, Modifier.size(36.dp).testTag("$tag-more")) { Text("+", style = MaterialTheme.typography.titleMedium) }
+    }
+}
+
+/** A short reading of the recurrence: "Every 2 weeks · Mon, Thu · 12 times". */
+@Composable
+fun recurrenceText(spec: RecurrenceSpec): String {
+    val parts = mutableListOf(stringResource(R.string.rec_every) + " " + spec.every + " " + pluralStringResource(unitPlural(spec.unit), spec.every))
+    if (spec.unit == "weekly") spec.weekdays?.let { mask -> parts += WEEK.filter { it in RecurrenceSpec.days(mask) }.map { dayName(it, TextStyle.SHORT) }.joinToString() }
+    if (spec.unit == "monthly" && spec.monthlyMode == "day") spec.monthDay?.let { parts += stringResource(R.string.rec_day_n, it) }
+    val n = spec.ordinal
+    val w = spec.weekday
+    if (spec.unit == "monthly" && spec.monthlyMode == "weekday" && n != null && w != null) {
+        val ordinal = listOf(R.string.rec_first, R.string.rec_second, R.string.rec_third, R.string.rec_fourth).getOrNull(n - 1)
+        if (ordinal != null) parts += stringResource(ordinal) + " " + dayName(RecurrenceSpec.day(w), TextStyle.FULL)
+    }
+    when (spec.end) {
+        "until" -> spec.untilDate?.let { parts += stringResource(R.string.rec_until) + " " + longDate(it.toString()) }
+        "count" -> spec.count?.let { parts += "$it " + pluralStringResource(R.plurals.rec_events, it) }
+    }
+    return parts.joinToString(" · ")
+}
+
+// ---------------------------------------------------------------- routes
+
+@Composable
+fun PlannedListRoute(model: PlannedListViewModel = viewModel()) {
+    val rows by model.rows.collectAsState()
+    val query by model.query.collectAsState()
+    val navigator = LocalNavigator.current
+    PlannedListScreen(rows, query, { model.query.value = it }, onOpen = { navigator.open(Route.PlannedDetail(it)) }, onNew = { navigator.open(Route.EditPlanned()) })
+}
+
+@Composable
+fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel()) {
+    LaunchedEffect(planId) { model.watch(planId) }
+    val detail by model.detail.collectAsState()
+    val gone by model.gone.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    LaunchedEffect(gone) { if (gone) navigator.back() }
+    var confirming by remember { mutableStateOf<Pair<String, ConfirmationProposal>?>(null) }
+    var finalAmount by remember { mutableStateOf<Pair<String, Long?>?>(null) }
+    var skipping by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
+    PlannedDetailScreen(detail, LocalDate.now(), PlannedDetailActions(
+        onEdit = { navigator.open(Route.EditPlanned(planId)) },
+        onDelete = { deleting = true },
+        onConfirm = { id -> model.propose(id) { p -> if (p == null) notice.show(R.string.msg_c_gone, true) else confirming = id to p } },
+        onSkip = { skipping = it },
+    ))
+    confirming?.let { (id, proposal) ->
+        ConfirmOccurrenceSheet(proposal, detail?.payment?.currency ?: "", onConfirm = { amount -> confirming = null; finalAmount = id to amount }, onDismiss = { confirming = null })
+    }
+    finalAmount?.let { (id, amount) ->
+        ConfirmDialog(stringResource(R.string.pln_confirm_title), stringResource(R.string.pln_confirm_body), stringResource(R.string.pln_confirm), stringResource(R.string.action_cancel),
+            onConfirm = { finalAmount = null; model.confirm(id, amount, show) }, onDismiss = { finalAmount = null })
+    }
+    skipping?.let { id ->
+        ConfirmDialog(stringResource(R.string.pln_skip_title), stringResource(R.string.pln_skip_body), stringResource(R.string.pln_skip), stringResource(R.string.action_cancel),
+            onConfirm = { skipping = null; model.skip(id, show) }, onDismiss = { skipping = null })
+    }
+    if (deleting) {
+        ConfirmDialog(stringResource(R.string.pln_delete_title), stringResource(R.string.pln_delete_body), stringResource(R.string.pln_delete), stringResource(R.string.action_cancel),
+            onConfirm = { deleting = false; model.delete(planId, show) }, onDismiss = { deleting = false }, destructive = true)
+    }
+}
+
+@Composable
+fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel()) {
+    val display = LocalDisplay.current
+    val form = remember(display.format) { PlannedForm(display.format) }
+    LaunchedEffect(planId) { model.load(form, planId) }
+    val options by model.options.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    var confirming by remember { mutableStateOf<PlannedPaymentInput?>(null) }
+    val editing = planId != null
+    EditPlannedScreen(form, options, onSave = {
+        when (val input = form.input(options)) {
+            is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
+            is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
+        }
+    })
+    confirming?.let { input ->
+        ConfirmDialog(stringResource(if (editing) R.string.acc_confirm_edit else R.string.pln_confirm_new), stringResource(if (editing) R.string.pln_edit_body else R.string.pln_new_body),
+            stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; model.save(input, editing) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })
+    }
+}

@@ -43,25 +43,7 @@ class NewTransactionViewModel @Inject constructor(
 
     private fun reload(then: () -> Unit = {}) = viewModelScope.launch { _options.value = runCatching { load() }.getOrDefault(TransactionOptions()); then() }
 
-    private suspend fun load(): TransactionOptions {
-        val categories = db.ledger().categories().filter { it.visible }
-        val byId = categories.associateBy { it.id }
-        fun name(id: String?): String? = byId[id]?.let { names.nameOf(it) }
-        return TransactionOptions(
-            accounts = db.ledger().observeAccountsOnce().filter { it.ownerId == null }
-                .map { AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.color, it.balanceMinor) },
-            categories = categories.filter { it.type == "income" || it.type == "expense" }.mapNotNull { c ->
-                val own = names.nameOf(c) ?: return@mapNotNull null
-                val path = c.parentId?.let { parent -> name(parent)?.let { "$it › $own" } } ?: own
-                CategoryOption(c.id, path, TransactionType.fromCode(c.type), c.icon, c.parentId, own)
-            }.sortedBy { it.path.lowercase() },
-            tags = db.ledger().tags().map { NamedOption(it.id, it.name, it.color) },
-            frequent = listOf(TransactionType.INCOME, TransactionType.EXPENSE).associateWith { t ->
-                runCatching { categoryCases.observeChoices(t.code).first().mostFrequent.map { it.id } }.getOrDefault(emptyList())
-            },
-            people = db.counterparties().all().map { NamedOption(it.id, listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ")) }.sortedBy { it.name.lowercase() },
-        )
-    }
+    private suspend fun load(): TransactionOptions = loadTransactionOptions(db, names, categoryCases)
 
     /** Checks without writing, so the confirmation is only asked for something that can be saved. */
     fun check(input: TransactionInput, onResult: (SaveResult?) -> Unit) {
