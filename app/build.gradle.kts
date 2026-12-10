@@ -65,6 +65,9 @@ android {
             testInstrumentationRunnerArguments["class"] = "com.yourfinanceapp.app.smoke.MinifiedSmokeTest"
         }
         buildConfigField("String", "API_URL", "\"${debugApiUrl.trim().trimEnd('/')}\"")
+        // Whether the build may use the developer's local backend: plain HTTP to localhost (adb reverse), the
+        // tunnel header and a backend address chosen at run time. Only debug and preview; never a release.
+        buildConfigField("boolean", "LOCAL_BACKEND", "false")
     }
 
     // ./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified runs the instrumented tests on the R8 build.
@@ -83,6 +86,7 @@ android {
             enableUnitTestCoverage = true
             // ADR-0031: and so do the instrumented tests, for the classes that need the device (Keystore).
             enableAndroidTestCoverage = true
+            buildConfigField("boolean", "LOCAL_BACKEND", "true")
         }
         getByName("release") {
             // NFR-SEC: a release build talks to the backend over HTTPS only; YFA_RELEASE_API_URL is checked
@@ -104,6 +108,8 @@ android {
             enableAndroidTestCoverage = false
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("debug")
+            // Tested on a phone through the cable like the debug build (adb reverse to localhost).
+            buildConfigField("boolean", "LOCAL_BACKEND", "true")
         }
         // The release build as R8 makes it, signed with the debug key so the smoke test can run on a phone
         // (./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified). Its backend is the debug one.

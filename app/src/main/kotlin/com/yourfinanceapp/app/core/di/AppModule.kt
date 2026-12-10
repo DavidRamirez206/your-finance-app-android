@@ -137,7 +137,7 @@ object AppModule {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         // The local test server behind an ngrok tunnel (README); never in a release build.
-        .apply { if (BuildConfig.DEBUG) addInterceptor(TunnelHeader()) }
+        .apply { if (BuildConfig.LOCAL_BACKEND) addInterceptor(TunnelHeader()) }
         .build()
 
     @Provides
@@ -152,13 +152,13 @@ object AppModule {
     @Singleton
     fun tokenSource(identity: FirebaseIdentity): TokenSource = identity
 
-    /** Only a debug build can point the app at another backend at run time. */
+    /** Only a debug or preview build can point the app at another backend at run time. */
     @Provides
     @Singleton
     fun endpoint(@ApplicationContext context: Context): ApiEndpoint = ApiEndpoint(
         BuildConfig.API_URL,
-        if (BuildConfig.DEBUG) context.getSharedPreferences(ApiEndpoint.PREFERENCES, Context.MODE_PRIVATE) else null,
-        httpsOnly = !BuildConfig.DEBUG,
+        if (BuildConfig.LOCAL_BACKEND) context.getSharedPreferences(ApiEndpoint.PREFERENCES, Context.MODE_PRIVATE) else null,
+        httpsOnly = !BuildConfig.LOCAL_BACKEND,
     )
 
     @Provides
