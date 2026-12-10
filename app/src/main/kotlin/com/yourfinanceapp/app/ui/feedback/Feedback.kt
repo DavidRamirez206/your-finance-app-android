@@ -1,0 +1,44 @@
+package com.yourfinanceapp.app.ui.feedback
+
+import android.content.Context
+import android.media.AudioManager
+import android.media.SoundPool
+import android.view.HapticFeedbackConstants
+import android.view.View
+import com.yourfinanceapp.app.core.guarded
+
+/** The moments that sound (ADR-0034). */
+enum class SoundEvent(val file: String) {
+    SAVE("sound_save"), DELETE("sound_delete"), ERROR("sound_error"), NOTICE("sound_notice"),
+    GOAL_REACHED("sound_goal"), STREAK_UP("sound_streak"), DEBT_CLOSED("sound_debt_closed"),
+    MESSAGE_SENT("sound_message_sent"), MESSAGE_RECEIVED("sound_message_received"), TAP("sound_tap"),
+}
+
+/** Whether a sound may play now: the user's switch, and the phone in normal ringer mode (not silent nor vibrate). */
+object SoundPolicy {
+    fun allowed(enabled: Boolean, ringerMode: Int): Boolean = enabled && ringerMode == AudioManager.RINGER_MODE_NORMAL
+}
+
+/**
+ * ADR-0034: short sounds from `res/raw`, and haptics through the view, which follows the system's touch
+ * feedback setting. A sound whose file is not bundled yet plays nothing; nothing here ever closes the app.
+ */
+class Feedback(private val context: Context, private val enabled: () -> Boolean) {
+    private val pool: SoundPool by lazy { SoundPool.Builder().setMaxStreams(3).build() }
+    private val loaded = HashMap<SoundEvent, Int>()
+
+    fun play(event: SoundEvent) = guarded("sound", Unit) {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return@guarded
+        if (!SoundPolicy.allowed(enabled(), audio.ringerMode)) return@guarded
+        val id = loaded.getOrPut(event) {
+            @Suppress("DiscouragedApi")
+            val raw = context.resources.getIdentifier(event.file, "raw", context.packageName)
+            if (raw == 0) return@guarded
+            pool.load(context, raw, 1)
+        }
+        pool.play(id, 1f, 1f, 1, 0, 1f)
+    }
+
+    /** A light tap of the vibration motor, only if the system's touch feedback is on. */
+    fun tap(view: View) = guarded("haptic", Unit) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
+}

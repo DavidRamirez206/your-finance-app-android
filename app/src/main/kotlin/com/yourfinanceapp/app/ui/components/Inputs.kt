@@ -1,0 +1,72 @@
+package com.yourfinanceapp.app.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import com.yourfinanceapp.app.ui.theme.AmountStyle
+import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
+
+/** A text field of the theme: rounded, with its label, an error in words, and an optional leading icon. */
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    icon: String? = null,
+    singleLine: Boolean = true,
+) {
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(), label = { Text(label) },
+        singleLine = singleLine, isError = error != null, shape = MaterialTheme.shapes.small,
+        supportingText = error?.let { { Text(it) } },
+        leadingIcon = icon?.let { { AppIcon(it, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outline),
+    )
+}
+
+/**
+ * An amount that rolls to its new value (ADR-0033), masked while "hide amounts" is on (BR-SET-002). [text] is
+ * already formatted with the user's number format.
+ */
+@Composable
+fun AmountText(text: String, hidden: Boolean, modifier: Modifier = Modifier, style: TextStyle = AmountStyle, color: Color = MaterialTheme.colorScheme.onSurface) {
+    val reduce = LocalThemeChoice.current.reduceMotion
+    AnimatedContent(
+        targetState = if (hidden) HIDDEN else text, modifier = modifier, label = "amount",
+        transitionSpec = {
+            if (reduce) fadeIn(androidx.compose.animation.core.snap()) togetherWith fadeOut(androidx.compose.animation.core.snap())
+            else (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut())
+        },
+    ) { shown -> Text(shown, style = style, color = color) }
+}
+
+private const val HIDDEN = "••••••"
+
+/** Every change asks to confirm (SRC L60, L114): the question, what happens, and the two answers. */
+@Composable
+fun ConfirmDialog(title: String, body: String, confirm: String, dismiss: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false) {
+    AlertDialog(
+        onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            if (destructive) SecondaryButton(confirm, onConfirm) else PrimaryButton(confirm, onConfirm)
+        },
+        dismissButton = { QuietButton(dismiss, onDismiss) },
+    )
+}

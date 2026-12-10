@@ -88,6 +88,17 @@ fun systemReducesMotion(): Boolean {
 @Composable
 fun AppTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
     val scheme = if (choice.feminine) feminineScheme(choice.dark) else neutralScheme(choice.dark)
+    // The status and navigation bars draw dark icons on a light theme and light ones on a dark theme.
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+            androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !choice.dark
+                isAppearanceLightNavigationBars = !choice.dark
+            }
+        }
+    }
     CompositionLocalProvider(LocalThemeChoice provides choice, LocalAppColors provides appColors(choice)) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
     }
