@@ -1,7 +1,6 @@
 package com.yourfinanceapp.app
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +46,7 @@ class CandidatePlayer(private val context: Context) {
         runCatching {
             context.assets.openFd(path).use { fd ->
                 player = MediaPlayer().apply {
-                    setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build())
+                    setAudioAttributes(com.yourfinanceapp.app.ui.feedback.SoundPolicy.ATTRIBUTES)
                     setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
                     setOnCompletionListener { it.release(); if (player === it) player = null }
                     prepare()

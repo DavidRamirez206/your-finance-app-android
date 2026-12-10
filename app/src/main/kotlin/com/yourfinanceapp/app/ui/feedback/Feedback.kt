@@ -16,6 +16,15 @@ enum class SoundEvent(val file: String) {
 
 /** Whether a sound may play now: the user's switch, and the phone in normal ringer mode (not silent nor vibrate). */
 object SoundPolicy {
+    /**
+     * ADR-0034: the app's sounds play on the media volume, like a game's, so the phone's "system sounds"
+     * volume (often at 0) does not mute them; silent and vibrate modes are honored by [allowed].
+     */
+    val ATTRIBUTES: android.media.AudioAttributes = android.media.AudioAttributes.Builder()
+        .setUsage(android.media.AudioAttributes.USAGE_GAME)
+        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
     fun allowed(enabled: Boolean, ringerMode: Int): Boolean = enabled && ringerMode == AudioManager.RINGER_MODE_NORMAL
 }
 
@@ -24,7 +33,7 @@ object SoundPolicy {
  * feedback setting. A sound whose file is not bundled yet plays nothing; nothing here ever closes the app.
  */
 class Feedback(private val context: Context, private val enabled: () -> Boolean) {
-    private val pool: SoundPool by lazy { SoundPool.Builder().setMaxStreams(3).build() }
+    private val pool: SoundPool by lazy { SoundPool.Builder().setMaxStreams(3).setAudioAttributes(SoundPolicy.ATTRIBUTES).build() }
     private val loaded = HashMap<SoundEvent, Int>()
 
     fun play(event: SoundEvent) = guarded("sound", Unit) {
