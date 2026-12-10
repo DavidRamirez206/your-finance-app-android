@@ -58,6 +58,11 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.colorOf
 import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.catalog.PersonDraft
+import com.yourfinanceapp.app.ui.catalog.PersonSheet
+import com.yourfinanceapp.app.ui.catalog.TagDraft
+import com.yourfinanceapp.app.ui.catalog.TagSheet
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.ConfirmDialog
@@ -72,14 +77,17 @@ import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 
 /** Which list is open: one sheet at a time. */
-private enum class Choosing { ACCOUNT, TO_ACCOUNT, CATEGORY, PERSON }
+private enum class Choosing { ACCOUNT, TO_ACCOUNT, CATEGORY, PERSON, TAG, NEW_TAG, NEW_PERSON }
 
 /**
  * UI-TRX-004, UI-TRX-005: type, amount, accounts and category, the calculator keypad, and the details tab.
  * [onSave] receives the filled form; checking, confirming and saving happen outside.
  */
 @Composable
-fun NewTransactionScreen(form: TransactionForm, options: TransactionOptions, onSave: () -> Unit, onNewAccount: () -> Unit) {
+fun NewTransactionScreen(
+    form: TransactionForm, options: TransactionOptions, onSave: () -> Unit, onNewAccount: () -> Unit,
+    onCreateTag: (TagDraft) -> Unit = {}, onCreatePerson: (PersonDraft) -> Unit = {},
+) {
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
     var details by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().testTag("new-transaction-screen")) {
@@ -111,19 +119,25 @@ fun NewTransactionScreen(form: TransactionForm, options: TransactionOptions, onS
                 onDismiss = { choosing = null }, tag = if (to) "to-account" else "account",
             )
         }
-        Choosing.CATEGORY -> SearchSheet(
-            stringResource(R.string.trx_category),
-            options.categories.filter { it.type == form.type }.map { SheetRow(it.id, it.path, icon = it.icon, selected = it.id == form.categoryId) },
-            onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null }, tag = "category",
-        )
+        Choosing.CATEGORY -> CategoryPickerSheet(options, form.type, form.categoryId, onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null })
         Choosing.PERSON -> SearchSheet(
             stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
             options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
             onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "person",
+            footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = Choosing.NEW_PERSON }, Modifier.fillMaxWidth().testTag("person-new"), icon = "act_add") },
         )
+        // UI-TAG-001: the tags not chosen yet, with a search and a way to create one.
+        Choosing.TAG -> SearchSheet(
+            stringResource(R.string.trx_add_tag),
+            options.tags.filter { it.id !in form.tagIds }.map { SheetRow(it.id, it.name, color = it.color?.let { c -> colorOf(c, MaterialTheme.colorScheme.secondaryContainer) }) },
+            onPick = { if (form.tagIds.size < MAX_TAGS) form.tagIds.add(it); choosing = null }, onDismiss = { choosing = null }, tag = "tags",
+            footer = { SecondaryButton(stringResource(R.string.tag_new_title), { choosing = Choosing.NEW_TAG }, Modifier.fillMaxWidth().testTag("tags-new"), icon = "act_add") },
+        )
+        Choosing.NEW_TAG -> TagSheet(TagDraft(null, "", "#1565c0"), onSave = { choosing = null; onCreateTag(it) }, onDelete = null, onDismiss = { choosing = null })
+        Choosing.NEW_PERSON -> PersonSheet(PersonDraft(null, "", ""), onSave = { choosing = null; onCreatePerson(it) }, onDelete = null, onDismiss = { choosing = null })
         null -> Unit
     }
-    if (details) DetailsSheet(form, options, onPerson = { details = false; choosing = Choosing.PERSON }) { details = false }
+    if (details) DetailsSheet(form, options, onPerson = { details = false; choosing = Choosing.PERSON }, onTags = { details = false; choosing = Choosing.TAG }) { details = false }
 }
 
 @Composable
@@ -293,7 +307,8 @@ private fun DetailsTab(modifier: Modifier, onClick: () -> Unit) {
 /** UI-TRX-005: note, tags, payer or payee, payment method, warranty, and installments on a credit card. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onPerson: () -> Unit, onDismiss: () -> Unit) {
+private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onPerson: () -> Unit, onTags: () -> Unit, onDismiss: () -> Unit) {
+    var removing by remember { mutableStateOf<String?>(null) }
     val keep = keepLanguage()
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         keep {
@@ -303,10 +318,12 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
             ) {
                 Text(stringResource(R.string.trx_details), style = MaterialTheme.typography.titleLarge)
                 AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("note"), icon = "act_note", singleLine = false)
-                if (options.tags.isNotEmpty()) {
-                    Label(R.string.trx_tags)
-                    FlowChips(options.tags.map { it.id to it.name }, form.tagIds.toSet(), tag = "tag") { id -> if (id in form.tagIds) form.tagIds.remove(id) else form.tagIds.add(id) }
+                // UI-TAG-001: each chosen tag in its color with an "x"; "Add tag" leaves after the third (BR-TRX-006).
+                Label(R.string.trx_tags)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    form.tagIds.mapNotNull { id -> options.tags.firstOrNull { it.id == id } }.forEach { t -> ChosenTag(t) { removing = t.id } }
                 }
+                if (form.tagIds.size < MAX_TAGS) ChoiceRow(stringResource(R.string.trx_add_tag), null, "act_tag", "add-tag", onTags)
                 if (form.type != TransactionType.TRANSFER) {
                     ChoiceRow(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
                         options.people.firstOrNull { it.id == form.personId }?.name, "nav_profile", "choose-person", onPerson)
@@ -334,7 +351,26 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
             }
         }
     }
+    removing?.let { id ->
+        ConfirmDialog(stringResource(R.string.trx_remove_tag), stringResource(R.string.trx_remove_tag_body), stringResource(R.string.action_remove), stringResource(R.string.action_cancel),
+            onConfirm = { form.tagIds.remove(id); removing = null }, onDismiss = { removing = null }, destructive = true)
+    }
 }
+
+@Composable
+private fun ChosenTag(tag: NamedOption, onRemove: () -> Unit) {
+    val hex = tag.color?.takeIf { it.length == 7 } ?: "#888888"
+    val ink = inkOn(hex)
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(colorOf(hex, MaterialTheme.colorScheme.secondaryContainer)).padding(start = Spacing.m, end = Spacing.xs).testTag("chosen-tag-${tag.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(tag.name, style = MaterialTheme.typography.labelLarge.merge(ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        IconButton(onRemove, Modifier.size(32.dp).testTag("remove-tag-${tag.id}")) { AppIcon("act_close", stringResource(R.string.action_remove), size = 16.dp, tint = ink.color) }
+    }
+}
+
+private const val MAX_TAGS = com.yourfinanceapp.rules.ledger.Transactions.MAX_TAGS
 
 @Composable
 private fun Label(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -364,6 +400,8 @@ fun NewTransactionRoute(accountId: String?, model: NewTransactionViewModel = and
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
     val form = remember(display.format) { TransactionForm(display.format, accountId) }
     var confirming by remember { mutableStateOf<com.yourfinanceapp.app.transactions.domain.TransactionInput?>(null) }
+    var newTag by remember { mutableStateOf<TagDraft?>(null) }
+    var newPerson by remember { mutableStateOf<PersonDraft?>(null) }
     NewTransactionScreen(
         form, options,
         onSave = {
@@ -373,7 +411,19 @@ fun NewTransactionRoute(accountId: String?, model: NewTransactionViewModel = and
             }
         },
         onNewAccount = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) },
+        onCreateTag = { d -> model.checkTag(d.name, d.color) { refused -> if (refused != null) notice.show(refused.text, true) else newTag = d } },
+        onCreatePerson = { d -> val refused = model.checkPerson(d.first, d.last); if (refused != null) notice.show(refused.text, true) else newPerson = d },
     )
+    newTag?.let { d ->
+        ConfirmDialog(stringResource(R.string.tag_confirm_new), stringResource(R.string.tag_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { newTag = null; model.createTag(d.name, d.color) { r, id -> notice.show(r.text, r.error); if (id != null && form.tagIds.size < MAX_TAGS) form.tagIds.add(id) } },
+            onDismiss = { newTag = null })
+    }
+    newPerson?.let { d ->
+        ConfirmDialog(stringResource(R.string.cpt_confirm_new), stringResource(R.string.cpt_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { newPerson = null; model.createPerson(d.first, d.last) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } },
+            onDismiss = { newPerson = null })
+    }
     confirming?.let { input ->
         ConfirmDialog(
             stringResource(R.string.trx_confirm_title), stringResource(R.string.trx_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),

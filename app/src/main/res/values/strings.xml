@@ -758,4 +758,9 @@
     <string name="set_tags_hint">Names and colors</string>
     <string name="set_people">People</string>
     <string name="set_people_hint">Payers and payees</string>
+    <string name="trx_add_tag">Add tag</string>
+    <string name="trx_remove_tag">Remove this tag?</string>
+    <string name="trx_remove_tag_body">The tag itself is kept</string>
+    <string name="cat_most_frequent">Most frequent</string>
+    <string name="cat_all">All categories</string>
 </resources>

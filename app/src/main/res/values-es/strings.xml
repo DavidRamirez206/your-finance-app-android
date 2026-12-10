@@ -757,4 +757,9 @@
     <string name="set_tags_hint">Nombres y colores</string>
     <string name="set_people">Personas</string>
     <string name="set_people_hint">Pagadores y beneficiarios</string>
+    <string name="trx_add_tag">Agregar etiqueta</string>
+    <string name="trx_remove_tag">¿Quitar esta etiqueta?</string>
+    <string name="trx_remove_tag_body">La etiqueta en sí se conserva</string>
+    <string name="cat_most_frequent">Más frecuentes</string>
+    <string name="cat_all">Todas las categorías</string>
 </resources>

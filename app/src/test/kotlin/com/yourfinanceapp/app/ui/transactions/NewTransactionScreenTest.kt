@@ -40,11 +40,13 @@ class NewTransactionScreenTest {
     private var saves = 0
     private var newAccount = 0
 
+    private val created = mutableListOf<Any>()
+
     private fun show(options: TransactionOptions = this.options, language: String = "en") = compose.setContent {
         Localized(language) {
             CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language)) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
-                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ })
+                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ }, onCreateTag = { created += it }, onCreatePerson = { created += it })
                 }
             }
         }
@@ -64,8 +66,8 @@ class NewTransactionScreenTest {
         tap("choose-account")
         tap("account-a1")
         tap("choose-category")
-        compose.onNodeWithTag("category-c2").assertDoesNotExist()
-        tap("category-c1")
+        compose.onNodeWithTag("pick-c2").assertDoesNotExist()
+        tap("pick-c1")
         compose.onNodeWithText("Food › Lunch").assertExists()
         tap("key-save")
         assertEquals(1, saves)
@@ -91,7 +93,10 @@ class NewTransactionScreenTest {
         show()
         tap("details-tab")
         compose.onNodeWithTag("note").performTextInput("Lunch with Ana")
-        tap("tag-t1")
+        tap("add-tag")
+        tap("tags-t1")
+        tap("details-tab")
+        compose.onNodeWithTag("chosen-tag-t1").assertExists()
         tap("method-${PaymentMethod.DEBIT_CARD.code}")
         compose.onNodeWithTag("warranty-months").performTextInput("12a")
         assertEquals("Lunch with Ana", form.note)
@@ -112,5 +117,62 @@ class NewTransactionScreenTest {
         show(language = "es")
         compose.onNodeWithText("GASTO").assertExists()
         compose.onNodeWithText("Cuenta").assertExists()
+    }
+
+    @Test
+    fun `UI-CAT-001 the picker shows the most frequent, then categories that open their subcategories, and searches`() {
+        show(options.copy(
+            categories = listOf(
+                CategoryOption("p", "Food", TransactionType.EXPENSE, "cat_food_food_drinks", null, "Food"),
+                CategoryOption("ch", "Food › Lunch", TransactionType.EXPENSE, "cat_food_restaurant", "p", "Lunch"),
+                CategoryOption("x", "Home", TransactionType.EXPENSE, "cat_home_house", null, "Home"),
+            ),
+            frequent = mapOf(TransactionType.EXPENSE to listOf("ch")),
+        ))
+        tap("choose-category")
+        compose.onNodeWithTag("frequent-ch").assertExists()
+        compose.onNodeWithTag("pick-ch").assertDoesNotExist()
+        tap("pick-p")
+        compose.onNodeWithTag("pick-ch").assertExists()
+        tap("category-picker-back")
+        compose.onNodeWithTag("category-search").performTextInput("lun")
+        compose.onNodeWithTag("pick-x").assertDoesNotExist()
+        tap("pick-ch")
+        assertEquals("ch", form.categoryId)
+    }
+
+    @Test
+    fun `UI-TAG-001 BR-TRX-006 after the third tag "Add tag" leaves, and a tag is removed after confirming`() {
+        form.tagIds.addAll(listOf("t1", "t2", "t3"))
+        show(options.copy(tags = listOf(NamedOption("t1", "Trip", "#e91e63"), NamedOption("t2", "Work"), NamedOption("t3", "Kids"))))
+        tap("details-tab")
+        compose.onNodeWithTag("add-tag").assertDoesNotExist()
+        tap("remove-tag-t2")
+        tap("confirm-yes")
+        assertEquals(listOf("t1", "t3"), form.tagIds.toList())
+        compose.onNodeWithTag("add-tag").assertExists()
+    }
+
+    @Test
+    fun `UI-CPT-001 a payee can be registered from the transaction`() {
+        show()
+        tap("details-tab")
+        tap("choose-person")
+        tap("person-new")
+        compose.onNodeWithTag("person-first").performTextInput("Luis")
+        compose.onNodeWithTag("person-last").performTextInput("Pérez")
+        tap("person-sheet-save")
+        assertEquals(listOf<Any>(com.yourfinanceapp.app.ui.catalog.PersonDraft(null, "Luis", "Pérez")), created)
+    }
+
+    @Test
+    fun `UI-TAG-001 a tag can be created from the transaction`() {
+        show()
+        tap("details-tab")
+        tap("add-tag")
+        tap("tags-new")
+        compose.onNodeWithTag("tag-name").performTextInput("Gifts")
+        tap("tag-sheet-save")
+        assertEquals("Gifts", (created.single() as com.yourfinanceapp.app.ui.catalog.TagDraft).name)
     }
 }

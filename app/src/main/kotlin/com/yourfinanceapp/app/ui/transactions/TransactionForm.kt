@@ -16,8 +16,8 @@ import com.yourfinanceapp.rules.money.NumberFormat
 /** An account as the form offers it. */
 data class AccountOption(val id: String, val name: String, val type: AccountType, val currency: String, val color: String, val balanceMinor: Long)
 
-/** A category as the form offers it: [path] is "Parent › Child" for a subcategory. */
-data class CategoryOption(val id: String, val path: String, val type: TransactionType, val icon: String)
+/** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name. */
+data class CategoryOption(val id: String, val path: String, val type: TransactionType, val icon: String, val parentId: String? = null, val name: String = path)
 
 data class NamedOption(val id: String, val name: String, val color: String? = null)
 
@@ -27,6 +27,8 @@ data class TransactionOptions(
     val categories: List<CategoryOption> = emptyList(),
     val tags: List<NamedOption> = emptyList(),
     val people: List<NamedOption> = emptyList(),
+    /** FR-CAT-007, BR-CAT-005: up to 5 most frequent category ids per type, most used first. */
+    val frequent: Map<TransactionType, List<String>> = emptyMap(),
 )
 
 /** Which amount the keypad types: the amount, or the amount received by a transfer between currencies. */
