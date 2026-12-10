@@ -107,10 +107,10 @@ class AccountUseCasesTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-ACC-009-05 description still required`() = runBlocking {
+    fun `AC-ACC-009-05 description can be emptied`() = runBlocking {
         val id = ok(accounts.create(input()))
-        assertEquals("BR-ACC-002", rule(accounts.update(input(id, description = " "))))
-        assertEquals("Emergency fund", db.ledger().account(id)!!.description)
+        ok(accounts.update(input(id, description = " ")))
+        assertEquals("", db.ledger().account(id)!!.description)
     }
 
     @Test
