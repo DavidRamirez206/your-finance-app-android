@@ -48,7 +48,7 @@ val keystore = Properties().apply {
 
 android {
     namespace = "com.yourfinanceapp.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.yourfinanceapp"
@@ -173,8 +173,12 @@ dependencies {
     implementation("com.yourfinanceapp:rules:0.2.0")
 
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.activity:activity-compose:1.13.0")
+    // ADR-0036: screen navigation.
+    implementation("androidx.navigation3:navigation3-runtime:1.2.2")
+    implementation("androidx.navigation3:navigation3-ui:1.2.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-navigation3:2.10.0")
+    implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.compose.material3:material3")
 
     implementation("androidx.room:room-runtime:2.7.2")
