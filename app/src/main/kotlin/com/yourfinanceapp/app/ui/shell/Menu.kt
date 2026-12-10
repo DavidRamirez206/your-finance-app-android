@@ -1,0 +1,50 @@
+package com.yourfinanceapp.app.ui.shell
+
+import androidx.annotation.StringRes
+import com.yourfinanceapp.app.R
+
+/** An option of the side menu (UI-XCT-003) with its icon key and, for Statistics, its sections. */
+data class MenuEntry(val route: Route, val icon: String, @StringRes val label: Int, val children: List<MenuEntry> = emptyList())
+
+/** UI-XCT-003, SRC L180-L195, L229, L262-L270: the side menu in the client's order. */
+val MENU: List<MenuEntry> = listOf(
+    MenuEntry(Route.Home, "nav_home", R.string.menu_home),
+    MenuEntry(Route.Accounts, "nav_accounts", R.string.menu_accounts),
+    MenuEntry(Route.Debts, "nav_debts", R.string.menu_debts),
+    MenuEntry(Route.Records, "nav_records", R.string.menu_records),
+    MenuEntry(
+        Route.Statistics(StatisticsSection.BALANCE), "nav_statistics", R.string.menu_statistics,
+        listOf(
+            MenuEntry(Route.Statistics(StatisticsSection.BALANCE), "nav_balance", R.string.menu_balance),
+            MenuEntry(Route.Statistics(StatisticsSection.OUTLOOK), "nav_outlook", R.string.menu_outlook),
+            MenuEntry(Route.Statistics(StatisticsSection.CASH_FLOW), "nav_cash_flow", R.string.menu_cash_flow),
+            MenuEntry(Route.Statistics(StatisticsSection.SPENDING), "nav_spending", R.string.menu_spending),
+            MenuEntry(Route.Statistics(StatisticsSection.CREDIT), "nav_credit", R.string.menu_credit),
+            MenuEntry(Route.Statistics(StatisticsSection.REPORTS), "nav_reports", R.string.menu_reports),
+            MenuEntry(Route.Statistics(StatisticsSection.ASSETS), "nav_assets", R.string.menu_assets),
+        ),
+    ),
+    MenuEntry(Route.PlannedPayments, "nav_planned_payments", R.string.menu_planned_payments),
+    MenuEntry(Route.Budgets, "nav_budgets", R.string.menu_budgets),
+    MenuEntry(Route.Goals, "nav_goals", R.string.menu_goals),
+    MenuEntry(Route.ShoppingLists, "nav_shopping_lists", R.string.menu_shopping_lists),
+    MenuEntry(Route.Warranties, "nav_warranties", R.string.menu_warranties),
+    MenuEntry(Route.GroupSharing, "nav_group_sharing", R.string.menu_group_sharing),
+)
+
+/** The last option, after the switches. */
+val MENU_SETTINGS = MenuEntry(Route.Settings, "nav_settings", R.string.menu_settings)
+
+/** The title of each screen in the toolbar. */
+fun titleOf(route: Route): Int = when (route) {
+    is Route.Statistics -> R.string.menu_statistics
+    Route.Notifications -> R.string.menu_notifications
+    else -> (MENU + MENU_SETTINGS).first { it.route == route }.label
+}
+
+/** The icon of each screen, for its placeholder until the screen is built. */
+fun iconOf(route: Route): String = when (route) {
+    is Route.Statistics -> MENU.first { it.route is Route.Statistics }.children.first { it.route == route }.icon
+    Route.Notifications -> "nav_notifications"
+    else -> (MENU + MENU_SETTINGS).first { it.route == route }.icon
+}

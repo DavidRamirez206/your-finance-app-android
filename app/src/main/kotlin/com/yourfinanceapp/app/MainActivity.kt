@@ -1,0 +1,137 @@
+package com.yourfinanceapp.app
+
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.navigation3.runtime.rememberNavBackStack
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.settings.domain.DeviceLock
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
+import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.shell.AppShell
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.shell.LockScreen
+import com.yourfinanceapp.app.ui.shell.LockState
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.shell.ShellActions
+import com.yourfinanceapp.app.ui.shell.ShellState
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.app.ui.theme.systemReducesMotion
+import com.yourfinanceapp.rules.settings.AppearanceMode
+import com.yourfinanceapp.rules.auth.ProfileIcons
+import com.yourfinanceapp.rules.settings.Theme
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/** The app's only activity: theme and language from the preferences, the app lock, and the shell (phase 6). */
+@AndroidEntryPoint
+class MainActivity : FragmentActivity() {
+    @Inject lateinit var db: AppDatabase
+    @Inject lateinit var settings: SettingsUseCases
+    @Inject lateinit var lock: DeviceLock
+
+    /** Recomputed when the app comes back and after each unlock: the lock is not observable by itself. */
+    private val locked = mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { App() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lock.onForeground()
+        locked.value = lock.locked
+    }
+
+    override fun onStop() {
+        lock.onBackground()
+        super.onStop()
+    }
+
+    @Composable
+    private fun App() {
+        val data by remember(db) {
+            combine(db.preferences().observe(), db.profile().observe(), db.notifications().observeUnreadCount()) { p, profile, unread ->
+                Triple(p ?: PreferencesEntity(), profile, unread)
+            }
+        }.collectAsState(Triple(PreferencesEntity(), null, 0))
+        val (prefs, profile, unread) = data
+        val choice = ThemeChoice.from(prefs.theme, prefs.appearanceMode, prefs.whiteText, prefs.darkIconColors, isSystemInDarkTheme(), systemReducesMotion())
+        val scope = rememberCoroutineScope()
+        Localized(prefs.language) {
+            AppTheme(choice) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    when {
+                        locked.value -> LockScreen(
+                            LockState(fingerprint = lock.fingerprintAllowed, needsSignIn = lock.needsSignIn),
+                            onPin = { pin -> lock.unlock(pin).also { if (it) locked.value = false } },
+                            onFingerprint = ::askFingerprint,
+                        )
+                        profile == null -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+                            EmptyState("act_lock", stringResource(R.string.app_name), stringResource(R.string.screen_signed_out))
+                        }
+                        else -> AppShell(
+                            ShellState(
+                                name = listOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { profile.username },
+                                profileIcon = profile.profileIcon.ifBlank { ProfileIcons.DEFAULT },
+                                unreadNotifications = unread,
+                                dark = choice.dark,
+                                feminine = choice.feminine,
+                                hideAmounts = prefs.hideAmounts,
+                            ),
+                            ShellActions(
+                                // The menu's switch picks light or dark; "automatic" is offered again in Settings.
+                                onDark = { on -> scope.launch { settings.setAppearanceMode(if (on) AppearanceMode.DARK else AppearanceMode.LIGHT) } },
+                                onFeminine = { on -> scope.launch { settings.setTheme(if (on) Theme.FEMININE else Theme.NEUTRAL) } },
+                                onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
+                            ),
+                            rememberNavBackStack(Route.Home),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** BR-SET-005: the system's fingerprint prompt; cancelling it leaves the PIN. */
+    private fun askFingerprint() {
+        if (!lock.fingerprintAllowed) return
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                lock.unlockedWithFingerprint()
+                locked.value = lock.locked
+            }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(getString(R.string.lock_fingerprint_title))
+            .setNegativeButtonText(getString(R.string.lock_use_pin))
+            .build()
+        runCatching { prompt.authenticate(info) }
+    }
+}

@@ -1,0 +1,38 @@
+package com.yourfinanceapp.app.ui.shell
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+/** Every screen the app can show (ADR-0036); saved with the back stack. */
+@Serializable
+sealed interface Route : NavKey {
+    @Serializable data object Home : Route
+    @Serializable data object Accounts : Route
+    @Serializable data object Debts : Route
+    @Serializable data object Records : Route
+    @Serializable data class Statistics(val section: StatisticsSection) : Route
+    @Serializable data object PlannedPayments : Route
+    @Serializable data object Budgets : Route
+    @Serializable data object Goals : Route
+    @Serializable data object ShoppingLists : Route
+    @Serializable data object Warranties : Route
+    @Serializable data object GroupSharing : Route
+    @Serializable data object Settings : Route
+    @Serializable data object Notifications : Route
+}
+
+/** The sections of the statistics screen, in the order of the side menu (SRC L195). */
+@Serializable
+enum class StatisticsSection { BALANCE, OUTLOOK, CASH_FLOW, SPENDING, CREDIT, REPORTS, ASSETS }
+
+/** How the back stack changes; Home is always at the bottom (SRC L64: every other screen goes back). */
+object Navigation {
+    /** A destination of the side menu: Home alone, or Home with the destination on top. */
+    fun fromMenu(route: Route): List<Route> = if (route == Route.Home) listOf(Route.Home) else listOf(Route.Home, route)
+
+    /** A screen opened from another one (the notifications bell, a detail): on top of the current stack. */
+    fun push(stack: List<Route>, route: Route): List<Route> = if (stack.lastOrNull() == route) stack else stack + route
+
+    /** Back: the top screen leaves; Home stays. */
+    fun back(stack: List<Route>): List<Route> = if (stack.size > 1) stack.dropLast(1) else stack
+}

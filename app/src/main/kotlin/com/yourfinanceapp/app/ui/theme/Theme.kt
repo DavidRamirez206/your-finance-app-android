@@ -82,7 +82,7 @@ object Spacing {
     val xs = 4.dp; val s = 8.dp; val m = 12.dp; val l = 16.dp; val xl = 24.dp; val xxl = 32.dp
 }
 
-private fun neutralScheme(dark: Boolean): ColorScheme = if (!dark) {
+private fun neutralScheme(dark: Boolean): ColorScheme = (if (!dark) {
     lightColorScheme(
         primary = hex("#00943e"), onPrimary = Color.White, secondary = hex("#0065d2"), onSecondary = Color.White,
         tertiary = hex("#f5a400"), onTertiary = Color.White, background = hex("#f5f6f8"), onBackground = hex("#1b1d21"),
@@ -96,9 +96,9 @@ private fun neutralScheme(dark: Boolean): ColorScheme = if (!dark) {
         surface = hex("#1a1d21"), onSurface = hex("#eceef1"), surfaceVariant = hex("#2f3338"), onSurfaceVariant = hex("#b9bec4"),
         outline = hex("#576574"), error = hex("#d73337"), onError = Color.White,
     )
-}
+}).containers(dark, container = if (dark) "#103d25" else "#d8f1e1", onContainer = if (dark) "#c9f0d7" else "#00391a")
 
-private fun feminineScheme(dark: Boolean): ColorScheme = if (!dark) {
+private fun feminineScheme(dark: Boolean): ColorScheme = (if (!dark) {
     lightColorScheme(
         primary = hex("#c94f7c"), onPrimary = Color.White, secondary = hex("#bda8fc"), onSecondary = Color.Black,
         tertiary = hex("#f292d3"), onTertiary = Color.Black, background = hex("#fff7f9"), onBackground = hex("#3a2232"),
@@ -111,6 +111,22 @@ private fun feminineScheme(dark: Boolean): ColorScheme = if (!dark) {
         tertiary = hex("#fda19a"), onTertiary = Color.Black, background = hex("#1b1418"), onBackground = hex("#f6e9ef"),
         surface = hex("#261b21"), onSurface = hex("#f6e9ef"), surfaceVariant = hex("#3a2a33"), onSurfaceVariant = hex("#d79df0"),
         outline = hex("#985593"), error = hex("#fda19a"), onError = Color.Black,
+    )
+}).containers(dark, container = if (dark) "#4a2a3d" else "#fbdce8", onContainer = if (dark) "#fbd3e9" else "#5a1f38")
+
+/**
+ * Material's container and surface-container roles in our colors, so no component falls back to Material's
+ * default lavender (selected menu option, avatars, menus, dialogs, sheets).
+ */
+private fun ColorScheme.containers(dark: Boolean, container: String, onContainer: String): ColorScheme {
+    val c = hex(container); val on = hex(onContainer)
+    val levels = if (dark) listOf(background, surface, surface, surfaceVariant, surfaceVariant) else listOf(Color.White, Color.White, background, surfaceVariant, surfaceVariant)
+    return copy(
+        primaryContainer = c, onPrimaryContainer = on, secondaryContainer = c, onSecondaryContainer = on,
+        tertiaryContainer = c, onTertiaryContainer = on,
+        surfaceContainerLowest = levels[0], surfaceContainerLow = levels[1], surfaceContainer = levels[2],
+        surfaceContainerHigh = levels[3], surfaceContainerHighest = levels[4], surfaceTint = primary,
+        inverseSurface = onSurface, inverseOnSurface = surface,
     )
 }
 

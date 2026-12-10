@@ -1,0 +1,229 @@
+package com.yourfinanceapp.app.ui.shell
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
+import com.yourfinanceapp.app.ui.theme.Spacing
+import kotlinx.coroutines.launch
+
+/** What the shell shows of the signed-in user and the switches of the side menu. */
+data class ShellState(
+    val name: String,
+    val profileIcon: String,
+    val unreadNotifications: Int,
+    val dark: Boolean,
+    val feminine: Boolean,
+    val hideAmounts: Boolean,
+)
+
+/** The switches of the side menu (SRC L262-L264): each one changes a preference, without restarting anything. */
+class ShellActions(
+    val onDark: (Boolean) -> Unit,
+    val onFeminine: (Boolean) -> Unit,
+    val onHideAmounts: (Boolean) -> Unit,
+)
+
+/**
+ * The frame of every signed-in screen: the side menu (UI-XCT-003), the fixed toolbar with the menu or back
+ * button and the notifications bell (UI-XCT-002), and the screens with their transitions (ADR-0033, ADR-0036).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppShell(
+    state: ShellState,
+    actions: ShellActions,
+    backStack: NavBackStack<NavKey>,
+    screen: @Composable (Route) -> Unit = { PlannedScreen(it) },
+) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val current = backStack.lastOrNull() as? Route ?: Route.Home
+    fun replace(stack: List<Route>) {
+        backStack.clear()
+        backStack.addAll(stack)
+    }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = true,
+        drawerContent = {
+            SideMenu(state, actions, current) { route ->
+                replace(Navigation.fromMenu(route))
+                scope.launch { drawer.close() }
+            }
+        },
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(titleOf(current)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        if (current == Route.Home) {
+                            IconButton({ scope.launch { drawer.open() } }, Modifier.testTag("open-menu")) {
+                                AppIcon("act_menu", stringResource(R.string.menu_open), size = 26.dp)
+                            }
+                        } else {
+                            IconButton({ replace(Navigation.back(backStack.filterIsInstance<Route>())) }, Modifier.testTag("back")) {
+                                AppIcon("act_back", stringResource(R.string.action_back), size = 26.dp)
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton({ replace(Navigation.push(backStack.filterIsInstance<Route>(), Route.Notifications)) }, Modifier.testTag("bell")) {
+                            Box {
+                                AppIcon("nav_notifications", stringResource(R.string.menu_notifications), size = 26.dp)
+                                if (state.unreadNotifications > 0) {
+                                    Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error).testTag("unread-dot"))
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background,
+        ) { padding ->
+            val reduce = LocalThemeChoice.current.reduceMotion
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.padding(padding),
+                onBack = { replace(Navigation.back(backStack.filterIsInstance<Route>())) },
+                entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+                transitionSpec = { forward(reduce) },
+                popTransitionSpec = { backward(reduce) },
+                predictivePopTransitionSpec = { backward(reduce) },
+                entryProvider = { key -> NavEntry(key) { screen(key as Route) } },
+            )
+        }
+    }
+}
+
+/** ADR-0033: the new screen slides in from the right and the old one drifts left and fades. */
+private fun forward(reduce: Boolean): ContentTransform =
+    if (reduce) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+    else (slideInHorizontally(tween(320)) { it } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(320)) { -it / 4 } + fadeOut(tween(220)))
+
+/** Going back: the top screen leaves to the right, shrinking a little. */
+private fun backward(reduce: Boolean): ContentTransform =
+    if (reduce) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+    else (slideInHorizontally(tween(320)) { -it / 4 } + fadeIn(tween(220))) togetherWith
+        (slideOutHorizontally(tween(320)) { it } + scaleOut(tween(320), targetScale = 0.94f) + fadeOut(tween(220)))
+
+/** UI-XCT-003: profile on top, then every option with its icon, the three switches, and Settings. */
+@Composable
+private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, onOpen: (Route) -> Unit) {
+    var statisticsOpen by rememberSaveable { mutableStateOf(current is Route.Statistics) }
+    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.l)) {
+            Row(Modifier.padding(Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    AppIcon(state.profileIcon, null, size = 40.dp)
+                }
+                Text(state.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            HorizontalDivider(Modifier.padding(vertical = Spacing.m))
+            MENU.forEach { entry ->
+                if (entry.children.isEmpty()) {
+                    MenuRow(entry, selected = entry.route == current) { onOpen(entry.route) }
+                } else {
+                    MenuRow(entry, selected = current is Route.Statistics, expanded = statisticsOpen) { statisticsOpen = !statisticsOpen }
+                    AnimatedVisibility(statisticsOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                        Column(Modifier.padding(start = Spacing.xl)) {
+                            entry.children.forEach { child -> MenuRow(child, selected = child.route == current) { onOpen(child.route) } }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = Spacing.m))
+            SwitchRow(stringResource(R.string.menu_dark_mode), state.dark, actions.onDark, Modifier.padding(horizontal = Spacing.s).testTag("switch-dark"), icon = "nav_appearance")
+            SwitchRow(stringResource(R.string.menu_feminine_theme), state.feminine, actions.onFeminine, Modifier.padding(horizontal = Spacing.s).testTag("switch-feminine"), icon = "nav_theme")
+            SwitchRow(stringResource(R.string.menu_hide_amounts), state.hideAmounts, actions.onHideAmounts, Modifier.padding(horizontal = Spacing.s).testTag("switch-hide"), icon = "nav_hide_amounts")
+            HorizontalDivider(Modifier.padding(vertical = Spacing.m))
+            MenuRow(MENU_SETTINGS, selected = current == Route.Settings) { onOpen(Route.Settings) }
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(entry: MenuEntry, selected: Boolean, expanded: Boolean? = null, onClick: () -> Unit) {
+    val container = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(MaterialTheme.shapes.large).background(container)
+            .clickable(onClick = onClick).padding(horizontal = Spacing.m).testTag("menu-${entry.icon}"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        AppIcon(entry.icon, null, size = 24.dp)
+        Text(stringResource(entry.label), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        expanded?.let { AppIcon("act_expand", null, Modifier.rotate(if (it) 180f else 0f), size = 20.dp) }
+    }
+}
+
+/** Until each screen is built (phase 6), its place shows what will be there. */
+@Composable
+fun PlannedScreen(route: Route) {
+    Column(Modifier.fillMaxSize().padding(Spacing.l), verticalArrangement = Arrangement.Center) {
+        EmptyState(iconOf(route), stringResource(titleOf(route)), stringResource(R.string.screen_planned))
+        Spacer(Modifier.size(Spacing.xxl))
+    }
+}
