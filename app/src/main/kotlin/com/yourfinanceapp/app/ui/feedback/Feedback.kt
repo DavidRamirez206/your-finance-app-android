@@ -14,6 +14,16 @@ enum class SoundEvent(val file: String) {
     MESSAGE_SENT("sound_message_sent"), MESSAGE_RECEIVED("sound_message_received"), TAP("sound_tap"),
 }
 
+/**
+ * ADR-0034: the sound of a message that is not an error, from its resource name: something deleted or
+ * removed, something done (saved, created, sent), or else a notice.
+ */
+fun soundOf(name: String): SoundEvent = when {
+    name.startsWith("msg_done_") && (name.contains("deleted") || name.contains("removed")) -> SoundEvent.DELETE
+    name.startsWith("msg_done_") -> SoundEvent.SAVE
+    else -> SoundEvent.NOTICE
+}
+
 /** Whether a sound may play now: the user's switch, and the phone in normal ringer mode (not silent nor vibrate). */
 object SoundPolicy {
     /**

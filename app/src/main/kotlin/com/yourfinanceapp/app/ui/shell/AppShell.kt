@@ -106,6 +106,8 @@ fun AppShell(
     backStack: NavBackStack<NavKey>,
     screen: @Composable (Route) -> Unit = { PlannedScreen(it) },
     onError: () -> Unit = {},
+    /** ADR-0034: the sound of each message: saved, deleted, notice. Errors keep [onError]. */
+    onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit = {},
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -124,7 +126,7 @@ fun AppShell(
     }
     val notice = remember(context) {
         Notice { text, error ->
-            if (error) onError()
+            if (error) onError() else onSound(com.yourfinanceapp.app.ui.feedback.soundOf(runCatching { context.resources.getResourceEntryName(text) }.getOrDefault("")))
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
                 snackbar.showSnackbar(context.getString(text), withDismissAction = false, duration = SnackbarDuration.Short)

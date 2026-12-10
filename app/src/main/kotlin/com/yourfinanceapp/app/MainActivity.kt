@@ -142,6 +142,7 @@ class MainActivity : FragmentActivity() {
                             rememberNavBackStack(Route.Home),
                             screen = { route -> CompositionLocalProvider(LocalDisplay provides display) { AppScreen(route) } },
                             onError = { feedback.play(SoundEvent.ERROR) },
+                            onSound = feedback::play,
                         )
                     }
                 }
