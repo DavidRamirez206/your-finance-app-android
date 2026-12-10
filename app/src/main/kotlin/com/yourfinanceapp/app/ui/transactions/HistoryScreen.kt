@@ -108,7 +108,7 @@ fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: T
             AnimatedContent(searching, label = "search") { open ->
                 if (open) {
                     AppTextField(filters.query, { q -> actions.onFilters { it.copy(query = q) } }, stringResource(R.string.entry_search),
-                        Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("history-search"), icon = "act_search")
+                        Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("history-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("history-list"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = Spacing.xxl),
@@ -413,7 +413,7 @@ private fun ReclassifyDialog(opened: OpenedTransaction, options: TransactionOpti
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("reclassify-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.history_edit_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                AppTextField(note, { note = it.take(500) }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("reclassify-note"), singleLine = false)
+                AppTextField(note, { note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("reclassify-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
                 if (opened.categoryId != null) {
                     SecondaryButton(options.categories.firstOrNull { it.id == category }?.path ?: stringResource(R.string.trx_category), { choosing = true }, Modifier.fillMaxWidth().testTag("reclassify-category"))
                 }

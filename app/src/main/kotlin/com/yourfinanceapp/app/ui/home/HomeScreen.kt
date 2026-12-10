@@ -540,7 +540,7 @@ private fun CatalogSheet(addable: List<CardKind>, onPick: (CardKind) -> Unit, on
         keep {
             Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(stringResource(R.string.home_add_cards), style = MaterialTheme.typography.titleLarge)
-                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("catalog-search"), icon = "act_search")
+                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("catalog-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
                 if (addable.isEmpty()) EmptyLine(R.string.home_no_cards) else if (shown.isEmpty()) EmptyLine(R.string.search_none)
                 LazyColumn(Modifier.fillMaxWidth().testTag("catalog"), contentPadding = PaddingValues(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     items(shown, key = { it.code }) { kind ->

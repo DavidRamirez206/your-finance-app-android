@@ -66,7 +66,7 @@ fun AccountsScreen(accounts: List<AccountEntity>?, onOpen: (String) -> Unit, onN
     Box(Modifier.fillMaxSize().testTag("accounts")) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             item(key = "search") {
-                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("accounts-search"), icon = "act_search")
+                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("accounts-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
             }
             if (accounts != null && accounts.isNotEmpty()) {
                 item(key = "totals") { Totals(accounts) }

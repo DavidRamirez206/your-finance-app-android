@@ -337,7 +337,7 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
                 verticalArrangement = Arrangement.spacedBy(Spacing.m),
             ) {
                 Text(stringResource(R.string.trx_details), style = MaterialTheme.typography.titleLarge)
-                AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("note"), icon = "act_note", singleLine = false)
+                AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("note"), icon = "act_note", singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
                 // UI-TAG-001: each chosen tag in its color with an "x"; "Add tag" leaves after the third (BR-TRX-006).
                 Label(R.string.trx_tags)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -355,9 +355,9 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
                 }
                 if (form.type == TransactionType.EXPENSE) {
                     AppTextField(form.warrantyMonths, { v -> form.warrantyMonths = v.filter(Char::isDigit).take(3) }, stringResource(R.string.trx_warranty_months),
-                        Modifier.fillMaxWidth().testTag("warranty-months"), icon = "nav_warranties", keyboard = KeyboardType.Number)
+                        Modifier.fillMaxWidth().testTag("warranty-months"), icon = "nav_warranties", keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..120, required = false))
                     if (form.warrantyMonths.isNotBlank()) {
-                        AppTextField(form.warrantyProduct, { form.warrantyProduct = it }, stringResource(R.string.trx_warranty_product), Modifier.fillMaxWidth().testTag("warranty-product"))
+                        AppTextField(form.warrantyProduct, { form.warrantyProduct = it }, stringResource(R.string.trx_warranty_product), Modifier.fillMaxWidth().testTag("warranty-product"), text = com.yourfinanceapp.app.ui.components.TextSpec.name(required = false))
                     }
                 }
                 if (form.allowsInstallments(options)) {

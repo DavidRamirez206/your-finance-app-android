@@ -222,8 +222,8 @@ private fun SignIn(model: EntryModel, chooseGoogleAccount: suspend () -> GoogleS
     }
     Header(stringResource(R.string.app_name), stringResource(R.string.entry_sign_in_subtitle))
     Message(model)
-    AppTextField(model.email, { model.email = it; model.clear(EntryField.EMAIL) }, stringResource(R.string.entry_email), Modifier.testTag("email"), error = errorOf(model, EntryField.EMAIL), keyboard = KeyboardType.Email)
-    AppTextField(model.password, { model.password = it; model.clear(EntryField.PASSWORD) }, stringResource(R.string.entry_password), Modifier.testTag("password"), error = errorOf(model, EntryField.PASSWORD), password = true)
+    AppTextField(model.email, { model.email = it; model.clear(EntryField.EMAIL) }, stringResource(R.string.entry_email), Modifier.testTag("email"), error = errorOf(model, EntryField.EMAIL), keyboard = KeyboardType.Email, text = com.yourfinanceapp.app.ui.components.TextSpec.email())
+    AppTextField(model.password, { model.password = it; model.clear(EntryField.PASSWORD) }, stringResource(R.string.entry_password), Modifier.testTag("password"), error = errorOf(model, EntryField.PASSWORD), password = true, text = com.yourfinanceapp.app.ui.components.TextSpec.secret())
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         QuietButton(stringResource(R.string.entry_forgot_password), { model.go(EntryStep.Recover) }, Modifier.testTag("forgot"))
     }
@@ -262,12 +262,12 @@ private fun Register(model: EntryModel, page: Int, language: String) {
         1 -> {
             Header(stringResource(R.string.entry_register_access_title), stringResource(R.string.entry_register_access_body))
             Message(model)
-            AppTextField(model.email, { model.email = it; model.clear(EntryField.EMAIL) }, stringResource(R.string.entry_email), Modifier.testTag("email"), error = errorOf(model, EntryField.EMAIL), keyboard = KeyboardType.Email)
+            AppTextField(model.email, { model.email = it; model.clear(EntryField.EMAIL) }, stringResource(R.string.entry_email), Modifier.testTag("email"), error = errorOf(model, EntryField.EMAIL), keyboard = KeyboardType.Email, text = com.yourfinanceapp.app.ui.components.TextSpec.email())
             AppTextField(
                 model.password, { model.password = it; model.clear(EntryField.PASSWORD) }, stringResource(R.string.entry_password), Modifier.testTag("password"),
-                error = errorOf(model, EntryField.PASSWORD), password = true, hint = stringResource(R.string.entry_password_hint),
+                error = errorOf(model, EntryField.PASSWORD), password = true, hint = stringResource(R.string.entry_password_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.secret(),
             )
-            AppTextField(model.confirmation, { model.confirmation = it; model.clear(EntryField.CONFIRMATION) }, stringResource(R.string.entry_confirmation), Modifier.testTag("confirmation"), error = errorOf(model, EntryField.CONFIRMATION), password = true)
+            AppTextField(model.confirmation, { model.confirmation = it; model.clear(EntryField.CONFIRMATION) }, stringResource(R.string.entry_confirmation), Modifier.testTag("confirmation"), error = errorOf(model, EntryField.CONFIRMATION), password = true, text = com.yourfinanceapp.app.ui.components.TextSpec.secret())
         }
         else -> {
             Header(stringResource(R.string.entry_register_place_title), stringResource(R.string.entry_register_place_body))
@@ -285,8 +285,8 @@ private fun Register(model: EntryModel, page: Int, language: String) {
 
 @Composable
 private fun Names(model: EntryModel) {
-    AppTextField(model.firstName, { model.firstName = it; model.clear(EntryField.FIRST_NAME) }, stringResource(R.string.entry_first_name), Modifier.testTag("first-name"), error = errorOf(model, EntryField.FIRST_NAME))
-    AppTextField(model.lastName, { model.lastName = it; model.clear(EntryField.LAST_NAME) }, stringResource(R.string.entry_last_name), Modifier.testTag("last-name"), error = errorOf(model, EntryField.LAST_NAME))
+    AppTextField(model.firstName, { model.firstName = it; model.clear(EntryField.FIRST_NAME) }, stringResource(R.string.entry_first_name), Modifier.testTag("first-name"), error = errorOf(model, EntryField.FIRST_NAME), text = com.yourfinanceapp.app.ui.components.TextSpec.person())
+    AppTextField(model.lastName, { model.lastName = it; model.clear(EntryField.LAST_NAME) }, stringResource(R.string.entry_last_name), Modifier.testTag("last-name"), error = errorOf(model, EntryField.LAST_NAME), text = com.yourfinanceapp.app.ui.components.TextSpec.person())
 }
 
 /** Country and local currency (DEC-163). */
@@ -346,7 +346,7 @@ private fun Picker(title: String, rows: List<Triple<String, String, String>>, on
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { keep {
         Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
-            AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.testTag("picker-search"), icon = "act_search")
+            AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.testTag("picker-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
             if (shown.isEmpty()) {
                 Text(stringResource(R.string.search_none), Modifier.padding(vertical = Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -398,7 +398,7 @@ private fun Verify(model: EntryModel) {
 private fun Recover(model: EntryModel) {
     Header(stringResource(R.string.entry_recover_title), stringResource(R.string.entry_recover_body), icon = "act_unlock")
     Message(model)
-    AppTextField(model.email, { model.email = it; model.clear(EntryField.EMAIL) }, stringResource(R.string.entry_email), Modifier.testTag("email"), error = errorOf(model, EntryField.EMAIL), keyboard = KeyboardType.Email)
+    AppTextField(model.email, { model.email = it; model.clear(EntryField.EMAIL) }, stringResource(R.string.entry_email), Modifier.testTag("email"), error = errorOf(model, EntryField.EMAIL), keyboard = KeyboardType.Email, text = com.yourfinanceapp.app.ui.components.TextSpec.email())
     Busy(model) { PrimaryButton(stringResource(R.string.entry_recover_send), model::recover, Modifier.fillMaxWidth().testTag("recover")) }
 }
 

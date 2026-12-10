@@ -192,8 +192,8 @@ fun EditAccountScreen(
         verticalArrangement = Arrangement.spacedBy(Spacing.l),
     ) {
         Section(R.string.acc_section_main) {
-            AppTextField(form.name, { form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("acc-name"), hint = stringResource(R.string.acc_name_hint))
-            AppTextField(form.description, { form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("acc-description"),
+            AppTextField(form.name, { form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("acc-name"), hint = stringResource(R.string.acc_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
+            AppTextField(form.description, { form.description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("acc-description"), text = com.yourfinanceapp.app.ui.components.TextSpec.note(),
                 singleLine = false, hint = stringResource(R.string.acc_description_hint))
             Text(stringResource(R.string.acc_type), style = MaterialTheme.typography.labelLarge)
             Hint(if (form.locked) R.string.acc_locked_hint else R.string.acc_type_hint)
@@ -226,7 +226,7 @@ fun EditAccountScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     RateType.entries.forEach { r -> AppChip(r.name, r == form.rateType, { form.rateType = r }, Modifier.testTag("acc-rate-${r.code}")) }
                 }
-                if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number)
+                if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
             }
         }
         Section(R.string.acc_section_notifications) {

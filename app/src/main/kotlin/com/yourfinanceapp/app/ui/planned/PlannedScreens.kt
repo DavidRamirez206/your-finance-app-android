@@ -103,7 +103,7 @@ import java.time.format.TextStyle
 fun PlannedListScreen(rows: List<PlannedRow>?, query: String, onQuery: (String) -> Unit, onOpen: (String) -> Unit, onNew: () -> Unit) {
     Box(Modifier.fillMaxSize().testTag("planned")) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            item(key = "search") { AppTextField(query, onQuery, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("planned-search"), icon = "act_search") }
+            item(key = "search") { AppTextField(query, onQuery, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("planned-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query()) }
             if (rows != null && rows.isEmpty()) {
                 item(key = "empty") {
                     if (query.isBlank()) EmptyState("nav_planned_payments", stringResource(R.string.pln_empty_title), stringResource(R.string.pln_empty_body)) {
@@ -278,8 +278,8 @@ fun EditPlannedScreen(form: PlannedForm, options: TransactionOptions, onSave: ()
             }
         }
         AppCard(Modifier.fillMaxWidth()) {
-            AppTextField(form.name, { form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("pln-name"), hint = stringResource(R.string.cat_name_hint))
-            AppTextField(form.description, { form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("pln-description"), singleLine = false)
+            AppTextField(form.name, { form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("pln-name"), hint = stringResource(R.string.cat_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
+            AppTextField(form.description, { form.description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("pln-description"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
             val account = options.accounts.firstOrNull { it.id == form.accountId }
             AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""), Modifier.fillMaxWidth().testTag("pln-amount"))
             Pick(R.string.trx_account, account?.name, "nav_accounts", "pln-account") { choosing = PlanChoosing.ACCOUNT }

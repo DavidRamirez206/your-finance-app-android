@@ -156,14 +156,14 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
             }
         }
         AppCard(Modifier.fillMaxWidth()) {
-            AppTextField(first, { first = it.take(50) }, stringResource(R.string.set_first_name), Modifier.testTag("profile-first"))
-            AppTextField(last, { last = it.take(50) }, stringResource(R.string.set_last_name), Modifier.testTag("profile-last"))
+            AppTextField(first, { first = it }, stringResource(R.string.set_first_name), Modifier.testTag("profile-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
+            AppTextField(last, { last = it }, stringResource(R.string.set_last_name), Modifier.testTag("profile-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = false))
             SecondaryButton(stringResource(R.string.action_save), { asking = R.string.set_names_confirm to { actions.onNames(first, last) } }, Modifier.fillMaxWidth().testTag("profile-save-names"), enabled = first != profile.firstName || last != profile.lastName)
         }
         AppCard(Modifier.fillMaxWidth()) {
-            AppTextField(username, { username = it.trim().take(30) }, stringResource(R.string.set_username), Modifier.testTag("profile-username"), hint = stringResource(R.string.set_online_hint))
+            AppTextField(username, { username = it.trim() }, stringResource(R.string.set_username), Modifier.testTag("profile-username"), hint = stringResource(R.string.set_online_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
             SecondaryButton(stringResource(R.string.set_change_username), { asking = R.string.set_username_confirm to { actions.onUsername(username) } }, Modifier.fillMaxWidth().testTag("profile-save-username"), enabled = username != profile.username)
-            AppTextField(email, { email = it.trim() }, stringResource(R.string.set_email), Modifier.testTag("profile-email"), keyboard = KeyboardType.Email)
+            AppTextField(email, { email = it.trim() }, stringResource(R.string.set_email), Modifier.testTag("profile-email"), keyboard = KeyboardType.Email, text = com.yourfinanceapp.app.ui.components.TextSpec.email())
             SecondaryButton(stringResource(R.string.set_change_email), { actions.onEmail(email) }, Modifier.fillMaxWidth().testTag("profile-save-email"), enabled = email != profile.email)
         }
         AppCard(Modifier.fillMaxWidth()) {
@@ -238,7 +238,7 @@ fun PasswordSheet(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("password-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_sign_in_again), style = MaterialTheme.typography.titleLarge)
-                AppTextField(password, { password = it }, stringResource(R.string.set_password), Modifier.testTag("password"), password = true, keyboard = KeyboardType.Password)
+                AppTextField(password, { password = it }, stringResource(R.string.set_password), Modifier.testTag("password"), password = true, keyboard = KeyboardType.Password, text = com.yourfinanceapp.app.ui.components.TextSpec.secret())
                 PrimaryButton(stringResource(R.string.action_confirm), { onConfirm(password) }, Modifier.fillMaxWidth().testTag("password-confirm"), enabled = password.isNotEmpty())
                 Spacer(Modifier.size(Spacing.l))
             }

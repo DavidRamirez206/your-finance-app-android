@@ -129,7 +129,7 @@ fun DebtsScreen(active: List<DebtListEntry>?, closed: List<DebtListEntry>?, filt
                 }
             }
             if (searching) AppTextField(filters.query, { actions.onFilters(filters.copy(query = it)) }, stringResource(R.string.entry_search),
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("debts-search"), icon = "act_search")
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("debts-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
                 val list = if (page == 0) active else closed
                 LazyColumn(Modifier.fillMaxSize().testTag("debts-list-$page"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp),
@@ -291,7 +291,7 @@ fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<
             if (form.needsAccountAmount(options)) AmountField(form.accountAmount, { form.accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("debt-account-amount"))
             SecondaryButton("${stringResource(R.string.dbt_due_date)}: ${form.dueDate?.let { longDate(it.toString()) } ?: stringResource(R.string.entry_choose)}",
                 { choosing = "date" }, Modifier.fillMaxWidth().testTag("debt-due"), icon = "act_calendar")
-            AppTextField(form.note, { form.note = it.take(500) }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("debt-note"), singleLine = false)
+            AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("debt-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
         }
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("debt-save"), icon = "act_save")
         Spacer(Modifier.navigationBarsPadding())
@@ -377,8 +377,8 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
             }
         }
         AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.dbt_term), Modifier.fillMaxWidth().testTag("loan-term"),
-            keyboard = KeyboardType.Number, hint = stringResource(R.string.dbt_term_hint))
-        AppTextField(form.note, { form.note = it.take(500) }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("loan-note"), singleLine = false)
+            keyboard = KeyboardType.Number, hint = stringResource(R.string.dbt_term_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
+        AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("loan-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("loan-save"), icon = "act_save")
         Spacer(Modifier.navigationBarsPadding())
     }
@@ -405,7 +405,7 @@ private fun BankNameSheet(initial: String, onSave: (String) -> Unit, onDismiss: 
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("bank-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.dbt_new_bank), style = MaterialTheme.typography.titleLarge)
-                AppTextField(name, { name = it.take(50) }, stringResource(R.string.dbt_bank_name), Modifier.fillMaxWidth().testTag("bank-name"), hint = stringResource(R.string.dbt_bank_name_hint))
+                AppTextField(name, { name = it }, stringResource(R.string.dbt_bank_name), Modifier.fillMaxWidth().testTag("bank-name"), hint = stringResource(R.string.dbt_bank_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
                 PrimaryButton(stringResource(R.string.action_save), { onSave(name) }, Modifier.fillMaxWidth().testTag("bank-save"), enabled = name.isNotBlank())
                 Spacer(Modifier.height(Spacing.l))
             }

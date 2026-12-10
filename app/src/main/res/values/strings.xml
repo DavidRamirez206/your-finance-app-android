@@ -1189,4 +1189,9 @@
     <string name="sta_touch_hint">Touch or slide along the chart to see each point</string>
     <string name="sta_day">Day</string>
     <string name="sta_other">Other</string>
+    <string name="field_required">Required</string>
+    <string name="field_number">Only digits</string>
+    <string name="field_between">From 1 to %1$d</string>
+    <string name="field_form">Use one line, without hidden characters</string>
+    <string name="field_too_long">At most %1$d characters</string>
 </resources>

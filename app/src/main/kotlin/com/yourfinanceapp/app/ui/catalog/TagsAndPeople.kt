@@ -68,7 +68,7 @@ private fun <T> CatalogList(
 ) {
     Box(Modifier.fillMaxSize().testTag(tag)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            item(key = "search") { AppTextField(query, onQuery, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("$tag-search"), icon = "act_search") }
+            item(key = "search") { AppTextField(query, onQuery, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("$tag-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query()) }
             if (items != null && items.isEmpty()) {
                 item(key = "empty") {
                     if (query.isBlank()) NothingYet("act_tag", empty.first, empty.second)
@@ -129,7 +129,7 @@ fun TagSheet(draft: TagDraft, onSave: (TagDraft) -> Unit, onDelete: (() -> Unit)
     var name by rememberSaveable { mutableStateOf(draft.name) }
     var color by rememberSaveable { mutableStateOf(draft.color) }
     EditSheet(if (draft.id == null) R.string.tag_new_title else R.string.tag_edit_title, "tag-sheet", { onSave(draft.copy(name = name, color = color)) }, onDelete, onDismiss) {
-        AppTextField(name, { name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("tag-name"), hint = stringResource(R.string.tag_name_hint))
+        AppTextField(name, { name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("tag-name"), hint = stringResource(R.string.tag_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
         Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
         ColorPicker(color, { color = it }, name.ifBlank { stringResource(R.string.acc_name) })
     }
@@ -187,8 +187,8 @@ fun PersonSheet(draft: PersonDraft, onSave: (PersonDraft) -> Unit, onDelete: (()
     var first by rememberSaveable { mutableStateOf(draft.first) }
     var last by rememberSaveable { mutableStateOf(draft.last) }
     EditSheet(if (draft.id == null) R.string.cpt_new_title else R.string.cpt_edit_title, "person-sheet", { onSave(draft.copy(first = first, last = last)) }, onDelete, onDismiss) {
-        AppTextField(first, { first = it.take(50) }, stringResource(R.string.cpt_first_name), Modifier.fillMaxWidth().testTag("person-first"))
-        AppTextField(last, { last = it.take(50) }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"))
+        AppTextField(first, { first = it }, stringResource(R.string.cpt_first_name), Modifier.fillMaxWidth().testTag("person-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
+        AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = false))
     }
 }
 

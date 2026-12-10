@@ -53,14 +53,35 @@ fun AppTextField(
     enabled: Boolean = true,
     /** A fixed text after what is typed, such as "%" (DEC-173). */
     suffix: String? = null,
+    /** What the field accepts and how it is checked while typed; null keeps what the caller filters. */
+    text: TextSpec? = null,
 ) {
     var shown by rememberSaveable { mutableStateOf(false) }
+    // The message waits for the first change, so an empty form does not open full of errors.
+    var touched by rememberSaveable { mutableStateOf(false) }
+    val own = text?.takeIf { touched }?.problem(value)?.let { (res, arg) -> if (arg != null) stringResource(res, arg) else stringResource(res) }
+    val counter = text?.takeIf { !it.digits && it.max >= 50 }?.let { spec ->
+        val used = value.codePointCount(0, value.length)
+        if (used >= spec.max * 4 / 5) "$used/${spec.max}" else null
+    }
+    val shownError = error ?: own
     OutlinedTextField(
-        value = value, onValueChange = { typed -> onValueChange(if (amount != null) AmountGrouping.clean(typed, amount) else typed) }, modifier = modifier.fillMaxWidth(), label = { Text(label) },
+        value = value, onValueChange = { typed ->
+            touched = true
+            val kept = text?.accept(typed) ?: typed
+            onValueChange(if (amount != null) AmountGrouping.clean(kept, amount) else kept)
+        }, modifier = modifier.fillMaxWidth(), label = { Text(label) },
         enabled = enabled,
         suffix = suffix?.let { { Text(it) } },
-        singleLine = singleLine, isError = error != null, shape = MaterialTheme.shapes.small,
-        supportingText = (error ?: hint)?.let { { Text(it) } },
+        singleLine = singleLine, isError = shownError != null, shape = MaterialTheme.shapes.small,
+        supportingText = (shownError ?: hint ?: counter)?.let { message ->
+            {
+                androidx.compose.foundation.layout.Row {
+                    Text(message, Modifier.weight(1f).testTag("field-message"))
+                    if (counter != null && message != counter) Text(counter)
+                }
+            }
+        },
         leadingIcon = icon?.let { { AppIcon(it, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
         trailingIcon = if (!password) null else {
             {
@@ -77,7 +98,7 @@ fun AppTextField(
         keyboardOptions = KeyboardOptions(
             keyboardType = if (password) KeyboardType.Password else keyboard,
             autoCorrectEnabled = !password && keyboard == KeyboardType.Text,
-            capitalization = if (keyboard == KeyboardType.Text && !password) KeyboardCapitalization.Words else KeyboardCapitalization.None,
+            capitalization = if (keyboard == KeyboardType.Text && !password) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
         ),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outline),
     )

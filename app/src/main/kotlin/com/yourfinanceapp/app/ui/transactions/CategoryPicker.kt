@@ -61,7 +61,7 @@ fun CategoryPickerSheet(options: TransactionOptions, type: TransactionType, sele
                     if (parent != null) IconButton({ parent = null }, Modifier.testTag("category-picker-back")) { AppIcon("act_back", stringResource(R.string.action_back)) }
                     Text(parent?.let { byId[it]?.name } ?: stringResource(R.string.trx_category), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
-                if (parent == null) AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("category-search"), icon = "act_search")
+                if (parent == null) AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("category-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     val level = parent
                     when {

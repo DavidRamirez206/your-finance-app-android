@@ -139,8 +139,8 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
     val all = stringResource(R.string.bud_all)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-budget"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         Section(R.string.bud_section_main) {
-            AppTextField(form.name, { form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("bud-name"))
-            AppTextField(form.description, { form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("bud-description"), singleLine = false)
+            AppTextField(form.name, { form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("bud-name"), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
+            AppTextField(form.description, { form.description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("bud-description"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
             Text(stringResource(R.string.bud_period), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 BudgetPeriod.entries.forEach { p -> AppChip(stringResource(periodLabel(p)), form.period == p, { form.period = p }, Modifier.testTag("bud-period-${p.code}")) }
@@ -239,8 +239,8 @@ fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: Li
                 Spacer(Modifier.width(Spacing.m))
                 SecondaryButton(stringResource(R.string.cat_choose_icon), { if (!readOnly) choosing = GoalChoosing.ICON }, Modifier.weight(1f).testTag("gol-icon"), icon = "act_icon_choice")
             }
-            AppTextField(form.name, { if (!readOnly) form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("gol-name"))
-            AppTextField(form.description, { if (!readOnly) form.description = it.take(500) }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("gol-description"), singleLine = false)
+            AppTextField(form.name, { if (!readOnly) form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("gol-name"), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
+            AppTextField(form.description, { if (!readOnly) form.description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("gol-description"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
             AmountField(form.target, { if (!readOnly) form.target = it }, stringResource(R.string.gol_target), Modifier.fillMaxWidth().testTag("gol-target"), enabled = !readOnly)
             SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}", { if (!readOnly) choosing = GoalChoosing.CURRENCY },
                 Modifier.fillMaxWidth().testTag("gol-currency"), icon = "act_currency")

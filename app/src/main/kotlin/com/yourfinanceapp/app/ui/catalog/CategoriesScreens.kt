@@ -113,7 +113,7 @@ fun CategoriesScreen(items: List<CategoryItem>?, onOpen: (String) -> Unit, onNew
                 }
             }
             item(key = "search") {
-                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("categories-search"), icon = "act_search")
+                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("categories-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
             }
             if (items != null && shown.isEmpty()) item(key = "none") { Text(stringResource(R.string.search_none), Modifier.padding(Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(shown, key = { it.id }) { c -> CategoryRow(c, Modifier.animateItem()) { onOpen(c.id) } }
@@ -210,7 +210,7 @@ fun EditCategoryScreen(form: CategoryForm, parentName: String?, onSave: () -> Un
                 Text(form.name, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.cat_default_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                AppTextField(form.name, { form.name = it.take(30) }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("cat-name"), hint = stringResource(R.string.cat_name_hint))
+                AppTextField(form.name, { form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("cat-name"), hint = stringResource(R.string.cat_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
             }
             Text(stringResource(R.string.cat_nature), style = MaterialTheme.typography.labelLarge)
             Text(stringResource(R.string.cat_nature_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

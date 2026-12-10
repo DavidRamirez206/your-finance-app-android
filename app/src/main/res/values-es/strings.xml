@@ -1188,4 +1188,9 @@
     <string name="sta_touch_hint">Toca o desliza sobre la gráfica para ver cada punto</string>
     <string name="sta_day">Día</string>
     <string name="sta_other">Otros</string>
+    <string name="field_required">Obligatorio</string>
+    <string name="field_number">Solo números</string>
+    <string name="field_between">De 1 a %1$d</string>
+    <string name="field_form">Usa una sola línea, sin caracteres ocultos</string>
+    <string name="field_too_long">Máximo %1$d caracteres</string>
 </resources>

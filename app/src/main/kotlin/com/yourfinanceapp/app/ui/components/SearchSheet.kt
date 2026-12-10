@@ -68,7 +68,7 @@ fun SearchSheet(
         keep {
             Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
-                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("$tag-search"), icon = "act_search")
+                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("$tag-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
                 if (shown.isEmpty()) {
                     Text(stringResource(R.string.search_none), Modifier.padding(vertical = Spacing.s), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
