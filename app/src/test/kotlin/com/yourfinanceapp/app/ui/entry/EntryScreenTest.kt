@@ -128,6 +128,19 @@ class EntryScreenTest {
     }
 
     @Test
+    fun `ADR-0013 the language list opens in the app's language, not the phone's`() {
+        language = "es"
+        show()
+        tap("language")
+        compose.onNodeWithText("Buscar").assertExists()
+        compose.onNodeWithText("Inglés").assertExists()
+        compose.onNodeWithText("English").assertExists()
+        compose.onNodeWithText("Actual").assertExists()
+        type("picker-search", "zz")
+        compose.onNodeWithText("Sin resultados").assertExists()
+    }
+
+    @Test
     fun `FR-AUT-005 the recovery screen answers in words`() {
         show(dark = true, feminine = true)
         tap("forgot")

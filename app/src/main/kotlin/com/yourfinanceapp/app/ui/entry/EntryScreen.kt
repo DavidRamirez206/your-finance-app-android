@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -68,6 +70,7 @@ import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
+import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.currency.OfferedCurrencies
 import com.yourfinanceapp.rules.text.Search
@@ -99,9 +102,14 @@ fun EntryScreen(
             contentKey = { it.javaClass.simpleName + ((it as? EntryStep.Register)?.page ?: "") },
             label = "entry",
         ) { step ->
+            // Centered on the screen when it fits, scrolling when it does not; the registration steps stay at
+            // the top so the content does not jump between pages of different heights.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl, vertical = Spacing.l),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
+                    .padding(horizontal = Spacing.xl, vertical = Spacing.l),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (step is EntryStep.Register) Arrangement.Top else Arrangement.Center,
             ) {
                 Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
                     when (step) {
@@ -113,6 +121,7 @@ fun EntryScreen(
                         EntryStep.Preparing -> Preparing()
                     }
                 }
+            }
             }
         }
     }
@@ -149,7 +158,9 @@ private fun TopRow(model: EntryModel, language: String) {
             }
             if (choosing) {
                 val current = stringResource(R.string.language_current)
-                val rows = remember(language) { Languages.all().map { Triple(it.code, it.name, if (it.code == language) current else "") } }
+                val rows = remember(language, current) {
+                    Languages.all(language).map { Triple(it.code, it.name, listOfNotNull(it.native.takeIf { n -> n != it.name }, current.takeIf { _ -> it.code == language }).joinToString(" · ")) }
+                }
                 Picker(stringResource(R.string.language_title), rows, { model.setLanguage(it); choosing = false }, { choosing = false })
             }
         }
@@ -331,7 +342,8 @@ private fun PickerField(label: String, value: String, tag: String, error: String
 private fun Picker(title: String, rows: List<Triple<String, String, String>>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(rows, query) { Search.filter(rows, query) { listOf(it.first, it.second, it.third) } }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val keep = keepLanguage()
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { keep {
         Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.testTag("picker-search"), icon = "act_search")
@@ -351,7 +363,7 @@ private fun Picker(title: String, rows: List<Triple<String, String, String>>, on
                 }
             }
         }
-    }
+    } }
 }
 
 /** UI-AUT-002: verify the email, check spam, resend. */

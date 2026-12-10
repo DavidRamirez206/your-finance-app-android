@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import java.util.Locale
 
 /**
@@ -20,5 +21,24 @@ fun Localized(language: String, content: @Composable () -> Unit) {
         val changed = Configuration(configuration).apply { setLocale(Locale.forLanguageTag(language)) }
         base.createConfigurationContext(changed) to changed
     }
-    CompositionLocalProvider(LocalContext provides localized.first, LocalConfiguration provides localized.second, content = content)
+    CompositionLocalProvider(
+        LocalContext provides localized.first,
+        LocalConfiguration provides localized.second,
+        LocalResources provides localized.first.resources,
+        content = content,
+    )
+}
+
+/**
+ * Sheets, dialogs and menus open in a window of their own, which takes the phone's language again; content
+ * wrapped in what this returns keeps the language of the screen that opened it.
+ */
+@Composable
+fun keepLanguage(): @Composable (@Composable () -> Unit) -> Unit {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val resources = LocalResources.current
+    return { inner ->
+        CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides configuration, LocalResources provides resources, content = inner)
+    }
 }
