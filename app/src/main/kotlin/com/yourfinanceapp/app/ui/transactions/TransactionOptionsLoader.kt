@@ -24,6 +24,8 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
         frequent = listOf(TransactionType.INCOME, TransactionType.EXPENSE).associateWith { t ->
             runCatching { categoryCases.observeChoices(t.code).first().mostFrequent.map { it.id } }.getOrDefault(emptyList())
         },
-        people = db.counterparties().all().map { NamedOption(it.id, listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ")) }.sortedBy { it.name.lowercase() },
+        people = db.counterparties().all().filter { it.kind == "person" && it.saved }
+            .map { NamedOption(it.id, listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ")) }.sortedBy { it.name.lowercase() },
+        names = db.counterparties().all().associate { it.id to listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") },
     )
 }

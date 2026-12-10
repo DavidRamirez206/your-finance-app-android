@@ -1194,4 +1194,8 @@
     <string name="field_between">From 1 to %1$d</string>
     <string name="field_form">Use one line, without hidden characters</string>
     <string name="field_too_long">At most %1$d characters</string>
+    <string name="dbt_more_than_owed">More than what is owed: %1$s</string>
+    <string name="dbt_state_overdue">Overdue</string>
+    <string name="dbt_state_soon">Due soon</string>
+    <string name="dbt_state_on_time">On time</string>
 </resources>

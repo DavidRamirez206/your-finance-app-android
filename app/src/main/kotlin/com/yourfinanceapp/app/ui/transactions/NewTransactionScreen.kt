@@ -346,7 +346,7 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
                 if (form.tagIds.size < MAX_TAGS) ChoiceRow(stringResource(R.string.trx_add_tag), null, "act_tag", "add-tag", onClick = onTags)
                 if (form.type != TransactionType.TRANSFER) {
                     ChoiceRow(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
-                        options.people.firstOrNull { it.id == form.personId }?.name, "nav_profile", "choose-person", onClick = onPerson)
+                        options.names[form.personId], "nav_profile", "choose-person", onClick = onPerson)
                 }
                 Label(R.string.trx_method)
                 FlowChips(PaymentMethod.entries.filter { it.allowedFor(form.type) }.map { it.code to stringResource(methodLabel(it)) }, setOfNotNull(form.method?.code), tag = "method") { code ->

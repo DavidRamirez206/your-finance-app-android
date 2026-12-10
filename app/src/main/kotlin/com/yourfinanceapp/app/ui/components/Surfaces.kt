@@ -150,10 +150,11 @@ fun SaveContactDialog(title: String, body: String, onSave: () -> Unit, onOnlyOnc
         text = { keep { Text(body) } },
         confirmButton = {
             keep {
-                Column(horizontalAlignment = Alignment.End) {
-                    PrimaryButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.contact_save), onSave, Modifier.testTag("contact-save"))
-                    SecondaryButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.contact_only_once), onOnlyOnce, Modifier.testTag("contact-once"))
-                    QuietButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.action_cancel), onCancel, Modifier.testTag("contact-cancel"))
+                // One action per line, full width and apart, so each is easy to tell and to touch.
+                Column(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(com.yourfinanceapp.app.ui.theme.Spacing.s)) {
+                    PrimaryButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.contact_save), onSave, Modifier.fillMaxWidth().testTag("contact-save"))
+                    SecondaryButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.contact_only_once), onOnlyOnce, Modifier.fillMaxWidth().testTag("contact-once"))
+                    QuietButton(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.action_cancel), onCancel, Modifier.fillMaxWidth().testTag("contact-cancel"))
                 }
             }
         },

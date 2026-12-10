@@ -304,7 +304,7 @@ fun EditPlannedScreen(form: PlannedForm, options: TransactionOptions, onSave: ()
                     AppChip(stringResource(methodLabel(m)), form.method == m, { form.method = if (form.method == m) null else m }, Modifier.testTag("pln-method-${m.code}"))
                 }
             }
-            Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.people.firstOrNull { it.id == form.personId }?.name, "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
+            Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.names[form.personId], "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
             Pick(R.string.trx_tags, options.tags.filter { it.id in form.tagIds }.joinToString { it.name }.ifEmpty { null }, "act_tag", "pln-tags") { choosing = PlanChoosing.TAGS }
         }
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("pln-save"), icon = "act_save")

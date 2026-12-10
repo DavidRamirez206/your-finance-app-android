@@ -26,7 +26,10 @@ data class TransactionOptions(
     val accounts: List<AccountOption> = emptyList(),
     val categories: List<CategoryOption> = emptyList(),
     val tags: List<NamedOption> = emptyList(),
+    /** The people to choose: contacts saved for next times, never banks (DEC-172, DEC-182). */
     val people: List<NamedOption> = emptyList(),
+    /** Every person and bank by id, to name the one chosen (one used only this time included). */
+    val names: Map<String, String> = emptyMap(),
     /** FR-CAT-007, BR-CAT-005: up to 5 most frequent category ids per type, most used first. */
     val frequent: Map<TransactionType, List<String>> = emptyMap(),
 )
