@@ -17,11 +17,27 @@ import androidx.compose.ui.unit.dp
 
 /** What the theme depends on: the user's theme and mode, the "White text" option, and the phone's motion setting. */
 @Immutable
-data class ThemeChoice(val feminine: Boolean, val dark: Boolean, val whiteText: Boolean = false, val reduceMotion: Boolean = false)
+data class ThemeChoice(
+    val feminine: Boolean,
+    val dark: Boolean,
+    val whiteText: Boolean = false,
+    val reduceMotion: Boolean = false,
+    /** Under review (components page): which pair colors the feminine icons in dark mode, 0 to 2. */
+    val darkIconPair: Int = 0,
+)
 
 /** Tokens beyond Material's: the colors of income, expense and transfer, and the playful accent. */
 @Immutable
-data class AppColors(val income: Color, val expense: Color, val transfer: Color, val accent: Color, val outlineSoft: Color)
+data class AppColors(
+    val income: Color,
+    val expense: Color,
+    val transfer: Color,
+    val accent: Color,
+    val outlineSoft: Color,
+    /** The silhouette and the decoration of the theme's icons (ADR-0035). */
+    val icon: Color,
+    val iconAccent: Color,
+)
 
 fun hex(value: String): Color = Color(0xFF000000 or Ink.parse(value).toLong())
 
@@ -68,10 +84,15 @@ private fun feminineScheme(dark: Boolean): ColorScheme = if (!dark) {
     )
 }
 
+/** Feminine icons in dark mode: the pairs under review, all from the feminine palette (DEC-160). */
+val DARK_FEMININE_ICON_PAIRS: List<Pair<String, String>> = listOf("#f6a0c1" to "#fbc77c", "#d79df0" to "#fda19a", "#f292d3" to "#bda8fc")
+
 private fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
-    AppColors(hex("#8fe1a1"), hex("#fda19a"), hex("#8cbaf7"), hex("#f292d3"), if (choice.dark) hex("#3a2a33") else hex("#fbe8ef"))
+    val (icon, iconAccent) = if (choice.dark) DARK_FEMININE_ICON_PAIRS[choice.darkIconPair.coerceIn(0, 2)] else "#c94f7c" to "#f292d3"
+    AppColors(hex("#8fe1a1"), hex("#fda19a"), hex("#8cbaf7"), hex("#f292d3"), if (choice.dark) hex("#3a2a33") else hex("#fbe8ef"), hex(icon), hex(iconAccent))
 } else {
-    AppColors(hex("#00943e"), hex("#d73337"), hex("#0065d2"), hex("#f5a400"), if (choice.dark) hex("#2f3338") else hex("#eceef1"))
+    val icon = if (choice.dark) "#eceef1" else "#00943e"
+    AppColors(hex("#00943e"), hex("#d73337"), hex("#0065d2"), hex("#f5a400"), if (choice.dark) hex("#2f3338") else hex("#eceef1"), hex(icon), hex(icon))
 }
 
 val LocalThemeChoice = staticCompositionLocalOf { ThemeChoice(feminine = false, dark = false) }

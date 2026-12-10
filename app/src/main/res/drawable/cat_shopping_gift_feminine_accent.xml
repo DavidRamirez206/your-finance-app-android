@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Decoration (candy) of the feminine icon "cat_shopping_gift"; tinted with the theme's accent (ADR-0035). -->
+<!-- Decoration (star) of the feminine icon "cat_shopping_gift"; tinted with the theme's accent (ADR-0035). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path android:fillColor="#FF000000" android:pathData="M16.73 5.20a1.87 1.87 0 1 0 3.74 0a1.87 1.87 0 1 0 -3.74 0M16.90 5.20L14.69 3.50L14.69 6.90zM20.30 5.20L22.51 3.50L22.51 6.90z" />
+    <path android:fillColor="#FF000000" android:pathData="M18.60 1.40L19.61 3.82L22.21 4.03L20.23 5.73L20.83 8.27L18.60 6.91L16.37 8.27L16.97 5.73L14.99 4.03L17.59 3.82z" />
 </vector>

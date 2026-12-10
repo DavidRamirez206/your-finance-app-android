@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Feminine icon "cat_income_lottery_win" (ADR-0035): the silhouette; tinted with the theme or the user's color. Its decoration is "cat_income_lottery_win_feminine_accent". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="1" android:pivotY="23">
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8 21l8 0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12 17l0 4" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7 4l10 0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17 4v8a5 5 0 0 1 -10 0v-8" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+    </group>
+</vector>

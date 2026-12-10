@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Decoration (heart) of the feminine icon "cat_home_house"; tinted with the theme's accent (ADR-0035). -->
+<!-- Decoration (star) of the feminine icon "cat_home_house"; tinted with the theme's accent (ADR-0035). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path android:fillColor="#FF000000" android:pathData="M18.60 8.17C14.31 5.20 14.97 1.57 17.12 2.23C18.11 2.56 18.60 3.55 18.60 4.04C18.60 3.55 19.10 2.56 20.09 2.23C22.23 1.57 22.89 5.20 18.60 8.17z" />
+    <path android:fillColor="#FF000000" android:pathData="M18.60 1.40L19.61 3.82L22.21 4.03L20.23 5.73L20.83 8.27L18.60 6.91L16.37 8.27L16.97 5.73L14.99 4.03L17.59 3.82z" />
 </vector>

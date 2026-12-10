@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Feminine icon "ntf_warranties" (ADR-0035): the silhouette; tinted with the theme or the user's color. Its decoration is "ntf_warranties_feminine_accent". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="1" android:pivotY="23">
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12 15a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13 17.5v4.5l2 -1.5l2 1.5v-4.5" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10 19h-5a2 2 0 0 1 -2 -2v-10c0 -1.1 .9 -2 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -1 1.73" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6 9l12 0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6 12l3 0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6 15l2 0" />
+    </group>
+</vector>

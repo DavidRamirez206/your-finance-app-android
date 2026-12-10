@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -46,8 +45,8 @@ fun AppIcon(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-    accent: Color = LocalAppColors.current.accent,
+    tint: Color = LocalAppColors.current.icon,
+    accent: Color = LocalAppColors.current.iconAccent,
 ) {
     val context = LocalContext.current
     val feminine = LocalThemeChoice.current.feminine

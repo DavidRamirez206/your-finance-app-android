@@ -9,8 +9,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -58,7 +56,6 @@ fun inkOn(color: String): TextStyle {
  * DEC-160: the color picker. The theme's 20 swatches, and a free choice (saturation and value square plus a
  * hue bar); the sample shows live the text color the rule gives.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColorPicker(selected: String, onSelect: (String) -> Unit, sampleText: String, modifier: Modifier = Modifier) {
     val theme = LocalThemeChoice.current
@@ -66,16 +63,14 @@ fun ColorPicker(selected: String, onSelect: (String) -> Unit, sampleText: String
         Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(hex(selected)).padding(16.dp)) {
             Text(sampleText, style = MaterialTheme.typography.titleMedium.merge(inkOn(selected)))
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Palettes.of(theme.feminine).forEach { color ->
-                val chosen = color.hex.equals(selected, ignoreCase = true)
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(hex(color.hex))
-                        .border(if (chosen) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                        .clickable { onSelect(color.hex) },
-                    contentAlignment = Alignment.Center,
-                ) { Text("Aa", style = MaterialTheme.typography.labelMedium.merge(inkOn(color.hex))) }
-            }
+        EvenGrid(Palettes.of(theme.feminine), cell = 40.dp, gap = 8.dp) { color ->
+            val chosen = color.hex.equals(selected, ignoreCase = true)
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(hex(color.hex))
+                    .border(if (chosen) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    .clickable { onSelect(color.hex) },
+                contentAlignment = Alignment.Center,
+            ) { Text("Aa", style = MaterialTheme.typography.labelMedium.merge(inkOn(color.hex))) }
         }
         FreeColor(selected, onSelect)
     }

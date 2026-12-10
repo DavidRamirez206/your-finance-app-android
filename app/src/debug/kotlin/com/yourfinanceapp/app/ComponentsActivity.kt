@@ -49,6 +49,7 @@ import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.ColorPicker
 import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.EvenGrid
 import com.yourfinanceapp.app.ui.components.IconBadge
 import com.yourfinanceapp.app.ui.components.ListRow
 import com.yourfinanceapp.app.ui.components.PrimaryButton
@@ -81,8 +82,9 @@ fun ComponentsPage() {
     var feminine by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(false) }
     var whiteText by remember { mutableStateOf(false) }
+    var iconPair by remember { mutableStateOf(0) }
     val reduce = systemReducesMotion()
-    AppTheme(ThemeChoice(feminine, dark, whiteText, reduce)) {
+    AppTheme(ThemeChoice(feminine, dark, whiteText, reduce, iconPair)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
@@ -92,6 +94,7 @@ fun ComponentsPage() {
                 Toggle("Feminine theme", feminine) { feminine = it }
                 Toggle("Dark mode", dark) { dark = it }
                 if (feminine) Toggle("White text", whiteText) { whiteText = it }
+                if (feminine && dark) IconPairs(iconPair) { iconPair = it }
                 Palette()
                 Typography()
                 Controls()
@@ -196,20 +199,24 @@ private fun Controls() {
 @Composable
 private fun Icons() {
     val feminine = LocalThemeChoice.current.feminine
-    SectionTitle(if (feminine) "Icons: feminine sample" else "Icons: all keys")
-    val keys = if (feminine) FEMININE_SAMPLE else IconCatalog.allKeys
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-        keys.forEach { key ->
-            Box(Modifier.size(48.dp).clip(MaterialTheme.shapes.small).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
-                AppIcon(key, key, size = 32.dp, tint = MaterialTheme.colorScheme.primary)
-            }
+    SectionTitle(if (feminine) "Icons: feminine, all keys" else "Icons: neutral, all keys")
+    val keys = IconCatalog.allKeys
+    EvenGrid(keys, cell = 52.dp) { key ->
+        Box(Modifier.size(52.dp).clip(MaterialTheme.shapes.small).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+            AppIcon(key, key, size = 32.dp)
         }
     }
     Spacer(Modifier.size(Spacing.xxl))
 }
 
-/** The feminine icons drawn so far, to approve the direction (ADR-0035). */
-val FEMININE_SAMPLE = listOf(
-    "cat_food_coffee", "cat_food_dessert", "cat_shopping_shopping_bag", "cat_shopping_gift", "cat_home_house", "cat_vehicle_car",
-    "cat_health_health", "cat_leisure_music", "cat_finance_savings", "cat_family_pets", "cat_travel_beach", "acc_type_credit_card", "nav_home", "avatar_cat",
-)
+/** Under review: the pair of colors of the feminine icons in dark mode. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IconPairs(selected: Int, onSelect: (Int) -> Unit) {
+    Text("Icon colors in dark mode", style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.padding(vertical = Spacing.s)) {
+        listOf("A · Rose + Honey", "B · Lilac + Coral", "C · Orchid + Lavender").forEachIndexed { i, label ->
+            AppChip(label, selected == i, { onSelect(i) }, Modifier.testTag("pair-$i"))
+        }
+    }
+}
