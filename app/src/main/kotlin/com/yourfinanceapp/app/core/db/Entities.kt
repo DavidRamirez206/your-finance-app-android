@@ -68,6 +68,8 @@ data class CounterpartyEntity(
     /** Search keys (BR-XCT-012); kept by the DAO writes. */
     val firstNameKey: String = "",
     val lastNameKey: String = "",
+    /** person or bank (DEC-172); a bank has only [firstName], its name. */
+    val kind: String = "person",
 )
 
 /**
@@ -88,6 +90,11 @@ data class DebtEntity(
     val originTransactionId: String?,
     val createdAt: Long,
     val version: Long = 0,
+    /** person or bank_loan (DEC-172); a bank loan has its rate, rate type and term. */
+    val source: String = "person",
+    val interestRate: String? = null,
+    val rateType: String? = null,
+    val termMonths: Int? = null,
 )
 
 /** A repayment or an increase of a debt (FR-DBT-004); [transactionId] is its movement. */

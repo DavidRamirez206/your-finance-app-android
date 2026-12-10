@@ -1,5 +1,11 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import com.yourfinanceapp.rules.interest.PlanIds
+import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtStatus
+import com.yourfinanceapp.rules.debt.DebtState
+import com.yourfinanceapp.rules.debt.Debts
+import com.yourfinanceapp.rules.debt.DebtSource
 import com.yourfinanceapp.app.core.db.insertTransaction
 import com.yourfinanceapp.app.core.db.updateTransaction
 import com.yourfinanceapp.app.core.safely
@@ -325,6 +331,53 @@ class TransactionUseCases(
     }
 
     /**
+     * DEC-172, BR-DBT-015: the principal repays the bank loan from the paying account (a debt record, its
+     * movement of origin debt) and the interest is an expense in "Loans, interest"; both or none.
+     */
+    private suspend fun confirmLoanInstallment(
+        now: com.yourfinanceapp.app.core.time.RecordedTime, occurrenceId: String, interestMinor: Long, principal: Long,
+        loan: com.yourfinanceapp.app.core.db.DebtEntity, paying: com.yourfinanceapp.app.core.db.AccountEntity, categoryId: String?,
+    ): String {
+        if (paying.currency != loan.currency) stop("BR-DBT-003", "currency")
+        val next = Debts.applyRecord(DebtState(loan.outstandingMinor, DebtStatus.fromCode(loan.status)), DebtAction.REPAY, principal).orStop()
+        val time = writer.notBeforeLatest(now, listOf(paying.id))
+        val recordedAt = time.instant.toEpochMilli()
+        val recordId = java.util.UUID.randomUUID().toString()
+        val interestId = java.util.UUID.randomUUID().toString()
+        db.ledger().insertTransaction(
+            TransactionEntity(
+                id = recordId, type = "expense", amountMinor = principal, currency = paying.currency, accountId = paying.id, counterpartyId = loan.counterpartyId,
+                paymentMethod = null, origin = TransactionOrigin.DEBT.code, originRef = loan.id, recordedAt = recordedAt, recordedZone = time.zone,
+            ),
+        )
+        writer.replaceEffects(recordId, recordedAt, emptyMap(), mapOf(paying.id to -principal))
+        db.debts().upsertRecord(com.yourfinanceapp.app.core.db.DebtRecordEntity(recordId, loan.id, DebtAction.REPAY.code, paying.id, principal, null, recordId, recordedAt))
+        db.debts().upsert(loan.copy(outstandingMinor = next.outstandingMinor, status = next.status.code))
+        if (interestMinor > 0) {
+            val interest = TransactionInput(
+                id = interestId, type = TransactionType.EXPENSE, amountMinor = interestMinor, accountId = paying.id,
+                categoryId = categoryId ?: db.ledger().categoryIdByKey(InstallmentSchedules.INTEREST_CATEGORY),
+                paymentMethod = Transactions.paymentMethods(TransactionType.EXPENSE, AccountType.fromCode(paying.type)).let { m -> m.firstOrNull { it == PaymentMethod.BANK_TRANSFER } ?: m.first() },
+            )
+            val prepared = prepare(interest)
+            db.ledger().insertTransaction(entity(interest, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.INSTALLMENT.code, originRef = occurrenceId))
+            writer.replaceEffects(interestId, recordedAt, emptyMap(), prepared.deltas)
+        }
+        db.plans().occurrence(occurrenceId)?.let { db.plans().upsertOccurrence(it.copy(state = "confirmed", transactionId = recordId)) }
+        outbox.enqueue(
+            "ConfirmOccurrence", occurrenceId,
+            buildJsonObject {
+                put("occurrenceId", occurrenceId)
+                put("payingAccountId", paying.id)
+                put("transferId", recordId)
+                put("interestId", interestId)
+            },
+            time,
+        )
+        return occurrenceId
+    }
+
+    /**
      * FR-PLN-005 for an installment (BR-ACC-016): the principal is a transfer from the paying account to
      * the debt account and the interest an expense of the paying account in "Loans, interest". Both are
      * checked as any transaction (BR-PLN-007) and written together, or nothing is.
@@ -340,6 +393,9 @@ class TransactionUseCases(
         val principal = occurrence.principalMinor
         if (occurrence.state != "pending" || principal == null || payment.installmentPlanId == null) stop("FR-PLN-005", "the occurrence is not pending")
         val paying = db.ledger().account(payingAccountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        // DEC-172: an installment of a bank loan repays the loan and pays its interest.
+        val loan = db.planning().debts().firstOrNull { it.source == DebtSource.BANK_LOAN.code && it.originTransactionId != null && PlanIds.forTransaction(it.originTransactionId) == payment.installmentPlanId }
+        if (loan != null) return@change confirmLoanInstallment(now, occurrenceId, occurrence.interestMinor ?: 0, principal, loan, paying, payment.categoryId)
         // BR-PLN-010: in another currency the caller gives the converted amounts, proposed with the current rate.
         val sameCurrency = paying.currency == payment.currency
         val paid = InstallmentPayment.amounts(sameCurrency, principal, occurrence.interestMinor ?: 0, paidPrincipalMinor, paidInterestMinor).orStop()

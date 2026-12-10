@@ -85,6 +85,9 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         }
     }
 
+    /** DEC-172: the installments of a bank loan, paid from the account the money arrived at, named after the bank. */
+    suspend fun writeForDebt(planId: String, account: AccountEntity, bank: String, installments: List<Installment>) = write(planId, account, bank, installments)
+
     private suspend fun remove(planId: String) {
         val paymentId = PlanIds.payment(planId)
         db.plans().deleteOccurrencesOf(paymentId)

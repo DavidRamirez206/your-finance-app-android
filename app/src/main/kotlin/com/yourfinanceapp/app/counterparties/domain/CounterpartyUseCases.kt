@@ -55,8 +55,25 @@ class CounterpartyUseCases(
         db.counterparties().observeQuery(SearchSql.query("select * from counterparty", query, listOf(SearchSql.like("firstNameKey"), SearchSql.like("lastNameKey"))))
             .map { found ->
                 val byId = found.associateBy { it.id }
-                Counterparties.sorted(found.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
+                Counterparties.sorted(found.filter { it.kind == "person" }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
             }
+
+    /** DEC-172: the banks the user borrowed from, by name. */
+    fun observeBanks(): Flow<List<CounterpartyEntity>> = db.counterparties().observeAll().map { all -> all.filter { it.kind == "bank" }.sortedBy { it.firstNameKey } }
+
+    /** DEC-172: a bank is saved like a person, with its name only; works offline. */
+    suspend fun createBank(name: String?, id: String = UUID.randomUUID().toString()): RuleResult<String> = safely("counterparties.createBank") {
+        val names = when (val checked = Counterparties.checkBankName(name)) {
+            is RuleResult.Rejected -> return@safely checked
+            is RuleResult.Ok -> checked.value
+        }
+        val time = clock.now()
+        db.withTransaction {
+            db.counterparties().upsert(CounterpartyEntity(id, names.firstName, "", kind = "bank"))
+            outbox.enqueue("CreateCounterparty", id, buildJsonObject { put("id", id); put("firstName", names.firstName); put("kind", "bank") }, time)
+        }
+        RuleResult.ok(id)
+    }
 
     /** FR-CPT-001: works offline; a username is linked afterwards with [link]. */
     suspend fun create(firstName: String?, lastName: String?, id: String = UUID.randomUUID().toString()): RuleResult<String> = safely("counterparties.create") {

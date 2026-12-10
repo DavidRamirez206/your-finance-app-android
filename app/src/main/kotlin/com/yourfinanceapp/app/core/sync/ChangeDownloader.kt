@@ -156,7 +156,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         ),
                     )
                     "counterparty" -> db.counterparties().upsert(
-                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version),
+                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version, kind = row.text("kind") ?: "person"),
                     )
                     "debt" -> {
                         val id = row.text("id")!!
@@ -169,6 +169,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 currency = row.text("currency")!!.trim(), principalMinor = row.number("principal_minor")!!,
                                 outstandingMinor = row.number("outstanding_minor")!!, dueDate = row.text("due_date")!!, status = row.text("status")!!,
                                 originTransactionId = row.text("origin_transaction_id"), createdAt = row.instant("created_at"), version = change.version,
+                                source = row.text("source") ?: "person", interestRate = row.text("interest_rate"), rateType = row.text("rate_type"),
+                                termMonths = row.number("term_months")?.toInt(),
                             ),
                         )
                     }

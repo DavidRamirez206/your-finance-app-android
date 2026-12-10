@@ -30,6 +30,15 @@ object Migrations {
             "CREATE INDEX IF NOT EXISTS `index_credit_limit_change_accountId` ON `credit_limit_change` (`accountId`)",
             "ALTER TABLE `debt_link_event` ADD COLUMN `decidedAt` INTEGER",
         ),
+        // DEC-172: banks saved like people, and bank loans with their terms.
+        migration(
+            25, 26,
+            "ALTER TABLE `counterparty` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'person'",
+            "ALTER TABLE `debt` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'person'",
+            "ALTER TABLE `debt` ADD COLUMN `interestRate` TEXT",
+            "ALTER TABLE `debt` ADD COLUMN `rateType` TEXT",
+            "ALTER TABLE `debt` ADD COLUMN `termMonths` INTEGER",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */
