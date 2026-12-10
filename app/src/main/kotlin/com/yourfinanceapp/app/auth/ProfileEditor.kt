@@ -254,12 +254,15 @@ class SignOut(private val db: AppDatabase, private val traces: AccountTraces = A
         // back once the tables are empty.
         guarded("signOut", Unit) { signOut() }
         guardedSuspend("signOut.credentials", Unit) { traces.forgetCredentials() }
-        guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
-        guarded("signOut.compact", Unit) {
-            val sqlite = db.openHelper.writableDatabase
-            sqlite.execSQL("VACUUM")
-            // The write-ahead log may still hold pages of the removed rows.
-            sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        // Room clears and compacts only off the main thread; doing it there failed and left the profile in place.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
+            guarded("signOut.compact", Unit) {
+                val sqlite = db.openHelper.writableDatabase
+                sqlite.execSQL("VACUUM")
+                // The write-ahead log may still hold pages of the removed rows.
+                sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+            }
         }
         guarded("signOut.local", Unit) { traces.clearLocal() }
         return SignOutResult.SignedOut
