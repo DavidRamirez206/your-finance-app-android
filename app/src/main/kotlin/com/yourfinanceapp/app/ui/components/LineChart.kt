@@ -3,6 +3,7 @@ package com.yourfinanceapp.app.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -27,13 +28,17 @@ import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
  * the account existed). It draws itself in once (ADR-0033), at once when animations are removed.
  */
 @Composable
-fun LineChart(values: List<Long?>, modifier: Modifier = Modifier, height: Dp = 140.dp, color: Color = MaterialTheme.colorScheme.primary) {
+fun LineChart(values: List<Long?>, modifier: Modifier = Modifier, height: Dp = 140.dp, color: Color = MaterialTheme.colorScheme.primary, tip: ((Int) -> String)? = null) {
     val reduce = LocalThemeChoice.current.reduceMotion
     val progress = remember(values) { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(values) { if (!reduce) progress.animateTo(1f, tween(700)) }
     val known = values.filterNotNull()
     val axis = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier.fillMaxWidth().height(height)) {
+    // The touched day gets a guide and a dot, with its detail above.
+    val pick = rememberChartPick(values)
+    val picked = pick.value?.takeIf { it < values.size && values[it] != null }
+    if (tip != null) ChartTip(picked?.let(tip))
+    Canvas(modifier.fillMaxWidth().height(height).testTag("line-chart").pickAlong(values.size, pick, tip != null)) {
         if (known.isEmpty() || values.size < 2) return@Canvas
         val min = minOf(known.min(), 0L).toFloat()
         val max = known.max().toFloat().let { if (it == min) min + 1f else it }
@@ -53,6 +58,10 @@ fun LineChart(values: List<Long?>, modifier: Modifier = Modifier, height: Dp = 1
             val fill = Path().apply { addPath(line); lineTo(lastX, size.height); lineTo(firstX, size.height); close() }
             drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0f))))
             drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        picked?.let { i ->
+            drawLine(axis, Offset(x(i), 0f), Offset(x(i), size.height), strokeWidth = 1.dp.toPx())
+            drawCircle(color, 5.dp.toPx(), Offset(x(i), y(values[i]!!)))
         }
     }
 }

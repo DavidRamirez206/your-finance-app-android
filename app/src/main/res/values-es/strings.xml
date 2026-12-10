@@ -1185,4 +1185,7 @@
     <string name="pending_kind_planned">Pago planificado</string>
     <string name="pending_kind_setting">Ajuste</string>
     <string name="msg_c_account_in_use">La usa un presupuesto, meta, pago planificado o deuda. No se puede borrar</string>
+    <string name="sta_touch_hint">Toca o desliza sobre la gráfica para ver cada punto</string>
+    <string name="sta_day">Día</string>
+    <string name="sta_other">Otros</string>
 </resources>

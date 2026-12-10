@@ -149,7 +149,11 @@ fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransac
         }
         AppCard(Modifier.fillMaxWidth().testTag("account-chart")) {
             Text(stringResource(R.string.acc_chart), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LineChart(detail.chart?.points?.map { it.balanceMinor }.orEmpty(), color = MaterialTheme.colorScheme.primary)
+            val points = detail.chart?.points.orEmpty()
+            val display = com.yourfinanceapp.app.ui.common.LocalDisplay.current
+            val tips = points.map { "${com.yourfinanceapp.app.ui.home.longDate(it.date.toString())}: ${it.balanceMinor?.let { b -> display.shown(b, account.currency) } ?: "–"}" }
+            LineChart(points.map { it.balanceMinor }, color = MaterialTheme.colorScheme.primary, tip = { tips[it] })
+            Text(stringResource(R.string.sta_touch_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         AppCard(Modifier.fillMaxWidth().testTag("account-latest")) {
             Text(stringResource(R.string.card_latest_transactions), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

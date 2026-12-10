@@ -50,6 +50,7 @@ import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.BarChart
+import com.yourfinanceapp.app.ui.components.ChartTip
 import com.yourfinanceapp.app.ui.components.BarGroup
 import com.yourfinanceapp.app.ui.components.BarRow
 import com.yourfinanceapp.app.ui.components.DonutChart
@@ -161,7 +162,10 @@ private fun StatCardView(card: StatCard, actions: StatisticsActions, modifier: M
             IconButton({ actions.onShare(card.kind, layer) }, Modifier.size(40.dp).testTag("sta-share-${card.kind.code}")) { AppIcon("act_share", stringResource(R.string.sta_share)) }
         }
         AnimatedVisibility(explaining) {
-            Text(stringResource(explanation(card.kind)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("sta-explanation-${card.kind.code}"))
+            Column {
+                Text(stringResource(explanation(card.kind)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("sta-explanation-${card.kind.code}"))
+                if (card.kind in TOUCHABLE) Text(stringResource(R.string.sta_touch_hint), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = Spacing.xs).testTag("sta-touch-hint-${card.kind.code}"))
+            }
         }
         card.period?.let { p ->
             if (card.kind.periods.options.isNotEmpty()) QuietButton(stringResource(Labels.period(p)), { choosing = true }, Modifier.testTag("sta-period-${card.kind.code}"))
@@ -180,7 +184,7 @@ private fun StatCardView(card: StatCard, actions: StatisticsActions, modifier: M
 private fun GaugeCard(gauge: com.yourfinanceapp.rules.statistics.Gauge, modifier: Modifier, onClick: () -> Unit) {
     AppCard(modifier.fillMaxWidth().testTag("sta-gauge-${gauge.kind.name.lowercase()}")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            com.yourfinanceapp.app.ui.components.GaugeDial(gauge, onClick = onClick)
+            com.yourfinanceapp.app.ui.components.GaugeDial(gauge, Modifier.width(112.dp), onClick = onClick)
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(Labels.gauge(gauge.kind)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -206,6 +210,12 @@ private fun Empty() = Text(stringResource(R.string.sta_no_data), style = Materia
 
 private fun percentText(value: BigDecimal?, decimal: (BigDecimal) -> String): String = value?.let { "${decimal(it)} %" } ?: "–"
 
+/** The cards whose chart answers a touch with its detail (the "i" says so). */
+private val TOUCHABLE = setOf(
+    CardKind.BALANCE_TREND, CardKind.BALANCE_FORECAST, CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON,
+    CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.ASSETS,
+)
+
 @Composable
 fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsActions()) {
     val display = LocalDisplay.current
@@ -213,7 +223,8 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
     val colors = palette()
     when (content) {
         is StatContent.Trend -> if (content.points.size < 2) Empty() else {
-            LineChart(content.points.map { it.valueMinor })
+            val tips = content.points.map { "${longDate(it.period.end.toString())}: ${display.shown(it.valueMinor, local)}" }
+            LineChart(content.points.map { it.valueMinor }, tip = { tips[it] })
             Row { Text(longDate(content.points.first().period.end.toString()), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall); Money(content.points.last().valueMinor, local, style = MaterialTheme.typography.titleSmall) }
         }
         is StatContent.Amounts -> if (content.rows.isEmpty()) Empty() else
@@ -244,20 +255,26 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             val f = content.forecast
             // Initial balance, planned, expected and final: green positive, red negative, blue forecast (UI-STA-001).
             val values = listOf(f.initialBalanceMinor, -f.plannedExpensesMinor, f.plannedIncomeMinor, -f.expectedExpensesMinor, f.expectedIncomeMinor, f.finalBalanceMinor)
-            BarChart(values.map { BarGroup(listOf(it)) }, listOf(ForecastBlue), Modifier.testTag("sta-forecast-chart"))
             val labels = listOf(R.string.sta_initial_balance, R.string.sta_planned_expenses, R.string.sta_planned_income, R.string.sta_expected_expenses, R.string.sta_expected_income, R.string.sta_final_balance)
+            val names = labels.map { stringResource(it) }
+            BarChart(values.map { BarGroup(listOf(it)) }, listOf(ForecastBlue), Modifier.testTag("sta-forecast-chart"), tip = { i -> "${names[i]}: ${display.shown(values[i], local)}" })
             labels.zip(values).forEach { (label, v) ->
                 Row { Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(v, local, style = MaterialTheme.typography.bodyMedium, color = if (v < 0) Expense else MaterialTheme.colorScheme.onSurface) }
             }
             if (!f.estimateAvailable) Text(stringResource(R.string.sta_no_estimate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         is StatContent.Flow -> {
-            BarChart(listOf(BarGroup(listOf(content.flow.incomeMinor, content.flow.expensesMinor))), listOf(Income, Expense), height = 120.dp)
+            val inc = stringResource(R.string.sta_income); val exp = stringResource(R.string.sta_expenses); val net = stringResource(R.string.sta_net)
+            BarChart(listOf(BarGroup(listOf(content.flow.incomeMinor, content.flow.expensesMinor))), listOf(Income, Expense), height = 120.dp,
+                tip = { "$inc ${display.shown(content.flow.incomeMinor, local)} · $exp ${display.shown(content.flow.expensesMinor, local)} · $net ${display.shown(content.flow.netMinor, local)}" })
             FlowLines(content.flow.incomeMinor, content.flow.expensesMinor, content.flow.netMinor)
         }
         is StatContent.FlowTrend -> if (content.points.isEmpty()) Empty() else {
+            val inc = stringResource(R.string.sta_income); val exp = stringResource(R.string.sta_expenses); val net = stringResource(R.string.sta_net)
+            val tips = content.points.map { (p, f) -> "${longDate(p.start.toString())} – ${longDate(p.end.toString())}\n$inc ${display.shown(f.incomeMinor, local)} · $exp ${display.shown(f.expensesMinor, local)} · $net ${display.shown(f.netMinor, local)}" }
             BarChart(content.points.map { BarGroup(listOf(it.second.incomeMinor, it.second.expensesMinor)) }, listOf(Income, Expense),
-                line = content.points.map { it.second.netMinor }, lineColor = MaterialTheme.colorScheme.onSurface)
+                line = content.points.map { it.second.netMinor }, lineColor = MaterialTheme.colorScheme.onSurface,
+                tip = { tips[it] })
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 LegendItem(Income, stringResource(R.string.sta_income)); LegendItem(Expense, stringResource(R.string.sta_expenses)); LegendItem(MaterialTheme.colorScheme.onSurface, stringResource(R.string.sta_net))
             }
@@ -270,8 +287,18 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             }
             val lineColors = listOf(colors[0], colors[1], colors[2])
             // The previous periods are drawn first, so the current one is on top.
-            androidx.compose.foundation.layout.Box {
-                content.lines.indices.reversed().forEach { i -> LineChart(content.lines[i].map { it }, color = lineColors[i]) }
+            val names = listOf(R.string.sta_current, R.string.sta_previous, R.string.sta_last_year).map { stringResource(it) }
+            val day = stringResource(R.string.sta_day)
+            // One touch shows the three periods on that day; only the top line listens.
+            androidx.compose.foundation.layout.Column {
+                val longest = content.lines.maxOfOrNull { it.size } ?: 0
+                val tipLine: (Int) -> String = { i -> "$day ${i + 1}\n" + content.lines.indices.joinToString(" · ") { l -> "${names[l]} ${content.lines[l].getOrNull(i)?.let { display.shown(it, local) } ?: "–"}" } }
+                androidx.compose.foundation.layout.Box {
+                    content.lines.indices.reversed().forEach { i ->
+                        val padded: List<Long?> = content.lines[i].map<Long, Long?> { it } + List(longest - content.lines[i].size) { null }
+                        LineChart(padded, color = lineColors[i], tip = if (i == 0) tipLine else null)
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 listOf(R.string.sta_current, R.string.sta_previous, R.string.sta_last_year).forEachIndexed { i, label -> LegendItem(lineColors[i], stringResource(label)) }
@@ -285,8 +312,14 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             }
             if (content.rows.isEmpty()) Empty() else {
                 val top = content.rows.sortedByDescending { it.amountMinor }
+                var slice by androidx.compose.runtime.remember(top) { mutableStateOf<Int?>(null) }
+                val total = top.sumOf { it.amountMinor }.coerceAtLeast(1)
+                val other = stringResource(R.string.sta_other)
+                val sliceNames = top.take(5).map { it.name ?: stringResource(R.string.trx_uncategorized) } + other
+                val sliceValues = top.take(5).map { it.amountMinor } + listOf(top.drop(5).sumOf { it.amountMinor })
+                ChartTip(slice?.let { i -> "${sliceNames[i]}: ${display.shown(sliceValues[i], local)} (${display.decimal(java.math.BigDecimal(sliceValues[i] * 100).divide(java.math.BigDecimal(total), 1, java.math.RoundingMode.HALF_UP))} %)" })
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DonutChart(top.take(5).map { it.amountMinor } + listOf(top.drop(5).sumOf { it.amountMinor }), colors, size = 120.dp) {
+                    DonutChart(sliceValues, colors, size = 120.dp, onPick = { slice = it }, picked = slice) {
                         Text(display.shown(top.sumOf { it.amountMinor }, local).substringBefore(' '), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                     }
                     Spacer(Modifier.width(Spacing.m))
@@ -351,7 +384,10 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             Row { Text(stringResource(R.string.sta_net_worth), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Money(w.netMinor, local, Modifier.testTag("sta-net-worth")) }
             Row { Text(stringResource(R.string.sta_assets), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(w.assetsMinor, local, style = MaterialTheme.typography.bodyMedium) }
             Row { Text(stringResource(R.string.sta_liabilities), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(w.liabilitiesMinor, local, style = MaterialTheme.typography.bodyMedium, color = Expense) }
-            if (content.trend.size >= 2) LineChart(content.trend.map { it.valueMinor })
+            if (content.trend.size >= 2) {
+                val tips = content.trend.map { "${longDate(it.period.end.toString())}: ${display.shown(it.valueMinor, local)}" }
+                LineChart(content.trend.map { it.valueMinor }, tip = { tips[it] })
+            }
             if (content.byType.isNotEmpty()) HorizontalBars(content.byType.map { (type, v) -> BarRow(stringResource(Labels.accountType(type)), v, display.shown(v, local)) })
             Row { Text(stringResource(R.string.sta_liquidity), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(content.liquidity, display::decimal)) }
         }

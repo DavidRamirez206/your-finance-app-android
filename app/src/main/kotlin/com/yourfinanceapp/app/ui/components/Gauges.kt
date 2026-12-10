@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,12 +41,18 @@ import com.yourfinanceapp.rules.statistics.Band
 import com.yourfinanceapp.rules.statistics.Gauge
 import com.yourfinanceapp.rules.statistics.GaugeKind
 
-/** Status colors of the three bands; the same in every theme so a band always reads the same. */
-val bandColors = mapOf(Band.LOW to Color(0xFFF08C2E), Band.MEDIUM to Color(0xFFF2C230), Band.GOOD to Color(0xFF3BB273))
+/**
+ * Status colors of the three bands: low, medium and good always read warm to fresh, in the tones of each
+ * theme (the feminine one in its rose, peach and mint).
+ */
+fun bandColors(feminine: Boolean): Map<Band, Color> =
+    if (feminine) mapOf(Band.LOW to Color(0xFFE8577E), Band.MEDIUM to Color(0xFFF7B267), Band.GOOD to Color(0xFF56C596))
+    else mapOf(Band.LOW to Color(0xFFF08C2E), Band.MEDIUM to Color(0xFFF2C230), Band.GOOD to Color(0xFF3BB273))
 
 @Composable
 fun GaugeDial(gauge: Gauge, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val reduce = LocalThemeChoice.current.reduceMotion
+    val bands = bandColors(LocalThemeChoice.current.feminine)
     val target = when (gauge.band) { Band.LOW -> 1f / 6; Band.MEDIUM -> 0.5f; Band.GOOD -> 5f / 6; null -> 0f }
     val position by animateFloatAsState(target, if (reduce) spring(stiffness = Spring.StiffnessHigh) else spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "needle")
     val track = MaterialTheme.colorScheme.surfaceVariant
@@ -54,18 +61,18 @@ fun GaugeDial(gauge: Gauge, modifier: Modifier = Modifier, onClick: () -> Unit) 
     val value = gaugeValue(gauge)
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.width(112.dp).clip(MaterialTheme.shapes.medium).pressBounce(interaction)
+        modifier.clip(MaterialTheme.shapes.medium).pressBounce(interaction)
             .clickable(interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
             .padding(Spacing.s).semantics { contentDescription = "$name, $value" }.testTag("gauge-${gauge.kind.name.lowercase()}"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(2f)) {
+        Canvas(Modifier.width(88.dp).aspectRatio(2f)) {
             val stroke = size.width * 0.11f
             val arc = Size(size.width - stroke, size.width - stroke)
             val topLeft = Offset(stroke / 2, stroke / 2)
             if (gauge.available) {
                 listOf(Band.LOW, Band.MEDIUM, Band.GOOD).forEachIndexed { i, band ->
-                    drawArc(bandColors.getValue(band), 180f + i * 60f + 1.5f, 57f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Butt))
+                    drawArc(bands.getValue(band), 180f + i * 60f + 1.5f, 57f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Butt))
                 }
                 val angle = Math.toRadians(180.0 + 180.0 * position)
                 val center = Offset(size.width / 2, size.width / 2)
@@ -76,8 +83,10 @@ fun GaugeDial(gauge: Gauge, modifier: Modifier = Modifier, onClick: () -> Unit) 
                 drawArc(track, 180f, 180f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
             }
         }
-        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        // Every name sits right under its own dial, centered, on up to two lines, so the rows line up.
+        Text(name, Modifier.fillMaxWidth().heightIn(min = 32.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -99,3 +108,18 @@ fun gaugeValue(gauge: Gauge): String {
     }
 }
 
+
+/** The gauges in three equal columns; a short last row stays centered under the others. */
+@Composable
+fun GaugeGrid(gauges: List<Gauge>, onGauge: (Gauge) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.xs)) {
+        gauges.chunked(3).forEach { row ->
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                val empty = 3 - row.size
+                if (empty > 0) androidx.compose.foundation.layout.Spacer(Modifier.weight(empty / 2f))
+                row.forEach { gauge -> GaugeDial(gauge, Modifier.weight(1f)) { onGauge(gauge) } }
+                if (empty > 0) androidx.compose.foundation.layout.Spacer(Modifier.weight(empty / 2f))
+            }
+        }
+    }
+}

@@ -1,5 +1,11 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.ui.platform.testTag
+
+import androidx.compose.foundation.gestures.detectTapGestures
+
+import androidx.compose.ui.input.pointer.pointerInput
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -53,10 +59,17 @@ data class BarGroup(val values: List<Long>)
  * go below it. An optional [line] (one value per group) is drawn over them as a smooth curve (UI-STA-001).
  */
 @Composable
-fun BarChart(groups: List<BarGroup>, colors: List<Color>, modifier: Modifier = Modifier, height: Dp = 160.dp, line: List<Long>? = null, lineColor: Color = MaterialTheme.colorScheme.onSurface) {
+fun BarChart(
+    groups: List<BarGroup>, colors: List<Color>, modifier: Modifier = Modifier, height: Dp = 160.dp, line: List<Long>? = null,
+    lineColor: Color = MaterialTheme.colorScheme.onSurface, tip: ((Int) -> String)? = null,
+) {
     val progress = growth(groups)
     val axis = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier.fillMaxWidth().height(height)) {
+    // A touched group is shown in full and the others fade, with its detail above (UI-STA-001).
+    val pick = rememberChartPick(groups)
+    val picked = pick.value?.takeIf { it < groups.size }
+    if (tip != null) ChartTip(picked?.let(tip))
+    Canvas(modifier.fillMaxWidth().height(height).testTag("bar-chart").pickAlong(groups.size, pick, tip != null)) {
         if (groups.isEmpty()) return@Canvas
         val all = groups.flatMap { it.values } + line.orEmpty()
         val max = maxOf(all.maxOrNull() ?: 0L, 0L).toFloat()
@@ -74,7 +87,8 @@ fun BarChart(groups: List<BarGroup>, colors: List<Color>, modifier: Modifier = M
                 val top = y(v * progress.value)
                 val x = g * slot + start + s * bar
                 val (from, to) = if (top < zero) top to zero else zero to top
-                drawRoundRect(colors[s % colors.size], Offset(x + 1.dp.toPx(), from), Size(bar - 2.dp.toPx(), (to - from).coerceAtLeast(1f)), CornerRadius(3.dp.toPx()))
+                val color = colors[s % colors.size].let { if (picked != null && picked != g) it.copy(alpha = 0.35f) else it }
+                drawRoundRect(color, Offset(x + 1.dp.toPx(), from), Size(bar - 2.dp.toPx(), (to - from).coerceAtLeast(1f)), CornerRadius(3.dp.toPx()))
             }
         }
         if (line != null && line.size == groups.size) {
@@ -96,11 +110,24 @@ fun BarChart(groups: List<BarGroup>, colors: List<Color>, modifier: Modifier = M
 
 /** A ring split by [values], with [center] written in its middle (UI-STA-001 pie charts). */
 @Composable
-fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Modifier, size: Dp = 140.dp, center: @Composable () -> Unit = {}) {
+fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Modifier, size: Dp = 140.dp, onPick: ((Int?) -> Unit)? = null, picked: Int? = null, center: @Composable () -> Unit = {}) {
     val progress = growth(values)
     val track = MaterialTheme.colorScheme.surfaceVariant
+    val touch = if (onPick == null) Modifier else Modifier.pointerInput(values) {
+        detectTapGestures { p ->
+            // The slice under the finger, by its angle from the top, clockwise.
+            val total = values.filter { it > 0 }.sum().toFloat()
+            if (total <= 0f) return@detectTapGestures
+            val dx = p.x - this.size.width / 2f
+            val dy = p.y - this.size.height / 2f
+            val angle = ((Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()) + 90.0 + 360.0) % 360.0).toFloat()
+            var from = 0f
+            val hit = values.indices.firstOrNull { i -> val v = values[i]; if (v <= 0) false else { val to = from + v / total * 360f; (angle in from..to).also { from = to } } }
+            onPick(if (hit == picked) null else hit)
+        }
+    }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
+        Canvas(Modifier.size(size).testTag("donut-chart").then(touch)) {
             val stroke = this.size.minDimension * 0.16f
             val inset = stroke / 2
             val arc = Size(this.size.width - stroke, this.size.height - stroke)
@@ -111,7 +138,8 @@ fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Mod
             values.forEachIndexed { i, v ->
                 if (v <= 0) return@forEachIndexed
                 val sweep = v / total * 360f * progress.value
-                drawArc(colors[i % colors.size], angle, sweep, false, Offset(inset, inset), arc, style = Stroke(stroke))
+                val color = colors[i % colors.size].let { if (picked != null && picked != i) it.copy(alpha = 0.35f) else it }
+                drawArc(color, angle, sweep, false, Offset(inset, inset), arc, style = Stroke(if (picked == i) stroke * 1.25f else stroke))
                 angle += sweep
             }
         }
@@ -123,7 +151,7 @@ fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Mod
 @Composable
 fun RingGauge(fraction: Float, color: Color, modifier: Modifier = Modifier, size: Dp = 120.dp, center: @Composable () -> Unit = {}) {
     val rest = (1f - fraction).coerceAtLeast(0f)
-    DonutChart(listOf((fraction.coerceIn(0f, 1f) * 1000).toLong(), (rest * 1000).toLong()), listOf(color, Color.Transparent), modifier, size, center)
+    DonutChart(listOf((fraction.coerceIn(0f, 1f) * 1000).toLong(), (rest * 1000).toLong()), listOf(color, Color.Transparent), modifier, size, center = center)
 }
 
 /** One row of [HorizontalBars]: a label, its value and the text shown for it. */

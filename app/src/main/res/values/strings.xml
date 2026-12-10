@@ -1186,4 +1186,7 @@
     <string name="pending_kind_planned">Planned payment</string>
     <string name="pending_kind_setting">Setting</string>
     <string name="msg_c_account_in_use">A budget, goal, planned payment or debt uses it. It cannot be deleted</string>
+    <string name="sta_touch_hint">Touch or slide along the chart to see each point</string>
+    <string name="sta_day">Day</string>
+    <string name="sta_other">Other</string>
 </resources>

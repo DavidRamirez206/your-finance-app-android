@@ -238,9 +238,7 @@ private fun GaugesCard(gauges: List<Gauge>, onGauge: (GaugeKind) -> Unit) {
     AppCard(Modifier.fillMaxWidth().testTag("gauges")) {
         Text(stringResource(R.string.home_gauges), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         // DEC-168: the seven gauges at once, three per row.
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(Spacing.s), maxItemsInEachRow = 3) {
-            gauges.forEach { gauge -> com.yourfinanceapp.app.ui.components.GaugeDial(gauge) { onGauge(gauge.kind) } }
-        }
+        com.yourfinanceapp.app.ui.components.GaugeGrid(gauges) { onGauge(it.kind) }
     }
 }
 
