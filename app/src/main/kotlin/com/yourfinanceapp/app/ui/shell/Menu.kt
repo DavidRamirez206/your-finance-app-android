@@ -39,6 +39,9 @@ val MENU_SETTINGS = MenuEntry(Route.Settings, "nav_settings", R.string.menu_sett
 fun titleOf(route: Route): Int = when (route) {
     is Route.Statistics -> R.string.menu_statistics
     Route.Notifications -> R.string.menu_notifications
+    is Route.NewTransaction -> R.string.trx_new_title
+    is Route.EditAccount -> if (route.accountId == null) R.string.acc_new_title else R.string.acc_edit_title
+    is Route.AccountDetail -> R.string.acc_detail_title
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.label
 }
 
@@ -46,5 +49,7 @@ fun titleOf(route: Route): Int = when (route) {
 fun iconOf(route: Route): String = when (route) {
     is Route.Statistics -> MENU.first { it.route is Route.Statistics }.children.first { it.route == route }.icon
     Route.Notifications -> "nav_notifications"
+    is Route.NewTransaction -> "nav_records"
+    is Route.EditAccount, is Route.AccountDetail -> "nav_accounts"
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.icon
 }

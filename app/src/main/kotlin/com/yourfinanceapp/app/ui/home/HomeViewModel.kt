@@ -1,0 +1,118 @@
+package com.yourfinanceapp.app.ui.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
+import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.Action
+import com.yourfinanceapp.app.core.ActionMessages
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.goals.domain.GoalUseCases
+import com.yourfinanceapp.app.home.domain.HomeUseCases
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.home.CardKind
+import com.yourfinanceapp.rules.time.PeriodOption
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** A change on the home ended: the text that tells it (BR-XCT-017), and whether it failed. */
+data class HomeResult(val text: Int, val error: Boolean)
+
+/** The home on the device data: it is computed again whenever the data under it changes. */
+@HiltViewModel
+class HomeViewModel @Inject constructor(
+    private val db: AppDatabase,
+    private val home: HomeUseCases,
+    private val budgets: BudgetUseCases,
+    private val goals: GoalUseCases,
+    private val names: DefaultCategoryNames,
+) : ViewModel() {
+    private val _state = MutableStateFlow(HomeState())
+    val state: StateFlow<HomeState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            combine(
+                db.ledger().observeAccounts(), db.ledger().observeHistory(), db.home().observe(),
+                db.planning().observeGoals(), db.planning().observeBudgets(),
+            ) { _, _, _, _, _ -> Unit }
+                .combine(db.preferences().observe()) { _, prefs -> prefs?.language }
+                .debounce(80)
+                .collectLatest { _state.value = runCatching { load() }.getOrElse { _state.value.copy(loading = false) } }
+        }
+    }
+
+    private suspend fun load(): HomeState {
+        val categories = db.ledger().categories().associateBy { it.id }
+        val accounts = db.ledger().observeAccountsOnce().associateBy { it.id }
+        fun name(category: CategoryEntity?): String? = category?.let { names.nameOf(it) }
+        val view = home.view()
+        val cards = view.cards.map { kind ->
+            when (kind) {
+                CardKind.SPENDING_BREAKDOWN -> HomeCard.Spending(
+                    home.period(kind),
+                    home.spendingBreakdown().sortedByDescending { it.amountMinor }.map { Slice(name(categories[it.key]), categories[it.key]?.icon, it.amountMinor) },
+                )
+                CardKind.LATEST_TRANSACTIONS -> HomeCard.Latest(
+                    home.latestTransactions().map { t ->
+                        val category = categories[t.categoryId]
+                        TransactionRow(
+                            t.id, t.type, name(category), category?.icon,
+                            accounts[t.accountId ?: t.sourceAccountId]?.name, accounts[t.destinationAccountId]?.name,
+                            t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone,
+                        )
+                    },
+                )
+                CardKind.UPCOMING_PLANNED_PAYMENTS -> HomeCard.Upcoming(
+                    home.period(kind),
+                    home.upcomingPlannedPayments().mapNotNull { o ->
+                        val plan = db.plans().payment(o.plannedPaymentId) ?: return@mapNotNull null
+                        UpcomingRow(o.id, plan.name, plan.type, o.dueDate, plan.amountMinor, plan.currency, categories[plan.categoryId]?.icon)
+                    },
+                )
+                else -> HomeCard.Statistic(kind, home.period(kind))
+            }
+        }
+        val goalRows = db.planning().goals().mapNotNull { g ->
+            val progress = goals.progress(g.id) ?: return@mapNotNull null
+            GoalRow(g.id, g.name, g.icon, g.color, progress.targetMinor, progress.savedMinor, g.currency, g.desiredDate)
+        }
+        return HomeState(
+            loading = false,
+            gauges = home.gauges(),
+            accounts = home.shownAccounts(),
+            ownAccounts = accounts.values.filter { it.ownerId == null }.sortedBy { it.nameKey },
+            cards = cards,
+            addable = home.catalog().filterNot { it.onHome }.map { it.kind },
+            budgets = budgets.list().map { BudgetRow(it.budget.id, it.budget.name, it.progress.amountMinor, it.progress.spentMinor, it.budget.currency, it.progress.exceeded) },
+            goals = goalRows,
+        )
+    }
+
+    private fun <T> act(action: Action?, change: suspend () -> RuleResult<T>, done: (HomeResult) -> Unit) {
+        viewModelScope.launch {
+            val result = change()
+            if (action != null || result is RuleResult.Rejected) {
+                val text = if (action != null) ActionMessages.of(action, result) else ActionMessages.of(Action.HOME_CARDS_CHANGED, result)
+                done(HomeResult(text, result is RuleResult.Rejected))
+            }
+            _state.value = runCatching { load() }.getOrElse { _state.value }
+        }
+    }
+
+    fun add(kind: CardKind, done: (HomeResult) -> Unit) = act(Action.HOME_CARD_ADDED, { home.add(kind) }, done)
+    fun remove(kind: CardKind, done: (HomeResult) -> Unit) = act(Action.HOME_CARD_REMOVED, { home.remove(kind) }, done)
+    fun move(kind: CardKind, index: Int, done: (HomeResult) -> Unit) = act(null, { home.move(kind, index) }, done)
+    fun setPeriod(kind: CardKind, period: PeriodOption, done: (HomeResult) -> Unit) = act(Action.HOME_CARD_PERIOD, { home.setPeriod(kind, period) }, done)
+    fun select(accountId: String, done: (HomeResult) -> Unit) = act(Action.HOME_CARDS_CHANGED, { home.selectAccount(accountId) }, done)
+    fun deselect(accountId: String, done: (HomeResult) -> Unit) = act(Action.HOME_CARDS_CHANGED, { home.deselectAccount(accountId) }, done)
+}

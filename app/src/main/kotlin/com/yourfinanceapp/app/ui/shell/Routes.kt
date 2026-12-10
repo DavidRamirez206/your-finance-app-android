@@ -19,6 +19,15 @@ sealed interface Route : NavKey {
     @Serializable data object GroupSharing : Route
     @Serializable data object Settings : Route
     @Serializable data object Notifications : Route
+
+    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account. */
+    @Serializable data class NewTransaction(val accountId: String? = null) : Route
+
+    /** FR-ACC-001: a new account, or the edition of [accountId]. */
+    @Serializable data class EditAccount(val accountId: String? = null) : Route
+
+    /** FR-ACC-010: an account, its balance and its transactions. */
+    @Serializable data class AccountDetail(val accountId: String) : Route
 }
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */

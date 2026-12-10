@@ -39,6 +39,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.platform.LocalContext
+import com.yourfinanceapp.app.ui.common.LocalNavigator
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.common.Navigator
+import com.yourfinanceapp.app.ui.common.Notice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +105,7 @@ fun AppShell(
     actions: ShellActions,
     backStack: NavBackStack<NavKey>,
     screen: @Composable (Route) -> Unit = { PlannedScreen(it) },
+    onError: () -> Unit = {},
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -103,6 +113,23 @@ fun AppShell(
     fun replace(stack: List<Route>) {
         backStack.clear()
         backStack.addAll(stack)
+    }
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val navigator = remember(backStack) {
+        object : Navigator {
+            override fun open(route: Route) = replace(Navigation.push(backStack.filterIsInstance<Route>(), route))
+            override fun back() = replace(Navigation.back(backStack.filterIsInstance<Route>()))
+        }
+    }
+    val notice = remember(context) {
+        Notice { text, error ->
+            if (error) onError()
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(context.getString(text), withDismissAction = false, duration = SnackbarDuration.Short)
+            }
+        }
     }
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -144,6 +171,7 @@ fun AppShell(
                 )
             },
             containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("notice")) },
         ) { padding ->
             val reduce = LocalThemeChoice.current.reduceMotion
             NavDisplay(
@@ -154,7 +182,11 @@ fun AppShell(
                 transitionSpec = { forward(reduce) },
                 popTransitionSpec = { backward(reduce) },
                 predictivePopTransitionSpec = { backward(reduce) },
-                entryProvider = { key -> NavEntry(key) { screen(key as Route) } },
+                entryProvider = { key ->
+                    NavEntry(key) {
+                        CompositionLocalProvider(LocalNavigator provides navigator, LocalNotice provides notice) { screen(key as Route) }
+                    }
+                },
             )
         }
     }

@@ -13,6 +13,10 @@ import com.yourfinanceapp.rules.RuleResult
 
 /** The actions of the domains that end with a message to the user, with the text of their success. */
 enum class Action(@StringRes val done: Int) {
+    HOME_CARD_ADDED(R.string.msg_done_hom_card_added),
+    HOME_CARD_REMOVED(R.string.msg_done_hom_card_removed),
+    HOME_CARD_PERIOD(R.string.msg_done_hom_card_period),
+    HOME_CARDS_CHANGED(R.string.msg_done_hom_changed),
     ACCOUNT_CREATED(R.string.msg_done_acc_created),
     ACCOUNT_UPDATED(R.string.msg_done_acc_updated),
     ACCOUNT_DELETED(R.string.msg_done_acc_deleted),

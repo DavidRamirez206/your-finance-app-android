@@ -1,0 +1,238 @@
+package com.yourfinanceapp.app.ui.home
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.ui.common.Display
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.shell.StatisticsSection
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.home.CardKind
+import com.yourfinanceapp.rules.money.NumberFormat
+import com.yourfinanceapp.rules.statistics.Band
+import com.yourfinanceapp.rules.statistics.Gauge
+import com.yourfinanceapp.rules.statistics.GaugeKind
+import com.yourfinanceapp.rules.time.PeriodOption
+import java.math.BigDecimal
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class HomeScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+    private var hidden by mutableStateOf(false)
+
+    private fun account(id: String, name: String, balance: Long) =
+        AccountEntity(id, name, name.lowercase(), "", "savings", "COP", "#2e7d32", 0, balance)
+
+    private val wallet = account("a1", "Wallet", 123_456)
+    private val bank = account("a2", "Bank", 5_000_000)
+    private val trip = account("a3", "Trip", 0)
+
+    private val full = HomeState(
+        loading = false,
+        gauges = listOf(Gauge(GaugeKind.BALANCE, BigDecimal("2.35"), Band.MEDIUM), Gauge(GaugeKind.CREDIT, null, null)),
+        accounts = listOf(wallet),
+        ownAccounts = listOf(wallet, bank, trip),
+        cards = listOf(
+            HomeCard.Spending(PeriodOption.THIS_MONTH, listOf(Slice("Food", "cat_food", 80_000), Slice(null, null, 20_000))),
+            HomeCard.Latest(listOf(TransactionRow("t1", "expense", "Food", "cat_food", "Wallet", null, 12_000, "COP", null, 0, "UTC"))),
+            HomeCard.Upcoming(PeriodOption.THIS_MONTH, emptyList()),
+        ),
+        addable = listOf(CardKind.ASSETS),
+    )
+
+    private fun actions() = HomeActions(
+        onAdd = { calls += "add ${it.code}" },
+        onRemove = { calls += "remove ${it.code}" },
+        onMove = { kind, index -> calls += "move ${kind.code} $index" },
+        onPeriod = { kind, period -> calls += "period ${kind.code} ${period.code}" },
+        onSelectAccount = { calls += "select $it" },
+        onDeselectAccount = { calls += "deselect $it" },
+        onOpenAccount = { calls += "open $it" },
+        onNewAccount = { calls += "new account" },
+        onNewTransaction = { calls += "new transaction" },
+        onShowMore = { calls += "more ${it.code}" },
+        onGauge = { calls += "gauge ${it.name}" },
+    )
+
+    private fun show(state: HomeState = full, language: String = "en") = compose.setContent {
+        Localized(language) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hidden, "COP", language)) {
+                AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { HomeScreen(state, actions()) }
+            }
+        }
+    }
+
+    /** Brings a card of the lazy list into view first: cards off the screen are not composed. */
+    private fun reach(tag: String) {
+        runCatching { compose.onNodeWithTag("home-summary").performScrollToNode(hasTestTag(tag)) }
+        compose.waitForIdle()
+    }
+
+    private fun tap(tag: String) {
+        reach(tag)
+        compose.onNodeWithTag(tag).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `AC-HOM-001-01 the two sections are reached from their tabs`() {
+        show()
+        compose.onNodeWithTag("home-summary").assertIsDisplayed()
+        tap("home-tab-1")
+        compose.onNodeWithTag("home-plans").assertIsDisplayed()
+        compose.onNodeWithText("Plan your spending").assertExists()
+        compose.onNodeWithText("Save for what matters").assertExists()
+        tap("home-tab-0")
+        compose.onNodeWithTag("home-summary").assertIsDisplayed()
+    }
+
+    @Test
+    fun `AC-HOM-002-02 fixed cards offer no menu, the movable ones do`() {
+        show()
+        compose.onNodeWithTag("menu-gauges").assertDoesNotExist()
+        compose.onNodeWithTag("menu-accounts").assertDoesNotExist()
+        compose.onNodeWithTag("menu-latest_transactions").assertExists()
+    }
+
+    @Test
+    fun `AC-HOM-005-02 declining the confirmation keeps the card`() {
+        show()
+        tap("menu-latest_transactions")
+        tap("remove-latest_transactions")
+        compose.onNodeWithText("Remove this card?").assertExists()
+        compose.onNodeWithText("Cancel").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), calls)
+        tap("menu-latest_transactions")
+        tap("remove-latest_transactions")
+        compose.onNodeWithText("Remove").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("remove latest_transactions"), calls)
+    }
+
+    @Test
+    fun `AC-HOM-014-02 a gauge opens its statistics section`() {
+        show()
+        compose.onNodeWithText("2,4 months").assertExists()
+        compose.onNodeWithText("No data").assertExists()
+        tap("gauge-balance")
+        assertEquals(listOf("gauge BALANCE"), calls)
+        assertEquals(Route.Statistics(StatisticsSection.BALANCE), gaugeRoute(GaugeKind.BALANCE))
+        assertEquals(Route.Debts, gaugeRoute(GaugeKind.PAYABLES))
+    }
+
+    @Test
+    fun `UI-HOM-003 one account sits beside "Add account", and both open what they say`() {
+        show()
+        compose.onNodeWithText("Wallet").assertExists()
+        compose.onNodeWithText("1.234,56 COP").assertExists()
+        tap("account-a1")
+        tap("add-account")
+        assertEquals(listOf("open a1", "new account"), calls)
+    }
+
+    @Test
+    fun `FR-HOM-008 the accounts shown are chosen from every own account`() {
+        show()
+        tap("choose-accounts")
+        tap("pick-account-a2")
+        tap("pick-account-a1")
+        assertEquals(listOf("select a2", "deselect a1"), calls)
+    }
+
+    @Test
+    fun `FR-HOM-004 a card from the catalog is added after confirming`() {
+        show()
+        tap("add-cards")
+        tap("catalog-assets")
+        compose.onNodeWithText("Add this card?").assertExists()
+        compose.onNodeWithText("Add").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("add assets"), calls)
+    }
+
+    @Test
+    fun `FR-HOM-012 the period is saved after confirming, the same one cannot be saved again`() {
+        show()
+        tap("menu-spending_breakdown")
+        tap("settings-spending_breakdown")
+        tap("period-last_30_days")
+        tap("save-period")
+        compose.onNodeWithText("Save this period?").assertExists()
+        compose.onAllNodesWithText("Save").onLast().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("period spending_breakdown last_30_days"), calls)
+    }
+
+    @Test
+    fun `FR-HOM-006 a card moves up or down, the first has no "Move up"`() {
+        show()
+        tap("menu-spending_breakdown")
+        compose.onNodeWithTag("up-spending_breakdown").assertDoesNotExist()
+        tap("down-spending_breakdown")
+        assertEquals(listOf("move spending_breakdown 1"), calls)
+    }
+
+    @Test
+    fun `FR-HOM-009 FR-HOM-010 FR-HOM-011 the cards show their content, or say they are empty`() {
+        show()
+        compose.onNodeWithText("No category").assertExists()
+        compose.onNodeWithTag("trx-t1").assertExists()
+        reach("card-upcoming_planned_payments")
+        compose.onNodeWithText("Nothing planned in this period").assertExists()
+        tap("more-latest_transactions")
+        tap("new-transaction")
+        assertEquals(listOf("more latest_transactions", "new transaction"), calls)
+        assertEquals(Route.Records, showMore(CardKind.LATEST_TRANSACTIONS))
+        assertEquals(Route.Statistics(StatisticsSection.ASSETS), showMore(CardKind.ASSETS))
+    }
+
+    @Test
+    fun `BR-SET-002 hidden amounts mask every figure on the home`() {
+        hidden = true
+        show()
+        compose.onNodeWithText("1.234,56 COP").assertDoesNotExist()
+        compose.onNodeWithText("12.000,00 COP").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ADR-0013 the home speaks the app's language`() {
+        show(language = "es")
+        compose.onNodeWithText("Cuentas").assertExists()
+        compose.onNodeWithText("Agregar cuenta").assertExists()
+        compose.onNodeWithText("Últimos movimientos").assertExists()
+    }
+
+    @Test
+    fun `UI-HOM-002 a user without accounts is told to create one`() {
+        show(HomeState(loading = false))
+        compose.onNodeWithText("Create one to start recording").assertExists()
+        compose.onNodeWithTag("add-account").assertExists()
+    }
+}

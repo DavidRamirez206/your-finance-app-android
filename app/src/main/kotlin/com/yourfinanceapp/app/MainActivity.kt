@@ -1,6 +1,11 @@
 package com.yourfinanceapp.app
 
 import android.os.Bundle
+import androidx.compose.runtime.CompositionLocalProvider
+import com.yourfinanceapp.app.ui.common.Display
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.shell.AppScreen
+import com.yourfinanceapp.rules.money.NumberFormat
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import com.yourfinanceapp.app.auth.FirebaseIdentity
@@ -95,6 +100,13 @@ class MainActivity : FragmentActivity() {
             }
         }.collectAsState(Triple(PreferencesEntity(), null, 0))
         val (prefs, profile, unread) = data
+        val local by remember(db) { db.currencies().observeOwned() }.collectAsState(emptyList())
+        val display = Display(
+            format = runCatching { NumberFormat.fromCode(prefs.numberFormat) }.getOrDefault(NumberFormat.COMMA_DOT),
+            hideAmounts = prefs.hideAmounts,
+            localCurrency = local.firstOrNull { it.isLocal }?.code ?: "USD",
+            language = prefs.language,
+        )
         soundsOn = prefs.soundsEnabled
         val choice = ThemeChoice.from(prefs.theme, prefs.appearanceMode, prefs.whiteText, prefs.darkIconColors, isSystemInDarkTheme(), systemReducesMotion())
         val scope = rememberCoroutineScope()
@@ -128,6 +140,8 @@ class MainActivity : FragmentActivity() {
                                 onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
                             ),
                             rememberNavBackStack(Route.Home),
+                            screen = { route -> CompositionLocalProvider(LocalDisplay provides display) { AppScreen(route) } },
+                            onError = { feedback.play(SoundEvent.ERROR) },
                         )
                     }
                 }
