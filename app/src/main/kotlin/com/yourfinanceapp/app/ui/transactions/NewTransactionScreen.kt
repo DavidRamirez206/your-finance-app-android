@@ -31,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.getValue
@@ -399,13 +400,15 @@ fun methodLabel(method: PaymentMethod): Int = when (method) {
 
 /** The new transaction wired: check without writing, confirm (SRC L114), save, tell, and go back. */
 @Composable
-fun NewTransactionRoute(accountId: String?, type: String? = null, model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
+fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String? = null, model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
     val options by model.options.collectAsState()
     val display = LocalDisplay.current
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
     // FR-DBT-003: a borrowing from a loan or a card opens as a transfer from that account.
     val form = remember(display.format) { TransactionForm(display.format, accountId).also { f -> type?.let { f.choose(TransactionType.fromCode(it)) } } }
+    // FR-TRX-025: editing the latest transaction loads it and saves it in place.
+    LaunchedEffect(editId) { editId?.let { model.loadForEdit(it, form) } }
     var confirming by remember { mutableStateOf<com.yourfinanceapp.app.transactions.domain.TransactionInput?>(null) }
     var newTag by remember { mutableStateOf<TagDraft?>(null) }
     var newPerson by remember { mutableStateOf<PersonDraft?>(null) }
@@ -414,7 +417,11 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, model: NewTran
         onSave = {
             when (val input = form.input(options)) {
                 is com.yourfinanceapp.rules.RuleResult.Rejected -> notice.show(com.yourfinanceapp.app.core.UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
-                is com.yourfinanceapp.rules.RuleResult.Ok -> model.check(input.value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
+                is com.yourfinanceapp.rules.RuleResult.Ok -> {
+                    val value = if (editId != null) input.value.copy(id = editId) else input.value
+                    val answer: (SaveResult?) -> Unit = { refused -> if (refused != null) notice.show(refused.text, true) else confirming = value }
+                    if (editId != null) model.checkEdit(value, answer) else model.check(value, answer)
+                }
             }
         },
         onNewAccount = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) },
@@ -433,10 +440,11 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, model: NewTran
     }
     confirming?.let { input ->
         ConfirmDialog(
-            stringResource(R.string.trx_confirm_title), stringResource(R.string.trx_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            stringResource(if (editId != null) R.string.trx_confirm_edit_title else R.string.trx_confirm_title), stringResource(R.string.trx_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = {
                 confirming = null
-                model.record(input) { result -> notice.show(result.text, result.error); if (result.done) navigator.back() }
+                val after: (SaveResult) -> Unit = { result -> notice.show(result.text, result.error); if (result.done) navigator.back() }
+                if (editId != null) model.edit(input, after) else model.record(input, after)
             },
             onDismiss = { confirming = null },
         )

@@ -35,6 +35,9 @@ sealed interface Route : NavKey {
     /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account. */
     @Serializable data class NewTransaction(val accountId: String? = null, val type: String? = null) : Route
 
+    /** FR-TRX-025: the latest transaction of its accounts, edited in every field. */
+    @Serializable data class EditTransaction(val transactionId: String) : Route
+
     /** FR-ACC-001: a new account, or the edition of [accountId]. */
     @Serializable data class EditAccount(val accountId: String? = null) : Route
 

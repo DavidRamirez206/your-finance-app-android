@@ -1116,4 +1116,6 @@
     <string name="lock_after_one_minute">1 minute</string>
     <string name="lock_after_five_minutes">5 minutes</string>
     <string name="set_lock_after_confirm">Ask again after: %1$s?</string>
+    <string name="trx_edit_title">Edit transaction</string>
+    <string name="trx_confirm_edit_title">Save the changes?</string>
 </resources>

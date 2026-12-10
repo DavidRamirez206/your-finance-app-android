@@ -114,4 +114,24 @@ class TransactionFormTest {
         assertFalse(form.allowsInstallments(options))
         assertEquals(1, (form.input(options) as RuleResult.Ok).value.installments)
     }
+
+    @Test
+    fun `FR-TRX-025 the latest transaction fills the form to be edited in every field`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA)
+        form.fill(
+            com.yourfinanceapp.app.core.db.TransactionEntity(
+                id = "t1", type = "expense", amountMinor = 1_250_050, currency = "COP", accountId = "a1", categoryId = "c1", note = "Lunch",
+                counterpartyId = "p1", paymentMethod = "cash", warrantyMonths = 12, warrantyProduct = "Phone", recordedAt = 0, recordedZone = "UTC",
+            ),
+            listOf("t-a"),
+        )
+        assertEquals(com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, form.type)
+        assertEquals("12500,50", form.amount)
+        assertEquals("a1", form.accountId)
+        assertEquals("c1", form.categoryId)
+        assertEquals("Lunch", form.note)
+        assertEquals(listOf("t-a"), form.tagIds.toList())
+        assertEquals("p1", form.personId)
+        assertEquals("12", form.warrantyMonths)
+    }
 }

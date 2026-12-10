@@ -1115,4 +1115,6 @@
     <string name="lock_after_one_minute">1 minuto</string>
     <string name="lock_after_five_minutes">5 minutos</string>
     <string name="set_lock_after_confirm">¿Volver a pedir tras: %1$s?</string>
+    <string name="trx_edit_title">Editar movimiento</string>
+    <string name="trx_confirm_edit_title">¿Guardar los cambios?</string>
 </resources>

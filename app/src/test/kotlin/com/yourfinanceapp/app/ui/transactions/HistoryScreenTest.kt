@@ -151,6 +151,18 @@ class HistoryScreenTest {
     }
 
     @Test
+    fun `FR-TRX-025 the latest transaction is edited in every field, in the full form`() {
+        var full = false
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options,
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onFullEdit = { full = true })
+        }
+        tap("transaction-edit")
+        assertTrue(full)
+        compose.onNodeWithTag("reclassify-sheet").assertDoesNotExist()
+    }
+
+    @Test
     fun `ADR-0013 the history keeps the app language`() {
         content("es") { HistoryScreen(emptyList(), HistoryFilters(), options, HistoryActions()) }
         compose.onNodeWithText("Sin movimientos").assertExists()

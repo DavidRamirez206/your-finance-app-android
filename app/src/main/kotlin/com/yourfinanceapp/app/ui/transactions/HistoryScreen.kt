@@ -354,7 +354,7 @@ private const val ALL = "__all__"
 
 /** The transaction's information with "Close" and "Edit"; only note, category and tags when it is not the latest (BR-TRX-011). */
 @Composable
-fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
+fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val row = opened.row
@@ -378,7 +378,8 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
                     }
                 }
             },
-            confirmButton = { if (opened.actions.reclassify) keep { PrimaryButton(stringResource(R.string.action_edit), { editing = true }, Modifier.testTag("transaction-edit")) } },
+            // BR-TRX-011: the latest transaction is edited in every field; an older one only in note, category and tags.
+            confirmButton = { if (opened.actions.fullEdit || opened.actions.reclassify) keep { PrimaryButton(stringResource(R.string.action_edit), { if (opened.actions.fullEdit) onFullEdit() else editing = true }, Modifier.testTag("transaction-edit")) } },
             dismissButton = { keep { QuietButton(stringResource(R.string.action_close), onClose, Modifier.testTag("transaction-close")) } },
         )
     } else {
@@ -462,6 +463,7 @@ fun HistoryRoute(fromAccount: String? = null, model: HistoryViewModel = viewMode
         TransactionDialog(o, options,
             onReclassify = { note, category, tags -> opened = null; model.reclassify(o.row.id, note, category, tags) { notice.show(it.text, it.error) } },
             onDelete = { opened = null; model.delete(o.row.id) { notice.show(it.text, it.error) } },
-            onClose = { opened = null })
+            onClose = { opened = null },
+            onFullEdit = { opened = null; navigator.open(Route.EditTransaction(o.row.id)) })
     }
 }

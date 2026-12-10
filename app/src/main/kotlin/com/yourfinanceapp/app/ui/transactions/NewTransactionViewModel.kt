@@ -55,6 +55,26 @@ class NewTransactionViewModel @Inject constructor(
         }
     }
 
+    /** FR-TRX-025: loads the transaction being edited into [form], once. */
+    private var filled = false
+    fun loadForEdit(id: String, form: TransactionForm) {
+        if (filled) return
+        filled = true
+        viewModelScope.launch { db.ledger().transaction(id)?.let { form.fill(it, db.ledger().tagIds(id)) } }
+    }
+
+    fun checkEdit(input: TransactionInput, onResult: (SaveResult?) -> Unit) = viewModelScope.launch {
+        when (val r = transactions.checkEdit(input)) {
+            is RuleResult.Ok -> onResult(null)
+            is RuleResult.Rejected -> onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_EDITED, r), error = true, done = false))
+        }
+    }
+
+    fun edit(input: TransactionInput, onResult: (SaveResult) -> Unit) = viewModelScope.launch {
+        val r = transactions.edit(input)
+        onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_EDITED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
+    }
+
     fun record(input: TransactionInput, onResult: (SaveResult) -> Unit) {
         viewModelScope.launch {
             val r = transactions.record(input)

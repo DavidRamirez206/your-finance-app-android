@@ -109,6 +109,27 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     /** Installments only on credit card expenses (BR-TRX-022). */
     fun allowsInstallments(options: TransactionOptions): Boolean = type == TransactionType.EXPENSE && account(options)?.type == AccountType.CREDIT_CARD
 
+    /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
+    fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>) {
+        fun text(minor: Long) = format.format(minor).replace(format.thousands.toString(), "")
+        type = TransactionType.fromCode(t.type)
+        amount = text(t.amountMinor)
+        val transfer = type == TransactionType.TRANSFER
+        accountId = if (transfer) t.sourceAccountId else t.accountId
+        toAccountId = t.destinationAccountId
+        received = t.destinationAmountMinor?.let(::text).orEmpty()
+        gross = t.grossAmountMinor?.let(::text).orEmpty()
+        categoryId = t.categoryId
+        note = t.note.orEmpty()
+        tagIds.clear(); tagIds.addAll(tags)
+        personId = t.counterpartyId
+        method = t.paymentMethod?.let { PaymentMethod.fromCode(it) }
+        warrantyMonths = t.warrantyMonths?.toString().orEmpty()
+        warrantyProduct = t.warrantyProduct.orEmpty()
+        installments = t.installments
+        target = AmountTarget.AMOUNT
+    }
+
     /** The input, or the first refusal of the amounts typed here; every other rule is checked by the use case. */
     fun input(options: TransactionOptions): RuleResult<TransactionInput> {
         if (amount.isBlank()) return RuleResult.rejected("BR-TRX-001", "amount must be greater than 0")
