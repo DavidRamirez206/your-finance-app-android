@@ -1,0 +1,148 @@
+package com.yourfinanceapp.app.ui.entry
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.auth.GoogleSignInResult
+import com.yourfinanceapp.app.auth.PasswordAuthState
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class EntryScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val backend = FakeEntryBackend()
+    private val model = EntryModel(backend, CoroutineScope(UnconfinedTestDispatcher()), "CO")
+    private var errors = 0
+    private var language by mutableStateOf("en")
+
+    private fun show(dark: Boolean = false, feminine: Boolean = false) = compose.setContent {
+        Localized(language) {
+            AppTheme(ThemeChoice(feminine = feminine, dark = dark, reduceMotion = true)) {
+                EntryScreen(model, language, { GoogleSignInResult.Cancelled }) { errors++ }
+            }
+        }
+    }
+
+    /** Scrolls to the node when it is inside a scrolling column (the top row and the sheets do not scroll). */
+    private fun node(tag: String) = compose.onNodeWithTag(tag).also { n -> runCatching { n.performScrollTo() } }
+
+    /** Through the click action: Robolectric does not deliver injected touches inside a bottom sheet. */
+    private fun tap(tag: String) {
+        node(tag).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private fun type(tag: String, text: String) = node(tag).performTextInput(text)
+
+    @Test
+    fun `AC-AUT-001-01 UI-AUT-001 registering walks three steps to the verification notice`() {
+        show()
+        tap("create-account")
+        compose.onNodeWithText("Step 1 of 3").assertIsDisplayed()
+        type("first-name", "Ana"); type("last-name", "Pérez"); tap("next")
+        type("email", "ana@example.com"); type("password", "secreto12"); type("confirmation", "secreto12"); tap("next")
+        compose.onNodeWithText("Colombia").assertExists()
+        compose.onNodeWithText("COP · Colombian peso").assertExists()
+        tap("next")
+        compose.onNodeWithText("Check your email").assertIsDisplayed()
+        compose.onNodeWithTag("entry-info").assertExists()
+    }
+
+    @Test
+    fun `BR-AUT-003 a different confirmation is told on its field with the error sound`() {
+        show()
+        tap("create-account")
+        type("first-name", "Ana"); type("last-name", "Pérez"); tap("next")
+        type("email", "ana@example.com"); type("password", "secreto12"); type("confirmation", "secreto13"); tap("next")
+        compose.onNodeWithTag("entry-error").assertExists()
+        assertEquals(1, errors)
+    }
+
+    @Test
+    fun `DEC-163 the country is searched and chosen, and suggests the currency`() {
+        show()
+        model.go(EntryStep.Register(2))
+        tap("pick-country")
+        type("picker-search", "spa")
+        tap("pick-ES")
+        compose.onNodeWithText("Spain").assertExists()
+        compose.onNodeWithText("EUR · Euro").assertExists()
+        tap("pick-currency")
+        type("picker-search", "us dollar")
+        tap("pick-USD")
+        compose.onNodeWithText("USD · US dollar").assertExists()
+    }
+
+    @Test
+    fun `UI-AUT-002 the verification notice waits before resending`() {
+        backend.resumed = PasswordAuthState.NotVerified
+        backend.email = "ana@example.com"
+        backend.retryAt = Instant.now().plusSeconds(42)
+        val waiting = EntryModel(backend, CoroutineScope(UnconfinedTestDispatcher()), "CO")
+        compose.setContent { AppTheme(ThemeChoice(false, false, reduceMotion = true)) { EntryScreen(waiting, "en", { GoogleSignInResult.Cancelled }) } }
+        compose.onNodeWithText("ana@example.com", substring = true).assertExists()
+        compose.onNodeWithTag("resend").assertIsNotEnabled()
+        tap("another-account")
+        assertEquals(EntryStep.SignIn, waiting.step)
+    }
+
+    @Test
+    fun `AC-AUT-011-02 BR-SET-001 switching the language keeps what was typed`() {
+        show()
+        type("email", "ana@example.com")
+        compose.onNodeWithTag("language-es").performClick()
+        language = "es"
+        compose.waitForIdle()
+        compose.onNodeWithText("Iniciar sesión").assertExists()
+        compose.onNodeWithText("ana@example.com").assertExists()
+        assertEquals("language es", backend.calls.last())
+    }
+
+    @Test
+    fun `FR-AUT-005 the recovery screen answers in words`() {
+        show(dark = true, feminine = true)
+        tap("forgot")
+        type("email", "ana@example.com")
+        tap("recover")
+        compose.onNodeWithTag("entry-info").assertExists()
+        tap("entry-back")
+        compose.onNodeWithTag("sign-in").assertExists()
+    }
+
+    @Test
+    fun `FR-AUT-015 Google and signing in reach the preparing screen`() {
+        backend.signInAnswer = PasswordAuthState.SignedIn(ANA)
+        show(dark = true)
+        tap("google")
+        assertEquals("google", backend.calls.last())
+        type("email", "ana@example.com"); type("password", "secreto12")
+        tap("sign-in")
+        compose.onNodeWithTag("preparing").assertExists()
+    }
+}

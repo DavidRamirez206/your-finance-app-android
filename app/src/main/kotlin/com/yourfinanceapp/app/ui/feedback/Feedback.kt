@@ -33,7 +33,19 @@ object SoundPolicy {
  * feedback setting. A sound whose file is not bundled yet plays nothing; nothing here ever closes the app.
  */
 class Feedback(private val context: Context, private val enabled: () -> Boolean) {
-    private val pool: SoundPool by lazy { SoundPool.Builder().setMaxStreams(3).setAudioAttributes(SoundPolicy.ATTRIBUTES).build() }
+    private val ready = HashSet<Int>()
+
+    /** A sound asked for while still loading plays as soon as it is loaded, not silently skipped. */
+    private val waiting = HashSet<Int>()
+    private val pool: SoundPool by lazy {
+        SoundPool.Builder().setMaxStreams(3).setAudioAttributes(SoundPolicy.ATTRIBUTES).build().apply {
+            setOnLoadCompleteListener { pool, id, status ->
+                if (status != 0) return@setOnLoadCompleteListener
+                ready += id
+                if (waiting.remove(id)) pool.play(id, 1f, 1f, 1, 0, 1f)
+            }
+        }
+    }
     private val loaded = HashMap<SoundEvent, Int>()
 
     fun play(event: SoundEvent) = guarded("sound", Unit) {
@@ -45,7 +57,7 @@ class Feedback(private val context: Context, private val enabled: () -> Boolean)
             if (raw == 0) return@guarded
             pool.load(context, raw, 1)
         }
-        pool.play(id, 1f, 1f, 1, 0, 1f)
+        if (id in ready) pool.play(id, 1f, 1f, 1, 0, 1f) else waiting += id
     }
 
     /** A light tap of the vibration motor, only if the system's touch feedback is on. */

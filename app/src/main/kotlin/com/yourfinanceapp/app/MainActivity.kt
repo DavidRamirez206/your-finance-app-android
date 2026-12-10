@@ -2,6 +2,12 @@ package com.yourfinanceapp.app
 
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import com.yourfinanceapp.app.auth.FirebaseIdentity
+import com.yourfinanceapp.app.ui.entry.EntryScreen
+import com.yourfinanceapp.app.ui.entry.EntryViewModel
+import com.yourfinanceapp.app.ui.feedback.Feedback
+import com.yourfinanceapp.app.ui.feedback.SoundEvent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -53,6 +59,13 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var db: AppDatabase
     @Inject lateinit var settings: SettingsUseCases
     @Inject lateinit var lock: DeviceLock
+    @Inject lateinit var identity: FirebaseIdentity
+
+    private val entry: EntryViewModel by viewModels()
+
+    /** Sounds follow the user's setting (ADR-0034); read when each one plays. */
+    @Volatile private var soundsOn = true
+    private val feedback by lazy { Feedback(applicationContext) { soundsOn } }
 
     /** Recomputed when the app comes back and after each unlock: the lock is not observable by itself. */
     private val locked = mutableStateOf(false)
@@ -82,6 +95,7 @@ class MainActivity : FragmentActivity() {
             }
         }.collectAsState(Triple(PreferencesEntity(), null, 0))
         val (prefs, profile, unread) = data
+        soundsOn = prefs.soundsEnabled
         val choice = ThemeChoice.from(prefs.theme, prefs.appearanceMode, prefs.whiteText, prefs.darkIconColors, isSystemInDarkTheme(), systemReducesMotion())
         val scope = rememberCoroutineScope()
         Localized(prefs.language) {
@@ -93,9 +107,11 @@ class MainActivity : FragmentActivity() {
                             onPin = { pin -> lock.unlock(pin).also { if (it) locked.value = false } },
                             onFingerprint = ::askFingerprint,
                         )
-                        profile == null -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
-                            EmptyState("act_lock", stringResource(R.string.app_name), stringResource(R.string.screen_signed_out))
-                        }
+                        profile == null -> EntryScreen(
+                            entry.model, prefs.language,
+                            chooseGoogleAccount = { identity.signInWithGoogle(this@MainActivity) },
+                            onError = { feedback.play(SoundEvent.ERROR) },
+                        )
                         else -> AppShell(
                             ShellState(
                                 name = listOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { profile.username },

@@ -1,5 +1,18 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.yourfinanceapp.app.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
@@ -19,7 +32,10 @@ import androidx.compose.ui.text.TextStyle
 import com.yourfinanceapp.app.ui.theme.AmountStyle
 import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
 
-/** A text field of the theme: rounded, with its label, an error in words, and an optional leading icon. */
+/**
+ * A text field of the theme: rounded, with its label, an error in words, and an optional leading icon. A
+ * [password] field hides what is typed and offers to show it; [keyboard] picks the keyboard.
+ */
 @Composable
 fun AppTextField(
     value: String,
@@ -29,12 +45,29 @@ fun AppTextField(
     error: String? = null,
     icon: String? = null,
     singleLine: Boolean = true,
+    password: Boolean = false,
+    keyboard: KeyboardType = KeyboardType.Text,
+    hint: String? = null,
 ) {
+    var shown by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(), label = { Text(label) },
         singleLine = singleLine, isError = error != null, shape = MaterialTheme.shapes.small,
-        supportingText = error?.let { { Text(it) } },
+        supportingText = (error ?: hint)?.let { { Text(it) } },
         leadingIcon = icon?.let { { AppIcon(it, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        trailingIcon = if (!password) null else {
+            {
+                IconButton({ shown = !shown }, Modifier.testTag("show-password")) {
+                    AppIcon(if (shown) "act_hide" else "act_show", stringResource(if (shown) R.string.field_hide_password else R.string.field_show_password), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        visualTransformation = if (password && !shown) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (password) KeyboardType.Password else keyboard,
+            autoCorrectEnabled = !password && keyboard == KeyboardType.Text,
+            capitalization = if (keyboard == KeyboardType.Text && !password) KeyboardCapitalization.Words else KeyboardCapitalization.None,
+        ),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outline),
     )
 }
