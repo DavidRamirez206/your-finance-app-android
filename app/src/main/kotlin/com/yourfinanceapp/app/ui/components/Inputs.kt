@@ -51,11 +51,14 @@ fun AppTextField(
     /** An amount: shown with the thousands separator of this format while typed (BR-XCT-002). */
     amount: com.yourfinanceapp.rules.money.NumberFormat? = null,
     enabled: Boolean = true,
+    /** A fixed text after what is typed, such as "%" (DEC-173). */
+    suffix: String? = null,
 ) {
     var shown by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = value, onValueChange = { typed -> onValueChange(if (amount != null) AmountGrouping.clean(typed, amount) else typed) }, modifier = modifier.fillMaxWidth(), label = { Text(label) },
         enabled = enabled,
+        suffix = suffix?.let { { Text(it) } },
         singleLine = singleLine, isError = error != null, shape = MaterialTheme.shapes.small,
         supportingText = (error ?: hint)?.let { { Text(it) } },
         leadingIcon = icon?.let { { AppIcon(it, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },

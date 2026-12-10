@@ -162,6 +162,17 @@ class NewDebtViewModel @Inject constructor(
 
     fun create(input: DebtInput, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.DEBT_CREATED, debts.create(input))) }
 
+    /** DEC-172: the banks saved, to choose the one that lent. */
+    val banks: StateFlow<List<com.yourfinanceapp.app.core.db.CounterpartyEntity>> = people.observeBanks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun checkBank(name: String): Outcome? = (com.yourfinanceapp.rules.counterparty.Counterparties.checkBankName(name) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
+
+    fun createBank(name: String, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
+        val r = people.createBank(name)
+        done(outcome(Action.COUNTERPARTY_CREATED, r), (r as? RuleResult.Ok)?.value)
+    }
+
     fun checkPerson(first: String, last: String): Outcome? = (people.check(first, last) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
 
     fun createPerson(first: String, last: String, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
@@ -172,4 +183,26 @@ class NewDebtViewModel @Inject constructor(
 }
 
 /** A repayment or increase being filled for one debt (FR-DBT-004). */
+/** DEC-172: a bank loan as its form fills it: the bank, where the money arrived, the amount and the terms. */
+class BankLoanForm {
+    var bankId by mutableStateOf<String?>(null)
+    var accountId by mutableStateOf<String?>(null)
+    var amount by mutableStateOf("")
+    var rate by mutableStateOf("")
+    var rateType by mutableStateOf(com.yourfinanceapp.rules.interest.RateType.EA)
+    var term by mutableStateOf("")
+    var note by mutableStateOf("")
+    var automaticNote by mutableStateOf(true)
+
+    fun input(format: NumberFormat, options: TransactionOptions): RuleResult<DebtInput> {
+        val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
+        if (bankId == null) return RuleResult.rejected("BR-DBT-007", "counterparty required")
+        val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
+        val percent = format.parse(rate) ?: return RuleResult.rejected("BR-DBT-015", "rate")
+        val months = term.trim().toIntOrNull() ?: return RuleResult.rejected("BR-DBT-015", "term")
+        return RuleResult.ok(DebtInput(kind = DebtKind.BORROWED, counterpartyId = bankId, accountId = account.id, amountMinor = minor, currency = account.currency,
+            dueDate = null, note = note.trim().ifEmpty { null }, source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN, interestRate = percent, rateType = rateType, termMonths = months))
+    }
+}
+
 data class RecordDraft(val debt: DebtEntity, val action: DebtAction = DebtAction.REPAY)

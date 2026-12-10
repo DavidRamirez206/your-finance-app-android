@@ -1125,4 +1125,24 @@
     <string name="dbt_note_use_automatic">Usar la descripción</string>
     <string name="dbt_note_keep_mine">Dejar mi nota</string>
     <string name="dbt_note_edit_then_save">Edita la descripción y guarda de nuevo</string>
+    <string name="dbt_from_bank_loan">Un banco</string>
+    <string name="dbt_from_bank_loan_hint">Un préstamo que pagas en cuotas con interés</string>
+    <string name="dbt_from_card">Avance de tarjeta de crédito</string>
+    <string name="dbt_from_card_hint">Dinero sacado de una de tus tarjetas</string>
+    <string name="dbt_bank_loan_title">Préstamo bancario</string>
+    <string name="dbt_bank_loan_intro">El dinero llega a una de tus cuentas y se lo debes al banco. Cada cuota abona al préstamo y paga sus intereses</string>
+    <string name="dbt_bank">Banco</string>
+    <string name="dbt_arrives_at">Llega a</string>
+    <string name="dbt_loan_amount_hint">Lo que te prestó el banco</string>
+    <string name="dbt_rate">Tasa de interés</string>
+    <string name="dbt_rate_hint">De 0 a 100, como te la da el banco</string>
+    <string name="dbt_term">Plazo en meses</string>
+    <string name="dbt_term_hint">De 1 a 480 meses</string>
+    <string name="dbt_new_bank">Nuevo banco</string>
+    <string name="dbt_bank_name">Nombre del banco</string>
+    <string name="dbt_bank_name_hint">Se guarda para tus próximos préstamos</string>
+    <string name="dbt_bank_confirm">¿Guardar %1$s como banco?</string>
+    <string name="dbt_bank_confirm_body">Podrás elegirlo en tus próximos préstamos</string>
+    <string name="dbt_bank_loan_confirm">¿Registrar este préstamo?</string>
+    <string name="dbt_bank_loan_confirm_body">Sus cuotas quedan planificadas desde el próximo mes</string>
 </resources>

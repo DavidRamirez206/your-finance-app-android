@@ -194,7 +194,8 @@ fun EditAccountScreen(
             Hint(if (form.locked) R.string.acc_locked_hint else R.string.acc_type_hint)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 // BR-ACC-008: with transactions only the account's own type is shown, and it cannot change.
-                AccountType.entries.filter { !form.locked || it == form.type }.forEach { t ->
+                // DEC-172: loans and mortgages are debts with a bank now; an existing account keeps its own type.
+                AccountType.entries.filter { (!form.locked || it == form.type) && (it !in setOf(AccountType.LOAN, AccountType.MORTGAGE) || it == form.type && form.id != null) }.forEach { t ->
                     AppChip(stringResource(Labels.accountType(t)), t == form.type, { if (!form.locked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
                 }
             }

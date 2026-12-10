@@ -167,15 +167,43 @@ class DebtScreensTest {
     }
 
     @Test
-    fun `FR-DBT-003 borrowing from a bank offers only loans, mortgages and cards, or a new account`() {
-        content { BorrowChoiceScreen(options, onPerson = { calls += "person" }, onAccount = { calls += "account $it" }, onNewAccount = { calls += "new" }) }
+    fun `DEC-172 borrowing is from a person, a bank, or a credit card that the user has`() {
+        content { BorrowChoiceScreen(options, onPerson = { calls += "person" }, onBank = { calls += "bank" }, onCard = { calls += "card $it" }, onNewAccount = { calls += "new" }) }
         tap("borrow-person")
         tap("borrow-bank")
-        compose.onNodeWithTag("borrow-accounts-a1").assertDoesNotExist()
-        tap("borrow-accounts-loan")
-        tap("borrow-bank")
+        tap("borrow-card")
+        // DEC-173: only credit cards are offered for a cash advance.
+        compose.onNodeWithTag("borrow-cards-a1").assertDoesNotExist()
+        compose.onNodeWithTag("borrow-cards-loan").assertDoesNotExist()
         tap("borrow-new-account")
-        assertEquals(listOf("person", "account loan", "new"), calls)
+        assertEquals(listOf("person", "bank", "new"), calls)
+    }
+
+    @Test
+    fun `BR-DBT-015 a bank loan takes the bank, the account, the amount, the rate with its type and the term`() {
+        val form = BankLoanForm()
+        val banks = listOf(com.yourfinanceapp.app.core.db.CounterpartyEntity("b1", "Banco Uno", "", kind = "bank"))
+        content { NewBankLoanScreen(form, options, banks, onSave = { calls += "save" }, onCreateBank = { calls += "bank $it" }) }
+        tap("loan-bank")
+        tap("loan-banks-b1")
+        tap("loan-account")
+        compose.onNodeWithTag("loan-accounts-loan").assertDoesNotExist()
+        tap("loan-accounts-a1")
+        typeAmount("loan-amount", "1200000")
+        compose.onNodeWithTag("loan-rate").performTextInput("24,5%")
+        tap("loan-rate-type-namv")
+        compose.onNodeWithTag("loan-term").performTextInput("12")
+        tap("loan-bank")
+        tap("loan-new-bank")
+        compose.onNodeWithTag("bank-name").performTextInput("Banco Dos")
+        tap("bank-save")
+        val input = (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Ok).value
+        assertEquals("b1", input.counterpartyId)
+        assertEquals(0, java.math.BigDecimal("24.5").compareTo(input.interestRate))
+        assertEquals(com.yourfinanceapp.rules.interest.RateType.NAMV, input.rateType)
+        assertEquals(12, input.termMonths)
+        assertEquals(1_200_000_00L, input.amountMinor)
+        assertEquals(listOf("bank Banco Dos"), calls)
     }
 
     @Test

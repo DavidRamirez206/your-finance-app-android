@@ -67,6 +67,9 @@ sealed interface Route : NavKey {
     @Serializable data class NewDebt(val kind: String) : Route
     @Serializable data object BorrowChoice : Route
 
+    /** DEC-172: a loan from a bank, owed to it and repaid by installments. */
+    @Serializable data object NewBankLoan : Route
+
     /** FR-BUD-001 to FR-BUD-005, FR-GOL-001 to FR-GOL-005: the form of a new or existing budget or goal. */
     @Serializable data class EditBudget(val budgetId: String? = null) : Route
     @Serializable data class EditGoal(val goalId: String? = null) : Route

@@ -1126,4 +1126,24 @@
     <string name="dbt_note_use_automatic">Use the description</string>
     <string name="dbt_note_keep_mine">Keep my note</string>
     <string name="dbt_note_edit_then_save">Edit the description and save again</string>
+    <string name="dbt_from_bank_loan">A bank</string>
+    <string name="dbt_from_bank_loan_hint">A loan you repay in installments with interest</string>
+    <string name="dbt_from_card">Credit card cash advance</string>
+    <string name="dbt_from_card_hint">Money taken from one of your cards</string>
+    <string name="dbt_bank_loan_title">Bank loan</string>
+    <string name="dbt_bank_loan_intro">The money arrives at one of your accounts and you owe it to the bank. Each installment repays part of the loan and pays its interest</string>
+    <string name="dbt_bank">Bank</string>
+    <string name="dbt_arrives_at">Arrives at</string>
+    <string name="dbt_loan_amount_hint">What the bank lent you</string>
+    <string name="dbt_rate">Interest rate</string>
+    <string name="dbt_rate_hint">From 0 to 100, as the bank gives it</string>
+    <string name="dbt_term">Term in months</string>
+    <string name="dbt_term_hint">From 1 to 480 months</string>
+    <string name="dbt_new_bank">New bank</string>
+    <string name="dbt_bank_name">Bank name</string>
+    <string name="dbt_bank_name_hint">Saved for your next loans</string>
+    <string name="dbt_bank_confirm">Save %1$s as a bank?</string>
+    <string name="dbt_bank_confirm_body">You can choose it for your next loans</string>
+    <string name="dbt_bank_loan_confirm">Record this loan?</string>
+    <string name="dbt_bank_loan_confirm_body">Its installments are planned from next month</string>
 </resources>
