@@ -4,7 +4,10 @@ import com.yourfinanceapp.rules.time.CalendarUnit
 import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
 import com.yourfinanceapp.rules.statistics.DebtToIncome
 import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.statistics.Balances
+import com.yourfinanceapp.rules.statistics.ComparisonView
+import com.yourfinanceapp.rules.statistics.CardUtilization
 import com.yourfinanceapp.rules.statistics.SubPeriods
 import com.yourfinanceapp.rules.statistics.CashFlow
 import com.yourfinanceapp.rules.statistics.Comparison
@@ -117,6 +120,47 @@ class StatisticsUseCases(private val source: StatisticsSource) {
 
     /** FR-STA-015: what the credit cards owe of their limits; null without a card. */
     suspend fun creditUtilization(): Utilization? = Credit.utilization(source.accounts())
+
+    /** FR-STA-016: per credit card, its name with the average and maximum daily utilization up to today. */
+    suspend fun utilizationByCard(option: PeriodOption): List<Triple<String, String, CardUtilization>> {
+        val today = source.today()
+        val period = period(option)
+        val days = generateSequence(period.start) { it.plusDays(1) }.takeWhile { !it.isAfter(period.end) && !it.isAfter(today) }.toList()
+        return source.cardDays(days).mapNotNull { (id, card) -> Credit.cardUtilization(card.second)?.let { Triple(id, card.first, it) } }
+            .sortedByDescending { it.third.average }
+    }
+
+    /** FR-STA-018: the recurring debt payments due in the period, by plan, with its name, largest first. */
+    suspend fun recurringDebtPayments(option: PeriodOption): List<Pair<String, Long>> {
+        val names = source.debtPaymentNames()
+        return Credit.recurringDebtPayments(source.debtPayments(), period(option)).map { (names[it.key] ?: "") to it.amountMinor }
+    }
+
+    /** FR-STA-012: the cumulative daily line of the period, the previous one and the same one last year. */
+    suspend fun comparisonLines(option: PeriodOption, view: ComparisonView): List<List<Long>> {
+        val periods = comparison(option)
+        val transactions = source.transactions()
+        return listOf(periods.current, periods.previous, periods.sameLastYear).map { Comparison.cumulative(transactions, it, view) }
+    }
+
+    /**
+     * FR-STA-021: net worth at the end of each sub-period; the accounts as they stood then, the debts with
+     * people as they stand today (the device keeps no history of them).
+     */
+    suspend fun netWorthTrend(option: PeriodOption): List<Pair<Period, Long>> {
+        val today = source.today()
+        val debts = source.debts()
+        return SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }.map { part ->
+            part to Balances.netWorth(source.accountsAt(if (part.end.isAfter(today)) today else part.end), debts.lentMinor, debts.borrowedMinor).netMinor
+        }
+    }
+
+    /** FR-STA-021: assets by account type, largest first, and the liquidity indicator. */
+    suspend fun assetsByType(): List<Pair<AccountType, Long>> =
+        Balances.included(source.accounts()).filter { !it.type.isDebt && it.balanceMinor > 0 }.groupBy { it.type }
+            .map { (type, list) -> type to Balances.overallMinor(list) }.sortedByDescending { it.second }
+
+    suspend fun liquidity(): java.math.BigDecimal? = Balances.liquidity(source.accounts(), source.debts().lentMinor)
 
     // ---- gauges ----
 

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.statistics.domain
 
+import com.yourfinanceapp.rules.statistics.CardDay
 import com.yourfinanceapp.rules.statistics.DebtPayment
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CategoryEntity
@@ -168,6 +169,26 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor
             val converted = rates.propose(amount, payment.currency, local, today) ?: return@mapNotNull null
             DebtPayment(payment.installmentPlanId ?: payment.id, LocalDate.parse(occurrence.dueDate), converted, recurring = true)
+        }
+    }
+
+    /** The name of each group of [debtPayments]: the planned payment, or the installment plan's first one. */
+    suspend fun debtPaymentNames(): Map<String, String> =
+        db.planning().plannedPayments().flatMap { listOfNotNull(it.id to it.name, it.installmentPlanId?.let { plan -> plan to it.name }) }.toMap()
+
+    /**
+     * BR-STA-009: what each credit card owed at the end of each day of [days], with its limit. The limit is
+     * the card's current one, since the device keeps no history of limits.
+     */
+    suspend fun cardDays(days: List<LocalDate>): Map<String, Pair<String, List<CardDay>>> {
+        val zone = zone()
+        fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        return db.planning().accounts().filter { it.type == AccountType.CREDIT_CARD.code && !it.excludedFromStatistics && (it.creditLimitMinor ?: 0) > 0 }.associate { card ->
+            val entries = db.ledger().entries(card.id).filter { !it.deleted }.map { dayOf(it.recordedAt) to it.deltaMinor }
+            val created = card.createdAt?.let(::dayOf)
+            card.id to (card.name to days.filter { created == null || !it.isBefore(created) }.map { day ->
+                CardDay(-(card.balanceMinor - entries.filter { it.first.isAfter(day) }.sumOf { it.second }), card.creditLimitMinor!!)
+            })
         }
     }
 
