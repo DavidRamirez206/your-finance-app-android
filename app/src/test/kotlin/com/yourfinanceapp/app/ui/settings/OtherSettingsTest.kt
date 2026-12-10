@@ -1,0 +1,95 @@
+package com.yourfinanceapp.app.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.money.NumberFormat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class OtherSettingsTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+
+    private fun content(language: String = "en", body: @Composable () -> Unit) = compose.setContent {
+        Localized(language) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() } }
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `UI-SET-001 the settings list the general catalogs and the other settings`() {
+        val opened = mutableListOf<Route>()
+        content { SettingsScreen(onOpen = { opened += it }) }
+        compose.onNodeWithText("Other settings").assertExists()
+        tap("settings-notifications")
+        tap("settings-security")
+        tap("settings-advanced")
+        tap("settings-about")
+        assertEquals(listOf(Route.NotificationSettings, Route.SecuritySettings, Route.AdvancedSettings, Route.About), opened)
+    }
+
+    @Test
+    fun `FR-SET-004 FR-SET-005 UI-SET-002 number format and month start day`() {
+        content { AdvancedSettingsScreen(NumberFormat.COMMA_DOT, 1, onFormat = { calls += it.code }, onDay = { calls += "day:$it" }) }
+        compose.onNodeWithText("123.456,78").assertExists()
+        tap("set-format-dot_comma")
+        tap("set-format-comma_dot")
+        compose.onNodeWithTag("set-days").performScrollToNode(hasTestTag("set-day-15"))
+        tap("set-day-15")
+        assertEquals(listOf("dot_comma", "day:15"), calls)
+    }
+
+    @Test
+    fun `FR-SET-006 the lock is turned on from its switch`() {
+        content { SecuritySettingsScreen(false, onTurnOn = { calls += "on" }, onTurnOff = { calls += "off" }) }
+        tap("set-lock")
+        assertEquals(listOf("on"), calls)
+    }
+
+    @Test
+    fun `FR-SET-006 the PIN sheet takes only digits and the fingerprint only where offered`() {
+        var saved: Triple<String, String, Boolean>? = null
+        content { PinSheet(offersFingerprint = false, onSave = { a, b, f -> saved = Triple(a, b, f) }, onDismiss = {}) }
+        compose.onNodeWithTag("pin-fingerprint", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("pin").performTextInput("12a")
+        compose.onNodeWithTag("pin").performTextInput("1234")
+        compose.onNodeWithTag("pin-again").performTextInput("1234")
+        tap("pin-save")
+        assertEquals(Triple("1234", "1234", false), saved)
+    }
+
+    @Test
+    fun `FR-SET-011 about shows the version and the credits as plain text`() {
+        val text = plainCredits("# Credits\n\n| Asset | Source | License |\n|---|---|---|\n| Font | `x` | **OFL** |")
+        content("es") { AboutScreen("0.1.0", text) }
+        compose.onNodeWithText("Versión 0.1.0").assertExists()
+        tap("about-credits")
+        compose.onNodeWithTag("about-credits-text").assertExists()
+        assertEquals("Credits\n\nFont · x · OFL", text)
+        assertFalse(text.contains("|"))
+    }
+}

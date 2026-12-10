@@ -28,7 +28,7 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 /** One option of the settings: icon, title, a short description, and where it leads. */
 data class SettingsOption(val icon: String, val title: Int, val description: Int, val route: Route, val tag: String)
 
-/** UI-SET-001, section "General": the catalogs the user manages. The rest of the settings follow in their step. */
+/** UI-SET-001, section "General": the catalogs the user manages. */
 val GENERAL = listOf(
     SettingsOption("nav_accounts", R.string.menu_accounts, R.string.set_accounts_hint, Route.Accounts, "settings-accounts"),
     SettingsOption("cat_other_box", R.string.set_categories, R.string.set_categories_hint, Route.Categories, "settings-categories"),
@@ -36,11 +36,20 @@ val GENERAL = listOf(
     SettingsOption("nav_profile", R.string.set_people, R.string.set_people_hint, Route.People, "settings-people"),
 )
 
+/** UI-SET-001, section "Other settings". */
+val OTHER = listOf(
+    SettingsOption("nav_notifications", R.string.not_settings_title, R.string.set_notifications_hint, Route.NotificationSettings, "settings-notifications"),
+    SettingsOption("act_lock", R.string.set_security, R.string.set_security_hint, Route.SecuritySettings, "settings-security"),
+    SettingsOption("nav_settings", R.string.set_advanced, R.string.set_advanced_hint, Route.AdvancedSettings, "settings-advanced"),
+    SettingsOption("act_info", R.string.set_about, R.string.set_about_hint, Route.About, "settings-about"),
+)
+
 @Composable
 fun SettingsScreen(onOpen: (Route) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("settings"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        Text(stringResource(R.string.set_general), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        GENERAL.forEach { o ->
+        listOf(R.string.set_general to GENERAL, R.string.set_other to OTHER).forEach { (title, options) ->
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Spacing.s))
+        options.forEach { o ->
             AppCard(Modifier.fillMaxWidth().testTag(o.tag), onClick = { onOpen(o.route) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(o.icon, null, tint = MaterialTheme.colorScheme.primary)
@@ -51,6 +60,7 @@ fun SettingsScreen(onOpen: (Route) -> Unit) {
                     }
                 }
             }
+        }
         }
     }
 }

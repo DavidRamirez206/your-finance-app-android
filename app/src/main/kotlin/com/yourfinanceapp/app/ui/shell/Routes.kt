@@ -23,6 +23,11 @@ sealed interface Route : NavKey {
     /** FR-NOT-003: the switches and reminder times of the notifications. */
     @Serializable data object NotificationSettings : Route
 
+    /** FR-SET-004 to FR-SET-006, FR-SET-011: the other settings. */
+    @Serializable data object SecuritySettings : Route
+    @Serializable data object AdvancedSettings : Route
+    @Serializable data object About : Route
+
     /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account. */
     @Serializable data class NewTransaction(val accountId: String? = null, val type: String? = null) : Route
 

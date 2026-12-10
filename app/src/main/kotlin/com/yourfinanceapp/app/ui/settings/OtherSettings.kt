@@ -1,0 +1,224 @@
+package com.yourfinanceapp.app.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfinanceapp.app.BuildConfig
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.Action
+import com.yourfinanceapp.app.core.ActionMessages
+import com.yourfinanceapp.app.core.UserMessages
+import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.settings.domain.DeviceLock
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.ConfirmDialog
+import com.yourfinanceapp.app.ui.components.PrimaryButton
+import com.yourfinanceapp.app.ui.components.QuietButton
+import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.shell.keepLanguage
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.money.NumberFormat
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class OtherSettingsViewModel @Inject constructor(private val settings: SettingsUseCases, private val lock: DeviceLock) : ViewModel() {
+    val preferences: StateFlow<PreferencesEntity?> = settings.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _locked = MutableStateFlow(lock.enabled)
+
+    /** FR-SET-006: whether the app lock is on; the lock is not observable, so it is read again after each change. */
+    val lockOn: StateFlow<Boolean> = _locked.asStateFlow()
+    val offersFingerprint: Boolean get() = lock.offersFingerprint
+
+    fun numberFormat(format: NumberFormat, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setNumberFormat(format)) }
+    fun monthStartDay(day: Int, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setMonthStartDay(day)) }
+    fun emailOptOut(optOut: Boolean, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setEmailOptOut(optOut)) }
+
+    fun turnLockOn(pin: String, confirmation: String, fingerprint: Boolean): RuleResult<Unit> = lock.turnOn(pin, confirmation, fingerprint).also { _locked.value = lock.enabled }
+    fun turnLockOff() { lock.turnOff(); _locked.value = lock.enabled }
+}
+
+// ---------------------------------------------------------------- advanced
+
+/** UI-SET-002, FR-SET-004, FR-SET-005: number format and the month start day in a carousel of 1 to 31. */
+@Composable
+fun AdvancedSettingsScreen(format: NumberFormat, monthStartDay: Int, onFormat: (NumberFormat) -> Unit, onDay: (Int) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("advanced-settings"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        AppCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.set_number_format), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                NumberFormat.entries.forEach { f -> AppChip(f.format(123_456_78), f == format, { if (f != format) onFormat(f) }, Modifier.testTag("set-format-${f.code}")) }
+            }
+        }
+        AppCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.set_month_start), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.set_month_start_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val state = rememberLazyListState(initialFirstVisibleItemIndex = (monthStartDay - 3).coerceAtLeast(0))
+            LazyRow(state = state, contentPadding = PaddingValues(vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.testTag("set-days")) {
+                itemsIndexed((1..31).toList()) { _, day ->
+                    val selected = day == monthStartDay
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape)
+                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { if (!selected) onDay(day) }.testTag("set-day-$day"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("$day", style = MaterialTheme.typography.titleMedium, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- security
+
+/** FR-SET-006: the app lock, with a PIN typed twice and the fingerprint where the device offers it. */
+@Composable
+fun SecuritySettingsScreen(lockOn: Boolean, onTurnOn: () -> Unit, onTurnOff: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("security-settings"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        AppCard(Modifier.fillMaxWidth()) {
+            SwitchRow(stringResource(R.string.set_lock), lockOn, { if (it) onTurnOn() else onTurnOff() }, Modifier.testTag("set-lock"), description = stringResource(R.string.set_lock_hint), icon = "act_lock")
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Unit, onDismiss: () -> Unit) {
+    val keep = keepLanguage()
+    var pin by rememberSaveable { mutableStateOf("") }
+    var again by rememberSaveable { mutableStateOf("") }
+    var fingerprint by rememberSaveable { mutableStateOf(offersFingerprint) }
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        keep {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(stringResource(R.string.set_pin_title), style = MaterialTheme.typography.titleLarge)
+                AppTextField(pin, { if (it.length <= 6 && it.all(Char::isDigit)) pin = it }, stringResource(R.string.set_pin), Modifier.testTag("pin"), password = true, keyboard = KeyboardType.NumberPassword)
+                AppTextField(again, { if (it.length <= 6 && it.all(Char::isDigit)) again = it }, stringResource(R.string.set_pin_again), Modifier.testTag("pin-again"), password = true, keyboard = KeyboardType.NumberPassword)
+                if (offersFingerprint) SwitchRow(stringResource(R.string.set_fingerprint), fingerprint, { fingerprint = it }, Modifier.testTag("pin-fingerprint"), icon = "act_fingerprint")
+                PrimaryButton(stringResource(R.string.action_save), { onSave(pin, again, fingerprint) }, Modifier.fillMaxWidth().testTag("pin-save"), icon = "act_lock")
+                Spacer(Modifier.size(Spacing.l))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- about
+
+/** FR-SET-011: what the app is, its version, and the credits of what it bundles. */
+@Composable
+fun AboutScreen(version: String, credits: String) {
+    var showing by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("about"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        AppCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.set_version, version), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("about-version"))
+            Text(stringResource(R.string.set_about_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        QuietButton(stringResource(R.string.set_credits), { showing = !showing }, Modifier.testTag("about-credits"))
+        if (showing) Text(credits, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("about-credits-text"))
+    }
+}
+
+/** The credits file as plain text: table rows become lines, Markdown marks are dropped (UI-XCT plain text). */
+fun plainCredits(markdown: String): String = markdown.lines()
+    .filterNot { it.startsWith("|---") || it.startsWith("| Asset") }
+    .joinToString("\n") { line -> line.trim().trim('|').split('|').joinToString(" · ") { it.trim() }.replace("#", "").replace("`", "").replace("**", "").trim() }
+    .replace(Regex("\n{3,}"), "\n\n").trim()
+
+// ---------------------------------------------------------------- routes
+
+@Composable
+private fun report(): (RuleResult<*>) -> Unit {
+    val notice = LocalNotice.current
+    return { r -> notice.show(ActionMessages.of(Action.SETTINGS_SAVED, r), r is RuleResult.Rejected) }
+}
+
+@Composable
+fun AdvancedSettingsRoute(model: OtherSettingsViewModel = viewModel()) {
+    val prefs by model.preferences.collectAsState()
+    val show = report()
+    var day by remember { mutableIntStateOf(0) }
+    val p = prefs ?: return
+    AdvancedSettingsScreen(NumberFormat.fromCode(p.numberFormat), p.monthStartDay, onFormat = { model.numberFormat(it, show) }, onDay = { day = it })
+    if (day != 0) ConfirmDialog(stringResource(R.string.set_month_start_confirm, day), stringResource(R.string.set_month_start_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+        onConfirm = { val d = day; day = 0; model.monthStartDay(d, show) }, onDismiss = { day = 0 })
+}
+
+@Composable
+fun SecuritySettingsRoute(model: OtherSettingsViewModel = viewModel()) {
+    val on by model.lockOn.collectAsState()
+    val notice = LocalNotice.current
+    var setting by rememberSaveable { mutableStateOf(false) }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    SecuritySettingsScreen(on, onTurnOn = { setting = true }, onTurnOff = { removing = true })
+    if (setting) PinSheet(model.offersFingerprint, onSave = { pin, again, finger ->
+        when (val r = model.turnLockOn(pin, again, finger)) {
+            is RuleResult.Rejected -> notice.show(UserMessages.refusal(r.violation.ruleId, r.violation.detail), true)
+            is RuleResult.Ok -> { setting = false; notice.show(R.string.msg_done_set_lock_on, false) }
+        }
+    }, onDismiss = { setting = false })
+    if (removing) ConfirmDialog(stringResource(R.string.set_lock_off_confirm), stringResource(R.string.set_lock_off_body), stringResource(R.string.set_lock_off), stringResource(R.string.action_cancel),
+        onConfirm = { removing = false; model.turnLockOff(); notice.show(R.string.msg_done_set_lock_off, false) }, onDismiss = { removing = false }, destructive = true)
+}
+
+@Composable
+fun AboutRoute() {
+    val context = LocalContext.current
+    val credits = remember { runCatching { context.assets.open("credits.md").bufferedReader().use { plainCredits(it.readText()) } }.getOrDefault("") }
+    AboutScreen(BuildConfig.VERSION_NAME, credits)
+}
