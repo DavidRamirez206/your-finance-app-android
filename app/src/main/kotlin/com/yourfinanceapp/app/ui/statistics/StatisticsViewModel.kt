@@ -68,6 +68,8 @@ data class StatCard(val kind: CardKind, val period: PeriodOption?, val content: 
 
 /** The cards of each section (FR-STA-001, UI-STA-001). */
 val SECTION_CARDS: Map<StatisticsSection, List<CardKind>> = mapOf(
+    // The gauges are not cards: the section shows the seven of them with how each is computed.
+    StatisticsSection.GAUGES to emptyList(),
     StatisticsSection.BALANCE to listOf(CardKind.BALANCE_TREND, CardKind.BALANCE_BY_ACCOUNT, CardKind.BALANCE_BY_CURRENCY),
     StatisticsSection.OUTLOOK to listOf(CardKind.BALANCE_FORECAST, CardKind.PLANNED_BY_CATEGORY, CardKind.PLANNED_TIMELINE),
     StatisticsSection.CASH_FLOW to listOf(CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON),
@@ -84,8 +86,8 @@ data class CardOptions(val periods: Map<CardKind, PeriodOption> = emptyMap(), va
 @HiltViewModel
 class StatisticsViewModel @Inject constructor(
     private val db: AppDatabase,
+    private val loader: StatCardLoader,
     private val statistics: StatisticsUseCases,
-    private val names: DefaultCategoryNames,
 ) : ViewModel() {
     private val _section = MutableStateFlow(StatisticsSection.BALANCE)
     val section: StateFlow<StatisticsSection> = _section.asStateFlow()
@@ -96,6 +98,11 @@ class StatisticsViewModel @Inject constructor(
     fun comparison(view: ComparisonView) { options.value = options.value.copy(comparison = view) }
     fun byTag(on: Boolean) { options.value = options.value.copy(byTag = on) }
 
+    /** The seven gauges (FR-STA-022), recomputed like the cards. */
+    val gauges: StateFlow<List<com.yourfinanceapp.rules.statistics.Gauge>> = combine(db.ledger().observeHistory(), db.ledger().observeAccounts()) { _, _ -> Unit }
+        .debounce(60).mapLatest { runCatching { statistics.gauges() }.getOrDefault(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** Recomputed when the section, a card's choices, the history or the accounts change. */
     val cards: StateFlow<List<StatCard>?> = combine(_section, options, db.ledger().observeHistory(), db.ledger().observeAccounts()) { s, o, _, _ -> s to o }
         .debounce(60)
@@ -104,11 +111,18 @@ class StatisticsViewModel @Inject constructor(
 
     private suspend fun load(kind: CardKind, choice: CardOptions): StatCard {
         val period = choice.periods[kind] ?: kind.defaultPeriod
-        val content = runCatching { content(kind, period ?: PeriodOption.THIS_MONTH, choice) }.getOrNull()
+        val content = runCatching { loader.content(kind, period ?: PeriodOption.THIS_MONTH, choice) }.getOrNull()
         return StatCard(kind, period, content)
     }
+}
 
-    private suspend fun content(kind: CardKind, period: PeriodOption, choice: CardOptions): StatContent? {
+/** The content of each statistics card (UI-STA-001), for the statistics area and the home (DEC-168). */
+class StatCardLoader @Inject constructor(
+    private val db: AppDatabase,
+    private val statistics: StatisticsUseCases,
+    private val names: DefaultCategoryNames,
+) {
+    suspend fun content(kind: CardKind, period: PeriodOption, choice: CardOptions = CardOptions()): StatContent? {
         val categories = db.ledger().categories().associateBy { it.id }
         fun category(id: String?) = categories[id]?.let { Named(names.nameOf(it), 0, it.icon) } ?: Named(null, 0)
         fun byCategory(rows: List<com.yourfinanceapp.rules.statistics.KeyAmount>) = rows.map { category(it.key).copy(amountMinor = it.amountMinor) }

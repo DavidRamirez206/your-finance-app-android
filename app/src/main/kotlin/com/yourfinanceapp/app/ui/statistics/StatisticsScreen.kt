@@ -82,6 +82,7 @@ data class StatisticsActions(
 
 @StringRes
 fun sectionLabel(section: StatisticsSection): Int = when (section) {
+    StatisticsSection.GAUGES -> R.string.menu_gauges
     StatisticsSection.BALANCE -> R.string.menu_balance
     StatisticsSection.OUTLOOK -> R.string.menu_outlook
     StatisticsSection.CASH_FLOW -> R.string.menu_cash_flow
@@ -132,12 +133,16 @@ private fun palette(): List<Color> = com.yourfinanceapp.app.ui.theme.LocalThemeC
 
 /** UI-STA-001: section chips over the cards of the chosen section, each with its period, explanation and share. */
 @Composable
-fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions: StatisticsActions) {
+fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions: StatisticsActions, gauges: List<com.yourfinanceapp.rules.statistics.Gauge> = emptyList(), onGauge: (com.yourfinanceapp.rules.statistics.GaugeKind) -> Unit = {}) {
     Column(Modifier.fillMaxSize().testTag("statistics")) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             StatisticsSection.entries.forEach { s -> AppChip(stringResource(sectionLabel(s)), s == section, { actions.onSection(s) }, Modifier.testTag("sta-section-${s.name.lowercase()}")) }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            if (section == StatisticsSection.GAUGES) {
+                item(key = "gauges-intro") { Text(stringResource(R.string.sta_gauges_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(gauges, key = { it.kind.name }) { gauge -> GaugeCard(gauge, Modifier.animateItem()) { onGauge(gauge.kind) } }
+            }
             items(cards.orEmpty(), key = { it.kind.code }) { card -> StatCardView(card, actions, Modifier.animateItem()) }
         }
     }
@@ -163,11 +168,37 @@ private fun StatCardView(card: StatCard, actions: StatisticsActions, modifier: M
         }
         when (val c = card.content) {
             null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            else -> Content(c, actions)
+            else -> StatCardBody(c, actions)
         }
     }
     if (choosing) SearchSheet(stringResource(R.string.sta_period), card.kind.periods.options.map { SheetRow(it.code, stringResource(Labels.period(it)), selected = it == card.period) },
         onPick = { code -> choosing = false; PeriodOption.entries.firstOrNull { it.code == code }?.let { actions.onPeriod(card.kind, it) } }, onDismiss = { choosing = false }, tag = "sta-periods")
+}
+
+/** FR-STA-003: a gauge with what it measures and how it is computed. */
+@Composable
+private fun GaugeCard(gauge: com.yourfinanceapp.rules.statistics.Gauge, modifier: Modifier, onClick: () -> Unit) {
+    AppCard(modifier.fillMaxWidth().testTag("sta-gauge-${gauge.kind.name.lowercase()}")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.yourfinanceapp.app.ui.components.GaugeDial(gauge, onClick = onClick)
+            Spacer(Modifier.width(Spacing.m))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(Labels.gauge(gauge.kind)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(gaugeExplanation(gauge.kind)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@StringRes
+fun gaugeExplanation(kind: com.yourfinanceapp.rules.statistics.GaugeKind): Int = when (kind) {
+    com.yourfinanceapp.rules.statistics.GaugeKind.BALANCE -> R.string.gauge_explain_balance
+    com.yourfinanceapp.rules.statistics.GaugeKind.CASH_FLOW -> R.string.gauge_explain_cash_flow
+    com.yourfinanceapp.rules.statistics.GaugeKind.OUTLOOK -> R.string.gauge_explain_outlook
+    com.yourfinanceapp.rules.statistics.GaugeKind.EXPENSES -> R.string.gauge_explain_expenses
+    com.yourfinanceapp.rules.statistics.GaugeKind.CREDIT -> R.string.gauge_explain_credit
+    com.yourfinanceapp.rules.statistics.GaugeKind.RECEIVABLES -> R.string.gauge_explain_receivables
+    com.yourfinanceapp.rules.statistics.GaugeKind.PAYABLES -> R.string.gauge_explain_payables
 }
 
 @Composable
@@ -176,7 +207,7 @@ private fun Empty() = Text(stringResource(R.string.sta_no_data), style = Materia
 private fun percentText(value: BigDecimal?, decimal: (BigDecimal) -> String): String = value?.let { "${decimal(it)} %" } ?: "–"
 
 @Composable
-private fun Content(content: StatContent, actions: StatisticsActions) {
+fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsActions()) {
     val display = LocalDisplay.current
     val local = display.localCurrency
     val colors = palette()
@@ -363,6 +394,8 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     androidx.compose.runtime.LaunchedEffect(section) { model.open(section) }
     val current by model.section.collectAsState()
     val cards by model.cards.collectAsState()
+    val gauges by model.gauges.collectAsState()
+    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -375,5 +408,5 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
                 if (intent == null || runCatching { context.startActivity(intent) }.isFailure) notice.show(R.string.msg_c_share_failed, true)
             }
         },
-    ))
+    ), gauges, onGauge = { navigator.open(com.yourfinanceapp.app.ui.home.gaugeRoute(it)) })
 }

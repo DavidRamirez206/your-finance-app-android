@@ -2,13 +2,11 @@ package com.yourfinanceapp.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CategoryEntity
-import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.home.CardKind
@@ -31,9 +29,10 @@ data class HomeResult(val text: Int, val error: Boolean)
 class HomeViewModel @Inject constructor(
     private val db: AppDatabase,
     private val home: HomeUseCases,
-    private val budgets: BudgetUseCases,
-    private val goals: GoalUseCases,
     private val names: DefaultCategoryNames,
+    private val statistics: com.yourfinanceapp.app.statistics.domain.StatisticsUseCases,
+    private val cardsLoader: com.yourfinanceapp.app.ui.statistics.StatCardLoader,
+    private val streaks: com.yourfinanceapp.app.streaks.domain.StreakUseCases,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -48,6 +47,11 @@ class HomeViewModel @Inject constructor(
                 .combine(db.preferences().observe()) { _, prefs -> prefs?.language }
                 .debounce(80)
                 .collectLatest { _state.value = runCatching { load() }.getOrElse { _state.value.copy(loading = false) } }
+        }
+        // The streak needs the server; without a connection the home simply does not show it.
+        viewModelScope.launch {
+            val answer = runCatching { streaks.mine() }.getOrNull()
+            if (answer is com.yourfinanceapp.app.social.data.SocialAnswer.Done) _state.value = _state.value.copy(streak = answer.value.current)
         }
     }
 
@@ -79,12 +83,8 @@ class HomeViewModel @Inject constructor(
                         UpcomingRow(o.id, plan.name, plan.type, o.dueDate, plan.amountMinor, plan.currency, categories[plan.categoryId]?.icon)
                     },
                 )
-                else -> HomeCard.Statistic(kind, home.period(kind))
+                else -> HomeCard.Statistic(kind, home.period(kind), runCatching { cardsLoader.content(kind, home.period(kind) ?: kind.defaultPeriod ?: com.yourfinanceapp.rules.time.PeriodOption.THIS_MONTH) }.getOrNull())
             }
-        }
-        val goalRows = db.planning().goals().mapNotNull { g ->
-            val progress = goals.progress(g.id) ?: return@mapNotNull null
-            GoalRow(g.id, g.name, g.icon, g.color, progress.targetMinor, progress.savedMinor, g.currency, g.desiredDate)
         }
         return HomeState(
             loading = false,
@@ -93,8 +93,9 @@ class HomeViewModel @Inject constructor(
             ownAccounts = accounts.values.filter { it.ownerId == null }.sortedBy { it.nameKey },
             cards = cards,
             addable = home.catalog().filterNot { it.onHome }.map { it.kind },
-            budgets = budgets.list().map { BudgetRow(it.budget.id, it.budget.name, it.progress.amountMinor, it.progress.spentMinor, it.budget.currency, it.progress.exceeded) },
-            goals = goalRows,
+            netWorthMinor = runCatching { statistics.netWorth().netMinor }.getOrNull(),
+            availableMinor = runCatching { statistics.available() }.getOrNull(),
+            streak = _state.value.streak,
         )
     }
 

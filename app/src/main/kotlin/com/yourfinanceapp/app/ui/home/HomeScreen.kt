@@ -1,5 +1,15 @@
 package com.yourfinanceapp.app.ui.home
 
+import com.yourfinanceapp.app.ui.components.AppTextField
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -116,45 +126,58 @@ class HomeActions(
     val onGoals: () -> Unit = {},
 )
 
-/** UI-HOM-001: two sections, the summary and budgets and goals, moved between with a swipe or the tabs. */
+/** DEC-168: one section; budgets and goals are reached from the side menu. */
 @Composable
 fun HomeScreen(state: HomeState, actions: HomeActions) {
-    val pager = rememberPagerState { 2 }
-    val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().testTag("home")) {
-        Column(Modifier.fillMaxSize()) {
-            PrimaryTabRow(pager.currentPage, containerColor = MaterialTheme.colorScheme.background) {
-                listOf(R.string.home_main, R.string.home_plans).forEachIndexed { index, label ->
-                    Tab(pager.currentPage == index, { scope.launch { pager.animateScrollToPage(index) } }, Modifier.testTag("home-tab-$index"),
-                        text = { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+        Summary(state, actions)
+        // UI-HOM-008: a new transaction from anywhere on the home, with the personal streak above it (DEC-168).
+        Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l), horizontalAlignment = Alignment.CenterHorizontally) {
+            state.streak?.let { count ->
+                Column(Modifier.testTag("home-streak"), horizontalAlignment = Alignment.CenterHorizontally) {
+                    com.yourfinanceapp.app.ui.components.StreakFlame(count, size = 40.dp)
+                    Text("$count", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
+                Spacer(Modifier.height(Spacing.s))
             }
-            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-                if (page == 0) Summary(state, actions) else Plans(state, actions)
-            }
+            FloatingActionButton(
+                actions.onNewTransaction, Modifier.testTag("new-transaction"),
+                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) { AppIcon("act_add", stringResource(R.string.home_new_transaction), tint = MaterialTheme.colorScheme.onPrimary) }
         }
-        // UI-HOM-008: a new transaction from anywhere on the home.
-        FloatingActionButton(
-            actions.onNewTransaction,
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l).testTag("new-transaction"),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) { AppIcon("act_add", stringResource(R.string.home_new_transaction), tint = MaterialTheme.colorScheme.onPrimary) }
     }
 }
 
 private val listPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = 96.dp)
 
-/** UI-HOM-002: gauges, accounts, the movable cards, and "Add more cards" always last. */
+/** UI-HOM-002, DEC-168: net worth, gauges and accounts, the movable cards, and "Add more cards" always last. */
 @Composable
 private fun Summary(state: HomeState, actions: HomeActions) {
     var adding by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().testTag("home-summary"), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+    // UI-HOM-005: press and hold a card, then drag it over others; it is saved where it is dropped.
+    var dragged by remember { mutableStateOf<CardKind?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val listState = rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().testTag("home-summary"), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        item(key = "net-worth") { NetWorthCard(state) }
         item(key = "gauges") { GaugesCard(state.gauges, actions.onGauge) }
         item(key = "accounts") { AccountsCard(state, actions) }
         items(state.cards, key = { it.kind.code }) { card ->
             val index = state.cards.indexOf(card)
-            MovableCard(card, index, state.cards.size, actions, Modifier.animateItem())
+            val moving = dragged == card.kind
+            val drag = Modifier.pointerInput(card.kind, state.cards.size) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dragged = card.kind; dragOffset = 0f },
+                    onDragEnd = {
+                        val target = dropIndex(listState, card.kind.code, dragOffset, index, state.cards.size)
+                        if (target != index) actions.onMove(card.kind, target)
+                        dragged = null; dragOffset = 0f
+                    },
+                    onDragCancel = { dragged = null; dragOffset = 0f },
+                ) { change, amount -> change.consume(); dragOffset += amount.y }
+            }
+            val look = if (moving) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset; scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 24f } else Modifier.animateItem()
+            MovableCard(card, index, state.cards.size, actions, look.then(drag))
         }
         item(key = "add-cards") {
             SecondaryButton(stringResource(R.string.home_add_cards), { adding = true }, Modifier.fillMaxWidth().testTag("add-cards"), icon = "act_add")
@@ -163,68 +186,50 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     if (adding) CatalogSheet(state.addable, onPick = { adding = false; actions.onAdd(it) }, onDismiss = { adding = false })
 }
 
+/** The fixed cards, never moved (FR-HOM-002). */
+private val fixedKeys = setOf("net-worth", "gauges", "accounts", "add-cards")
+
+/** Where a card dragged by [offset] pixels lands: past the middle of every movable card it went beyond. */
+internal fun dropIndex(list: LazyListState, key: String, offset: Float, index: Int, count: Int): Int {
+    val visible = list.layoutInfo.visibleItemsInfo
+    val self = visible.firstOrNull { it.key == key } ?: return index
+    val center = self.offset + self.size / 2 + offset
+    val others = visible.filter { it.key != key && it.key !in fixedKeys }
+    val down = others.count { it.offset > self.offset && it.offset + it.size / 2 < center }
+    val up = others.count { it.offset < self.offset && it.offset + it.size / 2 > center }
+    return (index + down - up).coerceIn(0, count - 1)
+}
+
+// ---------------------------------------------------------------- net worth (DEC-168)
+
+@Composable
+private fun NetWorthCard(state: HomeState) {
+    val display = LocalDisplay.current
+    AppCard(Modifier.fillMaxWidth().testTag("net-worth")) {
+        Text(stringResource(R.string.home_net_worth), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Money(state.netWorthMinor ?: 0, display.localCurrency, Modifier.testTag("net-worth-value"), style = com.yourfinanceapp.app.ui.theme.AmountStyle)
+        Text(stringResource(R.string.home_net_worth_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.home_available), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.home_available_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Money(state.availableMinor ?: 0, display.localCurrency, Modifier.testTag("available-value"), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
 // ---------------------------------------------------------------- gauges (UI-HOM-007, FR-HOM-014)
 
 @Composable
 private fun GaugesCard(gauges: List<Gauge>, onGauge: (GaugeKind) -> Unit) {
     AppCard(Modifier.fillMaxWidth().testTag("gauges")) {
         Text(stringResource(R.string.home_gauges), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), contentPadding = PaddingValues(vertical = Spacing.xs)) {
-            items(gauges, key = { it.kind.name }) { gauge -> GaugeDial(gauge) { onGauge(gauge.kind) } }
+        // DEC-168: the seven gauges at once, three per row.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(Spacing.s), maxItemsInEachRow = 3) {
+            gauges.forEach { gauge -> com.yourfinanceapp.app.ui.components.GaugeDial(gauge) { onGauge(gauge.kind) } }
         }
-    }
-}
-
-/** Status colors of the three bands; the same in every theme so a band always reads the same. */
-private val bandColors = mapOf(Band.LOW to Color(0xFFF08C2E), Band.MEDIUM to Color(0xFFF2C230), Band.GOOD to Color(0xFF3BB273))
-
-@Composable
-private fun GaugeDial(gauge: Gauge, onClick: () -> Unit) {
-    val reduce = LocalThemeChoice.current.reduceMotion
-    val target = when (gauge.band) { Band.LOW -> 1f / 6; Band.MEDIUM -> 0.5f; Band.GOOD -> 5f / 6; null -> 0f }
-    val position by animateFloatAsState(target, if (reduce) spring(stiffness = Spring.StiffnessHigh) else spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "needle")
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val needle = MaterialTheme.colorScheme.onSurface
-    val name = stringResource(Labels.gauge(gauge.kind))
-    val value = gaugeValue(gauge)
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(
-        Modifier.width(112.dp).clip(MaterialTheme.shapes.medium).pressBounce(interaction)
-            .clickable(interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
-            .padding(Spacing.s).semantics { contentDescription = "$name, $value" }.testTag("gauge-${gauge.kind.name.lowercase()}"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(2f)) {
-            val stroke = size.width * 0.11f
-            val arc = Size(size.width - stroke, size.width - stroke)
-            val topLeft = Offset(stroke / 2, stroke / 2)
-            if (gauge.available) {
-                listOf(Band.LOW, Band.MEDIUM, Band.GOOD).forEachIndexed { i, band ->
-                    drawArc(bandColors.getValue(band), 180f + i * 60f + 1.5f, 57f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Butt))
-                }
-                val angle = Math.toRadians(180.0 + 180.0 * position)
-                val center = Offset(size.width / 2, size.width / 2)
-                val length = size.width / 2 - stroke * 1.4f
-                drawLine(needle, center, Offset(center.x + (length * kotlin.math.cos(angle)).toFloat(), center.y + (length * kotlin.math.sin(angle)).toFloat()), strokeWidth = stroke * 0.35f, cap = StrokeCap.Round)
-                drawCircle(needle, stroke * 0.45f, center)
-            } else {
-                drawArc(track, 180f, 180f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-        }
-        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Months for balance, a ratio for outlook, a percentage for the rest (BR-STA-014). */
-@Composable
-private fun gaugeValue(gauge: Gauge): String {
-    val display = LocalDisplay.current
-    val value = gauge.value ?: return stringResource(R.string.home_no_data)
-    return when (gauge.kind) {
-        GaugeKind.BALANCE -> stringResource(R.string.home_months, display.decimal(value))
-        GaugeKind.OUTLOOK -> stringResource(R.string.home_times, display.decimal(value))
-        else -> stringResource(R.string.home_percent, display.decimal(value, 0))
     }
 }
 
@@ -364,7 +369,8 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
             is HomeCard.Spending -> SpendingContent(card)
             is HomeCard.Latest -> LatestContent(card)
             is HomeCard.Upcoming -> UpcomingContent(card)
-            is HomeCard.Statistic -> Text(stringResource(R.string.home_statistic_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            is HomeCard.Statistic -> card.content?.let { com.yourfinanceapp.app.ui.statistics.StatCardBody(it) }
+                ?: Text(stringResource(R.string.sta_no_data), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         QuietButton(stringResource(R.string.home_show_more), { actions.onShowMore(card.kind) }, Modifier.testTag("more-${card.kind.code}"))
     }
@@ -510,25 +516,35 @@ private fun CardSettingsSheet(card: HomeCard, onSave: (PeriodOption) -> Unit, on
     }
 }
 
-/** FR-HOM-004: the cards not on the home; the one chosen goes last after confirming. */
+/** DEC-168: the cards not on the home yet, searchable, each with a sample of how it looks with data. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CatalogSheet(addable: List<CardKind>, onPick: (CardKind) -> Unit, onDismiss: () -> Unit) {
     var confirming by rememberSaveable { mutableStateOf<CardKind?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     val keep = keepLanguage()
+    val titles = addable.associateWith { stringResource(Labels.card(it)) }
+    val explanations = addable.associateWith { stringResource(com.yourfinanceapp.app.ui.statistics.explanation(it)) }
+    val samples = sampleLabels()
+    val shown = remember(addable, query, titles) { com.yourfinanceapp.rules.text.Search.filter(addable, query) { listOf(titles.getValue(it), explanations.getValue(it)) } }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         keep {
             Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(stringResource(R.string.home_add_cards), style = MaterialTheme.typography.titleLarge)
-                if (addable.isEmpty()) EmptyLine(R.string.home_no_cards)
-                LazyColumn(Modifier.fillMaxWidth().testTag("catalog"), contentPadding = PaddingValues(bottom = Spacing.xl)) {
-                    items(addable, key = { it.code }) { kind ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { confirming = kind }.padding(vertical = Spacing.m, horizontal = Spacing.s).testTag("catalog-${kind.code}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(Labels.card(kind)), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            AppIcon("act_add", null, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
+                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("catalog-search"), icon = "act_search")
+                if (addable.isEmpty()) EmptyLine(R.string.home_no_cards) else if (shown.isEmpty()) EmptyLine(R.string.search_none)
+                LazyColumn(Modifier.fillMaxWidth().testTag("catalog"), contentPadding = PaddingValues(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                    items(shown, key = { it.code }) { kind ->
+                        AppCard(Modifier.fillMaxWidth().testTag("catalog-${kind.code}"), onClick = { confirming = kind }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(titles.getValue(kind), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                AppIcon("act_add", stringResource(R.string.action_add), size = 22.dp, tint = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(explanations.getValue(kind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            com.yourfinanceapp.app.ui.statistics.StatSamples.of(kind) { samples[it] ?: it }?.let { sample ->
+                                Text(stringResource(R.string.home_sample), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                com.yourfinanceapp.app.ui.statistics.StatCardBody(sample)
+                            }
                         }
                     }
                 }
@@ -543,61 +559,12 @@ private fun CatalogSheet(addable: List<CardKind>, onPick: (CardKind) -> Unit, on
     }
 }
 
-// ---------------------------------------------------------------- budgets and goals (UI-HOM-006)
-
+/** The names of the samples in the app's language. */
 @Composable
-private fun Plans(state: HomeState, actions: HomeActions) {
-    LazyColumn(Modifier.fillMaxSize().testTag("home-plans"), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
-        item(key = "budgets") {
-            AppCard(Modifier.fillMaxWidth().testTag("budgets-block"), onClick = actions.onBudgets) {
-                Text(stringResource(R.string.home_budgets), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (state.budgets.isEmpty()) {
-                    EmptyState("nav_budgets", stringResource(R.string.home_budgets_empty_title), stringResource(R.string.home_budgets_empty_body))
-                } else state.budgets.forEach { BudgetLine(it) }
-            }
-        }
-        item(key = "goals") {
-            AppCard(Modifier.fillMaxWidth().testTag("goals-block"), onClick = actions.onGoals) {
-                Text(stringResource(R.string.home_goals), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (state.goals.isEmpty()) {
-                    EmptyState("nav_goals", stringResource(R.string.home_goals_empty_title), stringResource(R.string.home_goals_empty_body))
-                } else state.goals.forEach { GoalLine(it) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BudgetLine(row: BudgetRow) {
-    val display = LocalDisplay.current
-    val used = if (row.amountMinor <= 0) 1f else (row.spentMinor.toFloat() / row.amountMinor).coerceIn(0f, 1f)
-    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("budget-${row.id}"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(row.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        LinearProgressIndicator({ used }, Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-            color = if (row.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceVariant, drawStopIndicator = {})
-        val left = row.amountMinor - row.spentMinor
-        val text = if (display.hideAmounts) "" else if (left >= 0) stringResource(R.string.home_left, display.money(left, row.currency)) else stringResource(R.string.home_over, display.money(-left, row.currency))
-        if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = if (row.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun GoalLine(row: GoalRow) {
-    val display = LocalDisplay.current
-    val reached = if (row.targetMinor <= 0) 1f else (row.savedMinor.toFloat() / row.targetMinor).coerceIn(0f, 1f)
-    val color = colorOf(row.color, MaterialTheme.colorScheme.primary)
-    Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("goal-${row.id}"), verticalAlignment = Alignment.CenterVertically) {
-        IconBadge(row.icon, color, inkOn(row.color.takeIf { it.length == 7 } ?: "#888888").color, Modifier.size(40.dp))
-        Spacer(Modifier.width(Spacing.m))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Text(row.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            LinearProgressIndicator({ reached }, Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = color, trackColor = MaterialTheme.colorScheme.surfaceVariant, drawStopIndicator = {})
-            val detail = if (display.hideAmounts) stringResource(R.string.home_by, longDate(row.desiredDate))
-            else "${stringResource(R.string.home_saved_of, display.money(row.savedMinor, row.currency), display.money(row.targetMinor, row.currency))} · ${stringResource(R.string.home_by, longDate(row.desiredDate))}"
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Start, maxLines = 2)
-        }
-    }
-}
+private fun sampleLabels(): Map<String, String> = mapOf(
+    "Savings" to stringResource(R.string.sample_savings), "Wallet" to stringResource(R.string.sample_wallet), "Card" to stringResource(R.string.sample_card),
+    "Rent" to stringResource(R.string.sample_rent), "Services" to stringResource(R.string.sample_services), "Phone" to stringResource(R.string.sample_phone),
+    "Food" to stringResource(R.string.sample_food), "Transport" to stringResource(R.string.sample_transport), "Home" to stringResource(R.string.sample_home),
+    "Fun" to stringResource(R.string.sample_fun), "Health" to stringResource(R.string.sample_health), "Salary" to stringResource(R.string.sample_salary),
+    "Other" to stringResource(R.string.sample_other),
+)

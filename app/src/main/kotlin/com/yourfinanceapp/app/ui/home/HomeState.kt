@@ -16,8 +16,11 @@ data class HomeState(
     val cards: List<HomeCard> = emptyList(),
     /** Cards of the catalog that are not on the home yet (FR-HOM-004). */
     val addable: List<CardKind> = emptyList(),
-    val budgets: List<BudgetRow> = emptyList(),
-    val goals: List<GoalRow> = emptyList(),
+    /** DEC-168: net worth and available money now, in local currency; null while unknown. */
+    val netWorthMinor: Long? = null,
+    val availableMinor: Long? = null,
+    /** The personal streak, when the server answered (FR-STK-001). */
+    val streak: Int? = null,
 )
 
 /** A movable card and what it shows. */
@@ -41,8 +44,8 @@ sealed interface HomeCard {
         override val kind = CardKind.UPCOMING_PLANNED_PAYMENTS
     }
 
-    /** A statistics card shown in full in its statistics section until the statistics screens are built. */
-    data class Statistic(override val kind: CardKind, override val period: PeriodOption?) : HomeCard
+    /** A statistics card with what it shows, as in the statistics area (DEC-168). */
+    data class Statistic(override val kind: CardKind, override val period: PeriodOption?, val content: com.yourfinanceapp.app.ui.statistics.StatContent? = null) : HomeCard
 }
 
 data class Slice(val name: String?, val icon: String?, val amountMinor: Long)
@@ -63,7 +66,3 @@ data class TransactionRow(
 )
 
 data class UpcomingRow(val id: String, val name: String, val type: String, val dueDate: String, val amountMinor: Long, val currency: String, val icon: String?)
-
-data class BudgetRow(val id: String, val name: String, val amountMinor: Long, val spentMinor: Long, val currency: String, val exceeded: Boolean)
-
-data class GoalRow(val id: String, val name: String, val icon: String, val color: String, val targetMinor: Long, val savedMinor: Long, val currency: String, val desiredDate: String)

@@ -15,6 +15,7 @@ val MENU: List<MenuEntry> = listOf(
     MenuEntry(
         Route.Statistics(StatisticsSection.BALANCE), "nav_statistics", R.string.menu_statistics,
         listOf(
+            MenuEntry(Route.Statistics(StatisticsSection.GAUGES), "nav_statistics", R.string.menu_gauges),
             MenuEntry(Route.Statistics(StatisticsSection.BALANCE), "nav_balance", R.string.menu_balance),
             MenuEntry(Route.Statistics(StatisticsSection.OUTLOOK), "nav_outlook", R.string.menu_outlook),
             MenuEntry(Route.Statistics(StatisticsSection.CASH_FLOW), "nav_cash_flow", R.string.menu_cash_flow),

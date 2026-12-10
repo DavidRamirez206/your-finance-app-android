@@ -71,7 +71,7 @@ sealed interface Route : NavKey {
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */
 @Serializable
-enum class StatisticsSection { BALANCE, OUTLOOK, CASH_FLOW, SPENDING, CREDIT, REPORTS, ASSETS }
+enum class StatisticsSection { GAUGES, BALANCE, OUTLOOK, CASH_FLOW, SPENDING, CREDIT, REPORTS, ASSETS }
 
 /** How the back stack changes; Home is always at the bottom (SRC L64: every other screen goes back). */
 object Navigation {

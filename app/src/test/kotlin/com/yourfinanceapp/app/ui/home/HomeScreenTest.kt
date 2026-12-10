@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -63,7 +65,10 @@ class HomeScreenTest {
             HomeCard.Latest(listOf(TransactionRow("t1", "expense", "Food", "cat_food", "Wallet", null, 12_000, "COP", null, 0, "UTC"))),
             HomeCard.Upcoming(PeriodOption.THIS_MONTH, emptyList()),
         ),
-        addable = listOf(CardKind.ASSETS),
+        addable = listOf(CardKind.ASSETS, CardKind.CASH_FLOW),
+        netWorthMinor = 2_600_000_00,
+        availableMinor = 1_200_000_00,
+        streak = 4,
     )
 
     private fun actions() = HomeActions(
@@ -101,15 +106,14 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `AC-HOM-001-01 the two sections are reached from their tabs`() {
+    fun `AC-HOM-002-01 AC-HOM-002-03 net worth first, then gauges and accounts, one section and the streak above the button`() {
         show()
-        compose.onNodeWithTag("home-summary").assertIsDisplayed()
-        tap("home-tab-1")
-        compose.onNodeWithTag("home-plans").assertIsDisplayed()
-        compose.onNodeWithText("Plan your spending").assertExists()
-        compose.onNodeWithText("Save for what matters").assertExists()
-        tap("home-tab-0")
-        compose.onNodeWithTag("home-summary").assertIsDisplayed()
+        compose.onNodeWithText("2.600.000,00 COP").assertExists()
+        compose.onNodeWithText("1.200.000,00 COP").assertExists()
+        compose.onNodeWithTag("home-tab-1").assertDoesNotExist()
+        compose.onNodeWithTag("home-streak").assertExists()
+        val order = listOf("net-worth", "gauges", "accounts-card").map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(order.sorted(), order)
     }
 
     @Test
@@ -117,6 +121,8 @@ class HomeScreenTest {
         show()
         compose.onNodeWithTag("menu-gauges").assertDoesNotExist()
         compose.onNodeWithTag("menu-accounts").assertDoesNotExist()
+        compose.onNodeWithTag("menu-net-worth").assertDoesNotExist()
+        reach("menu-latest_transactions")
         compose.onNodeWithTag("menu-latest_transactions").assertExists()
     }
 
@@ -170,6 +176,11 @@ class HomeScreenTest {
     fun `FR-HOM-004 a card from the catalog is added after confirming`() {
         show()
         tap("add-cards")
+        // DEC-168: the catalog is searched, and every card shows an example of how it looks with data.
+        compose.onNodeWithTag("catalog-search").performTextInput("assets")
+        compose.waitForIdle()
+        compose.onNodeWithTag("catalog-cash_flow").assertDoesNotExist()
+        compose.onAllNodesWithText("Example with data").assertCountEquals(1)
         tap("catalog-assets")
         compose.onNodeWithText("Add this card?").assertExists()
         compose.onNodeWithText("Add").performSemanticsAction(SemanticsActions.OnClick)
@@ -202,7 +213,9 @@ class HomeScreenTest {
     @Test
     fun `FR-HOM-009 FR-HOM-010 FR-HOM-011 the cards show their content, or say they are empty`() {
         show()
+        reach("card-spending_breakdown")
         compose.onNodeWithText("No category").assertExists()
+        reach("trx-t1")
         compose.onNodeWithTag("trx-t1").assertExists()
         reach("card-upcoming_planned_payments")
         compose.onNodeWithText("Nothing planned in this period").assertExists()
@@ -226,6 +239,8 @@ class HomeScreenTest {
         show(language = "es")
         compose.onNodeWithText("Cuentas").assertExists()
         compose.onNodeWithText("Agregar cuenta").assertExists()
+        compose.onNodeWithText("Patrimonio neto").assertExists()
+        reach("card-latest_transactions")
         compose.onNodeWithText("Últimos movimientos").assertExists()
     }
 
