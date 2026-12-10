@@ -5,6 +5,7 @@ import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
 import com.yourfinanceapp.rules.statistics.DebtToIncome
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.statistics.Balances
+import com.yourfinanceapp.rules.statistics.SubPeriods
 import com.yourfinanceapp.rules.statistics.CashFlow
 import com.yourfinanceapp.rules.statistics.Comparison
 import com.yourfinanceapp.rules.statistics.ComparisonPeriods
@@ -43,6 +44,16 @@ class StatisticsUseCases(private val source: StatisticsSource) {
 
     /** FR-STA-004: the overall balance in the local currency. */
     suspend fun overallBalance(): Long = Balances.overallMinor(source.accounts())
+
+    /**
+     * FR-STA-004: the overall balance at the end of each sub-period of the chosen period (BR-STA-004);
+     * sub-periods that have not started yet are left out, and the running one ends today.
+     */
+    suspend fun balanceTrend(option: PeriodOption): List<Pair<Period, Long>> {
+        val today = source.today()
+        return SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }
+            .map { part -> part to Balances.overallMinor(source.accountsAt(if (part.end.isAfter(today)) today else part.end)) }
+    }
 
     /** FR-STA-005. */
     suspend fun balanceByAccount(): List<KeyAmount> = Balances.byAccount(source.accounts())

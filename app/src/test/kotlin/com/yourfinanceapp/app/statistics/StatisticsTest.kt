@@ -107,6 +107,18 @@ class StatisticsTest : SharedThingsTest() {
     }
 
     @Test
+    fun `FR-STA-004 the balance trend ends on today's overall balance and leaves out days to come`() = runBlocking {
+        march()
+        val trend = statistics.balanceTrend(PeriodOption.THIS_MONTH)
+        val today = source.today()
+        assertTrue(trend.all { !it.first.start.isAfter(today) })
+        assertEquals(statistics.overallBalance(), trend.last().second)
+        // Before the first transaction the wallet held only its initial balance.
+        val before = source.accountsAt(today.minusDays(40))
+        assertTrue(before.isEmpty() || before.none { it.id == wallet && it.balanceMinor != 50_000_000L })
+    }
+
+    @Test
     fun `FR-STA-013 spending by category, tag and nature`() = runBlocking {
         march()
         val byCategory = statistics.expensesByCategory(PeriodOption.THIS_MONTH).associate { it.key to it.amountMinor }

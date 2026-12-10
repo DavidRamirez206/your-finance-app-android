@@ -115,6 +115,23 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         }
     }
 
+    /**
+     * FR-STA-004: the same accounts as [accounts] as they stood at the end of [day]: today's balance less
+     * what was recorded after that day, at that day's rate (BR-CUR-006). An account created after that
+     * day is not there yet.
+     */
+    suspend fun accountsAt(day: LocalDate): List<StatAccount> {
+        val local = localCurrency() ?: return emptyList()
+        val zone = zone()
+        fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        return db.planning().accounts().mapNotNull { account ->
+            if (account.createdAt?.let(::dayOf)?.isAfter(day) == true) return@mapNotNull null
+            val rate = rates.rate(account.currency, local, day)?.rate ?: return@mapNotNull null
+            val later = db.ledger().entries(account.id).filter { !it.deleted && dayOf(it.recordedAt).isAfter(day) }.sumOf { it.deltaMinor }
+            StatAccount(account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor - later, rate, account.excludedFromStatistics, account.creditLimitMinor)
+        }
+    }
+
     /** The occurrences of the user's planned payments and installments, in the local currency. */
     suspend fun occurrences(): List<PlannedOccurrence> {
         val local = localCurrency() ?: return emptyList()
