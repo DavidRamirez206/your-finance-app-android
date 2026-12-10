@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.accounts.domain
 
+import com.yourfinanceapp.app.core.db.CreditLimitChangeEntity
+import com.yourfinanceapp.rules.statistics.CreditLimits
 import com.yourfinanceapp.app.core.db.AccountEntity
 import java.time.Instant
 import com.yourfinanceapp.rules.account.DayMovement
@@ -74,6 +76,7 @@ class AccountUseCases(
             db.ledger().insertAccount(account)
             // FR-ACC-015: a loan or mortgage created with a debt has its plan from the start.
             schedules.replaceForAccount(account, time.date())
+            recordLimit(input.id, definition.creditLimitMinor, time)
             outbox.enqueue("CreateAccount", input.id, payload(input, definition), time)
             RuleResult.ok(input.id)
         }
@@ -103,6 +106,7 @@ class AccountUseCases(
             db.ledger().updateAccount(account)
             // Until the account has transactions its debt, rate and term can change, and the plan with them.
             if (!locked) schedules.replaceForAccount(account, time.date())
+            if (definition.creditLimitMinor != current.creditLimitMinor) recordLimit(input.id, definition.creditLimitMinor, time)
             outbox.enqueue("UpdateAccount", input.id, payload(input, definition), time)
             RuleResult.ok(input.id)
         }
@@ -129,6 +133,12 @@ class AccountUseCases(
         fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
         val movements = db.ledger().entries(accountId).filter { !it.deleted }.map { DayMovement(day(it.recordedAt), it.deltaMinor) }
         return AccountChart.of(now.date(), account.createdAt?.let(::day), account.balanceMinor, movements)
+    }
+
+    /** DEC-164: the limit from now on, under the id the server gives it too (CreditLimits.changeId). */
+    private suspend fun recordLimit(accountId: String, limitMinor: Long?, time: RecordedTime) {
+        if (limitMinor == null) return
+        db.creditLimits().upsert(CreditLimitChangeEntity(CreditLimits.changeId(accountId, time.instant), accountId, limitMinor, time.instant.toEpochMilli()))
     }
 
     private fun duplicateName(): RuleResult<Nothing> = RuleResult.rejected("BR-ACC-001", "another account has this name")

@@ -74,4 +74,20 @@ class MigrationsTest {
         }
         v24.close()
     }
+
+    @Test
+    fun `DEC-164 DEC-165 24 to 25 adds the limits of each card and keeps linked debt events, not decided yet`() {
+        helper.createDatabase(24).also { v24 ->
+            v24.execSQL("insert into debt_link_event (id, linkId, kind, authorId, amountMinor, dueDate, state, createdAt, version) values ('e1', 'l1', 'adjustment', 'me', 500, null, 'accepted', 10, 1)")
+            v24.close()
+        }
+        val v25 = helper.runMigrationsAndValidate(25, Migrations.ALL.toList())
+        v25.prepare("select state, decidedAt from debt_link_event").use {
+            it.step()
+            assertEquals("accepted", it.getText(0))
+            assertEquals(true, it.isNull(1))
+        }
+        v25.execSQL("insert into credit_limit_change (id, accountId, limitMinor, effectiveAt, version) values ('c1', 'a1', 100, 5, 0)")
+        v25.close()
+    }
 }

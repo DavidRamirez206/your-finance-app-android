@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.core.sync
 
 import com.yourfinanceapp.rules.settings.DarkIconColors
 import com.yourfinanceapp.app.core.db.HomeLayoutEntity
+import com.yourfinanceapp.app.core.db.CreditLimitChangeEntity
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.core.db.upsertTransaction
 import com.yourfinanceapp.app.core.db.upsertCategory
@@ -182,6 +183,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             ),
                         )
                     }
+                    "credit_limit_change" -> db.creditLimits().upsert(
+                        CreditLimitChangeEntity(row.text("id")!!, row.text("account_id")!!, row.number("limit_minor")!!, row.instant("effective_at"), change.version),
+                    )
                     "debt_due_date_change" -> db.debts().upsertDueDateChange(
                         DebtDueDateChangeEntity(row.text("id")!!, row.text("debt_id")!!, row.text("previous_due_date")!!, row.text("new_due_date")!!, change.version),
                     )
@@ -402,6 +406,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
         val ledger = db.ledger()
         when (gone.table) {
             "account" -> {
+                db.creditLimits().deleteOf(gone.id)
                 ledger.deleteEntriesOfAccount(gone.id)
                 ledger.deleteAccount(gone.id)
                 // A joint account the user left: what the others recorded in it goes too (BR-ACC-025).

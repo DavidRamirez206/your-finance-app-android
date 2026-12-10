@@ -22,6 +22,14 @@ object Migrations {
         ),
         // DEC-161: the colors of the feminine icons in dark mode.
         migration(23, 24, "ALTER TABLE `preferences` ADD COLUMN `darkIconColors` TEXT NOT NULL DEFAULT 'orchid_lavender'"),
+        // DEC-164: the limits of each credit card; DEC-165: when an adjustment of a linked debt was accepted.
+        migration(
+            24, 25,
+            "CREATE TABLE IF NOT EXISTS `credit_limit_change` (`id` TEXT NOT NULL, `accountId` TEXT NOT NULL, `limitMinor` INTEGER NOT NULL, " +
+                "`effectiveAt` INTEGER NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_credit_limit_change_accountId` ON `credit_limit_change` (`accountId`)",
+            "ALTER TABLE `debt_link_event` ADD COLUMN `decidedAt` INTEGER",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

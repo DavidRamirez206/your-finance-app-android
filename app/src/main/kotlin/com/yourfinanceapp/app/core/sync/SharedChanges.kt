@@ -121,6 +121,7 @@ class SharedChanges(private val db: AppDatabase) {
                 DebtLinkEventEntity(
                     row.text("id")!!, row.text("link_id")!!, row.text("kind")!!, row.text("author_id"), row.number("amount_minor"), row.text("due_date"),
                     row.text("state")!!, row.instant("created_at"), version,
+                    decidedAt = row.text("decided_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
                 ),
             )
             "goal" -> {

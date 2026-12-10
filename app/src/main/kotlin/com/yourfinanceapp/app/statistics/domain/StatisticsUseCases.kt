@@ -143,15 +143,13 @@ class StatisticsUseCases(private val source: StatisticsSource) {
         return listOf(periods.current, periods.previous, periods.sameLastYear).map { Comparison.cumulative(transactions, it, view) }
     }
 
-    /**
-     * FR-STA-021: net worth at the end of each sub-period; the accounts as they stood then, the debts with
-     * people as they stand today (the device keeps no history of them).
-     */
+    /** FR-STA-021, DEC-165: net worth at the end of each sub-period, with the accounts and the debts as they stood then. */
     suspend fun netWorthTrend(option: PeriodOption): List<Pair<Period, Long>> {
         val today = source.today()
-        val debts = source.debts()
         return SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }.map { part ->
-            part to Balances.netWorth(source.accountsAt(if (part.end.isAfter(today)) today else part.end), debts.lentMinor, debts.borrowedMinor).netMinor
+            val day = if (part.end.isAfter(today)) today else part.end
+            val debts = source.debtsAt(day)
+            part to Balances.netWorth(source.accountsAt(day), debts.lentMinor, debts.borrowedMinor).netMinor
         }
     }
 

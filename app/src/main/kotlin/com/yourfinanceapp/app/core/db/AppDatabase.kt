@@ -19,7 +19,7 @@ import androidx.room.RoomDatabase
         GroupActivityEntity::class, ConversationEntity::class, ChatMessageEntity::class, AccountMemberSettingEntity::class,
         GoalEntity::class, GoalAccountEntity::class, BudgetEntity::class, BudgetScopeEntity::class, DebtLinkEntity::class, DebtLinkEventEntity::class,
         PlanMemberEntity::class, SharePaymentEntity::class, HomeLayoutEntity::class,
-        ConversationMemberEntity::class, PendingChatEntity::class, ChatUnreadEntity::class,
+        ConversationMemberEntity::class, PendingChatEntity::class, ChatUnreadEntity::class, CreditLimitChangeEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -45,9 +45,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun planning(): PlanningDao
     abstract fun links(): DebtLinkDao
     abstract fun sharedPlans(): SharedPlanDao
+    abstract fun creditLimits(): CreditLimitDao
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 24
+        const val VERSION = 25
     }
 }
