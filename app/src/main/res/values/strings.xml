@@ -1080,4 +1080,7 @@
     <string name="set_icon_confirm">Use this icon?</string>
     <string name="set_profile_confirm_body">It shows on your profile</string>
     <string name="trx_balance_now">Balance now: %1$s</string>
+    <string name="cur_not_added">Not in your currencies yet</string>
+    <string name="cur_add_confirm">Add %1$s to your currencies?</string>
+    <string name="cur_add_body">It needs a connection</string>
 </resources>

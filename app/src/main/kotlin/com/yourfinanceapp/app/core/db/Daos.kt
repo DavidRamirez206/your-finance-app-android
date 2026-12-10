@@ -190,6 +190,8 @@ interface CurrencyDao {
     @Query("delete from currency where code not in (:codes)") suspend fun keepOnly(codes: List<String>)
     @Query("select * from currency where owned order by code") suspend fun owned(): List<CurrencyEntity>
     @Query("select * from currency where owned order by code") fun observeOwned(): Flow<List<CurrencyEntity>>
+    /** Every currency the app offers: the local one, then the user's, then the rest, each group by code. */
+    @Query("select * from currency order by isLocal desc, owned desc, code") fun observeAll(): Flow<List<CurrencyEntity>>
     @Query("select * from currency where isLocal limit 1") suspend fun local(): CurrencyEntity?
     @Query("select * from currency where code = :code") suspend fun currency(code: String): CurrencyEntity?
     @Query("update currency set owned = :owned where code = :code") suspend fun setOwned(code: String, owned: Boolean)

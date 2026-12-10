@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.ui.accounts
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -102,7 +103,7 @@ class AccountScreensTest {
     @Test
     fun `UI-ACC-002 the form shows credit fields only for the types that have them, and a locked account keeps its type`() {
         val form = AccountForm(NumberFormat.DOT_COMMA)
-        content { EditAccountScreen(form, listOf("COP", "USD"), onSave = { calls += "save" }, onDelete = null) }
+        content { EditAccountScreen(form, listOf(com.yourfinanceapp.app.core.db.CurrencyEntity("COP", "$", "Colombian peso", "Peso colombiano", true, true, true), com.yourfinanceapp.app.core.db.CurrencyEntity("USD", "US$", "US dollar", "Dólar", true, true, false)), onSave = { calls += "save" }, onDelete = null) }
         compose.onNodeWithTag("acc-limit").assertDoesNotExist()
         tap("acc-type-credit_card")
         compose.onNodeWithTag("acc-limit").assertExists()
@@ -114,7 +115,9 @@ class AccountScreensTest {
         assertEquals("USD", form.currency)
         form.locked = true
         compose.waitForIdle()
-        tap("acc-type-cash")
+        // BR-ACC-008: with transactions only its own type is shown and the initial balance cannot be typed.
+        compose.onNodeWithTag("acc-type-cash").assertDoesNotExist()
+        compose.onNodeWithTag("acc-initial").assertIsNotEnabled()
         assertEquals(AccountType.LOAN, form.type)
         compose.onNodeWithTag("acc-delete").assertDoesNotExist()
         tap("acc-save")

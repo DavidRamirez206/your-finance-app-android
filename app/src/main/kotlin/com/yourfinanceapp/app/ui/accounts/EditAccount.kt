@@ -141,7 +141,8 @@ data class AccountSaved(val text: Int, val error: Boolean, val done: Boolean)
 
 @HiltViewModel
 class EditAccountViewModel @Inject constructor(private val db: AppDatabase, private val accounts: AccountUseCases) : ViewModel() {
-    val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { list -> list.sortedByDescending { it.isLocal }.map { it.code } }
+    /** FR-CUR-002: every currency, the user's first; one not added yet is added when chosen. */
+    val currencies: StateFlow<List<com.yourfinanceapp.app.core.db.CurrencyEntity>> = db.currencies().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
@@ -175,7 +176,10 @@ class EditAccountViewModel @Inject constructor(private val db: AppDatabase, priv
 
 /** UI-ACC-002: main, notifications and actions, each item with a short description of what it is. */
 @Composable
-fun EditAccountScreen(form: AccountForm, currencies: List<String>, onSave: () -> Unit, onDelete: (() -> Unit)?) {
+fun EditAccountScreen(
+    form: AccountForm, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity>, onSave: () -> Unit, onDelete: (() -> Unit)?,
+    onAddCurrency: (String, (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
+) {
     var choosingCurrency by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-account"),
@@ -188,7 +192,8 @@ fun EditAccountScreen(form: AccountForm, currencies: List<String>, onSave: () ->
             Text(stringResource(R.string.acc_type), style = MaterialTheme.typography.labelLarge)
             Hint(if (form.locked) R.string.acc_locked_hint else R.string.acc_type_hint)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                AccountType.entries.forEach { t ->
+                // BR-ACC-008: with transactions only the account's own type is shown, and it cannot change.
+                AccountType.entries.filter { !form.locked || it == form.type }.forEach { t ->
                     AppChip(stringResource(Labels.accountType(t)), t == form.type, { if (!form.locked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
                 }
             }
@@ -197,7 +202,8 @@ fun EditAccountScreen(form: AccountForm, currencies: List<String>, onSave: () ->
                 { if (!form.locked) choosingCurrency = true }, Modifier.fillMaxWidth().testTag("acc-currency"), icon = "act_currency", enabled = !form.locked,
             )
             AppTextField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance),
-                Modifier.fillMaxWidth().testTag("acc-initial"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format, hint = stringResource(R.string.acc_initial_hint))
+                Modifier.fillMaxWidth().testTag("acc-initial"), keyboard = KeyboardType.Decimal, amount = LocalDisplay.current.format,
+                hint = stringResource(if (form.locked) R.string.acc_locked_hint else R.string.acc_initial_hint), enabled = !form.locked)
             Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
             ColorPicker(form.color, { form.color = it }, form.name.ifBlank { stringResource(R.string.acc_name) })
         }
@@ -225,8 +231,7 @@ fun EditAccountScreen(form: AccountForm, currencies: List<String>, onSave: () ->
         Spacer(Modifier.navigationBarsPadding())
     }
     if (choosingCurrency) {
-        SearchSheet(stringResource(R.string.acc_currency), currencies.map { SheetRow(it, it, selected = it == form.currency) },
-            onPick = { form.currency = it; choosingCurrency = false }, onDismiss = { choosingCurrency = false }, tag = "currency")
+        com.yourfinanceapp.app.ui.components.CurrencySheet(currencies, form.currency, onPick = { form.currency = it; choosingCurrency = false }, onAdd = onAddCurrency, onDismiss = { choosingCurrency = false })
     }
 }
 
@@ -248,6 +253,7 @@ fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel
     val form = remember(display.format) { AccountForm(display.format) }
     LaunchedEffect(accountId) { model.load(form, accountId) }
     val currencies by model.currencies.collectAsState()
+    val picker: com.yourfinanceapp.app.ui.components.CurrencyPickerViewModel = viewModel()
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<AccountInput?>(null) }
@@ -262,6 +268,12 @@ fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel
             }
         },
         onDelete = if (editing) ({ deleting = true }) else null,
+        onAddCurrency = { code, done ->
+            picker.add(code) { change ->
+                notice.show(ActionMessages.of(Action.CURRENCY_ADDED, change), change != com.yourfinanceapp.app.currencies.domain.CurrencyChange.Done)
+                done(change == com.yourfinanceapp.app.currencies.domain.CurrencyChange.Done)
+            }
+        },
     )
     confirming?.let { input ->
         ConfirmDialog(

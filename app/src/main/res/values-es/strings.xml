@@ -1079,4 +1079,7 @@
     <string name="set_icon_confirm">¿Usar este ícono?</string>
     <string name="set_profile_confirm_body">Se ve en tu perfil</string>
     <string name="trx_balance_now">Saldo actual: %1$s</string>
+    <string name="cur_not_added">Aún no está en tus monedas</string>
+    <string name="cur_add_confirm">¿Agregar %1$s a tus monedas?</string>
+    <string name="cur_add_body">Necesita conexión</string>
 </resources>
