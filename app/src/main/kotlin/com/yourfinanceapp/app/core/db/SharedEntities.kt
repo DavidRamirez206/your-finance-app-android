@@ -111,7 +111,7 @@ data class GroupBudgetEntity(
 
 /** An expense split by its payer, [userId], among members of a group, or among friends when [groupId] is null (FR-GRP-006, DEC-209). */
 @Entity(tableName = "split", indices = [Index("groupId"), Index("transactionId")])
-data class SplitEntity(@PrimaryKey val id: String, val userId: String, val groupId: String?, val transactionId: String, val mode: String, val version: Long = 0)
+data class SplitEntity(@PrimaryKey val id: String, val userId: String, val groupId: String?, val transactionId: String, val mode: String, val version: Long = 0, val currency: String? = null)
 
 /** A member's share of a split: pending, accepted or declined (BR-GRP-003). */
 @Entity(tableName = "split_share", indices = [Index("splitId"), Index("userId")])

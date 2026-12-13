@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 35,
-    "identityHash": "c0dbf57da1e7b770bd7dcf123b1a3062",
+    "identityHash": "1ab72686e906e5e1cb49ba9aad3f49bc",
     "entities": [
       {
         "tableName": "account",
@@ -2736,7 +2736,7 @@
       },
       {
         "tableName": "split",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `userId` TEXT NOT NULL, `groupId` TEXT, `transactionId` TEXT NOT NULL, `mode` TEXT NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `userId` TEXT NOT NULL, `groupId` TEXT, `transactionId` TEXT NOT NULL, `mode` TEXT NOT NULL, `version` INTEGER NOT NULL, `currency` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -2772,6 +2772,11 @@
             "columnName": "version",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -3904,7 +3909,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c0dbf57da1e7b770bd7dcf123b1a3062')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1ab72686e906e5e1cb49ba9aad3f49bc')"
     ]
   }
 }
