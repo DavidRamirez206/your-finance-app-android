@@ -32,7 +32,20 @@ sealed interface HistoryLine {
 }
 
 /** An opened transaction: what it is, its tags, and what the user may do with it (FR-TRX-024). */
-data class OpenedTransaction(val row: TransactionRow, val categoryId: String?, val tagIds: List<String>, val actions: TransactionActions)
+data class OpenedTransaction(val row: TransactionRow, val categoryId: String?, val tagIds: List<String>, val actions: TransactionActions, val facts: TransactionFacts = TransactionFacts())
+
+/** What the detail of a transaction shows beyond its line: who, how, what it came from and whether it is uploaded. */
+data class TransactionFacts(
+    val person: String? = null,
+    val method: String? = null,
+    val receivedMinor: Long? = null,
+    val receivedCurrency: String? = null,
+    val installments: Int = 1,
+    val warrantyMonths: Int? = null,
+    val warrantyProduct: String? = null,
+    val origin: String = "manual",
+    val pending: Boolean = false,
+)
 
 data class HistoryResult(val text: Int, val error: Boolean)
 
@@ -87,7 +100,19 @@ class HistoryViewModel @Inject constructor(
 
     fun open(id: String, onOpened: (OpenedTransaction?) -> Unit) = viewModelScope.launch {
         val t = db.ledger().transaction(id) ?: return@launch onOpened(null)
-        onOpened(OpenedTransaction(row(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id)))
+        val destination = t.destinationAccountId?.let { db.ledger().account(it) }
+        val facts = TransactionFacts(
+            person = t.counterpartyId?.let { db.counterparties().counterparty(it)?.let { c -> "${c.firstName} ${c.lastName}".trim() } },
+            method = t.paymentMethod,
+            receivedMinor = t.destinationAmountMinor?.takeIf { destination != null && destination.currency != t.currency },
+            receivedCurrency = destination?.currency?.takeIf { it != t.currency },
+            installments = t.installments,
+            warrantyMonths = t.warrantyMonths,
+            warrantyProduct = t.warrantyProduct,
+            origin = t.origin,
+            pending = t.syncState != com.yourfinanceapp.app.core.db.SyncState.SYNCED,
+        )
+        onOpened(OpenedTransaction(row(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }
 
     fun reclassify(id: String, note: String?, categoryId: String?, tagIds: List<String>, done: (HistoryResult) -> Unit) = viewModelScope.launch {

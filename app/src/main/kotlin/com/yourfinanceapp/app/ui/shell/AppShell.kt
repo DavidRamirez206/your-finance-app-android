@@ -186,7 +186,9 @@ fun AppShell(
                 predictivePopTransitionSpec = { backward(reduce) },
                 entryProvider = { key ->
                     NavEntry(key) {
-                        CompositionLocalProvider(LocalNavigator provides navigator, LocalNotice provides notice) { screen(key as Route) }
+                        CompositionLocalProvider(LocalNavigator provides navigator, LocalNotice provides notice) {
+                            com.yourfinanceapp.app.ui.transactions.TransactionDetailHost { screen(key as Route) }
+                        }
                     }
                 },
             )

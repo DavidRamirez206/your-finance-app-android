@@ -46,7 +46,7 @@ class DebtScreensTest {
 
     private val today = LocalDate.of(2026, 12, 10)
     private val options = TransactionOptions(
-        accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 0), AccountOption("a2", "Dollars", AccountType.SAVINGS, "USD", "#1565c0", 0),
+        accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 10_000_000), AccountOption("a2", "Dollars", AccountType.SAVINGS, "USD", "#1565c0", 0),
             AccountOption("loan", "Car loan", AccountType.LOAN, "COP", "#000000", 0)),
         people = listOf(NamedOption("p1", "Ana Gómez")),
     )
@@ -135,6 +135,25 @@ class DebtScreensTest {
         compose.onNodeWithTag("debt-due-changes").assertExists()
         tap("debt-extend")
         assertEquals(listOf("extend"), calls)
+    }
+
+    @Test
+    fun `FR-DBT-007 the records go newest first, 5 at a time, can be turned around and open their movement`() {
+        val records = (1..7).map { DebtRecordEntity("r$it", "d1", "repay", "a1", it * 100L, null, "t$it", it * 1_000L) }
+        val opened = mutableListOf<String>()
+        content {
+            androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction provides { id: String -> opened += id }) {
+                DebtDetailScreen(DebtDetail(debt("d1", DebtKind.BORROWED, "2027-02-01"), "Ana", null, records, emptyList()), onExtend = {})
+            }
+        }
+        compose.onNodeWithTag("record-r7").assertExists()
+        compose.onNodeWithTag("record-r2").assertDoesNotExist()
+        tap("records-more")
+        compose.onNodeWithTag("record-r1").assertExists()
+        tap("record-r7")
+        assertEquals(listOf("t7"), opened)
+        tap("records-order")
+        compose.onNodeWithText("Oldest first").assertExists()
     }
 
     @Test

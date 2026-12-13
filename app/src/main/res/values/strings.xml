@@ -1201,4 +1201,17 @@
     <string name="dbt_state_on_time">On time</string>
     <string name="sta_tip_credit">You owe %1$s of a %2$s limit: %3$s used</string>
     <string name="sta_tip_ratio">Debt payments %1$s of %2$s income: %3$s</string>
+    <string name="trx_detail_type">Type</string>
+    <string name="trx_detail_received">Received</string>
+    <string name="trx_detail_warranty">Warranty</string>
+    <string name="trx_detail_origin">Comes from</string>
+    <string name="trx_detail_sync">Upload</string>
+    <string name="trx_detail_pending">Waiting to upload</string>
+    <string name="trx_detail_uploaded">Uploaded</string>
+    <string name="trx_origin_planned">A planned payment</string>
+    <string name="trx_origin_installment">An installment</string>
+    <string name="trx_origin_debt">A debt</string>
+    <string name="dbt_sort_newest">Newest first</string>
+    <string name="dbt_sort_oldest">Oldest first</string>
+    <string name="dbt_open_movement">See the debt\'s movement</string>
 </resources>

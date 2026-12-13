@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.ui.debts
 
+import androidx.compose.ui.draw.clip
+
+import androidx.compose.foundation.clickable
+
 import com.yourfinanceapp.app.ui.components.AmountField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -246,6 +250,8 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
 
 // ---------------------------------------------------------------- detail
 
+private const val RECORDS_PAGE = 5
+
 /** The debt, its records, and its due date with the changes it had (FR-DBT-007). */
 @Composable
 fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit) {
@@ -266,14 +272,22 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit) {
         AppCard(Modifier.fillMaxWidth().testTag("debt-records")) {
             Text(stringResource(R.string.dbt_records), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (detail.records.isEmpty()) Text(stringResource(R.string.dbt_no_records), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            detail.records.forEach { r ->
-                Row(Modifier.fillMaxWidth().testTag("record-${r.id}")) {
+            // 8.6: newest first unless the user turns it around; 5 at a time with "Show more". A record opens its movement.
+            var oldestFirst by rememberSaveable { mutableStateOf(false) }
+            var shown by rememberSaveable { mutableStateOf(RECORDS_PAGE) }
+            val open = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current
+            if (detail.records.size > 1) QuietButton(stringResource(if (oldestFirst) R.string.dbt_sort_oldest else R.string.dbt_sort_newest), { oldestFirst = !oldestFirst }, Modifier.testTag("records-order"))
+            val ordered = detail.records.sortedBy { it.createdAt }.let { if (oldestFirst) it else it.reversed() }
+            ordered.take(shown).forEach { r ->
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).let { m -> if (open != null) m.clickable { open(r.transactionId) } else m }.padding(vertical = Spacing.xs).testTag("record-${r.id}")) {
                     Text(stringResource(if (r.action == DebtAction.REPAY.code) R.string.dbt_repay else R.string.dbt_increase), Modifier.weight(1f))
                     Text(Instant.ofEpochMilli(r.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { longDate(it.toString()) },
                         Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     Money(r.amountMinor, d.currency, style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            if (ordered.size > shown) QuietButton(stringResource(R.string.home_show_more), { shown += RECORDS_PAGE }, Modifier.testTag("records-more"))
+            d.originTransactionId?.let { id -> if (open != null) QuietButton(stringResource(R.string.dbt_open_movement), { open(id) }, Modifier.testTag("debt-open-movement")) }
         }
         if (detail.dueChanges.isNotEmpty()) AppCard(Modifier.fillMaxWidth().testTag("debt-due-changes")) {
             Text(stringResource(R.string.dbt_due_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

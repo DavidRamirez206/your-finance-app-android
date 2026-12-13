@@ -422,7 +422,7 @@ private fun LatestContent(card: HomeCard.Latest) {
 
 /** A transaction in a list: icon, what it was, the account, and the amount signed by its type. */
 @Composable
-fun TransactionLine(row: TransactionRow, onClick: (() -> Unit)? = null) {
+fun TransactionLine(row: TransactionRow, onClick: (() -> Unit)? = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current?.let { open -> { open(row.id) } }) {
     val income = row.type == "income"
     val transfer = row.type == "transfer"
     val title = when {
@@ -481,6 +481,14 @@ fun shortDate(millis: Long, zone: String): String {
     val locale = locale()
     val date = Instant.ofEpochMilli(millis).atZone(runCatching { ZoneId.of(zone) }.getOrDefault(ZoneId.systemDefault()))
     return date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+}
+
+/** Date and time of an instant in the zone it was recorded in, as the user's language writes them. */
+@Composable
+fun dateAndTime(millis: Long, zone: String): String {
+    val locale = locale()
+    val date = Instant.ofEpochMilli(millis).atZone(runCatching { ZoneId.of(zone) }.getOrDefault(ZoneId.systemDefault()))
+    return date.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale))
 }
 
 @Composable

@@ -1200,4 +1200,17 @@
     <string name="dbt_state_on_time">A tiempo</string>
     <string name="sta_tip_credit">Debes %1$s de un cupo de %2$s: %3$s usado</string>
     <string name="sta_tip_ratio">Pagos de deudas %1$s de %2$s de ingresos: %3$s</string>
+    <string name="trx_detail_type">Tipo</string>
+    <string name="trx_detail_received">Recibido</string>
+    <string name="trx_detail_warranty">Garantía</string>
+    <string name="trx_detail_origin">Viene de</string>
+    <string name="trx_detail_sync">Subida</string>
+    <string name="trx_detail_pending">Por subir</string>
+    <string name="trx_detail_uploaded">Subido</string>
+    <string name="trx_origin_planned">Un pago planificado</string>
+    <string name="trx_origin_installment">Una cuota</string>
+    <string name="trx_origin_debt">Una deuda</string>
+    <string name="dbt_sort_newest">Más recientes primero</string>
+    <string name="dbt_sort_oldest">Más antiguos primero</string>
+    <string name="dbt_open_movement">Ver el movimiento de la deuda</string>
 </resources>

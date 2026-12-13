@@ -163,6 +163,28 @@ class HistoryScreenTest {
     }
 
     @Test
+    fun `FR-TRX-024 the detail shows who, how, where it came from and whether it is uploaded`() {
+        val facts = TransactionFacts(person = "Luis Prueba", method = "cash", installments = 3, warrantyMonths = 12, warrantyProduct = "Phone", origin = "planned_payment", pending = true)
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options,
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
+        }
+        listOf("Luis Prueba", "Cash", "3", "Phone · 12 months", "A planned payment", "Waiting to upload").forEach { compose.onNodeWithText(it).assertExists() }
+    }
+
+    @Test
+    fun `FR-TRX-024 a line inside the detail host opens the detail of its transaction`() {
+        val opened = mutableListOf<String>()
+        content {
+            androidx.compose.runtime.CompositionLocalProvider(LocalOpenTransaction provides { id: String -> opened += id }) {
+                com.yourfinanceapp.app.ui.home.TransactionLine(salary)
+            }
+        }
+        tap("trx-${salary.id}")
+        assertEquals(listOf(salary.id), opened)
+    }
+
+    @Test
     fun `ADR-0013 the history keeps the app language`() {
         content("es") { HistoryScreen(emptyList(), HistoryFilters(), options, HistoryActions()) }
         compose.onNodeWithText("Sin movimientos").assertExists()

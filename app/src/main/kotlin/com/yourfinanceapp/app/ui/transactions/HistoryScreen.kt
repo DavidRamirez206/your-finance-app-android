@@ -366,12 +366,22 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
             text = {
                 keep {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        val f = opened.facts
                         Money(row.amountMinor, row.currency, style = MaterialTheme.typography.headlineSmall)
+                        Detail(R.string.trx_detail_type, stringResource(typeLabel(row.type)))
                         Detail(R.string.trx_account, if (row.type == "transfer") listOfNotNull(row.account, row.toAccount).joinToString(" → ") else row.account.orEmpty())
-                        Detail(R.string.history_date, shortDate(row.recordedAt, row.zone))
+                        if (f.receivedMinor != null && f.receivedCurrency != null) Detail(R.string.trx_detail_received, com.yourfinanceapp.app.ui.common.LocalDisplay.current.shown(f.receivedMinor, f.receivedCurrency))
+                        row.category?.let { Detail(R.string.trx_category, it) }
+                        f.person?.let { Detail(if (row.type == "income") R.string.trx_payer else R.string.trx_payee, it) }
+                        f.method?.let { m -> com.yourfinanceapp.rules.ledger.PaymentMethod.fromCode(m)?.let { Detail(R.string.trx_method, stringResource(methodLabel(it))) } }
+                        if (f.installments > 1) Detail(R.string.trx_installments, f.installments.toString())
+                        if (f.warrantyMonths != null) Detail(R.string.trx_detail_warranty, listOfNotNull(f.warrantyProduct, "${f.warrantyMonths} ${androidx.compose.ui.res.pluralStringResource(R.plurals.rec_months, f.warrantyMonths)}").joinToString(" · "))
+                        originLabel(f.origin)?.let { Detail(R.string.trx_detail_origin, stringResource(it)) }
+                        Detail(R.string.history_date, com.yourfinanceapp.app.ui.home.dateAndTime(row.recordedAt, row.zone))
                         row.note?.let { Detail(R.string.trx_note, it) }
                         val tags = options.tags.filter { it.id in opened.tagIds }.joinToString { it.name }
                         if (tags.isNotEmpty()) Detail(R.string.trx_tags, tags)
+                        Detail(R.string.trx_detail_sync, stringResource(if (f.pending) R.string.trx_detail_pending else R.string.trx_detail_uploaded))
                         if (opened.actions.delete) {
                             SecondaryButton(stringResource(R.string.history_delete), { deleting = true }, Modifier.fillMaxWidth().testTag("transaction-delete"), icon = "act_delete")
                         }
@@ -389,6 +399,19 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
         ConfirmDialog(stringResource(R.string.history_delete_title), stringResource(R.string.history_delete_body), stringResource(R.string.history_delete), stringResource(R.string.action_cancel),
             onConfirm = { deleting = false; onDelete() }, onDismiss = { deleting = false }, destructive = true)
     }
+}
+
+private fun typeLabel(type: String): Int = when (type) {
+    "income" -> R.string.trx_income
+    "transfer" -> R.string.trx_transfer
+    else -> R.string.trx_expense
+}
+
+private fun originLabel(origin: String): Int? = when (origin) {
+    "planned_payment" -> R.string.trx_origin_planned
+    "installment" -> R.string.trx_origin_installment
+    "debt" -> R.string.trx_origin_debt
+    else -> null
 }
 
 @Composable
