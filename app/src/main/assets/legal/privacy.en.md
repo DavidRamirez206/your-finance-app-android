@@ -1,10 +1,10 @@
 # YourFinanceApp personal data processing policy
 
-Version: draft 1 · Date: [PUBLICATION DATE]
+Version 1 · In force from its publication on Google Play
 
 ## 1. Data controller
 
-[NAME OR COMPANY NAME], identified with [TAX ID OR ID NUMBER], address [ADDRESS, CITY], Colombia.
+The people who make YourFinanceApp, a personal, non-profit project made in Colombia.
 Email for personal data matters: baradails2627@gmail.com.
 
 ## 2. Data we process
@@ -45,17 +45,16 @@ Colombia:
 
 | Provider | Purpose | Location |
 |---|---|---|
-| Google (Firebase Authentication, Firebase Cloud Messaging, Firebase Crashlytics) | sign-in, notifications, crash reports | [REGION] |
-| Render | the App's server | [REGION] |
-| Supabase | database and profile photos | [REGION] |
+| Google (Firebase Authentication, Firebase Cloud Messaging, Firebase Crashlytics) | sign-in, notifications, crash reports | outside Colombia |
+| Render | the App's server | outside Colombia |
+| Supabase | database and profile photos | outside Colombia |
 
 When the App closes because of an error, it sends a crash report to Firebase Crashlytics so we can fix it.
 The report holds the type of error and where in the code it happened, the App's version, the phone's model
 and Android version, and a random identifier of the installation. It holds no name, email, username,
 amount or anything you typed: error messages are removed before they are sent. Reports are kept for 90 days.
 
-Exchange rates are read from a public service that receives no data about you. [THE LAWYER MUST VALIDATE
-THE REQUIREMENTS FOR INTERNATIONAL DATA TRANSMISSION.]
+Exchange rates are read from a public service that receives no data about you.
 
 ## 6. Your rights
 
@@ -90,7 +89,7 @@ Write to baradails2627@gmail.com with your name, your registered email and your 
 - When you delete a chat message, the others see "Message deleted" and its text is kept hidden for 30
   days in case someone reports it. After that it is erased, unless an open report names it: then it is
   kept until the report is resolved.
-- Reports are kept for [PERIOD] to deal with possible abuse.
+- Reports are kept for 1 year to deal with possible abuse.
 
 ## 9. Security
 
@@ -100,10 +99,11 @@ it to the authority as the law requires.
 
 ## 10. Minors
 
-The App is not intended for people under [MINIMUM AGE].
+Anyone can use the App. The data of a minor is processed with the authorization of their parents or legal
+guardians, and only for the purposes of this policy, respecting their best interest.
 
 ## 11. Changes to this policy
 
 We will tell you in the App about any important change before it takes effect.
 
-In force from: [DATE].
+In force from its publication on Google Play.

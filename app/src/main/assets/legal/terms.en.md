@@ -1,16 +1,18 @@
 # YourFinanceApp terms of use
 
-Version: draft 1 · Date: [PUBLICATION DATE]
+Version 1 · In force from its publication on Google Play
 
 ## 1. Who we are and what you accept
 
-YourFinanceApp (the "App") is provided by [NAME OR COMPANY NAME OF THE CONTROLLER], identified with
-[TAX ID OR ID NUMBER], domiciled in [CITY], Colombia ("we"). By creating an account or using the App you
+YourFinanceApp (the "App") is a personal, non-profit project made in Colombia to learn to manage personal
+finances better: knowing what to spend on and how much money you have at all times. No company is behind
+it; "we" means the people who make the App. By creating an account or using the App you
 accept these terms and the Privacy policy. If you do not agree, do not use the App.
 
 ## 2. Who can use it
 
-You must be at least [MINIMUM AGE] years old and able to accept these terms. You are responsible for the
+Anyone can use the App; there is no minimum age. If you are a minor, use it with the knowledge and consent
+of your parents or legal guardians, who accept these terms on your behalf. You are responsible for the
 information you record and for keeping your account safe (your password, your Google account and access
 to your phone).
 
@@ -47,7 +49,7 @@ and in any text others can see, **it is forbidden** to:
 - **Report:** you can report a user or a message from their profile or from the message itself, in
   one-to-one and group chats, choosing a reason (spam; harassment or bullying; sexual or violent content;
   impersonation; other) and, if you want, an explanation. The reported person does not learn who
-  reported them. We review reports within [REVIEW PERIOD].
+  reported them. We review reports within 5 business days.
 - **Block:** from a person's profile you can block them. From then on you are no longer friends, and
   neither of you can find the other, send them requests or write to them one to one. Blocking does not
   remove either of you from groups or shared things you already have in common; there you can report
@@ -75,8 +77,7 @@ messages is explained in the Privacy policy.
 
 The App is provided "as is", as a test (beta) version. We do our best to keep it running without
 interruptions or errors, but we do not guarantee it. To the extent the law allows, we are not liable for
-financial decisions made on the basis of the App or for content posted by other users. [LIABILITY
-LIMITS TO BE REVIEWED BY THE LAWYER]
+financial decisions made on the basis of the App or for content posted by other users.
 
 ## 11. Changes to these terms
 

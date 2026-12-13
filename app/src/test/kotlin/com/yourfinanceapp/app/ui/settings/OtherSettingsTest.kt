@@ -141,10 +141,15 @@ class OtherSettingsTest {
                 assertTrue(blocks.first().first)
                 assertTrue(blocks.none { it.second.contains("**") || it.second.startsWith("|") })
                 assertTrue(text.contains("baradails2627@gmail.com"))
+                // Nothing left for the owner to fill in.
+                assertTrue(!Regex("\\[[A-ZÁÉÍÓÚ]").containsMatchIn(text))
             }
         }
-        content { LegalScreen("# Title\n\n| A | B |\n|---|---|\n| x | **y** |") }
+        content { LegalScreen("# Title\n\nA line wrapped\nin the file.\n\n- An item\n  that goes on\n1. Numbered\n\n| A | B |\n|---|---|\n| x | **y** |") }
         compose.onNodeWithTag("legal-draft").assertExists()
+        compose.onNodeWithText("A line wrapped in the file.").assertExists()
+        compose.onNodeWithText("• An item that goes on").assertExists()
+        compose.onNodeWithText("1. Numbered").assertExists()
         compose.onNodeWithText("x · y").assertExists()
     }
 

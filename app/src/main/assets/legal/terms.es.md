@@ -1,17 +1,20 @@
 # Términos de uso de YourFinanceApp
 
-Versión: borrador 1 · Fecha: [FECHA DE PUBLICACIÓN]
+Versión 1 · Vigente desde su publicación en Google Play
 
 ## 1. Quiénes somos y qué aceptas
 
-YourFinanceApp (la "Aplicación") es ofrecida por [NOMBRE O RAZÓN SOCIAL DEL RESPONSABLE], identificado
-con [NIT O CÉDULA], con domicilio en [CIUDAD], Colombia ("nosotros"). Al crear una cuenta o usar la
+YourFinanceApp (la "Aplicación") es un proyecto personal y sin ánimo de lucro, hecho en Colombia para
+aprender a manejar mejor las finanzas personales: saber en qué gastar y cuánto dinero tienes en todo
+momento. No hay una empresa detrás; "nosotros" son las personas que hacen la Aplicación. Al crear una cuenta o usar la
 Aplicación aceptas estos términos y la Política de privacidad. Si no estás de acuerdo, no uses la
 Aplicación.
 
 ## 2. Quién puede usarla
 
-Debes tener al menos [EDAD MÍNIMA] años y capacidad para aceptar estos términos. Eres responsable de la
+Cualquier persona puede usar la Aplicación; no hay edad mínima. Si eres menor de edad, úsala con el
+conocimiento y la autorización de tus padres o representantes legales, que aceptan estos términos por ti.
+Eres responsable de la
 información que registras y de mantener segura tu cuenta (tu contraseña, tu cuenta de Google y el acceso
 a tu teléfono).
 
@@ -48,7 +51,7 @@ usuario) y en cualquier texto que otros puedan ver, **está prohibido**:
 - **Reportar:** puedes reportar a un usuario o un mensaje desde su perfil o desde el propio mensaje, en
   chats uno a uno y grupales, eligiendo un motivo (spam; acoso o intimidación; contenido sexual o
   violento; suplantación; otro) y, si quieres, una explicación. La persona reportada no sabe quién la
-  reportó. Revisamos los reportes en un plazo de [PLAZO DE REVISIÓN].
+  reportó. Revisamos los reportes en un plazo de 5 días hábiles.
 - **Bloquear:** desde el perfil de una persona puedes bloquearla. Desde ese momento dejan de ser amigos y
   ninguno puede encontrar al otro, enviarle solicitudes ni escribirle uno a uno. El bloqueo no los saca de
   los grupos ni de las cosas compartidas que ya tienen en común; ahí puedes reportar y salirte.
@@ -76,7 +79,7 @@ mensajes se explica en la Política de privacidad.
 La Aplicación se ofrece "tal como está", en versión de prueba (beta). Hacemos lo posible para que funcione
 sin interrupciones y sin errores, pero no lo garantizamos. En la medida en que la ley lo permita, no
 respondemos por decisiones financieras tomadas con base en la Aplicación ni por el contenido que publiquen
-otros usuarios. [LÍMITES DE RESPONSABILIDAD A REVISAR POR EL ABOGADO]
+otros usuarios.
 
 ## 11. Cambios a estos términos
 

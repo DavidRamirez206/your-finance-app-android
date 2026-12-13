@@ -1,10 +1,10 @@
 # Política de tratamiento de datos personales de YourFinanceApp
 
-Versión: borrador 1 · Fecha: [FECHA DE PUBLICACIÓN]
+Versión 1 · Vigente desde su publicación en Google Play
 
 ## 1. Responsable del tratamiento
 
-[NOMBRE O RAZÓN SOCIAL], identificado con [NIT O CÉDULA], domicilio en [DIRECCIÓN, CIUDAD], Colombia.
+Las personas que hacen YourFinanceApp, un proyecto personal y sin ánimo de lucro hecho en Colombia.
 Correo para temas de datos personales: baradails2627@gmail.com.
 
 ## 2. Qué datos tratamos
@@ -45,9 +45,9 @@ que pueden estar fuera de Colombia:
 
 | Proveedor | Para qué | Ubicación |
 |---|---|---|
-| Google (Firebase Authentication, Firebase Cloud Messaging, Firebase Crashlytics) | inicio de sesión, notificaciones, reportes de fallos | [REGIÓN] |
-| Render | servidor de la Aplicación | [REGIÓN] |
-| Supabase | base de datos y fotos de perfil | [REGIÓN] |
+| Google (Firebase Authentication, Firebase Cloud Messaging, Firebase Crashlytics) | inicio de sesión, notificaciones, reportes de fallos | fuera de Colombia |
+| Render | servidor de la Aplicación | fuera de Colombia |
+| Supabase | base de datos y fotos de perfil | fuera de Colombia |
 
 Cuando la Aplicación se cierra por un error, envía un reporte de fallo a Firebase Crashlytics para que
 podamos corregirlo. El reporte lleva el tipo de error y en qué parte del código ocurrió, la versión de la
@@ -55,8 +55,7 @@ Aplicación, el modelo y la versión de Android del teléfono y un identificador
 No lleva tu nombre, tu correo, tu nombre de usuario, tus montos ni nada que hayas escrito: los mensajes de
 los errores se borran antes de enviarse. Los reportes se conservan 90 días.
 
-Las tasas de cambio se consultan a un servicio público que no recibe datos tuyos. [EL ABOGADO DEBE
-VALIDAR LOS REQUISITOS DE TRANSMISIÓN INTERNACIONAL DE DATOS.]
+Las tasas de cambio se consultan a un servicio público que no recibe datos tuyos.
 
 ## 6. Tus derechos
 
@@ -92,7 +91,7 @@ Escribe a baradails2627@gmail.com indicando tu nombre, tu correo registrado y tu
 - Cuando borras un mensaje de chat, los demás ven "Mensaje eliminado" y su texto queda oculto durante
   30 días por si alguien lo reporta. Pasado ese plazo se elimina, salvo que tenga un reporte abierto: en
   ese caso se conserva hasta resolverlo.
-- Los reportes se conservan [PLAZO] para atender posibles abusos.
+- Los reportes se conservan 1 año para atender posibles abusos.
 
 ## 9. Seguridad
 
@@ -102,10 +101,11 @@ informaremos y lo reportaremos a la autoridad como exige la ley.
 
 ## 10. Menores de edad
 
-La Aplicación no está dirigida a menores de [EDAD MÍNIMA] años.
+Cualquier persona puede usar la Aplicación. Los datos de un menor de edad se tratan con la autorización de
+sus padres o representantes legales, solo para los fines de esta política y respetando su interés superior.
 
 ## 11. Cambios a esta política
 
 Te avisaremos en la Aplicación de cualquier cambio importante antes de que entre en vigor.
 
-Vigencia: desde [FECHA].
+Vigente desde su publicación en Google Play.

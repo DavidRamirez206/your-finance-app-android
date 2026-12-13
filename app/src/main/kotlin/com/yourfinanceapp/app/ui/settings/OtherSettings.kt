@@ -292,9 +292,13 @@ fun AboutRoute() {
     val credits = remember { runCatching { context.assets.open("credits.md").bufferedReader().use { plainCredits(it.readText()) } }.getOrDefault("") }
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val notice = LocalNotice.current
+    // The contact is copied, to paste in any email app.
     AboutScreen(BuildConfig.VERSION_NAME, credits, onLegal = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.Legal(it)) }, onContact = { mail ->
-        val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$mail"))
-        if (runCatching { context.startActivity(intent) }.isFailure) notice.show(R.string.legal_no_mail, true)
+        val copied = runCatching {
+            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("email", mail))
+        }.isSuccess
+        notice.show(if (copied) R.string.legal_contact_copied else R.string.legal_copy_failed, !copied)
     })
 }
 
@@ -320,15 +324,31 @@ fun LegalScreen(markdown: String) {
     }
 }
 
-/** The lines of a document, each marked as a heading or not; table separators and Markdown marks are dropped. */
-fun legalBlocks(markdown: String): List<Pair<Boolean, String>> = markdown.lines()
-    .filter { it.isNotBlank() && !it.trim().startsWith("|---") }
-    .map { raw ->
+/**
+ * The blocks of a document, each marked as a heading or not. Lines wrapped in the file are joined into their
+ * paragraph or list item; a blank line ends a paragraph; each list item and each table row is its own block.
+ * Table separators and Markdown marks are dropped.
+ */
+fun legalBlocks(markdown: String): List<Pair<Boolean, String>> {
+    val blocks = mutableListOf<Pair<Boolean, String>>()
+    var open: StringBuilder? = null
+    fun close() { open?.let { blocks += false to it.toString() }; open = null }
+    val item = Regex("""^(- |\d+\. )""")
+    for (raw in markdown.lines()) {
         val line = raw.trim()
-        val heading = line.startsWith("#")
-        val text = if (line.startsWith("|")) line.trim('|').split('|').joinToString(" · ") { it.trim() } else line.trimStart('#', ' ')
-        heading to text.replace("**", "").replace("`", "").trim()
+        when {
+            line.isEmpty() -> close()
+            line.startsWith("|---") -> Unit
+            line.startsWith("#") -> { close(); blocks += true to line.trimStart('#', ' ') }
+            line.startsWith("|") -> { close(); blocks += false to line.trim('|').split('|').joinToString(" · ") { it.trim() } }
+            item.containsMatchIn(line) -> { close(); open = StringBuilder(if (line.startsWith("- ")) "• " + line.removePrefix("- ") else line) }
+            open != null -> open!!.append(' ').append(line)
+            else -> open = StringBuilder(line)
+        }
     }
+    close()
+    return blocks.map { (heading, text) -> heading to text.replace("**", "").replace("`", "").trim() }
+}
 
 // ---------------------------------------------------------------- appearance
 
