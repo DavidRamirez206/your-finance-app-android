@@ -36,8 +36,10 @@ fun setting(name: String, default: String): String =
         ?: env.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: default
 
-// Debug: yfa.apiBaseUrl of local.properties, then YFA_API_URL, then the emulator's view of this machine.
-val debugApiUrl: String = local.getProperty("yfa.apiBaseUrl")?.takeIf { it.isNotBlank() } ?: setting("YFA_API_URL", "http://10.0.2.2:8080")
+// Debug: YFA_LOCAL_API_URL (a test against this machine's server, over the deployed one), then yfa.apiBaseUrl of
+// local.properties, then YFA_API_URL, then the emulator's view of this machine.
+val debugApiUrl: String = providers.environmentVariable("YFA_LOCAL_API_URL").orNull?.takeIf { it.isNotBlank() }
+    ?: local.getProperty("yfa.apiBaseUrl")?.takeIf { it.isNotBlank() } ?: setting("YFA_API_URL", "http://10.0.2.2:8080")
 
 // The release key: keystore.properties of the developer's machine (storeFile, storePassword, keyAlias,
 // keyPassword), ignored by git. Without it the release build is left unsigned.
