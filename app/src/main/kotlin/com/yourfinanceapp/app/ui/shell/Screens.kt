@@ -34,6 +34,7 @@ fun AppScreen(route: Route) {
         Route.ShoppingLists -> com.yourfinanceapp.app.ui.shopping.ShoppingListsRoute()
         is Route.ShoppingListDetail -> com.yourfinanceapp.app.ui.shopping.ShoppingListRoute(route.listId)
         Route.About -> com.yourfinanceapp.app.ui.settings.AboutRoute()
+        is Route.Legal -> com.yourfinanceapp.app.ui.settings.LegalRoute(route.document)
         Route.Profile -> com.yourfinanceapp.app.ui.settings.ProfileRoute()
         Route.Privacy -> com.yourfinanceapp.app.ui.settings.PrivacyRoute()
         is Route.Statistics -> com.yourfinanceapp.app.ui.statistics.StatisticsRoute(route.section)

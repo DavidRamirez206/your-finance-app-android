@@ -1416,4 +1416,11 @@
         <item quantity="one">Remind %1$s day before</item>
         <item quantity="other">Remind %1$s days before</item>
     </plurals>
+    <string name="legal_title">Legal</string>
+    <string name="legal_draft">Draft under legal review</string>
+    <string name="legal_terms">Terms of use</string>
+    <string name="legal_privacy">Privacy policy</string>
+    <string name="legal_contact">Contact</string>
+    <string name="legal_contact_pending">baradails2627@gmail.com</string>
+    <string name="legal_no_mail">No email app to write with</string>
 </resources>

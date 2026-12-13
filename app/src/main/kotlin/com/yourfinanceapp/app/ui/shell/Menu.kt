@@ -62,6 +62,7 @@ fun titleOf(route: Route): Int = when (route) {
     Route.AppearanceSettings -> R.string.set_appearance
     Route.Rates -> R.string.rates_title
     Route.About -> R.string.set_about
+    is Route.Legal -> if (route.document == "privacy") R.string.legal_privacy else R.string.legal_terms
     Route.Profile -> R.string.set_profile
     Route.Privacy -> R.string.set_privacy
     is Route.EditBudget -> if (route.budgetId == null) R.string.bud_new_title else R.string.bud_edit_title
@@ -88,7 +89,7 @@ fun iconOf(route: Route): String = when (route) {
     Route.NotificationSettings -> "nav_notifications"
     Route.PendingChanges -> "act_sync"
     is Route.EditTransaction -> "nav_records"
-    Route.SecuritySettings, Route.AdvancedSettings, Route.AppearanceSettings, Route.Rates, Route.About, Route.Privacy -> "nav_settings"
+    Route.SecuritySettings, Route.AdvancedSettings, Route.AppearanceSettings, Route.Rates, Route.About, Route.Privacy, is Route.Legal -> "nav_settings"
     Route.Profile -> "nav_profile"
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.icon
 }

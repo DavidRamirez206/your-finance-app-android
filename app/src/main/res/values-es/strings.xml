@@ -1418,4 +1418,11 @@
         <item quantity="one">Avisar %1$s día antes</item>
         <item quantity="other">Avisar %1$s días antes</item>
     </plurals>
+    <string name="legal_title">Avisos legales</string>
+    <string name="legal_draft">Borrador en revisión legal</string>
+    <string name="legal_terms">Términos de uso</string>
+    <string name="legal_privacy">Política de privacidad</string>
+    <string name="legal_contact">Contacto</string>
+    <string name="legal_contact_pending">baradails2627@gmail.com</string>
+    <string name="legal_no_mail">No hay una app de correo para escribir</string>
 </resources>

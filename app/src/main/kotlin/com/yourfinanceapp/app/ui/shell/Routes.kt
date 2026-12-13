@@ -32,6 +32,8 @@ sealed interface Route : NavKey {
     @Serializable data object AppearanceSettings : Route
     @Serializable data object Rates : Route
     @Serializable data object About : Route
+    /** FR-SET-007: a legal document, "terms" or "privacy". */
+    @Serializable data class Legal(val document: String) : Route
 
     /** FR-AUT-008 to FR-AUT-011, FR-SET-008 to FR-SET-010: the profile, and personal data and privacy. */
     @Serializable data object Profile : Route

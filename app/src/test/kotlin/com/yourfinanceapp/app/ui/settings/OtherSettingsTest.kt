@@ -16,6 +16,7 @@ import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import com.yourfinanceapp.rules.money.NumberFormat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -116,6 +117,35 @@ class OtherSettingsTest {
         compose.onNodeWithTag("about-credits-text").assertExists()
         assertEquals("Credits\n\nFont · x · OFL", text)
         assertFalse(text.contains("|"))
+    }
+
+    @Test
+    fun `AC-SET-011-01 AC-SET-007-01 about shows the version, the contact and the legal documents`() {
+        val opened = mutableListOf<String>()
+        content("es") { AboutScreen("0.1.0", "", onLegal = { opened += it }, onContact = { opened += it }) }
+        compose.onNodeWithText("Versión 0.1.0").assertExists()
+        compose.onNodeWithText("baradails2627@gmail.com").assertExists()
+        tap("about-terms")
+        tap("about-privacy")
+        tap("about-contact")
+        assertEquals(listOf("terms", "privacy", "baradails2627@gmail.com"), opened)
+    }
+
+    @Test
+    fun `FR-SET-007 both documents are bundled in English and Spanish and read as plain text`() {
+        val assets = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().assets
+        listOf("terms", "privacy").forEach { doc ->
+            listOf("en", "es").forEach { lang ->
+                val text = assets.open("legal/$doc.$lang.md").bufferedReader().use { it.readText() }
+                val blocks = legalBlocks(text)
+                assertTrue(blocks.first().first)
+                assertTrue(blocks.none { it.second.contains("**") || it.second.startsWith("|") })
+                assertTrue(text.contains("baradails2627@gmail.com"))
+            }
+        }
+        content { LegalScreen("# Title\n\n| A | B |\n|---|---|\n| x | **y** |") }
+        compose.onNodeWithTag("legal-draft").assertExists()
+        compose.onNodeWithText("x · y").assertExists()
     }
 
     @Test

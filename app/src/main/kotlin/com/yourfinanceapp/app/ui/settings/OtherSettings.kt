@@ -226,13 +226,22 @@ fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Un
 
 /** FR-SET-011: what the app is, its version, and the credits of what it bundles. */
 @Composable
-fun AboutScreen(version: String, credits: String) {
+fun AboutScreen(version: String, credits: String, onLegal: (String) -> Unit = {}, onContact: (String) -> Unit = {}) {
     var showing by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("about"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         AppCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.set_version, version), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("about-version"))
             Text(stringResource(R.string.set_about_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        // FR-SET-007, FR-SET-011: the legal documents and the contact.
+        AppCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.legal_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.legal_draft), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.legal_terms), Modifier.testTag("about-terms"), onClick = { onLegal("terms") })
+            com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.legal_privacy), Modifier.testTag("about-privacy"), onClick = { onLegal("privacy") })
+            val contact = stringResource(R.string.legal_contact_pending)
+            com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.legal_contact), Modifier.testTag("about-contact"), subtitle = contact, onClick = { onContact(contact) })
         }
         QuietButton(stringResource(R.string.set_credits), { showing = !showing }, Modifier.testTag("about-credits"))
         if (showing) Text(credits, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("about-credits-text"))
@@ -281,8 +290,45 @@ fun SecuritySettingsRoute(model: OtherSettingsViewModel = viewModel()) {
 fun AboutRoute() {
     val context = LocalContext.current
     val credits = remember { runCatching { context.assets.open("credits.md").bufferedReader().use { plainCredits(it.readText()) } }.getOrDefault("") }
-    AboutScreen(BuildConfig.VERSION_NAME, credits)
+    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
+    val notice = LocalNotice.current
+    AboutScreen(BuildConfig.VERSION_NAME, credits, onLegal = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.Legal(it)) }, onContact = { mail ->
+        val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$mail"))
+        if (runCatching { context.startActivity(intent) }.isFailure) notice.show(R.string.legal_no_mail, true)
+    })
 }
+
+/** FR-SET-007: the document in the app's language, read from the files bundled with the app. */
+@Composable
+fun LegalRoute(document: String) {
+    val context = LocalContext.current
+    val language = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.takeIf { it == "es" } ?: "en"
+    val name = if (document == "privacy") "privacy" else "terms"
+    val text = remember(name, language) { runCatching { context.assets.open("legal/$name.$language.md").bufferedReader().use { it.readText() } }.getOrDefault("") }
+    LegalScreen(text)
+}
+
+/** A legal document as plain text: headings stand out, tables read as lines, Markdown marks are dropped. */
+@Composable
+fun LegalScreen(markdown: String) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("legal"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        Text(stringResource(R.string.legal_draft), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("legal-draft"))
+        legalBlocks(markdown).forEach { (heading, line) ->
+            if (heading) Text(line, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Spacing.s))
+            else Text(line, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** The lines of a document, each marked as a heading or not; table separators and Markdown marks are dropped. */
+fun legalBlocks(markdown: String): List<Pair<Boolean, String>> = markdown.lines()
+    .filter { it.isNotBlank() && !it.trim().startsWith("|---") }
+    .map { raw ->
+        val line = raw.trim()
+        val heading = line.startsWith("#")
+        val text = if (line.startsWith("|")) line.trim('|').split('|').joinToString(" · ") { it.trim() } else line.trimStart('#', ' ')
+        heading to text.replace("**", "").replace("`", "").trim()
+    }
 
 // ---------------------------------------------------------------- appearance
 
