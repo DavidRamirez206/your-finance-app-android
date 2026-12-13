@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.settings
 
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,17 +120,22 @@ fun AdvancedSettingsScreen(format: NumberFormat, monthStartDay: Int, onFormat: (
         AppCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.set_month_start), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.set_month_start_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val state = rememberLazyListState(initialFirstVisibleItemIndex = (monthStartDay - 3).coerceAtLeast(0))
-            LazyRow(state = state, contentPadding = PaddingValues(vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s), modifier = Modifier.testTag("set-days")) {
-                itemsIndexed((1..31).toList()) { _, day ->
-                    val selected = day == monthStartDay
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape)
-                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { if (!selected) onDay(day) }.testTag("set-day-$day"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("$day", style = MaterialTheme.typography.titleMedium, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+            // 6.2: all 31 days at once, seven per row like a calendar.
+            Column(Modifier.fillMaxWidth().padding(vertical = Spacing.s).testTag("set-days"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                (1..31).chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        week.forEach { day ->
+                            val selected = day == monthStartDay
+                            Box(
+                                Modifier.weight(1f).aspectRatio(1f).clip(CircleShape)
+                                    .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable { if (!selected) onDay(day) }.testTag("set-day-$day"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("$day", style = MaterialTheme.typography.titleSmall, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                        repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

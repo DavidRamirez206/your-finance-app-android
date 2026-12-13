@@ -1297,4 +1297,15 @@
     <string name="set_variant_dark_only">Las variantes y el color del texto se eligen en modo oscuro</string>
     <string name="set_sounds">Sonidos</string>
     <string name="set_sounds_hint">Sonidos al tocar, guardar, cumplir una meta o subir tu racha</string>
+    <string name="set_photo">Foto de perfil</string>
+    <string name="set_photo_hint">Eliges qué se ve en el círculo antes de guardar. Requiere conexión</string>
+    <string name="set_photo_camera">Tomar foto</string>
+    <string name="set_photo_gallery">Galería</string>
+    <string name="set_photo_file">Archivo</string>
+    <string name="set_photo_remove">Quitar foto</string>
+    <string name="set_photo_remove_confirm">¿Quitar tu foto?</string>
+    <string name="set_photo_remove_body">Se mostrará tu ícono de perfil en su lugar</string>
+    <string name="set_photo_no_camera">No hay una aplicación de cámara disponible en este celular</string>
+    <string name="set_photo_place">Ubica tu foto</string>
+    <string name="set_photo_place_hint">Arrastra la foto para que el círculo muestre lo que quieres</string>
 </resources>

@@ -1,5 +1,11 @@
 package com.yourfinanceapp.app.ui.settings
 
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.background
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.border
 import android.app.Activity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +89,8 @@ class ProfileViewModel @Inject constructor(
     private val signOut: SignOut,
     private val deletion: AccountDeletion,
     private val identity: FirebaseIdentity,
+    /** To read the user's own photo (DEC-134). */
+    val api: com.yourfinanceapp.app.core.net.ApiClient,
 ) : ViewModel() {
     val profile: StateFlow<ProfileEntity?> = editor.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val preferences = settings.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -92,6 +100,30 @@ class ProfileViewModel @Inject constructor(
 
     fun names(first: String, last: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
         val r = editor.changeNames(first, last); done(ActionMessages.of(Action.PROFILE_SAVED, r), r is RuleResult.Rejected)
+    }
+
+    /** FR-AUT-014: a photo picked or taken, read and checked; the user then places it in the circle (DEC-100). */
+    fun preparePhoto(resolver: android.content.ContentResolver, uri: android.net.Uri, ready: (PreparedPhoto) -> Unit, refused: (Int) -> Unit) = viewModelScope.launch {
+        val size = runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
+        val encoder = com.yourfinanceapp.app.auth.BitmapPhotoEncoder(resolver, uri)
+        val source = encoder.inspect(size)
+        val checked = source?.let { editor.checkPhoto(it) }
+        val preview = if (checked is RuleResult.Ok) encoder.preview() else null
+        if (source == null || preview == null || checked !is RuleResult.Ok) {
+            val violation = (checked as? RuleResult.Rejected)?.violation
+            refused(ActionMessages.of(Action.PHOTO_SET, OnlineChange.Rejected(violation?.ruleId ?: "BR-AUT-011", violation?.detail ?: "format")))
+        } else ready(PreparedPhoto(source, encoder, preview.asImageBitmap()))
+    }
+
+    /** [left] and [top], in pixels of the whole image, are where the user left the circle. */
+    fun uploadPhoto(photo: PreparedPhoto, left: Int, top: Int, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        val change = editor.setPhoto(photo.source, left, top, photo.encoder)
+        done(ActionMessages.of(Action.PHOTO_SET, change), change !is OnlineChange.Done)
+    }
+
+    fun removePhoto(done: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        val change = editor.removePhoto()
+        done(ActionMessages.of(Action.PHOTO_REMOVED, change), change !is OnlineChange.Done)
     }
 
     fun icon(key: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
@@ -133,6 +165,12 @@ data class ProfileActions(
     val onEmail: (String) -> Unit = {},
     val onIcon: (String) -> Unit = {},
     val onLanguage: (String) -> Unit = {},
+    /** FR-AUT-014: camera, gallery or file; the photo replaces the icon. */
+    val onCamera: () -> Unit = {},
+    val onGallery: () -> Unit = {},
+    val onFile: () -> Unit = {},
+    val onRemovePhoto: () -> Unit = {},
+    val api: com.yourfinanceapp.app.core.net.ApiClient? = null,
 )
 
 /** UI-SET-001, "General": name, last name, username, email, profile icon and language (FR-AUT-008 to FR-AUT-011). */
@@ -147,11 +185,25 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
     var asking by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("profile"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(profile.profileIcon, null, Modifier.size(72.dp).clip(CircleShape).clickable { choosingIcon = true }.testTag("profile-icon"), size = 72.dp)
+            com.yourfinanceapp.app.ui.components.ProfilePhoto(actions.api, profile.userId, profile.photoVersion, 72.dp, Modifier.testTag("profile-photo")) {
+                AppIcon(profile.profileIcon, null, Modifier.size(72.dp).clip(CircleShape).clickable { choosingIcon = true }.testTag("profile-icon"), size = 72.dp)
+            }
             Spacer(Modifier.width(Spacing.m))
             Column {
                 Text("${profile.firstName} ${profile.lastName}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("@${profile.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        // 6.1: the photo from the camera, the gallery or a file; without one, the chosen icon shows.
+        AppCard(Modifier.fillMaxWidth().testTag("profile-photo-card")) {
+            Text(stringResource(R.string.set_photo), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.set_photo_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SecondaryButton(stringResource(R.string.set_photo_camera), actions.onCamera, Modifier.testTag("photo-camera"), icon = "act_camera")
+                SecondaryButton(stringResource(R.string.set_photo_gallery), actions.onGallery, Modifier.testTag("photo-gallery"), icon = "act_gallery")
+                SecondaryButton(stringResource(R.string.set_photo_file), actions.onFile, Modifier.testTag("photo-file"), icon = "act_note")
+                SecondaryButton(stringResource(R.string.set_choose_avatar), { choosingIcon = true }, Modifier.testTag("photo-avatar"), icon = "act_icon_choice")
+                if (profile.photoVersion != null) SecondaryButton(stringResource(R.string.set_photo_remove), actions.onRemovePhoto, Modifier.testTag("photo-remove"), icon = "act_delete")
             }
         }
         AppCard(Modifier.fillMaxWidth()) {
@@ -188,11 +240,12 @@ private fun AvatarSheet(selected: String, onPick: (String) -> Unit, onDismiss: (
         keep {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("avatars"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_choose_avatar), style = MaterialTheme.typography.titleLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                // 6.1: the avatars centered, the chosen one ringed.
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     IconCatalog.otherGroups.getValue("profile").forEach { key ->
                         val chosen = key == selected
                         AppIcon(key, null, Modifier.size(56.dp).clip(CircleShape)
-                            .then(if (chosen) Modifier.padding(2.dp) else Modifier).clickable { onPick(key) }.testTag("avatar-$key"), size = 56.dp)
+                            .then(if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(4.dp) else Modifier).clickable { onPick(key) }.testTag("avatar-$key"), size = 56.dp)
                     }
                 }
                 Spacer(Modifier.size(Spacing.l))
@@ -252,6 +305,10 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
     val prefs by model.preferences.collectAsState()
     val notice = LocalNotice.current
     var emailAsked by remember { mutableStateOf<String?>(null) }
+    var photoAsked by remember { mutableStateOf<PhotoFrom?>(null) }
+    var removing by remember { mutableStateOf(false) }
+    var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var placing by remember { mutableStateOf<PreparedPhoto?>(null) }
     val p = profile ?: return
     fun online(action: Action, change: OnlineChange) = notice.show(ActionMessages.of(action, change), change !is OnlineChange.Done)
     ProfileScreen(p, prefs?.language ?: "en", ProfileActions(
@@ -260,7 +317,40 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
         onEmail = { e -> model.email(e, false) { c -> if (c is OnlineChange.ConfirmFirst) emailAsked = e else online(Action.EMAIL_CHANGE_REQUESTED, c) } },
         onIcon = { i -> model.icon(i, notice::show) },
         onLanguage = { model.language(it, notice::show) },
+        onCamera = { photoAsked = PhotoFrom.CAMERA },
+        onGallery = { photoAsked = PhotoFrom.GALLERY },
+        onFile = { photoAsked = PhotoFrom.FILE },
+        onRemovePhoto = { removing = true },
+        api = model.api,
     ))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val use: (android.net.Uri?) -> Unit = { uri -> if (uri != null) model.preparePhoto(context.contentResolver, uri, ready = { placing = it }, refused = { notice.show(it, true) }) }
+    val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok -> if (ok) use(cameraUri) }
+    val gallery = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(), use)
+    val file = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent(), use)
+    androidx.compose.runtime.LaunchedEffect(photoAsked) {
+        when (photoAsked) {
+            PhotoFrom.CAMERA -> {
+                // The camera writes into the app's shared cache folder, lent to it for this one picture.
+                val dir = java.io.File(context.cacheDir, "shared").apply { mkdirs() }
+                val target = java.io.File(dir, "camera.jpg")
+                val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", target)
+                cameraUri = uri
+                runCatching { camera.launch(uri) }.onFailure { notice.show(R.string.set_photo_no_camera, true) }
+            }
+            PhotoFrom.GALLERY -> gallery.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            PhotoFrom.FILE -> file.launch("image/*")
+            null -> Unit
+        }
+        photoAsked = null
+    }
+    placing?.let { photo ->
+        PhotoPlacer(photo, onConfirm = { left, top -> placing = null; model.uploadPhoto(photo, left, top, notice::show) }, onDismiss = { placing = null })
+    }
+    if (removing) {
+        ConfirmDialog(stringResource(R.string.set_photo_remove_confirm), stringResource(R.string.set_photo_remove_body), stringResource(R.string.set_photo_remove), stringResource(R.string.action_cancel),
+            onConfirm = { removing = false; model.removePhoto(notice::show) }, onDismiss = { removing = false }, destructive = true)
+    }
     emailAsked?.let { e ->
         ConfirmDialog(stringResource(R.string.set_change_email_confirm), stringResource(R.string.auth_email_change_signs_out), stringResource(R.string.set_change_email), stringResource(R.string.action_cancel),
             onConfirm = { emailAsked = null; model.email(e, true) { c -> online(Action.EMAIL_CHANGE_REQUESTED, c) } }, onDismiss = { emailAsked = null })
@@ -328,3 +418,74 @@ private fun SigningOutDialog() {
         }
     }
 }
+
+private enum class PhotoFrom { CAMERA, GALLERY, FILE }
+
+/** A photo read and checked, waiting for the user to place it (DEC-100). */
+class PreparedPhoto(
+    val source: com.yourfinanceapp.app.auth.PhotoSource,
+    val encoder: com.yourfinanceapp.app.auth.BitmapPhotoEncoder,
+    val preview: androidx.compose.ui.graphics.ImageBitmap,
+)
+
+/**
+ * DEC-100: the photo under a circle with a guide grid; dragging moves it so the user decides what shows. The
+ * circle covers the shorter side of the image, so the photo moves along the longer one.
+ */
+@Composable
+private fun PhotoPlacer(photo: PreparedPhoto, onConfirm: (Int, Int) -> Unit, onDismiss: () -> Unit) {
+    val image = photo.preview
+    val w = image.width.toFloat(); val h = image.height.toFloat()
+    val side = minOf(w, h)
+    // Where the square starts, in preview pixels; it begins in the middle.
+    var left by remember { mutableStateOf((w - side) / 2f) }
+    var top by remember { mutableStateOf((h - side) / 2f) }
+    val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
+    androidx.compose.ui.window.Dialog(onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        keep {
+            Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(Spacing.l).testTag("photo-placer"), verticalArrangement = Arrangement.spacedBy(Spacing.l), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.set_photo_place), style = MaterialTheme.typography.titleMedium, color = androidx.compose.ui.graphics.Color.White)
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    val box = minOf(maxWidth, maxHeight)
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val boxPx = with(density) { box.toPx() }
+                    // The square of the image fills the box; one preview pixel is this many screen pixels.
+                    val scale = boxPx / side
+                    androidx.compose.foundation.Canvas(
+                        Modifier.size(box).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).pointerInput(Unit) {
+                            detectDragGestures { change, amount ->
+                                change.consume()
+                                left = (left - amount.x / scale).coerceIn(0f, w - side)
+                                top = (top - amount.y / scale).coerceIn(0f, h - side)
+                            }
+                        }.testTag("photo-drag"),
+                    ) {
+                        drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset((-left * scale).toInt(), (-top * scale).toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize((w * scale).toInt(), (h * scale).toInt()))
+                        // Outside the circle is dimmed; inside, a grid of thirds guides the framing.
+                        val circle = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height)) }
+                        clipPath(circle, androidx.compose.ui.graphics.ClipOp.Difference) {
+                            drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                        }
+                        val line = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f)
+                        for (i in 1..2) {
+                            drawLine(line, androidx.compose.ui.geometry.Offset(size.width * i / 3, 0f), androidx.compose.ui.geometry.Offset(size.width * i / 3, size.height), 1.5f)
+                            drawLine(line, androidx.compose.ui.geometry.Offset(0f, size.height * i / 3), androidx.compose.ui.geometry.Offset(size.width, size.height * i / 3), 1.5f)
+                        }
+                        drawCircle(androidx.compose.ui.graphics.Color.White, radius = size.minDimension / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+                    }
+                }
+                Text(stringResource(R.string.set_photo_place_hint), style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    SecondaryButton(stringResource(R.string.action_cancel), onDismiss, Modifier.weight(1f).testTag("photo-place-cancel"))
+                    PrimaryButton(stringResource(R.string.action_save), {
+                        // Back to pixels of the whole image, as shown after its orientation.
+                        val factor = photo.source.width.toFloat() / w
+                        onConfirm((left * factor).toInt(), (top * factor).toInt())
+                    }, Modifier.weight(1f).testTag("photo-place-save"), icon = "act_save")
+                }
+            }
+        }
+    }
+}
+

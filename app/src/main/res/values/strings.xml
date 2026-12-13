@@ -1295,4 +1295,15 @@
     <string name="set_variant_dark_only">The variants and the text color are chosen in dark mode</string>
     <string name="set_sounds">Sounds</string>
     <string name="set_sounds_hint">Sounds when touching, saving, reaching a goal or raising your streak</string>
+    <string name="set_photo">Profile photo</string>
+    <string name="set_photo_hint">Choose what shows in the circle before saving. A connection is required</string>
+    <string name="set_photo_camera">Take photo</string>
+    <string name="set_photo_gallery">Gallery</string>
+    <string name="set_photo_file">File</string>
+    <string name="set_photo_remove">Remove photo</string>
+    <string name="set_photo_remove_confirm">Remove your photo?</string>
+    <string name="set_photo_remove_body">Your profile icon will show instead</string>
+    <string name="set_photo_no_camera">No camera app is available on this phone</string>
+    <string name="set_photo_place">Place your photo</string>
+    <string name="set_photo_place_hint">Drag the photo so the circle shows what you want</string>
 </resources>
