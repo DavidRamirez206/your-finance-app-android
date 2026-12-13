@@ -95,6 +95,8 @@ class MainActivity : FragmentActivity() {
         }
         // A debt closed or a goal reached sounds as a celebration (ADR-0034).
         lifecycleScope.launch { com.yourfinanceapp.app.ui.feedback.Milestones(db, goals).watch().collect { feedback.play(it) } }
+        // BR-CAT-007: default category names in the stored language from the first screen on.
+        lifecycleScope.launch { settings.followLanguage() }
     }
 
     override fun onStart() {

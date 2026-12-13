@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.settings
 
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.launch
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.yourfinanceapp.app.categories.domain.ResourceCategoryNames
@@ -142,6 +144,18 @@ class SettingsTest : DatabaseTest() {
         SettingsUseCases(db, Outbox(db.outbox()), clock, restarted, names).restore()
         assertEquals("es", restarted.current)
         assertTrue(outbox().any { it.type == "UpdatePreferences" && "\"language\":\"es\"" in it.payload })
+    }
+
+    @Test
+    fun `BR-CAT-007 the app follows the stored language from the start, not only after a sync`() = runBlocking {
+        settings.refreshNames()
+        // The language was chosen on another phone and downloaded; this run of the app still starts in English.
+        download(profileRow("language" to "es"))
+        assertEquals("en", language.current)
+        val follow = launch(kotlinx.coroutines.Dispatchers.IO) { settings.followLanguage() }
+        withTimeout(5_000) { while (language.current != "es") kotlinx.coroutines.delay(20) }
+        withTimeout(5_000) { while (db.ledger().category(groceries)!!.nameKey != TextKey.of("Comestibles")) kotlinx.coroutines.delay(20) }
+        follow.cancel()
     }
 
     @Test

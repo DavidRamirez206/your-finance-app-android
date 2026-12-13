@@ -208,7 +208,7 @@ class PlannedPaymentUseCases(
                 Search.matches(
                     query,
                     listOf(
-                        payment.name, payment.description, category?.name ?: category?.nameKey, db.ledger().account(payment.accountId)?.name,
+                        payment.name, payment.description, category?.nameKey ?: category?.name, db.ledger().account(payment.accountId)?.name,
                         counterparty?.let { "${it.firstName} ${it.lastName}" },
                     ),
                 )

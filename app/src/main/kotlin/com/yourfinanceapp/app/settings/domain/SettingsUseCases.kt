@@ -43,6 +43,19 @@ class SettingsUseCases(
     suspend fun current(): PreferencesEntity = guardedSuspend("settings.current", PreferencesEntity()) { db.preferences().get() ?: PreferencesEntity()
     }
 
+    /**
+     * BR-CAT-007: the names the app writes (default categories, automatic names) follow the stored language
+     * from the moment the app opens and whenever it changes on another device; each change renames them.
+     */
+    suspend fun followLanguage() = observe().map { it.language }.distinctUntilChanged().collect { code ->
+        guardedSuspend("settings.followLanguage", Unit) {
+            if (code in AppLanguage.SUPPORTED && code != language.current) {
+                language.current = code
+                refreshNames()
+            }
+        }
+    }
+
     /** After the app starts: texts written by the app use the stored language. */
     suspend fun restore() = guardedSuspend("settings.restore", Unit) {
         language.current = current().language
