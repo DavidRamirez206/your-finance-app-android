@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onAllNodesWithTag
 import org.junit.Assert.assertTrue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -104,7 +106,8 @@ class HomeScreenTest {
 
     private fun tap(tag: String) {
         reach(tag)
-        compose.onNodeWithTag(tag).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
+        // The fixed latest-transactions card and an old movable one may both be on screen: the first one counts.
+        compose.onAllNodesWithTag(tag).onFirst().also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
     }
 
