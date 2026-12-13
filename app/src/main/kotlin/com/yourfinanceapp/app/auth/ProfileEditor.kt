@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.auth
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.guardedSuspend
@@ -257,7 +258,10 @@ class SignOut(
         if (pending != 0 && !confirmed) return SignOutResult.ConfirmLoss(maxOf(pending, 0))
         // Each step on its own, and none may keep the user waiting: telling the server is given a few seconds
         // (without a connection it is skipped; the server forgets the device when its token expires).
-        guardedSuspend("signOut.device", Unit) { kotlinx.coroutines.withTimeoutOrNull(DEVICE_WAIT_MS) { traces.forgetDevice() } }
+        // It runs apart and is awaited a few seconds at most, so even a step that does not answer to
+        // cancellation cannot keep the user waiting; it finishes, or fails, in the background.
+        val telling = background.async { guardedSuspend("signOut.device", Unit) { traces.forgetDevice() } }
+        kotlinx.coroutines.withTimeoutOrNull(DEVICE_WAIT_MS) { telling.await() }
         // The session ends before the data goes: a download still running can no longer bring the profile
         // back once the tables are empty.
         guarded("signOut", Unit) { signOut() }

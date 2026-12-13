@@ -353,6 +353,21 @@ class ProfileEditorTest : DatabaseTest() {
         assertTrue(signedOut)
         assertEquals(null, db.profile().get())
     }
+
+    @Test
+    fun `DEC-159 signing out does not wait for a server call that ignores cancellation`() = kotlinx.coroutines.runBlocking {
+        db.profile().upsert(com.yourfinanceapp.app.core.db.ProfileEntity(userId = "me", username = "ana", firstName = "Ana", lastName = "R", email = "a@x.co", country = "CO", profileIcon = "avatar_fox", photoVersion = null))
+        val traces = object : AccountTraces {
+            override suspend fun forgetCredentials() = Unit
+            // A blocking call, as a stuck HTTP request is: cancellation does not stop it.
+            override suspend fun forgetDevice() { Thread.sleep(15_000) }
+            override fun clearLocal() = Unit
+        }
+        val started = System.currentTimeMillis()
+        assertEquals(SignOutResult.SignedOut, SignOut(db, traces) {}.request(confirmed = true))
+        assertTrue(System.currentTimeMillis() - started < SignOut.DEVICE_WAIT_MS + 2_000)
+        assertEquals(null, db.profile().get())
+    }
 }
 
 /** The app's texts in Spanish. */

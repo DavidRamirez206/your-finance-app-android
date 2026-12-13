@@ -103,7 +103,10 @@ class ApiClient(
         return withContext(Dispatchers.IO) {
             try {
                 val sentAt = Instant.now()
-                client.newCall(request).execute().use { response ->
+                // Cancelling the coroutine cancels the call too: a slow server never holds the caller past its limit.
+                val call = client.newCall(request)
+                val cancel = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { if (it != null) call.cancel() }
+                try { call.execute() } finally { cancel?.dispose() }.use { response ->
                     response.header(SERVER_TIME)?.let { header ->
                         runCatching { Instant.parse(header) }.getOrNull()?.let { clock.measured(it, sentAt) }
                     }
