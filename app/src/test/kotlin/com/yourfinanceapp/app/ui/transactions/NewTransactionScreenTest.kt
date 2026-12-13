@@ -97,11 +97,13 @@ class NewTransactionScreenTest {
         tap("tags-t1")
         tap("details-tab")
         compose.onNodeWithTag("chosen-tag-t1").assertExists()
-        tap("method-${PaymentMethod.DEBIT_CARD.code}")
+        // DEC-178: without an account that sets it, cash and bank transfer are offered.
+        compose.onNodeWithTag("method-${PaymentMethod.DEBIT_CARD.code}").assertDoesNotExist()
+        tap("method-${PaymentMethod.CASH.code}")
         compose.onNodeWithTag("warranty-months").performTextInput("12a")
         assertEquals("Lunch with Ana", form.note)
         assertEquals(listOf("t1"), form.tagIds.toList())
-        assertEquals(PaymentMethod.DEBIT_CARD, form.method)
+        assertEquals(PaymentMethod.CASH, form.method)
         assertEquals("12", form.warrantyMonths)
     }
 

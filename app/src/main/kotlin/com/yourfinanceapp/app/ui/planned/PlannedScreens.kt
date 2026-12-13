@@ -304,9 +304,17 @@ fun EditPlannedScreen(
         AppCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.trx_method), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                PaymentMethod.entries.filter { it.allowedFor(form.type) }.forEach { m ->
-                    AppChip(stringResource(methodLabel(m)), form.method == m, { form.method = if (form.method == m) null else m }, Modifier.testTag("pln-method-${m.code}"))
+                // DEC-178: the account sets the method, or offers cash and bank transfer.
+                val accountType = options.accounts.firstOrNull { it.id == form.accountId }?.type
+                val methods = com.yourfinanceapp.rules.ledger.Transactions.paymentMethods(form.type, accountType)
+                val forced = com.yourfinanceapp.rules.ledger.Transactions.forcedMethod(form.type, accountType)
+                LaunchedEffect(form.type, accountType) { if (forced != null) form.method = forced else if (form.method !in methods) form.method = null }
+                methods.forEach { m ->
+                    AppChip(stringResource(methodLabel(m)), form.method == m, { if (forced == null) form.method = if (form.method == m) null else m }, Modifier.testTag("pln-method-${m.code}"))
                 }
+            }
+            if (com.yourfinanceapp.rules.ledger.Transactions.forcedMethod(form.type, options.accounts.firstOrNull { it.id == form.accountId }?.type) != null) {
+                Text(stringResource(R.string.trx_method_by_account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.names[form.personId], "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
             Pick(R.string.trx_tags, options.tags.filter { it.id in form.tagIds }.joinToString { it.name }.ifEmpty { null }, "act_tag", "pln-tags") { choosing = PlanChoosing.TAGS }

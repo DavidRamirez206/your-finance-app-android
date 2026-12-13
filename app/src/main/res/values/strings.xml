@@ -1257,4 +1257,5 @@
     <string name="sta_savings_rate">Savings rate</string>
     <string name="sta_top_day">Highest spending day: %1$s</string>
     <string name="sta_vs_previous">Net change from the previous period</string>
+    <string name="trx_method_by_account">Set by the account type</string>
 </resources>

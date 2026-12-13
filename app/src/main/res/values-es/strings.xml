@@ -1259,4 +1259,5 @@
     <string name="sta_savings_rate">Tasa de ahorro</string>
     <string name="sta_top_day">Día de mayor gasto: %1$s</string>
     <string name="sta_vs_previous">Variación del neto frente al periodo anterior</string>
+    <string name="trx_method_by_account">Definido por el tipo de cuenta</string>
 </resources>

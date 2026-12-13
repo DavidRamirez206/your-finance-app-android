@@ -357,10 +357,16 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
                         options.names[form.personId], "nav_profile", "choose-person", onClick = onPerson)
                 }
                 Label(R.string.trx_method)
-                FlowChips(PaymentMethod.entries.filter { it.allowedFor(form.type) }.map { it.code to stringResource(methodLabel(it)) }, setOfNotNull(form.method?.code), tag = "method") { code ->
+                // DEC-178: the account sets the method, or offers cash and bank transfer.
+                val accountType = form.account(options)?.type
+                val methods = com.yourfinanceapp.rules.ledger.Transactions.paymentMethods(form.type, accountType)
+                val forced = com.yourfinanceapp.rules.ledger.Transactions.forcedMethod(form.type, accountType)
+                LaunchedEffect(form.type, accountType) { if (forced != null) form.method = forced else if (form.method !in methods) form.method = null }
+                FlowChips(methods.map { it.code to stringResource(methodLabel(it)) }, setOfNotNull(form.method?.code), tag = "method") { code ->
                     val chosen = PaymentMethod.entries.first { it.code == code }
-                    form.method = if (form.method == chosen) null else chosen
+                    if (forced == null) form.method = if (form.method == chosen) null else chosen
                 }
+                if (forced != null) Text(stringResource(R.string.trx_method_by_account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("method-by-account"))
                 if (form.type == TransactionType.EXPENSE) {
                     AppTextField(form.warrantyMonths, { v -> form.warrantyMonths = v.filter(Char::isDigit).take(3) }, stringResource(R.string.trx_warranty_months),
                         Modifier.fillMaxWidth().testTag("warranty-months"), icon = "nav_warranties", keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..120, required = false))
