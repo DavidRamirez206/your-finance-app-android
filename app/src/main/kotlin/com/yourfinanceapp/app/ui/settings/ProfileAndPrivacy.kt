@@ -133,10 +133,9 @@ data class ProfileActions(
     val onEmail: (String) -> Unit = {},
     val onIcon: (String) -> Unit = {},
     val onLanguage: (String) -> Unit = {},
-    val onSignOut: () -> Unit = {},
 )
 
-/** UI-SET-001, "General": name, last name, username, email, profile icon, language and log out (FR-AUT-008 to FR-AUT-011). */
+/** UI-SET-001, "General": name, last name, username, email, profile icon and language (FR-AUT-008 to FR-AUT-011). */
 @Composable
 fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActions) {
     var first by rememberSaveable(profile.firstName) { mutableStateOf(profile.firstName) }
@@ -172,7 +171,6 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
                 Languages.all(language).forEach { l -> AppChip(l.native, l.code == language, { if (l.code != language) actions.onLanguage(l.code) }, Modifier.testTag("profile-language-${l.code}")) }
             }
         }
-        PrimaryButton(stringResource(R.string.set_sign_out), actions.onSignOut, Modifier.fillMaxWidth().testTag("profile-sign-out"), icon = "act_logout")
         Spacer(Modifier.navigationBarsPadding())
     }
     asking?.let { (title, action) ->
@@ -254,8 +252,6 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
     val prefs by model.preferences.collectAsState()
     val notice = LocalNotice.current
     var emailAsked by remember { mutableStateOf<String?>(null) }
-    var signingOut by remember { mutableStateOf(false) }
-    var losing by remember { mutableStateOf(false) }
     val p = profile ?: return
     fun online(action: Action, change: OnlineChange) = notice.show(ActionMessages.of(action, change), change !is OnlineChange.Done)
     ProfileScreen(p, prefs?.language ?: "en", ProfileActions(
@@ -264,19 +260,11 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
         onEmail = { e -> model.email(e, false) { c -> if (c is OnlineChange.ConfirmFirst) emailAsked = e else online(Action.EMAIL_CHANGE_REQUESTED, c) } },
         onIcon = { i -> model.icon(i, notice::show) },
         onLanguage = { model.language(it, notice::show) },
-        onSignOut = { signingOut = true },
     ))
     emailAsked?.let { e ->
         ConfirmDialog(stringResource(R.string.set_change_email_confirm), stringResource(R.string.auth_email_change_signs_out), stringResource(R.string.set_change_email), stringResource(R.string.action_cancel),
             onConfirm = { emailAsked = null; model.email(e, true) { c -> online(Action.EMAIL_CHANGE_REQUESTED, c) } }, onDismiss = { emailAsked = null })
     }
-    if (signingOut) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.set_sign_out_body), stringResource(R.string.set_sign_out), stringResource(R.string.action_cancel),
-        onConfirm = { signingOut = false; model.signOut(false) { r -> if (r is SignOutResult.ConfirmLoss) losing = true else notice.show(ActionMessages.of(r), false) } }, onDismiss = { signingOut = false })
-    // BR-XCT-005: with changes still to upload, the user can look at them before losing them.
-    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
-    if (losing) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.msg_aut_sign_out_loses), stringResource(R.string.set_sign_out), stringResource(R.string.pending_title),
-        onConfirm = { losing = false; model.signOut(true) { r -> notice.show(ActionMessages.of(r), false) } },
-        onDismiss = { losing = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.PendingChanges) }, destructive = true)
 }
 
 @Composable
@@ -300,4 +288,43 @@ fun PrivacyRoute(model: ProfileViewModel = viewModel()) {
             }, onDismiss = { confirming = null }, destructive = true)
     }
     asking?.let { scope -> PasswordSheet(onConfirm = { pw -> asking = null; model.delete(scope, pw, null) { finish(scope, it) } }, onDismiss = { asking = null }) }
+}
+
+// ---------------------------------------------------------------- sign out
+
+/** Sign-out with its confirmations; BR-XCT-005: with changes still to upload, the user can look at them first. */
+@Composable
+fun SignOutAction(model: ProfileViewModel = viewModel()) {
+    val notice = LocalNotice.current
+    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
+    var signingOut by remember { mutableStateOf(false) }
+    var losing by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    PrimaryButton(stringResource(R.string.set_sign_out), { signingOut = true }, Modifier.fillMaxWidth().testTag("profile-sign-out"), icon = "act_logout")
+    if (signingOut) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.set_sign_out_body), stringResource(R.string.set_sign_out), stringResource(R.string.action_cancel),
+        onConfirm = {
+            signingOut = false; leaving = true
+            model.signOut(false) { r -> leaving = false; if (r is SignOutResult.ConfirmLoss) losing = true else notice.show(ActionMessages.of(r), false) }
+        }, onDismiss = { signingOut = false })
+    if (losing) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.msg_aut_sign_out_loses), stringResource(R.string.set_sign_out), stringResource(R.string.pending_title),
+        onConfirm = { losing = false; leaving = true; model.signOut(true) { r -> leaving = false; notice.show(ActionMessages.of(r), false) } },
+        onDismiss = { losing = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.PendingChanges) }, destructive = true)
+    if (leaving) SigningOutDialog()
+}
+
+/** Shown while the sign-out runs; it cannot be dismissed, so nothing else is touched meanwhile. */
+@Composable
+private fun SigningOutDialog() {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+    ) {
+        androidx.compose.material3.Surface(shape = MaterialTheme.shapes.large, tonalElevation = 6.dp, modifier = Modifier.testTag("signing-out")) {
+            Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                Spacer(Modifier.width(Spacing.m))
+                Text(stringResource(R.string.set_signing_out), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
 }

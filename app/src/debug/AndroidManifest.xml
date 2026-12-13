@@ -8,7 +8,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="${devToolsCategory}" />
             </intent-filter>
         </activity>
         <!-- Phase 6: every component in the four combinations of theme and mode, for review (DEC-160). -->
@@ -19,7 +19,7 @@
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="${devToolsCategory}" />
             </intent-filter>
         </activity>
         <!-- Phase 6: the app's frame with sample data and a sample lock (PIN 2468), for review. -->
@@ -30,7 +30,7 @@
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="${devToolsCategory}" />
             </intent-filter>
         </activity>
     </application>

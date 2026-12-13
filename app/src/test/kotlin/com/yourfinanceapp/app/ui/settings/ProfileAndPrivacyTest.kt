@@ -42,7 +42,7 @@ class ProfileAndPrivacyTest {
 
     private val actions = ProfileActions(
         onNames = { f, l -> calls += "names:$f $l" }, onUsername = { calls += "user:$it" }, onEmail = { calls += "email:$it" },
-        onIcon = { calls += "icon:$it" }, onLanguage = { calls += "lang:$it" }, onSignOut = { calls += "out" },
+        onIcon = { calls += "icon:$it" }, onLanguage = { calls += "lang:$it" },
     )
 
     @Test
@@ -64,7 +64,7 @@ class ProfileAndPrivacyTest {
     }
 
     @Test
-    fun `FR-AUT-010 FR-AUT-011 AC-XCT-002-03 the icon is confirmed, the language applies at once, and log out`() {
+    fun `FR-AUT-010 FR-AUT-011 AC-XCT-002-03 the icon is confirmed and the language applies at once`() {
         content { ProfileScreen(profile, "en", actions) }
         tap("profile-icon")
         tap("avatar-avatar_owl")
@@ -72,8 +72,7 @@ class ProfileAndPrivacyTest {
         // AC-XCT-002-03: the language applies at once.
         tap("profile-language-es")
         tap("profile-language-en")
-        tap("profile-sign-out")
-        assertEquals(listOf("icon:avatar_owl", "lang:es", "out"), calls)
+        assertEquals(listOf("icon:avatar_owl", "lang:es"), calls)
     }
 
     @Test

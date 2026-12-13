@@ -68,6 +68,8 @@ android {
         // Whether the build may use the developer's local backend: plain HTTP to localhost (adb reverse), the
         // tunnel header and a backend address chosen at run time. Only debug and preview; never a release.
         buildConfigField("boolean", "LOCAL_BACKEND", "false")
+        // Developer screens (debug manifest) have a launcher icon in debug; preview goes to testers without them.
+        manifestPlaceholders["devToolsCategory"] = "android.intent.category.LAUNCHER"
     }
 
     // ./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified runs the instrumented tests on the R8 build.
@@ -110,6 +112,7 @@ android {
             matchingFallbacks += listOf("debug")
             // Tested on a phone through the cable like the debug build (adb reverse to localhost).
             buildConfigField("boolean", "LOCAL_BACKEND", "true")
+            manifestPlaceholders["devToolsCategory"] = "android.intent.category.DEFAULT"
         }
         // The release build as R8 makes it, signed with the debug key so the smoke test can run on a phone
         // (./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified). Its backend is the debug one.

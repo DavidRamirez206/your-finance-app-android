@@ -1058,6 +1058,7 @@
     <string name="set_sign_out">Cerrar sesión</string>
     <string name="set_sign_out_confirm">¿Cerrar sesión?</string>
     <string name="set_sign_out_body">Tus datos quedan en tu cuenta</string>
+    <string name="set_signing_out">Saliendo…</string>
     <string name="set_choose_avatar">Elige tu ícono</string>
     <string name="set_emails">Correos y mensajes opcionales</string>
     <string name="set_emails_hint">Recordatorios, resúmenes, novedades y promociones. Los correos de cuenta y seguridad siempre llegan</string>

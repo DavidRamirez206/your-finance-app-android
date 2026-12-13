@@ -1059,6 +1059,7 @@
     <string name="set_sign_out">Log out</string>
     <string name="set_sign_out_confirm">Log out?</string>
     <string name="set_sign_out_body">Your data stays in your account</string>
+    <string name="set_signing_out">Logging out…</string>
     <string name="set_choose_avatar">Choose your icon</string>
     <string name="set_emails">Optional emails and messages</string>
     <string name="set_emails_hint">Reminders, summaries, news and promotions. Account and security emails always arrive</string>

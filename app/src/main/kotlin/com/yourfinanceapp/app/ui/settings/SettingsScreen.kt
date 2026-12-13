@@ -47,29 +47,32 @@ val OTHER = listOf(
     SettingsOption("act_info", R.string.set_about, R.string.set_about_hint, Route.About, "settings-about"),
 )
 
+/** The settings list; [footer] goes after it (the route puts the log-out button there). */
 @Composable
-fun SettingsScreen(onOpen: (Route) -> Unit) {
+fun SettingsScreen(onOpen: (Route) -> Unit, footer: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("settings"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         listOf(R.string.set_general to GENERAL, R.string.set_other to OTHER).forEach { (title, options) ->
-        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Spacing.s))
-        options.forEach { o ->
-            AppCard(Modifier.fillMaxWidth().testTag(o.tag), onClick = { onOpen(o.route) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(o.icon, null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(Spacing.m))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(o.title), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(o.description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Spacing.s))
+            options.forEach { o ->
+                AppCard(Modifier.fillMaxWidth().testTag(o.tag), onClick = { onOpen(o.route) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(o.icon, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(Spacing.m))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(o.title), style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(o.description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
         }
-        }
+        Spacer(Modifier.padding(top = Spacing.s))
+        footer()
     }
 }
 
 @Composable
 fun SettingsRoute() {
     val navigator = LocalNavigator.current
-    SettingsScreen(onOpen = navigator::open)
+    SettingsScreen(onOpen = navigator::open) { SignOutAction() }
 }
