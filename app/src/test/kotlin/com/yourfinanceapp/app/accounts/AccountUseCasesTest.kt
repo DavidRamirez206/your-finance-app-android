@@ -118,6 +118,9 @@ class AccountUseCasesTest : DatabaseTest() {
         ok(accounts.disable(empty))
         assertEquals(true, db.ledger().account(empty)!!.disabled)
         assertTrue(db.outbox().all().any { it.type == "DisableAccount" && it.entityId == empty })
+        // DEC-195: while disabled only the name and the description change.
+        assertEquals("BR-ACC-026", rule(accounts.update(input(empty, name = "Old bank").copy(color = "#000000"))))
+        ok(accounts.update(input(empty, name = "Closed bank")))
         ok(accounts.enable(empty))
         assertEquals(false, db.ledger().account(empty)!!.disabled)
         Unit

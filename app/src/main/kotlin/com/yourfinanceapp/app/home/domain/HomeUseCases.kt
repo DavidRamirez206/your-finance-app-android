@@ -104,7 +104,7 @@ class HomeUseCases(
 
     /** The user's own accounts, newest first (BR-HOM-001). */
     private suspend fun ownNewestFirst(): List<AccountEntity> =
-        db.ledger().observeAccountsOnce().filter { it.ownerId == null }.sortedWith(compareByDescending<AccountEntity> { it.createdAt ?: Long.MIN_VALUE }.thenBy { it.nameKey })
+        db.ledger().observeAccountsOnce().filter { it.ownerId == null && !it.disabled }.sortedWith(compareByDescending<AccountEntity> { it.createdAt ?: Long.MIN_VALUE }.thenBy { it.nameKey })
 
     /** FR-HOM-007, BR-HOM-001: 1 to 3 accounts; the newest ones until the user chooses; none without accounts. */
     suspend fun shownAccounts(): List<AccountEntity> {

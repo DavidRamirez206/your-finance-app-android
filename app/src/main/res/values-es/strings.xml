@@ -1279,4 +1279,5 @@
     <string name="acc_enabled_done">Cuenta habilitada</string>
     <string name="acc_disabled_label">Deshabilitada</string>
     <string name="cat_default_fixed">Categoría predeterminada: no se puede editar ni eliminar. Puedes ocultarla o agregarle subcategorías</string>
+    <string name="acc_disabled_edit_hint">La cuenta está deshabilitada: solo se pueden cambiar su nombre y su descripción</string>
 </resources>

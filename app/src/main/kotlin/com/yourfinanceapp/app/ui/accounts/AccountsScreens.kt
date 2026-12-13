@@ -104,7 +104,7 @@ private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -
     val type = AccountType.fromCode(account.type)
     AppCard(modifier.fillMaxWidth().testTag("account-row-${account.id}"), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(Labels.accountIcon(account.type), colorOf(account.color, MaterialTheme.colorScheme.primaryContainer), inkOn(safeHex(account.color)).color)
+            IconBadge(Labels.accountIcon(account.type), colorOf(account.shownColor, MaterialTheme.colorScheme.primaryContainer), inkOn(safeHex(account.color)).color)
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
                 Text(account.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -122,7 +122,7 @@ fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").m
 
 /** UI-ACC-001: name, icon and type; the 30-day balance chart; the 5 newest transactions and "Show more". */
 @Composable
-fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit) {
+fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {}) {
     if (detail == null) return
     val account = detail.account
     val type = AccountType.fromCode(account.type)
@@ -130,8 +130,8 @@ fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransac
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("account-detail"),
         verticalArrangement = Arrangement.spacedBy(Spacing.l),
     ) {
-        val color = colorOf(account.color, MaterialTheme.colorScheme.primaryContainer)
-        val ink = inkOn(safeHex(account.color))
+        val color = colorOf(account.shownColor, MaterialTheme.colorScheme.primaryContainer)
+        val ink = inkOn(safeHex(account.shownColor))
         Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(color).padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(Labels.accountIcon(account.type), null, size = 28.dp, tint = ink.color, accent = ink.color)
@@ -145,8 +145,13 @@ fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransac
             if (account.description.isNotBlank()) Text(account.description, style = MaterialTheme.typography.bodyMedium.merge(ink))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            PrimaryButton(stringResource(R.string.home_new_transaction), onNewTransaction, Modifier.weight(1f).testTag("account-new-transaction"), icon = "act_add")
+            // DEC-195: a disabled account takes no new transactions.
+            PrimaryButton(stringResource(R.string.home_new_transaction), onNewTransaction, Modifier.weight(1f).testTag("account-new-transaction"), icon = "act_add", enabled = !account.disabled)
             if (account.ownerId == null) SecondaryButton(stringResource(R.string.action_edit), onEdit, Modifier.weight(1f).testTag("account-edit"), icon = "act_edit")
+        }
+        if (account.disabled && account.ownerId == null) {
+            Text(stringResource(R.string.acc_enable_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SecondaryButton(stringResource(R.string.acc_enable), onEnable, Modifier.fillMaxWidth().testTag("account-enable"), icon = "act_add")
         }
         AppCard(Modifier.fillMaxWidth().testTag("account-chart")) {
             Text(stringResource(R.string.acc_chart), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -183,10 +188,18 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
     val navigator = LocalNavigator.current
     // A deleted account (here or on another device) leaves its detail.
     LaunchedEffect(gone) { if (gone) navigator.back() }
+    val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
+    var enabling by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     AccountDetailScreen(
         detail,
         onEdit = { navigator.open(Route.EditAccount(accountId)) },
         onNewTransaction = { navigator.open(Route.NewTransaction(accountId)) },
         onShowMore = { navigator.open(Route.AccountHistory(accountId)) },
+        onEnable = { enabling = true },
     )
+    if (enabling) {
+        com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.acc_confirm_enable), stringResource(R.string.acc_confirm_enable_body),
+            stringResource(R.string.acc_enable), stringResource(R.string.action_cancel),
+            onConfirm = { enabling = false; model.enable(accountId) { r -> notice.show(r.text, r.error) } }, onDismiss = { enabling = false })
+    }
 }

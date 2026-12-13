@@ -94,6 +94,13 @@ class AccountUseCases(
             val lockedFieldChanged = input.type.code != current.type || input.currency != current.currency ||
                 input.initialBalanceMinor != current.initialBalanceMinor
             if (locked && lockedFieldChanged) return@withTransaction RuleResult.rejected("BR-ACC-008", "currency, type and initial balance are locked")
+            // DEC-195: while disabled only the name and the description change.
+            val onlyText = input.type.code == current.type && input.currency == current.currency && input.color.equals(current.color, ignoreCase = true) &&
+                input.initialBalanceMinor == current.initialBalanceMinor && input.excludedFromStatistics == current.excludedFromStatistics &&
+                input.minAlertEnabled == current.minAlertEnabled && input.maxAlertEnabled == current.maxAlertEnabled && input.creditLimitMinor == current.creditLimitMinor
+            if (current.disabled && !onlyText) {
+                return@withTransaction RuleResult.rejected("BR-ACC-026", "disabled")
+            }
             // DEC-177: a linked goal locks the type and the initial balance too.
             if (db.ledger().goalLinks(input.id) > 0 && (input.type.code != current.type || input.initialBalanceMinor != current.initialBalanceMinor)) {
                 return@withTransaction RuleResult.rejected("BR-ACC-008", "type and initial balance are locked while a goal is linked")

@@ -44,7 +44,14 @@ data class AccountEntity(
     val ownerId: String? = null,
     /** When the account was created, epoch milliseconds; its chart has no balance before it (FR-ACC-008). */
     val createdAt: Long? = null,
-)
+) {
+    /** DEC-195: a disabled account shows in the gray of an inactive streak and keeps its own color for later. */
+    val shownColor: String get() = if (disabled) DISABLED_GRAY else color
+
+    companion object {
+        const val DISABLED_GRAY = "#8A8A8A"
+    }
+}
 
 @Entity(tableName = "category")
 data class CategoryEntity(

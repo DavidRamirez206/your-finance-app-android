@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.accounts
 
+import androidx.compose.ui.test.performClick
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -158,4 +159,28 @@ class AccountScreensTest {
         assertTrue(form.locked)
         assertFalse(form.hasCreditLimit)
     }
+
+    @Test
+    fun `DEC-195 a disabled account shows gray, takes no new transaction and offers to be enabled`() {
+        var enabled = 0
+        val disabled = list[0].copy(disabled = true)
+        assertEquals(com.yourfinanceapp.app.core.db.AccountEntity.DISABLED_GRAY, disabled.shownColor)
+        assertEquals(list[0].color, disabled.copy(disabled = false).shownColor)
+        content { AccountDetailScreen(AccountDetail(disabled, null, emptyList()), onEdit = {}, onNewTransaction = {}, onShowMore = {}, onEnable = { enabled++ }) }
+        compose.onNodeWithTag("account-new-transaction").assertIsNotEnabled()
+        compose.onNodeWithTag("account-enable").performClick()
+        assertEquals(1, enabled)
+    }
+
+    @Test
+    fun `DEC-195 the form of a disabled account only edits its name and description`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        form.fill(list[0].copy(disabled = true), locked = false)
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
+        compose.onNodeWithTag("acc-name").assertExists()
+        compose.onNodeWithTag("acc-description").assertExists()
+        compose.onNodeWithTag("acc-initial").assertDoesNotExist()
+        compose.onNodeWithTag("acc-excluded").assertDoesNotExist()
+    }
 }
+

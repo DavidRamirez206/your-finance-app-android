@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.accounts
 
+import com.yourfinanceapp.rules.RuleResult
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,6 +41,12 @@ class AccountDetailViewModel @Inject constructor(
     private val _gone = MutableStateFlow(false)
     val gone: StateFlow<Boolean> = _gone.asStateFlow()
     private var watching: String? = null
+
+    /** DEC-177: a disabled account is offered again. */
+    fun enable(accountId: String, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
+        val r = accounts.enable(accountId)
+        onResult(AccountSaved(if (r is RuleResult.Ok) com.yourfinanceapp.app.R.string.acc_enabled_done else com.yourfinanceapp.app.core.UserMessages.refusal((r as RuleResult.Rejected).violation.ruleId, r.violation.detail), r is RuleResult.Rejected, r is RuleResult.Ok))
+    }
 
     fun watch(accountId: String) {
         if (watching == accountId) return

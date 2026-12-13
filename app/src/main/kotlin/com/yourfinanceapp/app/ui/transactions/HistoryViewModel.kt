@@ -72,7 +72,7 @@ class HistoryViewModel @Inject constructor(
             val categories = db.ledger().categories().filter { it.visible }
             val byId = categories.associateBy { it.id }
             _options.value = TransactionOptions(
-                accounts = db.ledger().observeAccountsOnce().map { AccountOption(it.id, it.name, com.yourfinanceapp.rules.ledger.AccountType.fromCode(it.type), it.currency, it.color, it.balanceMinor) },
+                accounts = db.ledger().observeAccountsOnce().map { AccountOption(it.id, it.name, com.yourfinanceapp.rules.ledger.AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor) },
                 categories = categories.filter { it.type == "income" || it.type == "expense" }.mapNotNull { c ->
                     val own = names.nameOf(c) ?: return@mapNotNull null
                     CategoryOption(c.id, c.parentId?.let { p -> byId[p]?.let(names::nameOf)?.let { "$it › $own" } } ?: own, com.yourfinanceapp.rules.ledger.TransactionType.fromCode(c.type), c.icon)

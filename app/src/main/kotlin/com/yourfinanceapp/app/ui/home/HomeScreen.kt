@@ -310,8 +310,8 @@ private fun AccountGrid(accounts: List<AccountEntity>, actions: HomeActions) {
 
 @Composable
 private fun AccountChip(account: AccountEntity, modifier: Modifier, onClick: () -> Unit) {
-    val color = colorOf(account.color, MaterialTheme.colorScheme.primaryContainer)
-    val ink = inkOn(account.color.takeIf { it.startsWith("#") && it.length == 7 } ?: "#888888")
+    val color = colorOf(account.shownColor, MaterialTheme.colorScheme.primaryContainer)
+    val ink = inkOn(account.shownColor.takeIf { it.startsWith("#") && it.length == 7 } ?: "#888888")
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier.heightIn(min = 76.dp).clip(MaterialTheme.shapes.medium).background(color).pressBounce(interaction)
@@ -352,14 +352,15 @@ private fun AccountChooser(state: HomeState, actions: HomeActions, onDismiss: ()
                 val shown = state.accounts.map { it.id }.toSet()
                 state.ownAccounts.forEach { account ->
                     val on = account.id in shown
+                    // DEC-195: a disabled account cannot be chosen for the home.
                     Row(
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                            .clickable { if (on) actions.onDeselectAccount(account.id) else actions.onSelectAccount(account.id) }
+                            .clickable(enabled = !account.disabled) { if (on) actions.onDeselectAccount(account.id) else actions.onSelectAccount(account.id) }
                             .padding(vertical = Spacing.xs).testTag("pick-account-${account.id}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(on, null)
-                        IconBadge(Labels.accountIcon(account.type), colorOf(account.color, MaterialTheme.colorScheme.primaryContainer), inkOn(account.color).color)
+                        Checkbox(on && !account.disabled, null, enabled = !account.disabled)
+                        IconBadge(Labels.accountIcon(account.type), colorOf(account.shownColor, MaterialTheme.colorScheme.primaryContainer), inkOn(account.shownColor).color)
                         Spacer(Modifier.width(Spacing.m))
                         Column(Modifier.weight(1f)) {
                             Text(account.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

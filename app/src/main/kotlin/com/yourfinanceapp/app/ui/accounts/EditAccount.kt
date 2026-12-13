@@ -215,6 +215,9 @@ fun EditAccountScreen(
             AppTextField(form.name, { form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("acc-name"), hint = stringResource(R.string.acc_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
             AppTextField(form.description, { form.description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("acc-description"), text = com.yourfinanceapp.app.ui.components.TextSpec.note(),
                 singleLine = false, hint = stringResource(R.string.acc_description_hint))
+            // DEC-195: while disabled only the name and the description change.
+            if (form.disabled) Hint(R.string.acc_disabled_edit_hint)
+            if (!form.disabled) {
             Text(stringResource(R.string.acc_type), style = MaterialTheme.typography.labelLarge)
             Hint(if (form.locked) R.string.acc_locked_hint else if (form.goalLinked) R.string.acc_goal_locked_hint else R.string.acc_type_hint)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -231,8 +234,9 @@ fun EditAccountScreen(
             AmountField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance), Modifier.fillMaxWidth().testTag("acc-initial"), hint = stringResource(if (form.locked) R.string.acc_locked_hint else if (form.goalLinked) R.string.acc_goal_locked_hint else R.string.acc_initial_hint), enabled = !form.typeLocked)
             Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
             ColorPicker(form.color, { form.color = it }, form.name.ifBlank { stringResource(R.string.acc_name) })
+            }
         }
-        if (form.hasCreditLimit || form.hasRate) {
+        if (!form.disabled && (form.hasCreditLimit || form.hasRate)) {
             Section(R.string.acc_section_credit) {
                 if (form.hasCreditLimit) AmountField(form.creditLimit, { form.creditLimit = it }, stringResource(R.string.acc_credit_limit), Modifier.fillMaxWidth().testTag("acc-limit"))
                 // DEC-173: rates are typed with the user's decimal separator; the "%" stays fixed.
@@ -249,13 +253,13 @@ fun EditAccountScreen(
                 if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
             }
         }
-        Section(R.string.acc_section_notifications) {
+        if (!form.disabled) Section(R.string.acc_section_notifications) {
             SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"), description = stringResource(R.string.acc_min_alert_hint))
             if (form.minAlert) AmountField(form.minThreshold, { form.minThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-min-threshold"))
             SwitchRow(stringResource(R.string.acc_max_alert), form.maxAlert, { form.maxAlert = it }, Modifier.testTag("acc-max-alert"), description = stringResource(R.string.acc_max_alert_hint))
             if (form.maxAlert) AmountField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"))
         }
-        Section(R.string.acc_section_actions) {
+        if (!form.disabled) Section(R.string.acc_section_actions) {
             SwitchRow(stringResource(R.string.acc_excluded), form.excluded, { form.excluded = it }, Modifier.testTag("acc-excluded"), description = stringResource(R.string.acc_excluded_hint))
         }
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("acc-save"), icon = "act_save")

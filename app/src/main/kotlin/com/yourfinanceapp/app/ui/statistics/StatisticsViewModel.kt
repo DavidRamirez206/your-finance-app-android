@@ -131,7 +131,7 @@ class StatCardLoader @Inject constructor(
             CardKind.BALANCE_TREND -> StatContent.Trend(statistics.netWorthTrend(period).map { TrendPoint(it.first, it.second) })
             CardKind.BALANCE_BY_ACCOUNT -> {
                 val accounts = db.ledger().observeAccountsOnce().associateBy { it.id }
-                StatContent.Amounts(statistics.balanceByAccount().map { Named(accounts[it.key]?.name, it.amountMinor, accounts[it.key]?.let { a -> "acc_type_${a.type}" }, accounts[it.key]?.color) })
+                StatContent.Amounts(statistics.balanceByAccount().map { Named(accounts[it.key]?.name, it.amountMinor, accounts[it.key]?.let { a -> "acc_type_${a.type}" }, accounts[it.key]?.shownColor) })
             }
             CardKind.BALANCE_BY_CURRENCY -> StatContent.Currencies(statistics.balanceByCurrency())
             CardKind.PLANNED_BY_CATEGORY -> StatContent.Amounts(byCategory(statistics.plannedByCategory(period)))
