@@ -276,7 +276,7 @@ private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, o
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.l)) {
             Row(Modifier.padding(Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                    com.yourfinanceapp.app.ui.components.ProfilePhoto(state.api, state.userId, state.photoVersion, 40.dp, Modifier.testTag("menu-photo")) {
+                    com.yourfinanceapp.app.ui.components.ProfilePhoto(state.api, state.userId, state.photoVersion, 64.dp, Modifier.testTag("menu-photo")) {
                         AppIcon(state.profileIcon, null, size = 40.dp)
                     }
                 }

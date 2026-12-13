@@ -181,29 +181,22 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
     var username by rememberSaveable(profile.username) { mutableStateOf(profile.username) }
     var email by rememberSaveable(profile.email) { mutableStateOf(profile.email) }
     var choosingIcon by rememberSaveable { mutableStateOf(false) }
+    var viewing by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     // DEC-166: only the language applies at once; names, username and icon ask first (the email asks in its route).
     var asking by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("profile"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            com.yourfinanceapp.app.ui.components.ProfilePhoto(actions.api, profile.userId, profile.photoVersion, 72.dp, Modifier.testTag("profile-photo")) {
-                AppIcon(profile.profileIcon, null, Modifier.size(72.dp).clip(CircleShape).clickable { choosingIcon = true }.testTag("profile-icon"), size = 72.dp)
+            // 6.1: the circle opens the photo large; its pencil offers how to change it.
+            androidx.compose.foundation.layout.Box(Modifier.size(72.dp).clip(CircleShape).clickable { viewing = true }.testTag("profile-avatar")) {
+                com.yourfinanceapp.app.ui.components.ProfilePhoto(actions.api, profile.userId, profile.photoVersion, 72.dp, Modifier.testTag("profile-photo")) {
+                    AppIcon(profile.profileIcon, null, Modifier.size(72.dp).testTag("profile-icon"), size = 72.dp)
+                }
             }
             Spacer(Modifier.width(Spacing.m))
             Column {
                 Text("${profile.firstName} ${profile.lastName}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("@${profile.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        // 6.1: the photo from the camera, the gallery or a file; without one, the chosen icon shows.
-        AppCard(Modifier.fillMaxWidth().testTag("profile-photo-card")) {
-            Text(stringResource(R.string.set_photo), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.set_photo_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                SecondaryButton(stringResource(R.string.set_photo_camera), actions.onCamera, Modifier.testTag("photo-camera"), icon = "act_camera")
-                SecondaryButton(stringResource(R.string.set_photo_gallery), actions.onGallery, Modifier.testTag("photo-gallery"), icon = "act_gallery")
-                SecondaryButton(stringResource(R.string.set_photo_file), actions.onFile, Modifier.testTag("photo-file"), icon = "act_note")
-                SecondaryButton(stringResource(R.string.set_choose_avatar), { choosingIcon = true }, Modifier.testTag("photo-avatar"), icon = "act_icon_choice")
-                if (profile.photoVersion != null) SecondaryButton(stringResource(R.string.set_photo_remove), actions.onRemovePhoto, Modifier.testTag("photo-remove"), icon = "act_delete")
             }
         }
         AppCard(Modifier.fillMaxWidth()) {
@@ -229,6 +222,17 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
         ConfirmDialog(stringResource(title), stringResource(R.string.set_profile_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { asking = null; action() }, onDismiss = { asking = null })
     }
+    if (viewing) PhotoViewer(profile, actions.api, onEdit = { editing = true }, onClose = { viewing = false })
+    if (editing) PhotoOptionsSheet(hasPhoto = profile.photoVersion != null, onDismiss = { editing = false }, onPick = { option ->
+        editing = false; viewing = false
+        when (option) {
+            PhotoOption.CAMERA -> actions.onCamera()
+            PhotoOption.GALLERY -> actions.onGallery()
+            PhotoOption.FILE -> actions.onFile()
+            PhotoOption.ICON -> choosingIcon = true
+            PhotoOption.REMOVE -> actions.onRemovePhoto()
+        }
+    })
     if (choosingIcon) AvatarSheet(profile.profileIcon, onPick = { key -> choosingIcon = false; if (key != profile.profileIcon) asking = R.string.set_icon_confirm to { actions.onIcon(key) } }, onDismiss = { choosingIcon = false })
 }
 
@@ -483,6 +487,58 @@ private fun PhotoPlacer(photo: PreparedPhoto, onConfirm: (Int, Int) -> Unit, onD
                         val factor = photo.source.width.toFloat() / w
                         onConfirm((left * factor).toInt(), (top * factor).toInt())
                     }, Modifier.weight(1f).testTag("photo-place-save"), icon = "act_save")
+                }
+            }
+        }
+    }
+}
+
+private enum class PhotoOption { CAMERA, GALLERY, FILE, ICON, REMOVE }
+
+/** 6.1: the photo (or the icon) large on a dark background, with back and a pencil to change it. */
+@Composable
+private fun PhotoViewer(profile: ProfileEntity, api: com.yourfinanceapp.app.core.net.ApiClient?, onEdit: () -> Unit, onClose: () -> Unit) {
+    val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        keep {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).testTag("photo-viewer")) {
+                Row(Modifier.fillMaxWidth().padding(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.IconButton(onClose, Modifier.testTag("photo-viewer-back")) { AppIcon("act_back", stringResource(R.string.action_back), tint = androidx.compose.ui.graphics.Color.White, accent = androidx.compose.ui.graphics.Color.White) }
+                    Text(stringResource(R.string.set_photo), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = androidx.compose.ui.graphics.Color.White)
+                    androidx.compose.material3.IconButton(onEdit, Modifier.testTag("photo-viewer-edit")) { AppIcon("act_edit", stringResource(R.string.set_photo_edit), tint = androidx.compose.ui.graphics.Color.White, accent = androidx.compose.ui.graphics.Color.White) }
+                }
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(Spacing.l), contentAlignment = Alignment.Center) {
+                    val side = minOf(maxWidth, maxHeight)
+                    com.yourfinanceapp.app.ui.components.ProfilePhoto(api, profile.userId, profile.photoVersion, side) {
+                        AppIcon(profile.profileIcon, null, Modifier.size(side * 0.7f), size = side * 0.7f)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 6.1: how to change the photo; removing it is offered only when there is one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PhotoOptionsSheet(hasPhoto: Boolean, onDismiss: () -> Unit, onPick: (PhotoOption) -> Unit) {
+    val keep = keepLanguage()
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        keep {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().padding(bottom = Spacing.l).testTag("photo-options"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(stringResource(R.string.set_photo_edit), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = Spacing.s))
+                listOfNotNull(
+                    Triple(PhotoOption.CAMERA, R.string.set_photo_camera, "act_camera"),
+                    Triple(PhotoOption.GALLERY, R.string.set_photo_gallery, "act_gallery"),
+                    Triple(PhotoOption.FILE, R.string.set_photo_file, "act_note"),
+                    Triple(PhotoOption.ICON, R.string.set_choose_avatar, "act_icon_choice"),
+                    Triple(PhotoOption.REMOVE, R.string.set_photo_remove, "act_delete").takeIf { hasPhoto },
+                ).forEach { (option, label, icon) ->
+                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onPick(option) }.padding(Spacing.m).testTag("photo-option-${option.name.lowercase()}"), verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(icon, null, size = 24.dp)
+                        Spacer(Modifier.width(Spacing.m))
+                        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = if (option == PhotoOption.REMOVE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    }
                 }
             }
         }

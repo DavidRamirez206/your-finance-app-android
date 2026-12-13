@@ -66,7 +66,10 @@ class ProfileAndPrivacyTest {
     @Test
     fun `FR-AUT-010 FR-AUT-011 AC-XCT-002-03 the icon is confirmed and the language applies at once`() {
         content { ProfileScreen(profile, "en", actions) }
-        tap("profile-icon")
+        // 6.1: the circle opens the photo, its pencil the options, one of them the icons.
+        tap("profile-avatar")
+        tap("photo-viewer-edit")
+        tap("photo-option-icon")
         tap("avatar-avatar_owl")
         tap("confirm-yes")
         // AC-XCT-002-03: the language applies at once.

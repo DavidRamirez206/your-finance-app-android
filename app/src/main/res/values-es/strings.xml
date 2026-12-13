@@ -1308,4 +1308,5 @@
     <string name="set_photo_no_camera">No hay una aplicación de cámara disponible en este celular</string>
     <string name="set_photo_place">Ubica tu foto</string>
     <string name="set_photo_place_hint">Arrastra la foto para que el círculo muestre lo que quieres</string>
+    <string name="set_photo_edit">Cambiar foto de perfil</string>
 </resources>
