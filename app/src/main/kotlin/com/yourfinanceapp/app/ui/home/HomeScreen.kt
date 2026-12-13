@@ -236,6 +236,13 @@ private fun Summary(state: HomeState, actions: HomeActions) {
                     dragOffset += step.second
                 }
             }
+            // While held, the card stays composed even when its place scrolls out of view: otherwise the list
+            // would drop it, cancel the drag and the card would fall back to where it was.
+            val pinnable = androidx.compose.ui.layout.LocalPinnableContainer.current
+            androidx.compose.runtime.DisposableEffect(moving) {
+                val handle = if (moving) pinnable?.pin() else null
+                onDispose { handle?.release() }
+            }
             val look = if (moving) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset; scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 24f } else Modifier.animateItem()
             MovableCard(card, index, shown.size, actions, look.then(drag))
         }
