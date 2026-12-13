@@ -46,7 +46,7 @@ class HistoryScreenTest {
     private val move = TransactionRow("t2", "transfer", null, null, "Wallet", "Bank", 200_00, "COP", null, 0, "UTC")
     private val lines = listOf(HistoryLine.Recorded(salary, 1_500_00), HistoryLine.Recorded(move, null), HistoryLine.Planned("o1", "Rent", "expense", "2026-12-15", 700_00, "COP", null))
 
-    private var filters by mutableStateOf(HistoryFilters())
+    private var filters by mutableStateOf(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All))
     private val opened = mutableListOf<String>()
 
     private fun content(language: String = "en", body: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
@@ -186,7 +186,7 @@ class HistoryScreenTest {
 
     @Test
     fun `ADR-0013 the history keeps the app language`() {
-        content("es") { HistoryScreen(emptyList(), HistoryFilters(), options, HistoryActions()) }
+        content("es") { HistoryScreen(emptyList(), HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All), options, HistoryActions()) }
         compose.onNodeWithText("Sin movimientos").assertExists()
     }
 }

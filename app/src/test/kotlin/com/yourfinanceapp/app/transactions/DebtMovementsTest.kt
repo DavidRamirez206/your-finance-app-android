@@ -37,11 +37,11 @@ class DebtMovementsTest : DatabaseTest() {
         val loan = debtLoan(wallet)
         val food = groceriesExpense(wallet)
         CategoryLabels(db) { names[it] }.refresh()
-        assertEquals(listOf(food.id, loan.id), listed(HistoryFilters()))
-        assertEquals(listOf(food.id), listed(HistoryFilters(query = "groceries")))
-        assertEquals(listOf(food.id), listed(HistoryFilters(categoryIds = setOf(groceries))))
+        assertEquals(listOf(food.id, loan.id), listed(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All)))
+        assertEquals(listOf(food.id), listed(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, query = "groceries")))
+        assertEquals(listOf(food.id), listed(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, categoryIds = setOf(groceries))))
         // The note of a debt movement is still searched.
-        assertEquals(listOf(loan.id), listed(HistoryFilters(query = "luis")))
+        assertEquals(listOf(loan.id), listed(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, query = "luis")))
     }
 
     @Test

@@ -177,5 +177,23 @@ class TransactionFormTest {
         form.setConverted(null)
         assertEquals("BR-TRX-002", (form.input(options) as RuleResult.Rejected).violation.ruleId)
     }
+
+    @Test
+    fun `DEC-173 a card purchase in another currency is recorded converted, and a cash advance takes installments`() {
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a3")
+        form.type("5", "0")
+        form.purchaseCurrency = "USD"
+        assertTrue(form.foreignPurchase(options))
+        // Without a stored rate it cannot be recorded.
+        assertEquals("BR-TRX-002", (form.input(options) as RuleResult.Rejected).violation.ruleId)
+        form.purchaseConverted = 20_500_000
+        assertEquals(20_500_000L, (form.input(options) as RuleResult.Ok).value.amountMinor)
+        // In the card's own currency nothing is converted.
+        form.purchaseCurrency = null
+        assertEquals(5_000L, (form.input(options) as RuleResult.Ok).value.amountMinor)
+        // A cash advance (a transfer out of the card) offers installments too.
+        form.choose(TransactionType.TRANSFER)
+        assertTrue(form.allowsInstallments(options))
+    }
 }
 
