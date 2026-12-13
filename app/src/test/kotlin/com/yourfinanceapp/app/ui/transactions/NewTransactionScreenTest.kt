@@ -42,9 +42,9 @@ class NewTransactionScreenTest {
 
     private val created = mutableListOf<Any>()
 
-    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false) = compose.setContent {
+    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form) = compose.setContent {
         Localized(language) {
-            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, "COP", language)) {
+            CompositionLocalProvider(LocalDisplay provides Display(format, hide, "COP", language)) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
                     NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ }, onCreateTag = { created += it }, onCreatePerson = { created += it })
                 }
@@ -73,6 +73,24 @@ class NewTransactionScreenTest {
         assertEquals(1, saves)
         assertEquals("a1", form.accountId)
         assertEquals("c1", form.categoryId)
+    }
+
+    @Test
+    fun `AC-XCT-001-04 the keypad and the result follow the user's number format`() {
+        show()
+        "1500,50+0,50".forEach { tap("key-${if (it == '+') "+" else it.toString()}") }
+        compose.onNodeWithText("1.500,50+0,50").assertExists()
+        compose.onNodeWithText("= 1.501,00").assertExists()
+    }
+
+    @Test
+    fun `BR-XCT-002 with the comma-dot format the keypad offers the point and groups with commas`() {
+        val other = TransactionForm(NumberFormat.COMMA_DOT)
+        show(format = NumberFormat.COMMA_DOT, form = other)
+        compose.onNodeWithTag("key-,").assertDoesNotExist()
+        "1500.50+0.50".forEach { tap("key-$it") }
+        compose.onNodeWithText("1,500.50+0.50").assertExists()
+        compose.onNodeWithText("= 1,501.00").assertExists()
     }
 
     @Test
