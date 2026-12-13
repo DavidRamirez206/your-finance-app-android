@@ -113,6 +113,7 @@ fun AdvancedSettingsScreen(format: NumberFormat, monthStartDay: Int, onFormat: (
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("advanced-settings"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         AppCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.set_number_format), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.set_number_format_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 NumberFormat.entries.forEach { f -> AppChip(f.format(123_456_78), f == format, { if (f != format) onFormat(f) }, Modifier.testTag("set-format-${f.code}")) }
             }
@@ -120,6 +121,7 @@ fun AdvancedSettingsScreen(format: NumberFormat, monthStartDay: Int, onFormat: (
         AppCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.set_month_start), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.set_month_start_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.set_month_start_example), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // 6.2: all 31 days at once, seven per row like a calendar.
             Column(Modifier.fillMaxWidth().padding(vertical = Spacing.s).testTag("set-days"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 (1..31).chunked(7).forEach { week ->

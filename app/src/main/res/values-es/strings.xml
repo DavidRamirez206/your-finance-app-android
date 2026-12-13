@@ -1023,7 +1023,7 @@
     <string name="set_about_hint">Versión y créditos</string>
     <string name="set_number_format">Formato de número</string>
     <string name="set_month_start">Día de inicio del mes</string>
-    <string name="set_month_start_hint">Cada mes de tus estadísticas y presupuestos empieza este día</string>
+    <string name="set_month_start_hint">El día en que empieza cada mes de tus estadísticas, presupuestos e historial. Sirve para que el mes coincida con el día en que recibes tu pago</string>
     <string name="set_month_start_confirm">¿Empezar los meses el día %1$d?</string>
     <string name="set_month_start_confirm_body">Se recalculan estadísticas y presupuestos</string>
     <string name="set_lock">Bloqueo de la app</string>
@@ -1384,4 +1384,6 @@
     <string name="rates_refresh_hint">Las tasas se actualizan solas varias veces al día. «Actualizar tasas» pide nuevas cuando las guardadas tienen más de una hora</string>
     <string name="rates_refreshing">Actualizando</string>
     <string name="rates_provider_down">El proveedor de tasas no respondió. Se conservan las tasas guardadas</string>
+    <string name="set_number_format_hint">Cómo se escriben y se digitan los montos en toda la app: el primer signo separa los miles y el segundo los centavos. Los montos guardados no cambian</string>
+    <string name="set_month_start_example">Por ejemplo, con el día 25, el mes de diciembre va del 25 de diciembre al 24 de enero. En un mes sin ese día, el mes empieza en su último día</string>
 </resources>

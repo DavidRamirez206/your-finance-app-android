@@ -1024,7 +1024,7 @@
     <string name="set_about_hint">Version and credits</string>
     <string name="set_number_format">Number format</string>
     <string name="set_month_start">Month start day</string>
-    <string name="set_month_start_hint">Every month of your statistics and budgets starts on this day</string>
+    <string name="set_month_start_hint">The day on which each month of your statistics, budgets and history begins. Useful to make the month match the day you get paid</string>
     <string name="set_month_start_confirm">Start months on day %1$d?</string>
     <string name="set_month_start_confirm_body">Statistics and budgets are recomputed</string>
     <string name="set_lock">App lock</string>
@@ -1382,4 +1382,6 @@
     <string name="rates_refresh_hint">Rates are updated on their own several times a day. Refresh asks for new ones when the stored rates are more than an hour old</string>
     <string name="rates_refreshing">Refreshing</string>
     <string name="rates_provider_down">The rates provider did not answer. The stored rates are kept</string>
+    <string name="set_number_format_hint">How amounts are written and typed in the whole app: the first sign separates thousands and the second one the cents. The amounts stored do not change</string>
+    <string name="set_month_start_example">For example, with day 25 the month of December runs from December 25 to January 24. In a month without that day, the month starts on its last day</string>
 </resources>
