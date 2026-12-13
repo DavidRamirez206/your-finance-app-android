@@ -100,11 +100,22 @@ class NewTransactionScreenTest {
         // DEC-178: without an account that sets it, cash and bank transfer are offered.
         compose.onNodeWithTag("method-${PaymentMethod.DEBIT_CARD.code}").assertDoesNotExist()
         tap("method-${PaymentMethod.CASH.code}")
-        compose.onNodeWithTag("warranty-months").performTextInput("12a")
+        // UI-WAR-001: the warranty window, with its months and product, accepted with OK.
+        tap("warranty-row")
+tap("warranty-quick-24")
+        compose.onNodeWithTag("warranty-product", useUnmergedTree = true).performTextInput("Phone")
+        tap("warranty-accept")
         assertEquals("Lunch with Ana", form.note)
         assertEquals(listOf("t1"), form.tagIds.toList())
         assertEquals(PaymentMethod.CASH, form.method)
-        assertEquals("12", form.warrantyMonths)
+        assertEquals("24", form.warrantyMonths)
+        assertEquals("Phone", form.warrantyProduct)
+        compose.onNodeWithText("24 months · Phone").assertExists()
+        // "No warranty" clears both.
+        tap("warranty-row")
+        tap("warranty-none")
+        assertEquals("", form.warrantyMonths)
+        assertEquals("", form.warrantyProduct)
     }
 
     @Test

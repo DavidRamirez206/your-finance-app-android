@@ -1361,4 +1361,16 @@
     <string name="shp_item_saved">Item saved</string>
     <string name="shp_item_removed">Item removed</string>
     <string name="msg_rule_shp_006">The list is full: at most 50 items</string>
+    <string name="war_title">Warranty</string>
+    <string name="war_none_set">None</string>
+    <string name="war_add">Add</string>
+    <string name="war_dialog_hint">How many months it lasts from today, and the product it covers so you find it in Warranties</string>
+    <string name="war_product">Product with warranty</string>
+    <string name="war_product_hint">For example, phone or fridge</string>
+    <string name="war_none">No warranty</string>
+    <string name="action_ok">OK</string>
+    <plurals name="war_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
 </resources>

@@ -1363,4 +1363,16 @@
     <string name="shp_item_saved">Artículo guardado</string>
     <string name="shp_item_removed">Artículo quitado</string>
     <string name="msg_rule_shp_006">La lista está llena: máximo 50 artículos</string>
+    <string name="war_title">Garantía</string>
+    <string name="war_none_set">Ninguna</string>
+    <string name="war_add">Agregar</string>
+    <string name="war_dialog_hint">Cuántos meses dura desde hoy y el producto que cubre, para encontrarla en Garantías</string>
+    <string name="war_product">Producto con garantía</string>
+    <string name="war_product_hint">Por ejemplo, celular o nevera</string>
+    <string name="war_none">Sin garantía</string>
+    <string name="action_ok">Aceptar</string>
+    <plurals name="war_months">
+        <item quantity="one">%1$d mes</item>
+        <item quantity="other">%1$d meses</item>
+    </plurals>
 </resources>

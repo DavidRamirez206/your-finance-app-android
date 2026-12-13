@@ -395,11 +395,13 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
                 }
                 if (forced != null) Text(stringResource(R.string.trx_method_by_account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("method-by-account"))
                 if (form.type == TransactionType.EXPENSE) {
-                    AppTextField(form.warrantyMonths, { v -> form.warrantyMonths = v.filter(Char::isDigit).take(3) }, stringResource(R.string.trx_warranty_months),
-                        Modifier.fillMaxWidth().testTag("warranty-months"), icon = "nav_warranties", keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..120, required = false))
-                    if (form.warrantyMonths.isNotBlank()) {
-                        AppTextField(form.warrantyProduct, { form.warrantyProduct = it }, stringResource(R.string.trx_warranty_product), Modifier.fillMaxWidth().testTag("warranty-product"), text = com.yourfinanceapp.app.ui.components.TextSpec.name(required = false))
-                    }
+                    // UI-WAR-001: the warranty is set in its own window, with "None", "Cancel" and "OK".
+                    var warranty by rememberSaveable { mutableStateOf(false) }
+                    WarrantyRow(form.warrantyMonths, form.warrantyProduct) { warranty = true }
+                    if (warranty) WarrantyDialog(form.warrantyMonths, form.warrantyProduct,
+                        onAccept = { m, p -> form.warrantyMonths = m.toString(); form.warrantyProduct = p; warranty = false },
+                        onNone = { form.warrantyMonths = ""; form.warrantyProduct = ""; warranty = false },
+                        onCancel = { warranty = false })
                 }
                 if (form.allowsInstallments(options)) {
                     Label(R.string.trx_installments)
