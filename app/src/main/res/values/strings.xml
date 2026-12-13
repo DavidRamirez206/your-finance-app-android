@@ -1360,4 +1360,5 @@
     <string name="shp_deleted">List deleted</string>
     <string name="shp_item_saved">Item saved</string>
     <string name="shp_item_removed">Item removed</string>
+    <string name="msg_rule_shp_006">The list is full: at most 50 items</string>
 </resources>

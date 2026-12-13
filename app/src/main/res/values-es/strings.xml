@@ -1362,4 +1362,5 @@
     <string name="shp_deleted">Lista borrada</string>
     <string name="shp_item_saved">Artículo guardado</string>
     <string name="shp_item_removed">Artículo quitado</string>
+    <string name="msg_rule_shp_006">La lista está llena: máximo 50 artículos</string>
 </resources>

@@ -47,6 +47,16 @@ class ShoppingTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-SHP-003-05 BR-SHP-006 a list holds at most 50 items`() = runBlocking {
+        me()
+        assertEquals("BR-SHP-006", rule(shopping.create("Big", null, "COP", (1..51).map { ItemInput("Item $it") })))
+        val id = list("Party", *(1..49).map { ItemInput("Item $it") }.toTypedArray())
+        ok(shopping.addItem(id, ItemInput("Item 50")))
+        assertEquals("BR-SHP-006", rule(shopping.addItem(id, ItemInput("Item 51"))))
+        assertEquals(50, shopping.observeItems(id).first().size)
+    }
+
+    @Test
     fun `AC-SHP-001-04 declining the confirmation creates nothing`() = runBlocking {
         me()
         ok(shopping.checkCreate("Party", null, "COP", listOf(ItemInput("Bread"))))

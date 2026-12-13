@@ -75,6 +75,7 @@ class ShoppingUseCases(
                     is RuleResult.Rejected -> return@withTransaction checked
                     is RuleResult.Ok -> checked.value
                 }
+                (ShoppingLists.checkRoomFor(0, items.size) as? RuleResult.Rejected)?.let { return@withTransaction it }
                 val stored = items.mapIndexed { index, item ->
                     when (val checked = ShoppingLists.checkItem(item.name, item.priceMinor)) {
                         is RuleResult.Rejected -> return@withTransaction checked
@@ -141,6 +142,7 @@ class ShoppingUseCases(
         val time = clock.now()
         db.withTransaction {
             (writable(listId, owner = false) as? RuleResult.Rejected)?.let { return@withTransaction it }
+            (ShoppingLists.checkRoomFor(db.shopping().items(listId).count { it.id != id }) as? RuleResult.Rejected)?.let { return@withTransaction it }
             val fields = when (val checked = ShoppingLists.checkItem(item.name, item.priceMinor)) {
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> checked.value
