@@ -1323,4 +1323,16 @@
     <string name="rates_offline">No se pudieron actualizar las tasas. Se usan las guardadas</string>
     <string name="trx_purchase_currency">Moneda de la compra</string>
     <string name="trx_purchase_recorded">Se registra como %1$s</string>
+    <string name="war_empty_title">Sin garantías</string>
+    <string name="war_empty_body">Un gasto registrado con garantía aparece aquí con el día en que termina</string>
+    <string name="war_hint">Primero las vigentes, las que terminan antes arriba. Toca una para ver su gasto</string>
+    <string name="war_no_product">Producto sin nombre</string>
+    <string name="war_until">Hasta el %1$s</string>
+    <string name="war_ended">Terminó el %1$s</string>
+    <string name="war_active">Vigente</string>
+    <string name="war_expired">Vencida</string>
+    <plurals name="war_days_left">
+        <item quantity="one">Queda %1$d día</item>
+        <item quantity="other">Quedan %1$d días</item>
+    </plurals>
 </resources>

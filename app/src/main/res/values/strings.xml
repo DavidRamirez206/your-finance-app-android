@@ -1321,4 +1321,16 @@
     <string name="rates_offline">Rates could not be updated. The stored ones are used</string>
     <string name="trx_purchase_currency">Purchase currency</string>
     <string name="trx_purchase_recorded">Recorded as %1$s</string>
+    <string name="war_empty_title">No warranties</string>
+    <string name="war_empty_body">An expense recorded with a warranty shows here with the day it ends</string>
+    <string name="war_hint">Active warranties first, the ones ending soonest at the top. Touch one to see its expense</string>
+    <string name="war_no_product">Unnamed product</string>
+    <string name="war_until">Until %1$s</string>
+    <string name="war_ended">Ended on %1$s</string>
+    <string name="war_active">Active</string>
+    <string name="war_expired">Expired</string>
+    <plurals name="war_days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
 </resources>
