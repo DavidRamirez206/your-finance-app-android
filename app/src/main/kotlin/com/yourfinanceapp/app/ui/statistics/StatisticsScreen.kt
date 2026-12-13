@@ -1,5 +1,15 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.runtime.remember
+
+import androidx.compose.runtime.LaunchedEffect
+
+import androidx.compose.ui.layout.positionInParent
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
+import com.yourfinanceapp.app.ui.components.swipeSections
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -136,10 +146,18 @@ private fun palette(): List<Color> = com.yourfinanceapp.app.ui.theme.LocalThemeC
 @Composable
 fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions: StatisticsActions, gauges: List<com.yourfinanceapp.rules.statistics.Gauge> = emptyList(), onGauge: (com.yourfinanceapp.rules.statistics.GaugeKind) -> Unit = {}) {
     Column(Modifier.fillMaxSize().testTag("statistics")) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            StatisticsSection.entries.forEach { s -> AppChip(stringResource(sectionLabel(s)), s == section, { actions.onSection(s) }, Modifier.testTag("sta-section-${s.name.lowercase()}")) }
+        val chips = rememberScrollState()
+        val sections = StatisticsSection.entries
+        // The chip of the section shown stays in view, also when the section changes by a swipe.
+        val chipX = remember { mutableMapOf<StatisticsSection, Int>() }
+        LaunchedEffect(section) { chipX[section]?.let { chips.animateScrollTo((it - 120).coerceAtLeast(0)) } }
+        Row(Modifier.fillMaxWidth().horizontalScroll(chips).padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            sections.forEach { s ->
+                AppChip(stringResource(sectionLabel(s)), s == section, { actions.onSection(s) },
+                    Modifier.testTag("sta-section-${s.name.lowercase()}").onGloballyPositioned { chipX[s] = it.positionInParent().x.toInt() })
+            }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        LazyColumn(Modifier.fillMaxSize().swipeSections(section.ordinal, sections.size) { actions.onSection(sections[it]) }.testTag("sta-content"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             if (section == StatisticsSection.GAUGES) {
                 item(key = "gauges-intro") { Text(stringResource(R.string.sta_gauges_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(gauges, key = { it.kind.name }) { gauge -> GaugeCard(gauge, Modifier.animateItem()) { onGauge(gauge.kind) } }

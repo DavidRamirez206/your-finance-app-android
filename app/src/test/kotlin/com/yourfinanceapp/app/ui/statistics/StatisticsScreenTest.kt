@@ -9,6 +9,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.shell.Localized
@@ -78,6 +81,17 @@ class StatisticsScreenTest {
         compose.onNodeWithTag("sta-card-cash_flow").assertExists()
         tap("sta-section-assets")
         assertEquals(listOf("section:ASSETS"), calls)
+    }
+
+    @Test
+    fun `5_3 a sideways swipe moves to the next or previous section, but not on an interactive chart`() {
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
+        compose.onNodeWithTag("sta-content").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("sta-content").performTouchInput { swipeRight() }
+        assertEquals(listOf("section:SPENDING", "section:OUTLOOK"), calls)
+        calls.clear()
+        compose.onNodeWithTag("bar-chart", useUnmergedTree = true).performTouchInput { swipeLeft() }
+        assertEquals(emptyList<String>(), calls)
     }
 
     @Test
