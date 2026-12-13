@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,11 @@ fun AppIcon(
     val layers = remember(key, feminine) { IconResources.layers(context, key, feminine) } ?: return
     Box(modifier.size(size)) {
         Icon(painterResource(layers.base), contentDescription, Modifier.size(size), tint = tint)
-        layers.accent?.let { Icon(painterResource(it), null, Modifier.size(size), tint = accent) }
+        // The decoration of a feminine icon stays small in its corner, so it never covers the icon (ears, heads).
+        layers.accent?.let {
+            Icon(painterResource(it), null, Modifier.size(size).graphicsLayer {
+                scaleX = 0.72f; scaleY = 0.72f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
+            }, tint = accent)
+        }
     }
 }

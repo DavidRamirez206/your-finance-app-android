@@ -111,7 +111,7 @@ private fun feminineColors(variant: DarkIconColors, dark: Boolean): FeminineColo
         else FeminineColors("#f292d3", Color.Black, "#bda8fc", "#fda19a", "#1b1418", "#f6e9ef", "#261b21", "#3a2a33", "#d79df0", "#985593", "#fda19a", "#4a2a3d", "#fbd3e9", "#f292d3", "#bda8fc")
     DarkIconColors.ROSE_HONEY -> if (!dark) FeminineColors("#c94f7c", Color.White, "#d98e2b", "#f6a0c1", "#fff8f4", "#3a2420", "#ffffff", "#fbeae2", "#9a5a44", "#f3b9a4", "#c94f7c", "#fde2d5", "#5a2a1f", "#c94f7c", "#e39a3a")
         else FeminineColors("#f6a0c1", Color.Black, "#fbc77c", "#fda19a", "#1c1513", "#f8ebe6", "#271c19", "#3b2b27", "#f3c9a8", "#9a6a55", "#fda19a", "#4d3025", "#fbd9c8", "#f6a0c1", "#fbc77c")
-    DarkIconColors.LILAC_HEAVEN -> if (!dark) FeminineColors("#8e5bc8", Color.White, "#2f8fc4", "#d79df0", "#f9f6ff", "#2c2440", "#ffffff", "#efe7fb", "#6d58a0", "#c9b4ee", "#c94f7c", "#eadcfb", "#3a1f5e", "#8e5bc8", "#2f8fc4")
+    DarkIconColors.LILAC_HEAVEN -> if (!dark) FeminineColors("#8e5bc8", Color.White, "#2f8fc4", "#d79df0", "#f9f6ff", "#2c2440", "#ffffff", "#efe7fb", "#6d58a0", "#c9b4ee", "#c94f7c", "#eadcfb", "#3a1f5e", "#8e5bc8", "#5aaedc")
         else FeminineColors("#d79df0", Color.Black, "#85cff3", "#bda8fc", "#16141c", "#efeaf8", "#201c28", "#322b3d", "#c9b4ee", "#6d58a0", "#fda19a", "#3d2d55", "#eadcfb", "#d79df0", "#85cff3")
 }
 
