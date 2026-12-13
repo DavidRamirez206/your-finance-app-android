@@ -81,6 +81,9 @@ sealed interface Route : NavKey {
     /** FR-BUD-001 to FR-BUD-005, FR-GOL-001 to FR-GOL-005: the form of a new or existing budget or goal. */
     @Serializable data class EditBudget(val budgetId: String? = null) : Route
     @Serializable data class EditGoal(val goalId: String? = null) : Route
+
+    /** FR-GOL-009 to FR-GOL-011, DEC-210: savings challenges between friends. */
+    @Serializable data object Challenges : Route
 }
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */

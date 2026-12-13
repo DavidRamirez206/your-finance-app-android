@@ -414,7 +414,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
                         if (tags.isNotEmpty()) Detail(R.string.trx_tags, tags)
                         Detail(R.string.trx_detail_sync, stringResource(if (f.pending) R.string.trx_detail_pending else R.string.trx_detail_uploaded))
                         if (opened.facts.splittable && onSplit != null) {
-                            SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_people")
+                            SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")
                         }
                         if (opened.actions.delete) {
                             SecondaryButton(stringResource(R.string.history_delete), { deleting = true }, Modifier.fillMaxWidth().testTag("transaction-delete"), icon = "act_delete")

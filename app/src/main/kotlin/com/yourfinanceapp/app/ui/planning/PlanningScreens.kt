@@ -80,9 +80,13 @@ import java.math.RoundingMode
 import java.time.LocalDate
 
 @Composable
-private fun <T> ListWithNew(tag: String, items: List<T>?, key: (T) -> String, empty: Triple<String, Int, Int>, newLabel: Int, onNew: () -> Unit, row: @Composable (T, Modifier) -> Unit) {
+private fun <T> ListWithNew(
+    tag: String, items: List<T>?, key: (T) -> String, empty: Triple<String, Int, Int>, newLabel: Int, onNew: () -> Unit,
+    header: (@Composable () -> Unit)? = null, row: @Composable (T, Modifier) -> Unit,
+) {
     Box(Modifier.fillMaxSize().testTag(tag)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            header?.let { item(key = "header") { it() } }
             if (items != null && items.isEmpty()) item(key = "empty") {
                 EmptyState(empty.first, stringResource(empty.second), stringResource(empty.third)) { PrimaryButton(stringResource(newLabel), onNew, Modifier.testTag("$tag-empty-new"), icon = "act_add") }
             }
@@ -207,9 +211,9 @@ private fun Section(title: Int, content: @Composable () -> Unit) {
 
 /** FR-GOL-002, FR-GOL-003: each goal in its color and icon with saved, target, percentage and date. */
 @Composable
-fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Unit, onAchievement: (GoalRow) -> Unit = {}) {
+fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Unit, onAchievement: (GoalRow) -> Unit = {}, header: (@Composable () -> Unit)? = null) {
     val display = LocalDisplay.current
-    ListWithNew("goals", rows, { it.goal.id }, Triple("nav_goals", R.string.gol_empty_title, R.string.gol_empty_body), R.string.gol_new_title, onNew) { row, modifier ->
+    ListWithNew("goals", rows, { it.goal.id }, Triple("nav_goals", R.string.gol_empty_title, R.string.gol_empty_body), R.string.gol_new_title, onNew, header) { row, modifier ->
         val g = row.goal
         val color = colorOf(g.color, MaterialTheme.colorScheme.primary)
         AppCard(modifier.fillMaxWidth().testTag("goal-${g.id}"), onClick = { onOpen(g.id) }) {
@@ -341,12 +345,15 @@ fun EditBudgetRoute(budgetId: String?, model: EditBudgetViewModel = viewModel())
 }
 
 @Composable
-fun GoalsRoute(model: GoalsViewModel = viewModel()) {
+fun GoalsRoute(model: GoalsViewModel = viewModel(), challenges: ChallengesViewModel = viewModel()) {
     val rows by model.rows.collectAsState()
+    val views by challenges.views.collectAsState()
+    val invitations by challenges.invitations.collectAsState()
     val navigator = LocalNavigator.current
     val display = LocalDisplay.current
     var chosen by remember { mutableStateOf<GoalRow?>(null) }
-    GoalsScreen(rows, onOpen = { navigator.open(Route.EditGoal(it)) }, onNew = { navigator.open(Route.EditGoal()) }, onAchievement = { chosen = it })
+    GoalsScreen(rows, onOpen = { navigator.open(Route.EditGoal(it)) }, onNew = { navigator.open(Route.EditGoal()) }, onAchievement = { chosen = it },
+        header = { ChallengesEntry(views.orEmpty().count { !it.closed }, invitations.size) { navigator.open(Route.Challenges) } })
     chosen?.let { row -> com.yourfinanceapp.app.ui.common.AchievementSheet(goalAchievement(row, LocalDate.now()), onDismiss = { chosen = null }) }
 }
 

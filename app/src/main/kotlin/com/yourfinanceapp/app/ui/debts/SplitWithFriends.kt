@@ -108,7 +108,7 @@ fun SplitWithFriendsSheet(friends: List<FriendEntity>, amountMinor: Long, curren
                 Text(display.shown(amountMinor, currency), style = MaterialTheme.typography.titleMedium)
                 if (friends.isEmpty()) {
                     // UI-SOC-001: without friends there is nobody to split with.
-                    EmptyState("nav_people", stringResource(R.string.split_no_friends), stringResource(R.string.friends_empty_body), Modifier.testTag("split-no-friends"))
+                    EmptyState("nav_group_sharing", stringResource(R.string.split_no_friends), stringResource(R.string.friends_empty_body), Modifier.testTag("split-no-friends"))
                     return@Column
                 }
                 Text(stringResource(R.string.split_hint), style = MaterialTheme.typography.bodySmall,
