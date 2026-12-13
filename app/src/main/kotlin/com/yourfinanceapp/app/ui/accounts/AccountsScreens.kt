@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.ui.accounts
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,10 @@ import com.yourfinanceapp.rules.text.Search
 
 /** UI-ACC-004: every account with its icon, a search, the totals by currency, and a new account. */
 @Composable
-fun AccountsScreen(accounts: List<AccountEntity>?, onOpen: (String) -> Unit, onNew: () -> Unit) {
+fun AccountsScreen(
+    accounts: List<AccountEntity>?, onOpen: (String) -> Unit, onNew: () -> Unit,
+    totals: AccountTotals? = null, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity> = emptyList(), onToggleCurrency: (String) -> Boolean = { true },
+) {
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(accounts, query) { Search.filter(accounts.orEmpty(), query) { listOf(it.name, it.description, it.currency) } }
     Box(Modifier.fillMaxSize().testTag("accounts")) {
@@ -69,7 +73,7 @@ fun AccountsScreen(accounts: List<AccountEntity>?, onOpen: (String) -> Unit, onN
                 AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("accounts-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
             }
             if (accounts != null && accounts.isNotEmpty()) {
-                item(key = "totals") { Totals(accounts) }
+                item(key = "totals") { Totals(accounts, totals, currencies, onToggleCurrency) }
             }
             if (accounts != null && accounts.isEmpty()) {
                 item(key = "empty") {
@@ -89,13 +93,47 @@ fun AccountsScreen(accounts: List<AccountEntity>?, onOpen: (String) -> Unit, onN
     }
 }
 
-/** The overall balance is the sum of the accounts (SRC L130), one total per currency, accounts left out of statistics included. */
+/**
+ * DEC-201: everything the user has in the local currency (the enabled accounts at today's stored rate), and the
+ * balance in each of up to three currencies the user chooses, searched among their currencies. The overall
+ * balance is the sum of the accounts (SRC L130).
+ */
 @Composable
-private fun Totals(accounts: List<AccountEntity>) {
-    val totals = accounts.groupBy { it.currency }.mapValues { (_, list) -> list.sumOf { it.balanceMinor } }.toSortedMap()
+private fun Totals(accounts: List<AccountEntity>, totals: AccountTotals?, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity>, onToggle: (String) -> Boolean) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
+    val spanish = com.yourfinanceapp.app.ui.common.LocalDisplay.current.language == "es"
     AppCard(Modifier.fillMaxWidth().testTag("accounts-totals")) {
-        Text(stringResource(R.string.acc_total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        totals.forEach { (currency, total) -> Money(total, currency, style = MaterialTheme.typography.headlineSmall) }
+        if (totals == null) {
+            // Before the conversion is ready: one total per currency.
+            Text(stringResource(R.string.acc_total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            accounts.groupBy { it.currency }.mapValues { (_, list) -> list.sumOf { it.balanceMinor } }.toSortedMap().forEach { (currency, total) -> Money(total, currency, style = MaterialTheme.typography.headlineSmall) }
+            return@AppCard
+        }
+        Text(stringResource(R.string.acc_total_local, totals.local), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Money(totals.localMinor, totals.local, Modifier.testTag("accounts-total-local"), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.acc_total_local_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (totals.missing.isNotEmpty()) Text(stringResource(R.string.acc_total_missing, totals.missing.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("accounts-total-missing"))
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { choosing = true }.testTag("accounts-choose-currencies"), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.acc_total_by_currency), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            AppIcon("act_expand", stringResource(R.string.acc_choose_currencies), size = 20.dp, modifier = Modifier.padding(Spacing.xs))
+        }
+        totals.byCurrency.forEach { (code, total) ->
+            Row(Modifier.fillMaxWidth().testTag("accounts-total-$code"), verticalAlignment = Alignment.CenterVertically) {
+                Text(code, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Money(total, code, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+    if (choosing) {
+        val shown = totals?.byCurrency?.map { it.first }.orEmpty().toSet()
+        com.yourfinanceapp.app.ui.components.SearchSheet(
+            stringResource(R.string.acc_choose_currencies),
+            currencies.map { com.yourfinanceapp.app.ui.components.SheetRow(it.code, it.code, if (spanish) it.nameEs else it.nameEn, selected = it.code in shown) },
+            onPick = { code -> if (!onToggle(code)) notice.show(R.string.acc_currencies_full, true) },
+            onDismiss = { choosing = false }, tag = "pick-currency",
+        )
     }
 }
 
@@ -177,7 +215,10 @@ fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransac
 fun AccountsRoute(model: AccountsViewModel = viewModel()) {
     val accounts by model.accounts.collectAsState()
     val navigator = LocalNavigator.current
-    AccountsScreen(accounts, onOpen = { navigator.open(Route.AccountDetail(it)) }, onNew = { navigator.open(Route.EditAccount()) })
+    val totals by model.totals.collectAsState()
+    val currencies by model.currencies.collectAsState()
+    AccountsScreen(accounts, onOpen = { navigator.open(Route.AccountDetail(it)) }, onNew = { navigator.open(Route.EditAccount()) },
+        totals = totals, currencies = currencies, onToggleCurrency = model::toggle)
 }
 
 @Composable

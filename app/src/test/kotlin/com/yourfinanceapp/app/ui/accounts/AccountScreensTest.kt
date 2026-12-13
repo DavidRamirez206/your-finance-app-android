@@ -75,6 +75,22 @@ class AccountScreensTest {
     }
 
     @Test
+    fun `DEC-201 the total in the local currency, and up to three chosen currencies searched among the user's`() {
+        val picked = mutableListOf<String>()
+        val totals = AccountTotals("COP", 3_000_000, listOf("EUR"), listOf("COP" to 150_00L, "USD" to 7_00L))
+        val currencies = listOf("COP", "EUR", "USD").map { com.yourfinanceapp.app.core.db.CurrencyEntity(it, it, "$it name", "$it nombre", true, true, it == "COP") }
+        content { AccountsScreen(list, onOpen = {}, onNew = {}, totals = totals, currencies = currencies, onToggleCurrency = { picked += it; true }) }
+        compose.onNodeWithTag("accounts-total-local").assertExists()
+        compose.onNodeWithTag("accounts-total-missing").assertExists()
+        compose.onNodeWithTag("accounts-total-USD").assertExists()
+        tap("accounts-choose-currencies")
+        compose.onNodeWithTag("pick-currency-search", useUnmergedTree = true).performTextInput("eur")
+        compose.onNodeWithTag("pick-currency-USD", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("pick-currency-EUR", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("EUR"), picked)
+    }
+
+    @Test
     fun `FR-ACC-007 without accounts the list offers to create the first one`() {
         content { AccountsScreen(emptyList(), onOpen = {}, onNew = { calls += "new" }) }
         tap("accounts-empty-new")

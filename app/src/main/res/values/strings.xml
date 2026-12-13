@@ -1384,4 +1384,10 @@
     <string name="rates_provider_down">The rates provider did not answer. The stored rates are kept</string>
     <string name="set_number_format_hint">How amounts are written and typed in the whole app: the first sign separates thousands and the second one the cents. The amounts stored do not change</string>
     <string name="set_month_start_example">For example, with day 25 the month of December runs from December 25 to January 24. In a month without that day, the month starts on its last day</string>
+    <string name="acc_total_local">Everything you have, in %1$s</string>
+    <string name="acc_total_local_hint">The balance of every enabled account converted to your local currency at the latest stored rate. Debts on cards and loans are subtracted</string>
+    <string name="acc_total_missing">Left out, without a stored rate: %1$s</string>
+    <string name="acc_total_by_currency">Balance by currency</string>
+    <string name="acc_choose_currencies">Choose up to 3 currencies</string>
+    <string name="acc_currencies_full">Up to 3 currencies. Remove one first</string>
 </resources>

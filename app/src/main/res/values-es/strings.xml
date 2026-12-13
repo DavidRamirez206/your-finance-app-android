@@ -1386,4 +1386,10 @@
     <string name="rates_provider_down">El proveedor de tasas no respondió. Se conservan las tasas guardadas</string>
     <string name="set_number_format_hint">Cómo se escriben y se digitan los montos en toda la app: el primer signo separa los miles y el segundo los centavos. Los montos guardados no cambian</string>
     <string name="set_month_start_example">Por ejemplo, con el día 25, el mes de diciembre va del 25 de diciembre al 24 de enero. En un mes sin ese día, el mes empieza en su último día</string>
+    <string name="acc_total_local">Todo tu dinero en %1$s</string>
+    <string name="acc_total_local_hint">El saldo de todas tus cuentas habilitadas convertido a tu moneda local con la última tasa guardada. Las deudas de tarjetas y préstamos se restan</string>
+    <string name="acc_total_missing">Sin incluir, por falta de tasa: %1$s</string>
+    <string name="acc_total_by_currency">Saldo por moneda</string>
+    <string name="acc_choose_currencies">Elige hasta 3 monedas</string>
+    <string name="acc_currencies_full">Máximo 3 monedas. Quita una primero</string>
 </resources>
