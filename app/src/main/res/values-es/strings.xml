@@ -613,7 +613,7 @@
     <string name="trx_payer">Pagador</string>
     <string name="trx_payee">Beneficiario</string>
     <string name="trx_received">Monto recibido</string>
-    <string name="trx_gross">Monto bruto, opcional</string>
+    <string name="trx_gross">Ingreso bruto (opcional)</string>
     <string name="trx_create_account">Primero crea una cuenta</string>
     <string name="trx_delete_digit">Borrar</string>
     <string name="trx_details">Detalles</string>
@@ -1240,4 +1240,15 @@
         <item quantity="other">%d cambios en espera</item>
     </plurals>
     <string name="pending_chained">No se puede descartar porque los movimientos posteriores dependen de él. Reintenta el envío</string>
+    <string name="trx_gross_hint">Ingreso total antes de costos operativos: ingreso neto más costos operativos. Si lo completas, el ingreso neto se calcula automáticamente</string>
+    <string name="trx_net_computed">Ingreso neto calculado: ingreso bruto menos costos operativos</string>
+    <string name="trx_costs_title">Costos operativos</string>
+    <string name="trx_cost_add">Agregar costo operativo</string>
+    <string name="trx_cost_concept">Concepto</string>
+    <string name="trx_cost_concept_hint">Por ejemplo, combustible o comisiones</string>
+    <string name="trx_cost_amount">Monto del costo</string>
+    <string name="trx_costs_total">Total de costos operativos: %1$s</string>
+    <string name="trx_costs_exceed">Los costos operativos no pueden igualar ni superar el ingreso bruto</string>
+    <string name="trx_cost_remove">Quitar costo</string>
+    <string name="trx_costs_max">Máximo 20 costos operativos</string>
 </resources>

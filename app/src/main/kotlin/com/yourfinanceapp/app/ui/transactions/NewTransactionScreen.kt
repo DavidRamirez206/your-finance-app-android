@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -170,7 +172,10 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
         TransactionType.EXPENSE -> MaterialTheme.colorScheme.error
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSurface
     }
-    AmountBox(sign, form.amount, currency, color, form.target == AmountTarget.AMOUNT, form, "amount", big = true) { form.target = AmountTarget.AMOUNT }
+    // DEC-190: with a gross amount the net amount is computed and cannot be typed.
+    AmountBox(sign, form.shownAmount, currency, color, !form.grossMode && form.target == AmountTarget.AMOUNT, form, "amount", big = true) { if (!form.grossMode) form.target = AmountTarget.AMOUNT }
+    if (form.grossMode) Text(stringResource(R.string.trx_net_computed), Modifier.fillMaxWidth().testTag("net-computed"), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
     // BR-ACC-004: more than an account holds is said while typing, not only when saving.
     val from = form.account(options)
     val typed = form.preview(form.amount)
@@ -190,7 +195,9 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
     }
     if (form.type == TransactionType.INCOME) {
         Text(stringResource(R.string.trx_gross), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.trx_gross_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("gross-hint"))
         AmountBox("", form.gross, currency, MaterialTheme.colorScheme.onSurface, form.target == AmountTarget.GROSS, form, "gross") { form.target = AmountTarget.GROSS }
+        if (form.grossMode) OperatingCostsEditor(form, currency)
     }
 }
 
@@ -461,6 +468,59 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
             },
             onDismiss = { confirming = null },
         )
+    }
+}
+
+/** DEC-190: the operating costs between the gross and the net amount, one concept and amount per item. */
+@Composable
+private fun OperatingCostsEditor(form: TransactionForm, currency: String) {
+    val display = LocalDisplay.current
+    var adding by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
+    Column(Modifier.fillMaxWidth().testTag("operating-costs"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(stringResource(R.string.trx_costs_title), style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        form.costs.forEachIndexed { i, c ->
+            Row(Modifier.fillMaxWidth().testTag("cost-$i"), verticalAlignment = Alignment.CenterVertically) {
+                Text(c.concept, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(display.shown(c.amountMinor, currency), style = MaterialTheme.typography.bodyMedium)
+                androidx.compose.material3.IconButton({ form.costs.removeAt(i) }, Modifier.testTag("cost-remove-$i")) {
+                    com.yourfinanceapp.app.ui.components.AppIcon("act_close", stringResource(R.string.trx_cost_remove))
+                }
+            }
+        }
+        if (form.costs.isNotEmpty()) Text(stringResource(R.string.trx_costs_total, display.shown(form.costs.sumOf { it.amountMinor }, currency)),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val net = form.netFromGross()
+        if (net != null && net <= 0) Text(stringResource(R.string.trx_costs_exceed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("costs-exceed"))
+        com.yourfinanceapp.app.ui.components.SecondaryButton(stringResource(R.string.trx_cost_add), {
+            if (form.costs.size >= com.yourfinanceapp.rules.ledger.OperatingCosts.MAX_ITEMS) notice.show(R.string.trx_costs_max, true) else adding = true
+        }, Modifier.fillMaxWidth().testTag("cost-add"), icon = "act_add")
+    }
+    if (adding) OperatingCostSheet(currency, onAdd = { form.costs.add(it); adding = false }, onDismiss = { adding = false })
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun OperatingCostSheet(currency: String, onAdd: (com.yourfinanceapp.rules.ledger.OperatingCost) -> Unit, onDismiss: () -> Unit) {
+    var concept by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var amount by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val format = LocalDisplay.current.format
+    val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
+    androidx.compose.material3.ModalBottomSheet(onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        keep {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("cost-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(stringResource(R.string.trx_cost_add), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                com.yourfinanceapp.app.ui.components.AppTextField(concept, { concept = it }, stringResource(R.string.trx_cost_concept), Modifier.fillMaxWidth().testTag("cost-concept"),
+                    hint = stringResource(R.string.trx_cost_concept_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.person())
+                val minor = com.yourfinanceapp.app.ui.debts.parseMinor(format, amount)
+                com.yourfinanceapp.app.ui.components.AmountField(amount, { amount = it }, "${stringResource(R.string.trx_cost_amount)} ($currency)", Modifier.fillMaxWidth().testTag("cost-amount"),
+                    error = if (amount.isNotBlank() && (minor == null || minor <= 0)) stringResource(R.string.msg_c_amount_positive) else null)
+                val ready = concept.isNotBlank() && minor != null && minor > 0
+                com.yourfinanceapp.app.ui.components.PrimaryButton(stringResource(R.string.action_save), { if (ready) onAdd(com.yourfinanceapp.rules.ledger.OperatingCost(concept.trim(), minor!!)) },
+                    Modifier.fillMaxWidth().testTag("cost-save"), icon = "act_save", enabled = ready)
+                Spacer(Modifier.height(Spacing.l))
+            }
+        }
     }
 }
 

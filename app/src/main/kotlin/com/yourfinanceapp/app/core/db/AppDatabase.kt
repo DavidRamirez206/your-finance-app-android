@@ -9,7 +9,7 @@ import androidx.room.RoomDatabase
  */
 @Database(
     entities = [
-        AccountEntity::class, CategoryEntity::class, TagEntity::class, CounterpartyEntity::class, TransactionEntity::class, TransactionTagEntity::class,
+        AccountEntity::class, CategoryEntity::class, TagEntity::class, CounterpartyEntity::class, TransactionEntity::class, TransactionTagEntity::class, TransactionOperatingCostEntity::class,
         AccountEntryEntity::class, PlannedPaymentEntity::class, PlannedPaymentTagEntity::class, OccurrenceEntity::class, OutboxEntity::class, SyncStateEntity::class,
         CurrencyEntity::class, ExchangeRateEntity::class, NotificationEntity::class, NotificationPreferenceEntity::class,
         DebtEntity::class, DebtRecordEntity::class, DebtDueDateChangeEntity::class, PreferencesEntity::class, ProfileEntity::class,
@@ -49,6 +49,6 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 28
+        const val VERSION = 29
     }
 }

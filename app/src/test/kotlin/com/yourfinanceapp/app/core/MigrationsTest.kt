@@ -101,4 +101,14 @@ class MigrationsTest {
         v27.prepare("select kind from counterparty").use { it.step(); assertEquals("person", it.getText(0)) }
         v27.close()
     }
+
+    @Test
+    fun `DEC-190 28 to 29 adds the operating costs of an income`() {
+        helper.createDatabase(28).close()
+        val v29 = helper.runMigrationsAndValidate(29, Migrations.ALL.toList())
+        v29.execSQL("insert into transaction_operating_cost (transactionId, position, concept, amountMinor) values ('t1', 1, 'Fuel', 15000)")
+        v29.prepare("select concept, amountMinor from transaction_operating_cost").use { it.step(); assertEquals("Fuel", it.getText(0)); assertEquals(15000L, it.getLong(1)) }
+        v29.close()
+    }
 }
+

@@ -85,6 +85,9 @@ interface LedgerDao {
     @Query("select * from `transaction` where warrantyMonths is not null and not deleted and recordedBy is null") suspend fun warranties(): List<TransactionEntity>
     @Query("select tagId from transaction_tag where transactionId = :transactionId order by tagId") suspend fun tagIds(transactionId: String): List<String>
     @Query("delete from transaction_tag where transactionId = :transactionId") suspend fun deleteTags(transactionId: String)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertOperatingCosts(costs: List<TransactionOperatingCostEntity>)
+    @Query("delete from transaction_operating_cost where transactionId = :transactionId") suspend fun deleteOperatingCosts(transactionId: String)
+    @Query("select * from transaction_operating_cost where transactionId = :transactionId order by position") suspend fun operatingCosts(transactionId: String): List<TransactionOperatingCostEntity>
     @Query("update `transaction` set syncState = :state where id = :id") suspend fun setTransactionSync(id: String, state: SyncState)
 
     /** History order: newest first, ties by recording order (BR-TRX-025). */

@@ -134,4 +134,33 @@ class TransactionFormTest {
         assertEquals("p1", form.personId)
         assertEquals("12", form.warrantyMonths)
     }
+
+    @Test
+    fun `DEC-190 a gross amount computes the net amount from its operating costs and carries them`() {
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a1")
+        form.choose(TransactionType.INCOME)
+        form.type("9", "9")
+        form.target = AmountTarget.GROSS
+        form.type("1", "0", "0", "0")
+        form.costs.add(com.yourfinanceapp.rules.ledger.OperatingCost("Fuel", 15_000))
+        form.costs.add(com.yourfinanceapp.rules.ledger.OperatingCost("Fees", 5_000))
+        assertTrue(form.grossMode)
+        assertEquals("800.00", form.shownAmount)
+        val input = (form.input(options) as RuleResult.Ok).value
+        assertEquals(80_000L, input.amountMinor)
+        assertEquals(100_000L, input.grossAmountMinor)
+        assertEquals(listOf("Fuel", "Fees"), input.operatingCosts.map { it.concept })
+        // Costs that reach the gross amount leave no net amount.
+        form.costs.add(com.yourfinanceapp.rules.ledger.OperatingCost("Rent", 80_000))
+        assertEquals("BR-TRX-023", (form.input(options) as RuleResult.Rejected).violation.ruleId)
+        // Without a gross amount the typed amount is used and no costs travel.
+        form.key(TransactionForm.CLEAR)
+        assertFalse(form.grossMode)
+        val typed = (form.input(options) as RuleResult.Ok).value
+        assertEquals(9_900L, typed.amountMinor)
+        assertTrue(typed.operatingCosts.isEmpty())
+        // Another type drops the costs.
+        form.choose(TransactionType.EXPENSE)
+        assertTrue(form.costs.isEmpty())
+    }
 }

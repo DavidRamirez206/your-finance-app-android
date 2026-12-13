@@ -238,6 +238,15 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         ledger.deleteTags(id)
                         val tags = (row["tag_ids"] as? JsonArray).orEmpty().map { TransactionTagEntity(id, it.jsonPrimitive.content) }
                         if (tags.isNotEmpty()) ledger.insertTags(tags)
+                        // DEC-190: the operating costs travel with their transaction.
+                        ledger.deleteOperatingCosts(id)
+                        val costs = (row["operating_costs"] as? JsonArray).orEmpty().mapIndexedNotNull { i, item ->
+                            val o = item as? kotlinx.serialization.json.JsonObject ?: return@mapIndexedNotNull null
+                            val concept = (o["concept"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapIndexedNotNull null
+                            val amount = (o["amount_minor"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: return@mapIndexedNotNull null
+                            com.yourfinanceapp.app.core.db.TransactionOperatingCostEntity(id, i + 1, concept, amount)
+                        }
+                        if (costs.isNotEmpty()) ledger.insertOperatingCosts(costs)
                     }
                     "account_entry" -> {
                         val transactionId = row.text("transaction_id")!!

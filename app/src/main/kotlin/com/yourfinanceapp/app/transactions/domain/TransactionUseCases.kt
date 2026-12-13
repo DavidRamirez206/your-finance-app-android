@@ -22,6 +22,7 @@ import com.yourfinanceapp.app.planned.domain.PlannedSchedules
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.TransactionOperatingCostEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.SyncState
@@ -70,6 +71,8 @@ data class TransactionInput(
     val warrantyProduct: String? = null,
     val grossAmountMinor: Long? = null,
     val installments: Int = 1,
+    /** DEC-190: the operating costs between the gross and the net amount. */
+    val operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList(),
 )
 
 /**
@@ -144,6 +147,7 @@ class TransactionUseCases(
                 warrantyMonths = input.warrantyMonths,
                 grossAmountMinor = input.grossAmountMinor,
                 installments = input.installments,
+                operatingCosts = input.operatingCosts,
             ),
         ).orStop()
         // FR-WAR-005: the product is named only on an expense with a warranty.
@@ -178,6 +182,11 @@ class TransactionUseCases(
         }
     }
 
+    private suspend fun replaceOperatingCosts(transactionId: String, costs: List<com.yourfinanceapp.rules.ledger.OperatingCost>) {
+        db.ledger().deleteOperatingCosts(transactionId)
+        if (costs.isNotEmpty()) db.ledger().insertOperatingCosts(costs.mapIndexed { i, c -> TransactionOperatingCostEntity(transactionId, i + 1, c.concept.trim(), c.amountMinor) })
+    }
+
     private suspend fun replaceTags(transactionId: String, tagIds: List<String>) {
         db.ledger().deleteTags(transactionId)
         if (tagIds.isNotEmpty()) db.ledger().insertTags(tagIds.map { TransactionTagEntity(transactionId, it) })
@@ -201,7 +210,7 @@ class TransactionUseCases(
     }
 
     /** The payload of `RecordTransaction` and `EditTransaction`: the whole transaction, as stored. */
-    private fun payload(t: TransactionEntity, tagIds: List<String>): JsonObject = buildJsonObject {
+    private fun payload(t: TransactionEntity, tagIds: List<String>, costs: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()): JsonObject = buildJsonObject {
         put("id", t.id)
         put("type", t.type)
         put("amountMinor", t.amountMinor)
@@ -218,6 +227,7 @@ class TransactionUseCases(
         put("warrantyProduct", t.warrantyProduct)
         put("grossAmountMinor", t.grossAmountMinor)
         put("installments", t.installments)
+        putJsonArray("operatingCosts") { costs.forEach { c -> add(buildJsonObject { put("concept", c.concept.trim()); put("amountMinor", c.amountMinor) }) } }
     }
 
     // ---- checks before asking to confirm (BR-XCT-010): every check, nothing written ----
@@ -257,8 +267,9 @@ class TransactionUseCases(
         db.ledger().insertTransaction(entity)
         writer.replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
         replaceTags(input.id, prepared.draft.tagIds)
+        replaceOperatingCosts(input.id, prepared.draft.operatingCosts)
         schedules.replaceForTransaction(entity)
-        outbox.enqueue("RecordTransaction", input.id, payload(entity, prepared.draft.tagIds), time)
+        outbox.enqueue("RecordTransaction", input.id, payload(entity, prepared.draft.tagIds, prepared.draft.operatingCosts), time)
         input.id
     }
 
@@ -278,9 +289,10 @@ class TransactionUseCases(
             .copy(localRate = current.localRate, origin = current.origin, originRef = current.originRef)
         db.ledger().updateTransaction(entity)
         replaceTags(input.id, prepared.draft.tagIds)
+        replaceOperatingCosts(input.id, prepared.draft.operatingCosts)
         schedules.replaceForTransaction(entity)
         // BR-XCT-005: a recording the server rejected is corrected where it waits, ready to be retried.
-        val payload = payload(entity, prepared.draft.tagIds)
+        val payload = payload(entity, prepared.draft.tagIds, prepared.draft.operatingCosts)
         if (!outbox.amendRejected("RecordTransaction", input.id, payload)) outbox.enqueue("EditTransaction", input.id, payload, now)
         input.id
     }

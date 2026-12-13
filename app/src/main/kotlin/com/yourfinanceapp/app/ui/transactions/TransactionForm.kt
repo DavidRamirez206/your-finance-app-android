@@ -61,6 +61,17 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     var warrantyMonths by mutableStateOf("")
     var warrantyProduct by mutableStateOf("")
     var installments by mutableIntStateOf(1)
+    /** DEC-190: the itemized operating costs of an income with a gross amount. */
+    val costs = mutableStateListOf<com.yourfinanceapp.rules.ledger.OperatingCost>()
+
+    /** DEC-190: with a gross amount the net amount is not typed; it is the gross amount minus the costs. */
+    val grossMode: Boolean get() = type == TransactionType.INCOME && gross.isNotBlank()
+
+    /** The net amount of the gross amount and its costs; null while the gross amount is not a finished number. */
+    fun netFromGross(): Long? = preview(gross)?.let { com.yourfinanceapp.rules.ledger.OperatingCosts.net(it, costs) }
+
+    /** The net amount as the form shows it: computed in gross mode, typed otherwise. */
+    val shownAmount: String get() = if (grossMode) netFromGross()?.let { format.format(it).replace(format.thousands.toString(), "") }.orEmpty() else amount
 
     val decimal: Char get() = format.decimal
 
@@ -71,7 +82,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         categoryId = null
         if (method?.allowedFor(newType) == false) method = null
         if (newType != TransactionType.TRANSFER) { toAccountId = null; received = ""; if (target == AmountTarget.RECEIVED) target = AmountTarget.AMOUNT }
-        if (newType != TransactionType.INCOME) { gross = ""; if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
+        if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
         if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; installments = 1 }
     }
 
@@ -113,7 +124,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun allowsInstallments(options: TransactionOptions): Boolean = type == TransactionType.EXPENSE && account(options)?.type == AccountType.CREDIT_CARD
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
-    fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>) {
+    fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>, operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()) {
         fun text(minor: Long) = format.format(minor).replace(format.thousands.toString(), "")
         type = TransactionType.fromCode(t.type)
         amount = text(t.amountMinor)
@@ -130,13 +141,21 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         warrantyMonths = t.warrantyMonths?.toString().orEmpty()
         warrantyProduct = t.warrantyProduct.orEmpty()
         installments = t.installments
-        target = AmountTarget.AMOUNT
+        costs.clear(); costs.addAll(operatingCosts)
+        target = if (t.grossAmountMinor != null && type == TransactionType.INCOME) AmountTarget.GROSS else AmountTarget.AMOUNT
     }
 
     /** The input, or the first refusal of the amounts typed here; every other rule is checked by the use case. */
     fun input(options: TransactionOptions): RuleResult<TransactionInput> {
-        if (amount.isBlank()) return RuleResult.rejected("BR-TRX-001", "amount must be greater than 0")
-        val amountMinor = when (val r = evaluate(amount)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
+        val grossFirst = grossMode
+        val amountMinor = if (grossFirst) {
+            val net = when (val r = evaluate(gross)) { is RuleResult.Ok -> com.yourfinanceapp.rules.ledger.OperatingCosts.net(r.value, costs); is RuleResult.Rejected -> return r }
+            if (net <= 0) return RuleResult.rejected("BR-TRX-023", "operating costs reach the gross amount")
+            net
+        } else {
+            if (amount.isBlank()) return RuleResult.rejected("BR-TRX-001", "amount must be greater than 0")
+            when (val r = evaluate(amount)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
+        }
         val receivedMinor = if (needsReceived(options)) {
             if (received.isBlank()) return RuleResult.rejected("BR-TRX-002", "the destination amount is required")
             when (val r = evaluate(received)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
@@ -163,6 +182,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
                 warrantyProduct = warrantyProduct.trim().ifEmpty { null }.takeIf { months != null },
                 grossAmountMinor = grossMinor,
                 installments = if (allowsInstallments(options)) installments else 1,
+                operatingCosts = if (grossFirst) costs.toList() else emptyList(),
             ),
         )
     }

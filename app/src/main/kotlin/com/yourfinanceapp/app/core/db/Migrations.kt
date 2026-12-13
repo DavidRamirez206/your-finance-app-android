@@ -43,6 +43,11 @@ object Migrations {
         migration(26, 27, "ALTER TABLE `account` ADD COLUMN `cashAdvanceRate` TEXT"),
         // DEC-182: people and banks used only once.
         migration(27, 28, "ALTER TABLE `counterparty` ADD COLUMN `saved` INTEGER NOT NULL DEFAULT 1"),
+        // DEC-190: the itemized operating costs of an income with a gross amount.
+        migration(
+            28, 29,
+            "CREATE TABLE IF NOT EXISTS `transaction_operating_cost` (`transactionId` TEXT NOT NULL, `position` INTEGER NOT NULL, `concept` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, PRIMARY KEY(`transactionId`, `position`))",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

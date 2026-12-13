@@ -614,7 +614,7 @@
     <string name="trx_payer">Payer</string>
     <string name="trx_payee">Payee</string>
     <string name="trx_received">Amount received</string>
-    <string name="trx_gross">Gross amount, optional</string>
+    <string name="trx_gross">Gross income (optional)</string>
     <string name="trx_create_account">Create an account first</string>
     <string name="trx_delete_digit">Delete</string>
     <string name="trx_details">Details</string>
@@ -1238,4 +1238,15 @@
         <item quantity="other">%d changes waiting</item>
     </plurals>
     <string name="pending_chained">It cannot be discarded because later movements depend on it. Retry sending it</string>
+    <string name="trx_gross_hint">Total income before operating costs: net income plus operating costs. When it is filled in, the net income is calculated automatically</string>
+    <string name="trx_net_computed">Net income calculated: gross income minus operating costs</string>
+    <string name="trx_costs_title">Operating costs</string>
+    <string name="trx_cost_add">Add operating cost</string>
+    <string name="trx_cost_concept">Concept</string>
+    <string name="trx_cost_concept_hint">For example, fuel or commissions</string>
+    <string name="trx_cost_amount">Cost amount</string>
+    <string name="trx_costs_total">Total operating costs: %1$s</string>
+    <string name="trx_costs_exceed">Operating costs cannot equal or exceed the gross income</string>
+    <string name="trx_cost_remove">Remove cost</string>
+    <string name="trx_costs_max">Up to 20 operating costs</string>
 </resources>

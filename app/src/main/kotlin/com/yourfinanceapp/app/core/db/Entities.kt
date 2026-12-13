@@ -184,6 +184,10 @@ data class TransactionEntity(
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
 data class TransactionTagEntity(val transactionId: String, val tagId: String)
 
+/** DEC-190: one operating cost of an income with a gross amount, in the order typed (1 to 20). */
+@Entity(tableName = "transaction_operating_cost", primaryKeys = ["transactionId", "position"])
+data class TransactionOperatingCostEntity(val transactionId: String, val position: Int, val concept: String, val amountMinor: Long)
+
 /**
  * A planned payment. For now only those an installment plan produces (BR-PLN-011): one per plan, with one
  * occurrence per installment. A row with version 0 exists only on this device.

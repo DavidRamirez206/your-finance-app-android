@@ -61,7 +61,7 @@ class NewTransactionViewModel @Inject constructor(
     fun loadForEdit(id: String, form: TransactionForm) {
         if (filled) return
         filled = true
-        viewModelScope.launch { db.ledger().transaction(id)?.let { form.fill(it, db.ledger().tagIds(id)) } }
+        viewModelScope.launch { db.ledger().transaction(id)?.let { form.fill(it, db.ledger().tagIds(id), db.ledger().operatingCosts(id).map { c -> com.yourfinanceapp.rules.ledger.OperatingCost(c.concept, c.amountMinor) }) } }
     }
 
     fun checkEdit(input: TransactionInput, onResult: (SaveResult?) -> Unit) = viewModelScope.launch {
