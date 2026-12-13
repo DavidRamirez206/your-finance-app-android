@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.mutableIntStateOf
 import com.yourfinanceapp.app.ui.components.AppTextField
 import androidx.compose.ui.input.pointer.pointerInput
@@ -171,6 +172,33 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     val shown = order.mapNotNull { byKind[it] } + state.cards.filter { it.kind !in order }
     val currentCards by androidx.compose.runtime.rememberUpdatedState(state.cards)
     val listState = rememberLazyListState()
+    // UI-HOM-005: a card held near the top or bottom edge scrolls the list, and stays under the finger.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.LaunchedEffect(dragged) {
+        val kind = dragged ?: return@LaunchedEffect
+        val edge = with(density) { 96.dp.toPx() }
+        val step = with(density) { 14.dp.toPx() }
+        val gap = with(density) { Spacing.l.toPx() }
+        while (dragged == kind) {
+            val info = listState.layoutInfo
+            val self = info.visibleItemsInfo.firstOrNull { it.key == kind.code }
+            if (self != null) {
+                val top = self.offset + dragOffset
+                val bottom = top + self.size
+                val speed = when {
+                    bottom > info.viewportEndOffset - edge -> step
+                    top < info.viewportStartOffset + edge -> -step
+                    else -> 0f
+                }
+                if (speed != 0f) {
+                    val used = listState.scrollBy(speed)
+                    dragOffset += used
+                    reorderStep(listState.layoutInfo.visibleItemsInfo, order, kind, dragOffset, gap)?.let { (moved, fix) -> order = moved; dragOffset += fix }
+                }
+            }
+            androidx.compose.runtime.withFrameNanos { }
+        }
+    }
     LazyColumn(Modifier.fillMaxSize().testTag("home-summary"), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         item(key = "net-worth") { NetWorthCard(state) }
         item(key = "gauges") { GaugesCard(state.gauges, actions.onGauge) }
