@@ -52,6 +52,8 @@ object Migrations {
         migration(29, 30, "ALTER TABLE `account` ADD COLUMN `disabled` INTEGER NOT NULL DEFAULT 0"),
         // DEC-200: when each rate was fetched.
         migration(30, 31, "ALTER TABLE `exchange_rate` ADD COLUMN `fetchedAt` INTEGER"),
+        // DEC-203: the icon of a shopping list.
+        migration(31, 32, "ALTER TABLE `shopping_list` ADD COLUMN `icon` TEXT"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

@@ -1397,4 +1397,7 @@
     <string name="home_drag_tip_title">Drag to move</string>
     <string name="home_drag_tip_body">Press and hold a card, then drag it to any position</string>
     <string name="tip_never">Don\'t show again</string>
+    <string name="shp_icon">Icon</string>
+    <string name="shp_icon_hint">Optional, to tell the list apart</string>
+    <string name="shp_icon_remove">Remove</string>
 </resources>

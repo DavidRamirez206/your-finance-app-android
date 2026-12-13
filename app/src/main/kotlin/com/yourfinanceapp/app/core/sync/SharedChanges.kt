@@ -48,7 +48,7 @@ class SharedChanges(private val db: AppDatabase) {
         if (change.table in QUEUED && row.text("id") in busy) return true
         when (change.table) {
             "shopping_list" -> db.shopping().upsertList(
-                ShoppingListEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("description"), row.text("currency")!!.trim(), version),
+                ShoppingListEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("description"), row.text("currency")!!.trim(), version, row.text("icon")),
             )
             "shopping_item" -> db.shopping().upsertItem(
                 ShoppingItemEntity(

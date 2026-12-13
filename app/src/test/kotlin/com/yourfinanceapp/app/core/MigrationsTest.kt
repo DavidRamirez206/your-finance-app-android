@@ -129,4 +129,15 @@ class MigrationsTest {
         v31.prepare("select unitsPerUsd, fetchedAt is null from exchange_rate").use { it.step(); assertEquals("0.9", it.getText(0)); assertEquals(1L, it.getLong(1)) }
         v31.close()
     }
+
+    @Test
+    fun `DEC-203 31 to 32 keeps the lists and adds their icon, none by default`() {
+        helper.createDatabase(31).also { v31 ->
+            v31.execSQL("insert into shopping_list (id, ownerId, name, nameKey, description, currency, version) values ('l1', 'me', 'Party', 'party', null, 'COP', 1)")
+            v31.close()
+        }
+        val v32 = helper.runMigrationsAndValidate(32, Migrations.ALL.toList())
+        v32.prepare("select name, icon is null from shopping_list").use { it.step(); assertEquals("Party", it.getText(0)); assertEquals(1L, it.getLong(1)) }
+        v32.close()
+    }
 }

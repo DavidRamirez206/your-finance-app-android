@@ -48,6 +48,15 @@ class ShoppingScreensTest {
     }
 
     @Test
+    fun `DEC-203 the lists are searched by name and description`() {
+        val other = ShoppingListEntity("l2", "me", "Pharmacy", "pharmacy", null, "COP", icon = "nav_shopping_lists")
+        themed { ShoppingListsScreen(listOf(list, other), onOpen = {}, onNew = {}) }
+        compose.onNodeWithTag("shopping-search").performTextInput("weekly")
+        compose.onNodeWithTag("shopping-list-l1").assertExists()
+        compose.onNodeWithTag("shopping-list-l2").assertDoesNotExist()
+    }
+
+    @Test
     fun `FR-SHP-001 without lists a new one can be created`() {
         var created = 0
         themed { ShoppingListsScreen(emptyList(), onOpen = {}, onNew = { created++ }) }

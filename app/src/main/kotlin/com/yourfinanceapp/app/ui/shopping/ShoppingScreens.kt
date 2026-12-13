@@ -97,13 +97,13 @@ class ShoppingViewModel @Inject constructor(private val db: AppDatabase, private
     private fun report(done: Int, r: RuleResult<*>, show: (Int, Boolean) -> Unit) =
         show(if (r is RuleResult.Ok) done else (r as RuleResult.Rejected).let { UserMessages.refusal(it.violation.ruleId, it.violation.detail) }, r is RuleResult.Rejected)
 
-    fun checkSave(id: String?, name: String, description: String?, currency: String?, answer: (Int?) -> Unit) = viewModelScope.launch {
-        val r = if (id == null) shopping.checkCreate(name, description, currency) else shopping.checkUpdate(id, name, description, currency)
+    fun checkSave(id: String?, name: String, description: String?, currency: String?, icon: String?, answer: (Int?) -> Unit) = viewModelScope.launch {
+        val r = if (id == null) shopping.checkCreate(name, description, currency, icon = icon) else shopping.checkUpdate(id, name, description, currency, icon)
         answer((r as? RuleResult.Rejected)?.let { UserMessages.refusal(it.violation.ruleId, it.violation.detail) })
     }
 
-    fun save(id: String?, name: String, description: String?, currency: String?, show: (Int, Boolean) -> Unit, done: (String?) -> Unit = {}) = viewModelScope.launch {
-        val r = if (id == null) shopping.create(name, description, currency) else shopping.update(id, name, description, currency)
+    fun save(id: String?, name: String, description: String?, currency: String?, icon: String?, show: (Int, Boolean) -> Unit, done: (String?) -> Unit = {}) = viewModelScope.launch {
+        val r = if (id == null) shopping.create(name, description, currency, icon = icon) else shopping.update(id, name, description, currency, icon)
         report(if (id == null) R.string.shp_created else R.string.shp_updated, r, show)
         done((r as? RuleResult.Ok)?.value)
     }
@@ -140,16 +140,24 @@ fun ShoppingListsScreen(lists: List<ShoppingListEntity>, onOpen: (String) -> Uni
     Box(Modifier.fillMaxSize().testTag("shopping-lists")) {
         if (lists.isEmpty()) {
             Column(Modifier.fillMaxSize().padding(Spacing.l), verticalArrangement = Arrangement.Center) {
-                EmptyState("nav_shopping", stringResource(R.string.shp_empty_title), stringResource(R.string.shp_empty_body)) {
+                EmptyState("nav_shopping_lists", stringResource(R.string.shp_empty_title), stringResource(R.string.shp_empty_body)) {
                     PrimaryButton(stringResource(R.string.shp_new), onNew, Modifier.testTag("shopping-empty-new"), icon = "act_add")
                 }
             }
         } else {
+            var query by rememberSaveable { mutableStateOf("") }
+            val shown = remember(lists, query) { com.yourfinanceapp.rules.text.Search.filter(lists, query) { listOf(it.name, it.description) } }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dpx()), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                items(lists, key = { it.id }) { l ->
+                // DEC-203: the lists are searched by name and description.
+                item(key = "search") {
+                    AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("shopping-search"), icon = "act_search", text = TextSpec.query())
+                }
+                if (shown.isEmpty()) item(key = "none") { Text(stringResource(R.string.search_none), Modifier.padding(Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(shown, key = { it.id }) { l ->
                     AppCard(Modifier.fillMaxWidth().testTag("shopping-list-${l.id}"), onClick = { onOpen(l.id) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppIcon("nav_shopping", null); Spacer(Modifier.width(Spacing.m))
+                            com.yourfinanceapp.app.ui.components.IconBadge(l.icon ?: "nav_shopping_lists", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                            Spacer(Modifier.width(Spacing.m))
                             Column(Modifier.weight(1f)) {
                                 Text(l.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 l.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -230,25 +238,39 @@ fun ShoppingListScreen(
 
 /** FR-SHP-001: the name, an optional description and the currency of a list. */
 @Composable
-fun ShoppingListSheet(initial: ShoppingListEntity?, currencies: List<String>, local: String, onSave: (String, String?, String) -> Unit, onDismiss: () -> Unit) {
+fun ShoppingListSheet(initial: ShoppingListEntity?, currencies: List<String>, local: String, onSave: (String, String?, String, String?) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
+    var icon by rememberSaveable { mutableStateOf(initial?.icon) }
+    var choosingIcon by rememberSaveable { mutableStateOf(false) }
     var description by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
     var currency by rememberSaveable { mutableStateOf(initial?.currency ?: local) }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = name != initial?.name.orEmpty() || description != initial?.description.orEmpty() || currency != (initial?.currency ?: local)) {
+    FormSheet(onDismiss, dirty = name != initial?.name.orEmpty() || description != initial?.description.orEmpty() || currency != (initial?.currency ?: local) || icon != initial?.icon) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("shopping-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(if (initial == null) R.string.shp_new else R.string.shp_edit_title), style = MaterialTheme.typography.titleLarge)
+                // DEC-203: an optional icon of the app's catalog.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                    androidx.compose.material3.IconButton({ choosingIcon = true }, Modifier.testTag("shopping-icon")) {
+                        com.yourfinanceapp.app.ui.components.IconBadge(icon ?: "nav_shopping_lists", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.shp_icon), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.shp_icon_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (icon != null) com.yourfinanceapp.app.ui.components.QuietButton(stringResource(R.string.shp_icon_remove), { icon = null }, Modifier.testTag("shopping-icon-remove"))
+                }
                 AppTextField(name, { name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("shopping-name"), text = TextSpec.name(), hint = stringResource(R.string.shp_name_hint))
                 AppTextField(description, { description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("shopping-description"), text = TextSpec.note(), singleLine = false)
                 Text(stringResource(R.string.acc_currency), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     currencies.forEach { c -> AppChip(c, c == currency, { currency = c }, Modifier.testTag("shopping-currency-$c")) }
                 }
-                PrimaryButton(stringResource(R.string.action_save), { onSave(name, description.trim().ifEmpty { null }, currency) }, Modifier.fillMaxWidth().testTag("shopping-save"), icon = "act_save", enabled = name.isNotBlank())
+                PrimaryButton(stringResource(R.string.action_save), { onSave(name, description.trim().ifEmpty { null }, currency, icon) }, Modifier.fillMaxWidth().testTag("shopping-save"), icon = "act_save", enabled = name.isNotBlank())
             }
         }
     }
+    if (choosingIcon) com.yourfinanceapp.app.ui.catalog.IconPickerSheet(icon ?: "", onPick = { icon = it; choosingIcon = false }, onDismiss = { choosingIcon = false })
 }
 
 /** An item's name and price, or removing it (FR-SHP-003). */
@@ -279,14 +301,14 @@ fun ShoppingListsRoute(model: ShoppingViewModel = viewModel()) {
     val notice = LocalNotice.current
     val local = LocalDisplay.current.localCurrency
     var creating by rememberSaveable { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf<Triple<String, String?, String>?>(null) }
+    var confirm by remember { mutableStateOf<List<String?>?>(null) }
     ShoppingListsScreen(lists ?: return, onOpen = { navigator.open(Route.ShoppingListDetail(it)) }, onNew = { creating = true })
-    if (creating) ShoppingListSheet(null, currencies.ifEmpty { listOf(local) }, local, onSave = { n, d, c ->
-        model.checkSave(null, n, d, c) { refused -> if (refused != null) notice.show(refused, true) else { creating = false; confirm = Triple(n, d ?: "", c) } }
+    if (creating) ShoppingListSheet(null, currencies.ifEmpty { listOf(local) }, local, onSave = { n, d, c, i ->
+        model.checkSave(null, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else { creating = false; confirm = listOf(n, d, c, i) } }
     }, onDismiss = { creating = false })
-    confirm?.let { (n, d, c) ->
+    confirm?.let { (n, d, c, i) ->
         ConfirmDialog(stringResource(R.string.shp_confirm_new), stringResource(R.string.shp_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirm = null; model.save(null, n, d?.ifEmpty { null }, c, notice::show) { id -> id?.let { navigator.open(Route.ShoppingListDetail(it)) } } }, onDismiss = { confirm = null })
+            onConfirm = { confirm = null; model.save(null, n!!, d, c, i, notice::show) { id -> id?.let { navigator.open(Route.ShoppingListDetail(it)) } } }, onDismiss = { confirm = null })
     }
 }
 
@@ -304,7 +326,7 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
     var deleting by rememberSaveable { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ShoppingItemEntity?>(null) }
     var removing by remember { mutableStateOf<ShoppingItemEntity?>(null) }
-    var savingList by remember { mutableStateOf<Triple<String, String?, String>?>(null) }
+    var savingList by remember { mutableStateOf<List<String?>?>(null) }
     val l = list ?: return
     ShoppingListScreen(l, items, totals, role,
         onAdd = { n, p -> model.addItem(l.id, n, p, notice::show) },
@@ -312,12 +334,12 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
         onEditItem = { editingItem = it },
         onEditList = { editingList = true }, onDeleteList = { deleting = true },
         onCheckAll = { model.checkAll(l.id, it, notice::show) })
-    if (editingList) ShoppingListSheet(l, currencies.ifEmpty { listOf(l.currency) }, l.currency, onSave = { n, d, c ->
-        model.checkSave(l.id, n, d, c) { refused -> if (refused != null) notice.show(refused, true) else { editingList = false; savingList = Triple(n, d, c) } }
+    if (editingList) ShoppingListSheet(l, currencies.ifEmpty { listOf(l.currency) }, l.currency, onSave = { n, d, c, i ->
+        model.checkSave(l.id, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else { editingList = false; savingList = listOf(n, d, c, i) } }
     }, onDismiss = { editingList = false })
-    savingList?.let { (n, d, c) ->
+    savingList?.let { (n, d, c, i) ->
         ConfirmDialog(stringResource(R.string.acc_confirm_edit), stringResource(R.string.shp_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { savingList = null; model.save(l.id, n, d, c, notice::show) }, onDismiss = { savingList = null })
+            onConfirm = { savingList = null; model.save(l.id, n!!, d, c, i, notice::show) }, onDismiss = { savingList = null })
     }
     editingItem?.let { item ->
         ShoppingItemSheet(item, l.currency, onSave = { n, p -> editingItem = null; model.updateItem(item.id, n, p, notice::show) },

@@ -76,7 +76,7 @@ fun iconOf(route: Route): String = when (route) {
     Route.Notifications -> "nav_notifications"
     is Route.NewTransaction -> "nav_records"
     is Route.EditAccount, is Route.AccountDetail -> "nav_accounts"
-    is Route.ShoppingListDetail -> "nav_shopping"
+    is Route.ShoppingListDetail -> "nav_shopping_lists"
     is Route.AccountHistory -> "nav_records"
     Route.Categories, is Route.CategoryDetail, is Route.EditCategory -> "cat_other_box"
     Route.Tags -> "act_tag"

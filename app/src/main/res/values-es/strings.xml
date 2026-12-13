@@ -1399,4 +1399,7 @@
     <string name="home_drag_tip_title">Arrastra para mover</string>
     <string name="home_drag_tip_body">Mantén oprimida una tarjeta y arrástrala a cualquier posición</string>
     <string name="tip_never">No mostrar más</string>
+    <string name="shp_icon">Ícono</string>
+    <string name="shp_icon_hint">Opcional, para distinguir la lista</string>
+    <string name="shp_icon_remove">Quitar</string>
 </resources>

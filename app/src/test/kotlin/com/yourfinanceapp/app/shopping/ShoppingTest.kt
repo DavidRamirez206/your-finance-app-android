@@ -67,6 +67,15 @@ class ShoppingTest : SharedThingsTest() {
     }
 
     @Test
+    fun `DEC-203 a list keeps its icon, changed or removed by the owner`() = runBlocking {
+        me()
+        val id = (shopping.create("Party", null, "COP", icon = "nav_shopping_lists") as com.yourfinanceapp.rules.RuleResult.Ok).value
+        assertEquals("nav_shopping_lists", shopping.observeList(id).first()!!.icon)
+        ok(shopping.update(id, "Party", null, "COP", null))
+        assertEquals(null, shopping.observeList(id).first()!!.icon)
+    }
+
+    @Test
     fun `AC-SHP-001-04 declining the confirmation creates nothing`() = runBlocking {
         me()
         ok(shopping.checkCreate("Party", null, "COP", listOf(ItemInput("Bread"))))
