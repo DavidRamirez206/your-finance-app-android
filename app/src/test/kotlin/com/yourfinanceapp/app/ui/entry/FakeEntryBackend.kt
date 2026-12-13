@@ -24,15 +24,16 @@ class FakeEntryBackend : EntryBackend {
     var email: String? = null
     val calls = mutableListOf<String>()
     var registered: Registration? = null
+    var format: String? = null
 
     override suspend fun resume() = resumed
     override suspend fun signIn(email: String, password: String) = signInAnswer.also { calls += "signIn $email" }
-    override suspend fun register(input: Registration) = registerAnswer.also { registered = input; calls += "register" }
+    override suspend fun register(input: Registration, numberFormat: String) = registerAnswer.also { registered = input; format = numberFormat; calls += "register" }
     override fun resendCheck() = ResendCheck(retryAt == null, retryAt)
     override suspend fun resend() = resendAnswer.also { calls += "resend" }
     override suspend fun verified() = verifiedAnswer.also { calls += "verified" }
-    override suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String) =
-        completeAnswer.also { calls += "complete $firstName $lastName $country $localCurrency" }
+    override suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String, numberFormat: String) =
+        completeAnswer.also { format = numberFormat; calls += "complete $firstName $lastName $country $localCurrency" }
     override suspend fun google(chooseAccount: suspend () -> GoogleSignInResult) = googleAnswer.also { chooseAccount(); calls += "google" }
     override suspend fun recover(email: String) = recoverAnswer.also { calls += "recover $email" }
     override suspend fun setLanguage(code: String) { calls += "language $code" }

@@ -59,14 +59,14 @@ interface AuthDeviceStore {
 }
 
 /** Registration data waiting for the verification; never the password. */
-data class PendingRegistration(val email: String, val firstName: String, val lastName: String, val country: String, val localCurrency: String)
+data class PendingRegistration(val email: String, val firstName: String, val lastName: String, val country: String, val localCurrency: String, val numberFormat: String? = null)
 
 class SharedPreferencesAuthStore(private val prefs: SharedPreferences) : AuthDeviceStore {
     override fun pending(): PendingRegistration? = prefs.getString(PENDING, null)?.let { text ->
         runCatching {
             val o = Json.parseToJsonElement(text).jsonObject
             fun f(k: String) = o.getValue(k).jsonPrimitive.content
-            PendingRegistration(f("email"), f("firstName"), f("lastName"), f("country"), f("localCurrency"))
+            PendingRegistration(f("email"), f("firstName"), f("lastName"), f("country"), f("localCurrency"), o["numberFormat"]?.jsonPrimitive?.content)
         }.getOrNull()
     }
 
@@ -75,6 +75,7 @@ class SharedPreferencesAuthStore(private val prefs: SharedPreferences) : AuthDev
             buildJsonObject {
                 put("email", it.email); put("firstName", it.firstName); put("lastName", it.lastName)
                 put("country", it.country); put("localCurrency", it.localCurrency)
+                it.numberFormat?.let { format -> put("numberFormat", format) }
             }.toString()
         }
         prefs.edit().apply { if (text == null) remove(PENDING) else putString(PENDING, text) }.apply()
@@ -139,7 +140,7 @@ class PasswordAuth(
     private val clock: Clock,
     private val isOnline: () -> Boolean,
 ) {
-    suspend fun register(input: Registration): PasswordAuthState = guardedSuspend("auth.register", PasswordAuthState.Unavailable) {
+    suspend fun register(input: Registration, numberFormat: String? = null): PasswordAuthState = guardedSuspend("auth.register", PasswordAuthState.Unavailable) {
         val checked = when (val result = Credentials.checkRegistration(input)) {
             is RuleResult.Rejected -> return@guardedSuspend PasswordAuthState.Rejected(result.violation.ruleId, result.violation.detail)
             is RuleResult.Ok -> result.value
@@ -147,7 +148,7 @@ class PasswordAuth(
         if (!isOnline()) return@guardedSuspend PasswordAuthState.Offline
         return@guardedSuspend when (accounts.create(checked.email, checked.password)) {
             IdentityOutcome.OK -> {
-                store.savePending(PendingRegistration(checked.email, checked.firstName, checked.lastName, checked.country!!, checked.localCurrency!!))
+                store.savePending(PendingRegistration(checked.email, checked.firstName, checked.lastName, checked.country!!, checked.localCurrency!!, numberFormat))
                 when (accounts.sendVerification()) {
                     IdentityOutcome.OK -> {
                         store.saveResends(store.resends() + clock.instant())
@@ -208,10 +209,10 @@ class PasswordAuth(
     }
 
     /** NeedsProfile: the user gives names, country and local currency again. */
-    suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String): PasswordAuthState = guardedSuspend("auth.completeProfile", PasswordAuthState.Unavailable) {
+    suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String, numberFormat: String? = null): PasswordAuthState = guardedSuspend("auth.completeProfile", PasswordAuthState.Unavailable) {
         val names = Credentials.checkNames(firstName, lastName)
         if (names is RuleResult.Rejected) return@guardedSuspend PasswordAuthState.Rejected(names.violation.ruleId, names.violation.detail)
-        return@guardedSuspend created(profiles.create(firstName.trim(), lastName.trim(), country, localCurrency))
+        return@guardedSuspend created(profiles.create(firstName.trim(), lastName.trim(), country, localCurrency, numberFormat))
     }
 
     /**
@@ -221,7 +222,7 @@ class PasswordAuth(
     suspend fun completeFromDevice(): PasswordAuthState? = guardedSuspend("auth.completeFromDevice", null) {
         val pending = store.pending() ?: return@guardedSuspend null
         if (!pending.email.equals(accounts.signedInEmail(), ignoreCase = true)) return@guardedSuspend null
-        return@guardedSuspend created(profiles.create(pending.firstName, pending.lastName, pending.country, pending.localCurrency))
+        return@guardedSuspend created(profiles.create(pending.firstName, pending.lastName, pending.country, pending.localCurrency, pending.numberFormat))
     }
 
     private fun created(result: ProfileResult): PasswordAuthState = when (result) {

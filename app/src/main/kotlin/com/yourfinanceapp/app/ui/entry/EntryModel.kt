@@ -25,11 +25,11 @@ interface EntryBackend {
     /** Null when nobody is signed in on this device; otherwise where that sign-in stands. */
     suspend fun resume(): PasswordAuthState?
     suspend fun signIn(email: String, password: String): PasswordAuthState
-    suspend fun register(input: Registration): PasswordAuthState
+    suspend fun register(input: Registration, numberFormat: String): PasswordAuthState
     fun resendCheck(): ResendCheck
     suspend fun resend(): PasswordAuthState
     suspend fun verified(): PasswordAuthState
-    suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String): PasswordAuthState
+    suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String, numberFormat: String): PasswordAuthState
     suspend fun google(chooseAccount: suspend () -> GoogleSignInResult): SignInState
     suspend fun recover(email: String): Boolean
     suspend fun setLanguage(code: String)
@@ -88,6 +88,12 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
         private set
     var currency by mutableStateOf(OfferedCurrencies.suggestedFor(deviceCountry).orEmpty())
 
+    /** DEC-207: how amounts are written and typed; suggested by the device, changed later in the settings. */
+    var numberFormat by mutableStateOf(
+        if (java.text.DecimalFormatSymbols.getInstance().decimalSeparator == ',') com.yourfinanceapp.rules.money.NumberFormat.DOT_COMMA
+        else com.yourfinanceapp.rules.money.NumberFormat.COMMA_DOT,
+    )
+
     /** The email the verification was sent to. */
     val verifyingEmail: String get() = backend.signedInEmail() ?: email
 
@@ -139,7 +145,7 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
             1 -> if (!emailOk() || !passwordOk()) return
             else -> {
                 if (!placeOk()) return
-                return run { show(backend.register(Registration(firstName, lastName, email, password, confirmation, country, currency))) }
+                return run { show(backend.register(Registration(firstName, lastName, email, password, confirmation, country, currency), numberFormat.code)) }
             }
         }
         go(EntryStep.Register(page + 1))
@@ -156,7 +162,7 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
 
     fun complete() {
         if (!namesOk() || !placeOk()) return
-        run { show(backend.completeProfile(firstName, lastName, country, currency)) }
+        run { show(backend.completeProfile(firstName, lastName, country, currency, numberFormat.code)) }
     }
 
     fun google(chooseAccount: suspend () -> GoogleSignInResult) = run {

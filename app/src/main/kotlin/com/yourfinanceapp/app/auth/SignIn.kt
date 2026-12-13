@@ -42,7 +42,7 @@ sealed interface ProfileResult {
 class ProfileApi(private val api: ApiClient, private val language: () -> String? = { null }) {
     suspend fun get(): ProfileResult = read(api.get("/v1/profile"))
 
-    suspend fun create(firstName: String, lastName: String, country: String, localCurrency: String): ProfileResult =
+    suspend fun create(firstName: String, lastName: String, country: String, localCurrency: String, numberFormat: String? = null): ProfileResult =
         read(
             api.post(
                 "/v1/profile",
@@ -51,6 +51,8 @@ class ProfileApi(private val api: ApiClient, private val language: () -> String?
                     put("lastName", lastName)
                     put("country", country)
                     put("localCurrency", localCurrency)
+                    // DEC-207: chosen at registration; the server keeps its default otherwise.
+                    numberFormat?.let { put("numberFormat", it) }
                     language()?.let { put("language", it) }
                 }.toString(),
             ),

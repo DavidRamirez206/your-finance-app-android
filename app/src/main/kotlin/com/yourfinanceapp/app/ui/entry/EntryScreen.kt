@@ -303,6 +303,14 @@ private fun Place(model: EntryModel, language: String) {
         OfferedCurrencies.of(model.currency)?.let { "${it.code} · ${it.name(language)}" }.orEmpty(), "pick-currency",
         errorOf(model, EntryField.CURRENCY),
     ) { picking = "currency" }
+    // DEC-207: the number format, asked with the country and the currency.
+    Text(stringResource(R.string.set_number_format), style = MaterialTheme.typography.labelLarge)
+    Text(stringResource(R.string.entry_number_format_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        com.yourfinanceapp.rules.money.NumberFormat.entries.forEach { f ->
+            com.yourfinanceapp.app.ui.components.AppChip(f.format(123_456_78), f == model.numberFormat, { model.numberFormat = f }, Modifier.testTag("entry-format-${f.code}"))
+        }
+    }
     when (picking) {
         "country" -> Picker(
             stringResource(R.string.entry_country), countries.map { Triple(it.code, it.name, it.code) },

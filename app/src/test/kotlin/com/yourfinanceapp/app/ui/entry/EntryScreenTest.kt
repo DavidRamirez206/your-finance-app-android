@@ -3,7 +3,9 @@ package com.yourfinanceapp.app.ui.entry
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -72,6 +74,29 @@ class EntryScreenTest {
         tap("next")
         compose.onNodeWithText("Check your email").assertIsDisplayed()
         compose.onNodeWithTag("entry-info").assertExists()
+    }
+
+    @Test
+    fun `DEC-207 the number format is chosen with the country and sent with the registration`() {
+        show()
+        tap("create-account")
+        type("first-name", "Ana"); type("last-name", "Pérez"); tap("next")
+        type("email", "ana@example.com"); type("password", "secreto12"); type("confirmation", "secreto12"); tap("next")
+        compose.onNodeWithText("How amounts are written and typed. You can change it in Settings").assertExists()
+        tap("entry-format-dot_comma")
+        tap("next")
+        assertEquals("dot_comma", backend.format)
+    }
+
+    @Test
+    fun `AC-XCT-011-01 an invalid email is told next to the email, without a code`() {
+        show()
+        tap("create-account")
+        type("first-name", "Ana"); type("last-name", "Pérez"); tap("next")
+        type("email", "ana@"); type("password", "secreto12"); type("confirmation", "secreto12"); tap("next")
+        compose.onAllNodesWithText("This email is not valid")[0].assertExists()
+        compose.onAllNodesWithText("BR-", substring = true).assertCountEquals(0)
+        assertEquals(emptyList<String>(), backend.calls.filter { it == "register" })
     }
 
     @Test

@@ -1425,4 +1425,5 @@
     <string name="legal_contact_copied">Email copied</string>
     <string name="legal_copy_failed">The email could not be copied</string>
     <string name="pln_reminders_hint">Up to 3 reminders</string>
+    <string name="entry_number_format_hint">How amounts are written and typed. You can change it in Settings</string>
 </resources>

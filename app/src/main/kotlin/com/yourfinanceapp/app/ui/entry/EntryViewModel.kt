@@ -32,12 +32,12 @@ class EntryViewModel @Inject constructor(
         object : EntryBackend {
             override suspend fun resume(): PasswordAuthState? = if (identity.current() == null) null else auth.afterSignIn()
             override suspend fun signIn(email: String, password: String) = auth.signIn(email, password)
-            override suspend fun register(input: Registration) = auth.register(input)
+            override suspend fun register(input: Registration, numberFormat: String) = auth.register(input, numberFormat)
             override fun resendCheck(): ResendCheck = auth.resendCheck()
             override suspend fun resend() = auth.resendVerification()
             override suspend fun verified() = auth.afterSignIn()
-            override suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String) =
-                auth.completeProfile(firstName, lastName, country, localCurrency)
+            override suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String, numberFormat: String) =
+                auth.completeProfile(firstName, lastName, country, localCurrency, numberFormat)
             override suspend fun google(chooseAccount: suspend () -> GoogleSignInResult) = google.start(chooseAccount)
             override suspend fun recover(email: String) = recovery.request(email)
             override suspend fun setLanguage(code: String) {
