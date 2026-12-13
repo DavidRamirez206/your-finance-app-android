@@ -1424,4 +1424,5 @@
     <string name="legal_contact_pending">baradails2627@gmail.com</string>
     <string name="legal_contact_copied">Email copied</string>
     <string name="legal_copy_failed">The email could not be copied</string>
+    <string name="pln_reminders_hint">Up to 3 reminders</string>
 </resources>

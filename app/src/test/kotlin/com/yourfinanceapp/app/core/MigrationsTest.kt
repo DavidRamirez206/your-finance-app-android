@@ -151,4 +151,12 @@ class MigrationsTest {
         v33.prepare("select reminderTime, reminderDays is null from notification_preference").use { it.step(); assertEquals("09:00", it.getText(0)); assertEquals(1L, it.getLong(1)) }
         v33.close()
     }
+
+    @Test
+    fun `DEC-206 33 to 34 adds the list of reminders, none kept by default`() {
+        helper.createDatabase(33).close()
+        val v34 = helper.runMigrationsAndValidate(34, Migrations.ALL.toList())
+        v34.prepare("select count(*) from pragma_table_info('planned_payment') where name = 'reminders'").use { it.step(); assertEquals(1L, it.getLong(0)) }
+        v34.close()
+    }
 }

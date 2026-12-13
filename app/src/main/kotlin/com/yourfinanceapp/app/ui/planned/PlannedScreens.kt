@@ -176,7 +176,7 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
             Fact(R.string.trx_method, PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }?.let { stringResource(methodLabel(it)) })
             Fact(R.string.pln_repeats, if (p.recUnit == null) stringResource(R.string.pln_one_time) else recurrenceText(RecurrenceSpec(p.recUnit, p.recEvery ?: 1, p.recWeekdays, p.recMonthlyMode,
                 p.recMonthDay, p.recOrdinal, p.recWeekday, p.recEnd ?: "never", p.recUntil?.let(LocalDate::parse), p.recCount)))
-            Fact(R.string.pln_reminder, stringResource(reminderLabel(p.reminder)))
+            Fact(R.string.pln_reminder, reminderText(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" }))
             if (detail.tags.isNotEmpty()) Fact(R.string.trx_tags, detail.tags.joinToString())
             p.description?.let { Fact(R.string.acc_description, it) }
         }
@@ -254,6 +254,12 @@ fun ConfirmOccurrenceSheet(proposal: ConfirmationProposal, currency: String, onC
 
 private val REMINDERS = listOf("none", "same_day", "one_day", "three_days", "one_week")
 
+/** DEC-206: the reminders, earliest first, as one line: "1 week before · On the due date". */
+@Composable
+fun reminderText(codes: List<String>): String =
+    if (codes.isEmpty()) stringResource(R.string.pln_reminder_none)
+    else codes.sortedBy { REMINDERS.indexOf(it) }.reversed().map { stringResource(reminderLabel(it)) }.joinToString(" · ")
+
 fun reminderLabel(code: String): Int = when (code) {
     "same_day" -> R.string.pln_reminder_same_day; "one_day" -> R.string.pln_reminder_one_day
     "three_days" -> R.string.pln_reminder_three_days; "one_week" -> R.string.pln_reminder_one_week; else -> R.string.pln_reminder_none
@@ -297,8 +303,15 @@ fun EditPlannedScreen(
             }
             if (form.recurring) Pick(R.string.pln_repeats, recurrenceText(form.recurrence.spec()), "act_repeat", "pln-recurrence") { choosing = PlanChoosing.RECURRENCE }
             Text(stringResource(R.string.pln_reminder), style = MaterialTheme.typography.labelLarge)
+            // DEC-206: up to three reminders; "None" clears them.
+            var full by remember { mutableStateOf(false) }
+            Text(stringResource(R.string.pln_reminders_hint), style = MaterialTheme.typography.bodySmall,
+                color = if (full) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("pln-reminders-hint"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                REMINDERS.forEach { r -> AppChip(stringResource(reminderLabel(r)), form.reminder == r, { form.reminder = r }, Modifier.testTag("pln-reminder-$r")) }
+                REMINDERS.forEach { r ->
+                    val on = if (r == "none") form.reminders.isEmpty() else r in form.reminders
+                    AppChip(stringResource(reminderLabel(r)), on, { full = !form.toggleReminder(r) }, Modifier.testTag("pln-reminder-$r"))
+                }
             }
         }
         AppCard(Modifier.fillMaxWidth()) {

@@ -220,6 +220,8 @@ data class PlannedPaymentEntity(
     val description: String? = null,
     val counterpartyId: String? = null,
     val reminder: String = "none",
+    /** DEC-206: every reminder, earliest first, comma separated; null keeps the single [reminder]. */
+    val reminders: String? = null,
     /** The recurrence, as the columns of the server (`RecurrenceSpec`); null for a one-time planned payment. */
     val recUnit: String? = null,
     val recEvery: Int? = null,

@@ -56,6 +56,8 @@ object Migrations {
         migration(31, 32, "ALTER TABLE `shopping_list` ADD COLUMN `icon` TEXT"),
         // DEC-204: the warranty reminders chosen by the user.
         migration(32, 33, "ALTER TABLE `notification_preference` ADD COLUMN `reminderDays` TEXT"),
+        // DEC-206: up to three reminders of a planned payment.
+        migration(33, 34, "ALTER TABLE `planned_payment` ADD COLUMN `reminders` TEXT"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

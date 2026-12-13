@@ -162,6 +162,24 @@ class PlannedScreensTest {
     }
 
     @Test
+    fun `DEC-206 up to three reminders are chosen, a fourth is refused with the hint, and none clears them`() {
+        val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
+        content { EditPlannedScreen(form, options, onSave = {}) }
+        listOf("one_week", "one_day", "same_day", "three_days").forEach { tap("pln-reminder-$it") }
+        assertEquals(listOf("one_week", "one_day", "same_day"), form.reminders.toList())
+        compose.onNodeWithText("Up to 3 reminders").assertExists()
+        tap("pln-reminder-one_day")
+        assertEquals(listOf("one_week", "same_day"), form.reminders.toList())
+        form.accountId = "a1"; form.amount = "100"
+        assertEquals(listOf("one_week", "same_day"), (form.input(options) as RuleResult.Ok).value.reminders)
+        tap("pln-reminder-none")
+        assertTrue(form.reminders.isEmpty())
+        // A planned payment saved by an older version keeps its single reminder.
+        form.fill(PlannedPaymentEntity("p1", "expense", "Rent", "rent", "a1", 100, "COP", "cash", paymentDate = "2026-12-30", reminder = "three_days"), emptyList())
+        assertEquals(listOf("three_days"), form.reminders.toList())
+    }
+
+    @Test
     fun `BR-PLN-005 a monthly day after the 28th warns about shorter months`() {
         val r = RecurrenceDraft().apply { startOn(LocalDate.of(2026, 12, 28)) }
         content { RecurrenceSheet(r) {} }

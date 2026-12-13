@@ -71,6 +71,17 @@ class PlannedForm(private val format: NumberFormat) {
     val tagIds = mutableStateListOf<String>()
     var paymentDate by mutableStateOf(LocalDate.now())
     var reminder by mutableStateOf("none")
+    /** DEC-206: the chosen reminders, up to three; empty is none. */
+    val reminders = mutableStateListOf<String>()
+
+    /** DEC-206: a reminder is added or removed; a fourth is not taken. Returns false when it was not taken. */
+    fun toggleReminder(code: String): Boolean {
+        if (code == "none") { reminders.clear(); return true }
+        if (code in reminders) { reminders.remove(code); return true }
+        if (reminders.size >= com.yourfinanceapp.rules.notification.PlannedReminders.MAX) return false
+        reminders.add(code)
+        return true
+    }
     var recurring by mutableStateOf(false)
     val recurrence = RecurrenceDraft()
 
@@ -87,6 +98,7 @@ class PlannedForm(private val format: NumberFormat) {
         amount = format.format(p.amountMinor).replace(format.thousands.toString(), ""); accountId = p.accountId; categoryId = p.categoryId
         method = PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }; personId = p.counterpartyId
         tagIds.clear(); tagIds.addAll(tags); paymentDate = LocalDate.parse(p.paymentDate); reminder = p.reminder
+        reminders.clear(); reminders.addAll(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" })
         recurring = p.recUnit != null
         if (p.recUnit != null) recurrence.fill(RecurrenceSpec(p.recUnit, p.recEvery ?: 1, p.recWeekdays, p.recMonthlyMode, p.recMonthDay, p.recOrdinal, p.recWeekday,
             p.recEnd ?: "never", p.recUntil?.let(LocalDate::parse), p.recCount))
@@ -103,7 +115,7 @@ class PlannedForm(private val format: NumberFormat) {
                 id = id ?: java.util.UUID.randomUUID().toString(), type = type, name = name.trim(), description = description.trim().ifEmpty { null },
                 categoryId = category, accountId = account.id, amountMinor = Money.toMinor(value), currency = account.currency,
                 paymentMethod = method, counterpartyId = personId, tagIds = tagIds.toList(), paymentDate = paymentDate, reminder = reminder,
-                recurrence = if (recurring) recurrence.spec() else null,
+                recurrence = if (recurring) recurrence.spec() else null, reminders = reminders.toList(),
             ),
         )
     }
