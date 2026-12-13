@@ -28,6 +28,7 @@ fun AppScreen(route: Route) {
         Route.NotificationSettings -> com.yourfinanceapp.app.ui.notifications.NotificationSettingsRoute()
         Route.SecuritySettings -> com.yourfinanceapp.app.ui.settings.SecuritySettingsRoute()
         Route.AdvancedSettings -> com.yourfinanceapp.app.ui.settings.AdvancedSettingsRoute()
+        Route.AppearanceSettings -> com.yourfinanceapp.app.ui.settings.AppearanceSettingsRoute()
         Route.About -> com.yourfinanceapp.app.ui.settings.AboutRoute()
         Route.Profile -> com.yourfinanceapp.app.ui.settings.ProfileRoute()
         Route.Privacy -> com.yourfinanceapp.app.ui.settings.PrivacyRoute()

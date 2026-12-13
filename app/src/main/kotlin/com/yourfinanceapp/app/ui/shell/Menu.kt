@@ -58,6 +58,7 @@ fun titleOf(route: Route): Int = when (route) {
     is Route.EditTransaction -> R.string.trx_edit_title
     Route.SecuritySettings -> R.string.set_security
     Route.AdvancedSettings -> R.string.set_advanced
+    Route.AppearanceSettings -> R.string.set_appearance
     Route.About -> R.string.set_about
     Route.Profile -> R.string.set_profile
     Route.Privacy -> R.string.set_privacy
@@ -84,7 +85,7 @@ fun iconOf(route: Route): String = when (route) {
     Route.NotificationSettings -> "nav_notifications"
     Route.PendingChanges -> "act_sync"
     is Route.EditTransaction -> "nav_records"
-    Route.SecuritySettings, Route.AdvancedSettings, Route.About, Route.Privacy -> "nav_settings"
+    Route.SecuritySettings, Route.AdvancedSettings, Route.AppearanceSettings, Route.About, Route.Privacy -> "nav_settings"
     Route.Profile -> "nav_profile"
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.icon
 }

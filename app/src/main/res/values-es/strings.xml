@@ -1280,4 +1280,21 @@
     <string name="acc_disabled_label">Deshabilitada</string>
     <string name="cat_default_fixed">Categoría predeterminada: no se puede editar ni eliminar. Puedes ocultarla o agregarle subcategorías</string>
     <string name="acc_disabled_edit_hint">La cuenta está deshabilitada: solo se pueden cambiar su nombre y su descripción</string>
+    <string name="set_appearance">Apariencia</string>
+    <string name="set_appearance_hint">Modo claro u oscuro, tema y sonidos</string>
+    <string name="set_mode">Modo</string>
+    <string name="set_mode_hint">Automático sigue el modo claro u oscuro de tu celular</string>
+    <string name="set_mode_light">Claro</string>
+    <string name="set_mode_dark">Oscuro</string>
+    <string name="set_mode_automatic">Automático</string>
+    <string name="set_feminine_hint">Colores rosa y morado y los íconos femeninos</string>
+    <string name="set_variant">Variante del tema oscuro</string>
+    <string name="set_variant_rose_honey">Rosa y miel</string>
+    <string name="set_variant_lilac_heaven">Lila y cielo</string>
+    <string name="set_variant_orchid_lavender">Orquídea y lavanda</string>
+    <string name="set_white_text">Texto blanco</string>
+    <string name="set_white_text_hint">Muestra la mayoría de los textos en blanco; desactivado, se muestran en negro</string>
+    <string name="set_variant_dark_only">Las variantes y el color del texto se eligen en modo oscuro</string>
+    <string name="set_sounds">Sonidos</string>
+    <string name="set_sounds_hint">Sonidos al tocar, guardar, cumplir una meta o subir tu racha</string>
 </resources>

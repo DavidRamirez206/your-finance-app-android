@@ -1278,4 +1278,21 @@
     <string name="acc_disabled_label">Disabled</string>
     <string name="cat_default_fixed">Default category: it cannot be edited or deleted. You can hide it or add subcategories to it</string>
     <string name="acc_disabled_edit_hint">The account is disabled: only its name and description can be changed</string>
+    <string name="set_appearance">Appearance</string>
+    <string name="set_appearance_hint">Light or dark mode, theme and sounds</string>
+    <string name="set_mode">Mode</string>
+    <string name="set_mode_hint">Automatic follows the light or dark mode of your phone</string>
+    <string name="set_mode_light">Light</string>
+    <string name="set_mode_dark">Dark</string>
+    <string name="set_mode_automatic">Automatic</string>
+    <string name="set_feminine_hint">Pink and purple colors and the feminine icons</string>
+    <string name="set_variant">Dark theme variant</string>
+    <string name="set_variant_rose_honey">Rose and honey</string>
+    <string name="set_variant_lilac_heaven">Lilac and sky</string>
+    <string name="set_variant_orchid_lavender">Orchid and lavender</string>
+    <string name="set_white_text">White text</string>
+    <string name="set_white_text_hint">Shows most texts in white; turned off, they are shown in black</string>
+    <string name="set_variant_dark_only">The variants and the text color are chosen in dark mode</string>
+    <string name="set_sounds">Sounds</string>
+    <string name="set_sounds_hint">Sounds when touching, saving, reaching a goal or raising your streak</string>
 </resources>

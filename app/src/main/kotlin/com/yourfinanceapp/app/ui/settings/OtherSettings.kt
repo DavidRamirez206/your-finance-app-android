@@ -94,6 +94,11 @@ class OtherSettingsViewModel @Inject constructor(private val settings: SettingsU
     fun numberFormat(format: NumberFormat, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setNumberFormat(format)) }
     fun monthStartDay(day: Int, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setMonthStartDay(day)) }
     fun emailOptOut(optOut: Boolean, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setEmailOptOut(optOut)) }
+    fun appearanceMode(mode: com.yourfinanceapp.rules.settings.AppearanceMode, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setAppearanceMode(mode)) }
+    fun theme(theme: com.yourfinanceapp.rules.settings.Theme, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setTheme(theme)) }
+    fun darkVariant(variant: com.yourfinanceapp.rules.settings.DarkIconColors, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setDarkIconColors(variant)) }
+    fun whiteText(on: Boolean, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setWhiteText(on)) }
+    fun sounds(on: Boolean, done: (RuleResult<String>) -> Unit) = viewModelScope.launch { done(settings.setSounds(on)) }
 
     fun turnLockOn(pin: String, confirmation: String, fingerprint: Boolean): RuleResult<Unit> = lock.turnOn(pin, confirmation, fingerprint).also { _locked.value = lock.enabled }
     fun turnLockOff() { lock.turnOff(); _locked.value = lock.enabled; _after.value = lock.lockAfter }
@@ -270,3 +275,68 @@ fun AboutRoute() {
     val credits = remember { runCatching { context.assets.open("credits.md").bufferedReader().use { plainCredits(it.readText()) } }.getOrDefault("") }
     AboutScreen(BuildConfig.VERSION_NAME, credits)
 }
+
+// ---------------------------------------------------------------- appearance
+
+/**
+ * FR-SET-001, FR-SET-002, DEC-160, DEC-181: light, dark or following the phone; the neutral or the feminine theme;
+ * in the feminine dark theme its three variants and white or black texts; and the app's sounds.
+ */
+@Composable
+fun AppearanceSettingsScreen(
+    mode: com.yourfinanceapp.rules.settings.AppearanceMode, feminine: Boolean, dark: Boolean,
+    variant: com.yourfinanceapp.rules.settings.DarkIconColors, whiteText: Boolean, sounds: Boolean,
+    onMode: (com.yourfinanceapp.rules.settings.AppearanceMode) -> Unit, onFeminine: (Boolean) -> Unit,
+    onVariant: (com.yourfinanceapp.rules.settings.DarkIconColors) -> Unit, onWhiteText: (Boolean) -> Unit, onSounds: (Boolean) -> Unit,
+) {
+    androidx.compose.foundation.layout.Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("appearance"),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.m),
+    ) {
+        AppCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.set_mode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.set_mode_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
+                listOf(com.yourfinanceapp.rules.settings.AppearanceMode.LIGHT to R.string.set_mode_light, com.yourfinanceapp.rules.settings.AppearanceMode.DARK to R.string.set_mode_dark,
+                    com.yourfinanceapp.rules.settings.AppearanceMode.AUTOMATIC to R.string.set_mode_automatic).forEach { (m, label) ->
+                    AppChip(stringResource(label), mode == m, { onMode(m) }, Modifier.testTag("mode-${m.code}"))
+                }
+            }
+        }
+        AppCard(Modifier.fillMaxWidth()) {
+            SwitchRow(stringResource(R.string.menu_feminine_theme), feminine, onFeminine, Modifier.testTag("appearance-feminine"), description = stringResource(R.string.set_feminine_hint))
+            // DEC-181: the variants and the text color belong to the feminine theme in dark mode.
+            if (feminine && dark) {
+                Text(stringResource(R.string.set_variant), style = MaterialTheme.typography.labelLarge)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
+                    listOf(com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY to R.string.set_variant_rose_honey, com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN to R.string.set_variant_lilac_heaven,
+                        com.yourfinanceapp.rules.settings.DarkIconColors.ORCHID_LAVENDER to R.string.set_variant_orchid_lavender).forEach { (v, label) ->
+                        AppChip(stringResource(label), variant == v, { onVariant(v) }, Modifier.testTag("variant-${v.code}"))
+                    }
+                }
+                SwitchRow(stringResource(R.string.set_white_text), whiteText, onWhiteText, Modifier.testTag("appearance-white-text"), description = stringResource(R.string.set_white_text_hint))
+            } else if (feminine) {
+                Text(stringResource(R.string.set_variant_dark_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        AppCard(Modifier.fillMaxWidth()) {
+            SwitchRow(stringResource(R.string.set_sounds), sounds, onSounds, Modifier.testTag("appearance-sounds"), description = stringResource(R.string.set_sounds_hint))
+        }
+    }
+}
+
+@Composable
+fun AppearanceSettingsRoute(model: OtherSettingsViewModel = viewModel()) {
+    val prefs by model.preferences.collectAsState()
+    val show = report()
+    val p = prefs ?: return
+    AppearanceSettingsScreen(
+        mode = com.yourfinanceapp.rules.settings.AppearanceMode.entries.firstOrNull { it.code == p.appearanceMode } ?: com.yourfinanceapp.rules.settings.Appearance.DEFAULT_MODE,
+        feminine = p.theme == com.yourfinanceapp.rules.settings.Theme.FEMININE.code, dark = com.yourfinanceapp.app.ui.theme.LocalThemeChoice.current.dark,
+        variant = com.yourfinanceapp.rules.settings.DarkIconColors.fromCode(p.darkIconColors), whiteText = p.whiteText, sounds = p.soundsEnabled,
+        onMode = { model.appearanceMode(it, show) },
+        onFeminine = { model.theme(if (it) com.yourfinanceapp.rules.settings.Theme.FEMININE else com.yourfinanceapp.rules.settings.Theme.NEUTRAL, show) },
+        onVariant = { model.darkVariant(it, show) }, onWhiteText = { model.whiteText(it, show) }, onSounds = { model.sounds(it, show) },
+    )
+}
+
