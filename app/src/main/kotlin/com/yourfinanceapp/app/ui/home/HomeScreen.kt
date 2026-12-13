@@ -22,6 +22,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -170,6 +171,11 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     // moves it: scrolling moves the other cards, and the card is drawn here whatever its place in the list.
     var cardTop by remember { mutableFloatStateOf(0f) }
     var cardSize by remember { mutableIntStateOf(0) }
+    // The direction of the finger's last move: going up the card's top edge decides, going down its bottom edge.
+    var goingUp by remember { mutableStateOf(false) }
+    // Set while a dropped card glides into its place; the floating copy stays until it arrives.
+    var settling by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var fingerInCard by remember { mutableFloatStateOf(0f) }
     // How far the finger moved since the card was picked up: the list scrolls only toward the edge the finger
     // was taken to, never because the card was picked up near one.
@@ -182,7 +188,8 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     val currentCards by androidx.compose.runtime.rememberUpdatedState(state.cards)
     val listState = rememberLazyListState()
     fun reorder(kind: CardKind) {
-        reorderTo(listState.layoutInfo.visibleItemsInfo, order, kind, cardTop + cardSize / 2f, FIXED_BEFORE_CARDS)?.let { order = it }
+        if (settling) return
+        reorderTo(listState.layoutInfo.visibleItemsInfo, order, kind, cardTop, cardSize, goingUp, FIXED_BEFORE_CARDS)?.let { order = it }
     }
     // UI-HOM-005: while the finger is near the top or bottom edge, the list scrolls under the held card.
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -193,18 +200,24 @@ private fun Summary(state: HomeState, actions: HomeActions) {
         val step = with(density) { 14.dp.toPx() }
         while (dragged == kind) {
             val finger = cardTop + fingerInCard
-            // Measured against the list's own height: its content padding (room for the + button) is not an edge.
-            val height = listState.layoutInfo.viewportSize.height
+            // The bottom edge is where the cards end on screen, above the room kept for the + button and the
+            // phone's gesture bar: there the system would take the finger away.
+            val info = listState.layoutInfo
+            val bottom = info.viewportSize.height - info.afterContentPadding
             val speed = when {
-                finger > height - edge && fingerMoved > intent -> step
+                finger > bottom - edge && fingerMoved > intent -> step
                 finger < edge && fingerMoved < -intent -> -step
                 else -> 0f
             }
-            if (speed != 0f) listState.scrollBy(speed)
+            if (speed != 0f && !settling) {
+                goingUp = speed < 0
+                listState.scrollBy(speed)
+            }
             reorder(kind)
             androidx.compose.runtime.withFrameNanos { }
         }
     }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().testTag("home-summary"), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         item(key = "net-worth") { NetWorthCard(state) }
         item(key = "gauges") { GaugesCard(state.gauges, actions.onGauge) }
@@ -217,6 +230,7 @@ private fun Summary(state: HomeState, actions: HomeActions) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { at ->
                         val self = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == card.kind.code }
+                        if (settling) return@detectDragGesturesAfterLongPress
                         cardTop = self?.offset?.toFloat() ?: 0f
                         cardSize = self?.size ?: 0
                         fingerInCard = at.y; fingerMoved = 0f
@@ -226,13 +240,21 @@ private fun Summary(state: HomeState, actions: HomeActions) {
                     onDragEnd = {
                         val target = order.indexOf(card.kind)
                         if (target >= 0 && target != startIndex) actions.onMove(card.kind, target)
-                        dragged = null
+                        // The floating card glides to its place, then the card in the list shows again.
+                        settling = true
+                        scope.launch {
+                            val place = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == card.kind.code }?.offset?.toFloat()
+                            if (place != null) androidx.compose.animation.core.animate(cardTop, place, animationSpec = androidx.compose.animation.core.tween(160)) { v, _ -> cardTop = v }
+                            dragged = null; settling = false
+                        }
                     },
-                    onDragCancel = { order = currentCards.map { it.kind }; dragged = null },
+                    onDragCancel = { order = currentCards.map { it.kind }; dragged = null; settling = false },
                 ) { change, amount ->
                     change.consume()
+                    if (settling) return@detectDragGesturesAfterLongPress
                     cardTop += amount.y
                     fingerMoved += amount.y
+                    if (amount.y != 0f) goingUp = amount.y < 0
                     reorder(card.kind)
                 }
             }
@@ -243,17 +265,24 @@ private fun Summary(state: HomeState, actions: HomeActions) {
                 val handle = if (moving) pinnable?.pin() else null
                 onDispose { handle?.release() }
             }
-            val look = if (moving) Modifier.zIndex(1f).graphicsLayer {
-                // Read at drawing time, after this frame's layout: the card is where the finger is, never a frame late.
-                val slot = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == card.kind.code }?.offset
-                translationY = if (slot != null) cardTop - slot else 0f
-                scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 24f
-            } else Modifier.animateItem()
+            // The held card is drawn floating over the list (below); here its place stays as a gap that moves
+            // with the same animation in both directions.
+            val look = Modifier.animateItem().then(if (moving) Modifier.graphicsLayer { alpha = 0f } else Modifier)
             MovableCard(card, index, shown.size, actions, look.then(drag))
         }
         item(key = "add-cards") {
             SecondaryButton(stringResource(R.string.home_add_cards), { adding = true }, Modifier.fillMaxWidth().testTag("add-cards"), icon = "act_add")
         }
+    }
+    // UI-HOM-005: the held card floats over every other card, exactly where the finger keeps it.
+    val held = dragged?.let { byKind[it] }
+    if (held != null) {
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.l).zIndex(2f)
+                .offset { androidx.compose.ui.unit.IntOffset(0, (cardTop + listState.layoutInfo.beforeContentPadding).toInt()) }
+                .graphicsLayer { scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 24f; shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp); clip = false },
+        ) { MovableCard(held, shown.indexOf(held), shown.size, actions, Modifier) }
+    }
     }
     if (adding) CatalogSheet(state.addable, onPick = { adding = false; actions.onAdd(it) }, onDismiss = { adding = false })
 }
@@ -262,19 +291,30 @@ private fun Summary(state: HomeState, actions: HomeActions) {
 private const val FIXED_BEFORE_CARDS = 4
 
 /**
- * The order after the held card's middle [center] (list coordinates) passed the middle of a neighbour; null while
- * no move is due, or while the list does not yet show the card where the order says (the old places would
- * move it straight back).
+ * UI-HOM-005: the order after the held card, drawn at [top] with [size] px (list coordinates), passed the middle of
+ * other cards: going up its top edge decides, going down its bottom edge. It may pass several cards at once, and
+ * its own place need not be in view. Above the first card (over the fixed cards) it goes first; over the last
+ * button it goes last. Null while no move is due. Recomputed on a layout not yet updated, it gives the same order.
  */
-internal fun reorderTo(visible: List<androidx.compose.foundation.lazy.LazyListItemInfo>, order: List<CardKind>, kind: CardKind, center: Float, firstCard: Int = 0): List<CardKind>? {
+internal fun reorderTo(
+    visible: List<androidx.compose.foundation.lazy.LazyListItemInfo>, order: List<CardKind>, kind: CardKind,
+    top: Float, size: Int, goingUp: Boolean, firstCard: Int = 0,
+): List<CardKind>? {
     val i = order.indexOf(kind)
-    val self = visible.firstOrNull { it.key == kind.code } ?: return null
-    if (self.index != firstCard + i) return null
-    val next = order.getOrNull(i + 1)?.let { n -> visible.firstOrNull { it.key == n.code } }
-    if (next != null && center > next.offset + next.size / 2f) return order.toMutableList().apply { add(i + 1, removeAt(i)) }
-    val previous = order.getOrNull(i - 1)?.let { p -> visible.firstOrNull { it.key == p.code } }
-    if (previous != null && center < previous.offset + previous.size / 2f) return order.toMutableList().apply { add(i - 1, removeAt(i)) }
-    return null
+    if (i < 0) return null
+    val placeOf: Map<Any, Int> = order.withIndex().associate { (n, k) -> k.code as Any to n }
+    val others = visible.filter { it.key != kind.code && placeOf.containsKey(it.key) }
+    fun middle(it: androidx.compose.foundation.lazy.LazyListItemInfo) = it.offset + it.size / 2f
+    val target = if (goingUp) {
+        others.filter { placeOf.getValue(it.key) < i && top < middle(it) }.minOfOrNull { placeOf.getValue(it.key) }
+            ?: if (others.isEmpty() && visible.any { it.index < firstCard && top < it.offset + it.size }) 0 else null
+    } else {
+        val bottom = top + size
+        others.filter { placeOf.getValue(it.key) > i && bottom > middle(it) }.maxOfOrNull { placeOf.getValue(it.key) }
+            ?: if (others.isEmpty() && visible.any { it.index >= firstCard + order.size && bottom > it.offset }) order.lastIndex else null
+    }
+    if (target == null || target == i) return null
+    return order.toMutableList().apply { add(target, removeAt(i)) }
 }
 
 /** DEC-185: the latest transactions, fixed after the accounts: no menu, never moved nor removed. */
