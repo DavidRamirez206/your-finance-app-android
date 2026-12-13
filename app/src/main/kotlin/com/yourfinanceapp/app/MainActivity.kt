@@ -72,6 +72,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var streakReporter: com.yourfinanceapp.app.streaks.domain.StreakReporter
     @Inject lateinit var goals: com.yourfinanceapp.app.goals.domain.GoalUseCases
     @Inject lateinit var api: com.yourfinanceapp.app.core.net.ApiClient
+    @Inject lateinit var rateRefresher: com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
 
     private val entry: EntryViewModel by viewModels()
 
@@ -96,6 +97,12 @@ class MainActivity : FragmentActivity() {
         }
         // A debt closed or a goal reached sounds as a celebration (ADR-0034).
         lifecycleScope.launch { com.yourfinanceapp.app.ui.feedback.Milestones(db, goals).watch().collect { feedback.play(it) } }
+        // DEC-179: each opening brings the latest rates the server stored, so a new currency has its rate at once.
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                lifecycleScope.launch { rateRefresher.refresh() }
+            }
+        })
         // BR-CAT-007: default category names in the stored language from the first screen on.
         lifecycleScope.launch { settings.followLanguage() }
     }
