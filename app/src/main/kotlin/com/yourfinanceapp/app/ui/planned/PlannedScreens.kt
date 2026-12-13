@@ -523,6 +523,7 @@ fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel())
     val display = LocalDisplay.current
     val form = remember(display.format) { PlannedForm(display.format) }
     LaunchedEffect(planId) { model.load(form, planId) }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val options by model.options.collectAsState()
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current

@@ -430,6 +430,7 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
     val form = remember(display.format) { TransactionForm(display.format, accountId).also { f -> type?.let { f.choose(TransactionType.fromCode(it)) } } }
     // FR-TRX-025: editing the latest transaction loads it and saves it in place.
     LaunchedEffect(editId) { editId?.let { model.loadForEdit(it, form) } }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
     var confirming by remember { mutableStateOf<com.yourfinanceapp.app.transactions.domain.TransactionInput?>(null) }
     var newTag by remember { mutableStateOf<TagDraft?>(null) }
     var newPerson by remember { mutableStateOf<PersonDraft?>(null) }

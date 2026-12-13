@@ -283,6 +283,7 @@ fun EditBudgetRoute(budgetId: String?, model: EditBudgetViewModel = viewModel())
     val display = LocalDisplay.current
     val form = remember(display.format) { BudgetForm(display.format) }
     LaunchedEffect(budgetId) { model.load(form, budgetId) }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val options by model.options.collectAsState()
     val currencies by model.currencies.collectAsState()
     val navigator = LocalNavigator.current
@@ -317,6 +318,7 @@ fun EditGoalRoute(goalId: String?, model: EditGoalViewModel = viewModel()) {
     val display = LocalDisplay.current
     val form = remember(display.format) { GoalForm(display.format) }
     LaunchedEffect(goalId) { model.load(form, goalId) }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val linkable by model.linkable.collectAsState()
     val currencies by model.currencies.collectAsState()
     val readOnly by model.readOnly.collectAsState()

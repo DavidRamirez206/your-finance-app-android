@@ -500,6 +500,7 @@ fun DebtDetailRoute(debtId: String, model: DebtDetailViewModel = viewModel()) {
 fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
     val display = LocalDisplay.current
     val form = remember { DebtForm(DebtKind.entries.first { it.code == kind }) }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val options by model.options.collectAsState()
     val currencies by model.currencies.collectAsState()
     val navigator = LocalNavigator.current
@@ -561,6 +562,7 @@ fun BorrowChoiceRoute(model: NewDebtViewModel = viewModel()) {
 fun NewBankLoanRoute(model: NewDebtViewModel = viewModel()) {
     val display = LocalDisplay.current
     val form = remember { BankLoanForm() }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val options by model.options.collectAsState()
     val banks by model.banks.collectAsState()
     val navigator = LocalNavigator.current

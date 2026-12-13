@@ -264,6 +264,7 @@ fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel
     val display = LocalDisplay.current
     val form = remember(display.format) { AccountForm(display.format) }
     LaunchedEffect(accountId) { model.load(form, accountId) }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val currencies by model.currencies.collectAsState()
     val picker: com.yourfinanceapp.app.ui.components.CurrencyPickerViewModel = viewModel()
     val navigator = LocalNavigator.current

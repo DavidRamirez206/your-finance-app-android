@@ -305,6 +305,7 @@ fun EditCategoryRoute(categoryId: String?, parentId: String?, type: String?, mod
     val form = remember(loaded.isNotEmpty()) {
         loaded.firstOrNull { it.id == categoryId }?.let(CategoryForm::of) ?: CategoryForm(parentId = parentId, type = parent?.type ?: type ?: "expense")
     }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
     var confirming by remember { mutableStateOf(false) }
     EditCategoryScreen(form, parent?.name, onSave = { model.check(form) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = true } })
     if (confirming) {

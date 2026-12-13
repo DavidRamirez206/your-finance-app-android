@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.ui.shell
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
 import com.yourfinanceapp.app.ui.feedback.tapSounds
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
@@ -119,8 +122,14 @@ fun AppShell(
     androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.feedback.LocalSound provides onSound) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     // ADR-0034: every touch taken as a click on the screen sounds.
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().tapSounds()) {
-        ShellContent(state, actions, backStack, screen, onError, onSound, screenHost)
+    val guard = remember { BackGuard() }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().tapSounds().pointerInput(guard) {
+        // The first touch on a form fixes what it held before the user typed (BR-XCT-010).
+        awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); guard.touched() }
+    }) {
+        CompositionLocalProvider(LocalBackGuard provides guard) {
+            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost)
+        }
     }
     celebrating?.let { rise ->
         val cheer = rememberCoroutineScope()
@@ -155,6 +164,16 @@ private fun ShellContent(
         backStack.addAll(stack)
     }
     val snackbar = remember { SnackbarHostState() }
+    // BR-XCT-010: going back from a form with something typed asks first; saving and leaving does not.
+    val guard = LocalBackGuard.current
+    var leaving by remember { androidx.compose.runtime.mutableStateOf(false) }
+    fun goBack() = replace(Navigation.back(backStack.filterIsInstance<Route>()))
+    fun leave() { if (guard.dirty()) leaving = true else goBack() }
+    if (leaving) {
+        com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.form_discard_title), stringResource(R.string.form_discard_body),
+            stringResource(R.string.form_discard_confirm), stringResource(R.string.form_discard_keep),
+            onConfirm = { leaving = false; goBack() }, onDismiss = { leaving = false })
+    }
     val context = LocalContext.current
     val navigator = remember(backStack) {
         object : Navigator {
@@ -192,7 +211,7 @@ private fun ShellContent(
                                 AppIcon("act_menu", stringResource(R.string.menu_open), size = 26.dp)
                             }
                         } else {
-                            IconButton({ replace(Navigation.back(backStack.filterIsInstance<Route>())) }, Modifier.testTag("back")) {
+                            IconButton({ leave() }, Modifier.testTag("back")) {
                                 AppIcon("act_back", stringResource(R.string.action_back), size = 26.dp)
                             }
                         }
@@ -217,7 +236,7 @@ private fun ShellContent(
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.padding(padding),
-                onBack = { replace(Navigation.back(backStack.filterIsInstance<Route>())) },
+                onBack = { leave() },
                 entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), rememberHiltViewModelNavEntryDecorator()),
                 transitionSpec = { forward(reduce) },
                 popTransitionSpec = { backward(reduce) },

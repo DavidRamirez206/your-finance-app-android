@@ -1248,7 +1248,11 @@
     <string name="trx_cost_concept_hint">Por ejemplo, combustible o comisiones</string>
     <string name="trx_cost_amount">Monto del costo</string>
     <string name="trx_costs_total">Total de costos operativos: %1$s</string>
-    <string name="trx_costs_exceed">Los costos operativos no pueden igualar ni superar el ingreso bruto</string>
-    <string name="trx_cost_remove">Quitar costo</string>
-    <string name="trx_costs_max">Máximo 20 costos operativos</string>
+    <string name="trx_costs_exceed">Los costos operativos deben ser menores que el ingreso bruto</string>
+    <string name="trx_cost_remove">Eliminar costo operativo</string>
+    <string name="trx_costs_max">Puedes agregar hasta 20 costos operativos</string>
+    <string name="form_discard_title">¿Descartar los cambios sin guardar?</string>
+    <string name="form_discard_body">La información ingresada en este formulario no se guardará</string>
+    <string name="form_discard_confirm">Descartar</string>
+    <string name="form_discard_keep">Continuar editando</string>
 </resources>

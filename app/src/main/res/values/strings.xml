@@ -1246,7 +1246,11 @@
     <string name="trx_cost_concept_hint">For example, fuel or commissions</string>
     <string name="trx_cost_amount">Cost amount</string>
     <string name="trx_costs_total">Total operating costs: %1$s</string>
-    <string name="trx_costs_exceed">Operating costs cannot equal or exceed the gross income</string>
-    <string name="trx_cost_remove">Remove cost</string>
-    <string name="trx_costs_max">Up to 20 operating costs</string>
+    <string name="trx_costs_exceed">Operating costs must be lower than the gross income</string>
+    <string name="trx_cost_remove">Remove operating cost</string>
+    <string name="trx_costs_max">You can add up to 20 operating costs</string>
+    <string name="form_discard_title">Discard unsaved changes?</string>
+    <string name="form_discard_body">The information entered in this form will not be saved</string>
+    <string name="form_discard_confirm">Discard</string>
+    <string name="form_discard_keep">Continue editing</string>
 </resources>
