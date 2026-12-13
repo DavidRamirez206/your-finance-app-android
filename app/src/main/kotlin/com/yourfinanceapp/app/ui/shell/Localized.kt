@@ -42,7 +42,8 @@ fun keepLanguage(): @Composable (@Composable () -> Unit) -> Unit {
     return { inner ->
         CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides configuration, LocalResources provides resources) {
             // A sheet or a dialog is its own window: its touches sound here (ADR-0034).
-            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.tapSounds()) { inner() }
+            // A column, not a box: menus and sheets give several items that must stay one under the other.
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.tapSounds()) { inner() }
         }
     }
 }
