@@ -1427,4 +1427,8 @@
     <string name="pln_reminders_hint">Up to 3 reminders</string>
     <string name="entry_number_format_hint">How amounts are written and typed. You can change it in Settings</string>
     <string name="msg_rule_war_003">Up to 3 reminders, each with fewer days than the previous one</string>
+    <string name="ach_share">Share achievement</string>
+    <string name="ach_goal_title">Goal reached</string>
+    <string name="ach_budget_title">Budget kept</string>
+    <string name="ach_budget_kept_in">Kept · %1$s</string>
 </resources>

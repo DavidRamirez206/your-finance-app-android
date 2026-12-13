@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.ui.planning
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -49,9 +51,9 @@ class PlanningScreensTest {
     private val calls = mutableListOf<String>()
     private fun budget(id: String, name: String) = BudgetEntity(id, name, null, "monthly", null, null, 1_000_000_00, "COP", false, false)
 
-    private fun content(language: String = "en", body: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
+    private fun content(language: String = "en", hide: Boolean = false, body: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
         Localized(language) {
-            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language)) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, "COP", language)) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() }
             }
         }
@@ -146,6 +148,45 @@ class PlanningScreensTest {
         compose.onNodeWithText("Reached").assertExists()
         tap("goal-g1")
         assertEquals(listOf("g1"), calls)
+    }
+
+    @Test
+    fun `AC-GOL-012-01 a reached goal is shared as an achievement card with its name, icon and date`() {
+        val trip = GoalRow(GoalEntity("g2", "Trip", null, 1_000_00, "COP", 0, "2027-06-01", "#e91e63", "cat_travel_travel"), GoalProgress(1_000_00, 1_000_00))
+        val car = GoalRow(GoalEntity("g1", "Car", null, 10_000_000_00, "COP", 0, "2027-12-01", "#1565c0", "cat_vehicle_car"), GoalProgress(10_000_000_00, 2_500_000_00))
+        var shared by androidx.compose.runtime.mutableStateOf<GoalRow?>(null)
+        content {
+            GoalsScreen(listOf(car, trip), onOpen = {}, onNew = {}, onAchievement = { shared = it })
+            shared?.let { com.yourfinanceapp.app.ui.common.AchievementCard(goalAchievement(it, today)) }
+        }
+        compose.onNodeWithTag("goal-share-g1", useUnmergedTree = true).assertDoesNotExist()
+        tap("goal-share-g2")
+        compose.onNodeWithText("Goal reached").assertExists()
+        compose.onNodeWithTag("achievement-amount", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `AC-GOL-012-02 with hidden amounts the achievement shows no amount`() {
+        val trip = GoalRow(GoalEntity("g2", "Trip", null, 1_000_00, "COP", 0, "2027-06-01", "#e91e63", "cat_travel_travel"), GoalProgress(1_000_00, 1_000_00))
+        content(hide = true) { com.yourfinanceapp.app.ui.common.AchievementCard(goalAchievement(trip, today)) }
+        compose.onNodeWithText("Trip").assertExists()
+        compose.onNodeWithTag("achievement-amount", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-BUD-008-01 a kept budget offers its achievement with name and period`() {
+        val food = BudgetStatus(budget("b1", "Food"), BudgetProgress(1_000_000_00, 0), BudgetProjection(0, 1, 31, atRisk = false),
+            com.yourfinanceapp.app.budgets.domain.KeptPeriod(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), 380_000_00))
+        val fun_ = BudgetStatus(budget("b2", "Fun"), BudgetProgress(1_000_000_00, 0), BudgetProjection(0, 1, 31, atRisk = false))
+        var shared by androidx.compose.runtime.mutableStateOf<BudgetStatus?>(null)
+        content {
+            BudgetsScreen(listOf(food, fun_), today, onOpen = {}, onNew = {}, onAchievement = { shared = it })
+            shared?.let { s -> budgetAchievement(s)?.let { com.yourfinanceapp.app.ui.common.AchievementCard(it) } }
+        }
+        compose.onNodeWithTag("budget-share-b2", useUnmergedTree = true).assertDoesNotExist()
+        tap("budget-share-b1")
+        compose.onNodeWithText("Budget kept").assertExists()
+        compose.onNodeWithText("380.000,00 COP of 1.000.000,00 COP").assertExists()
     }
 
     @Test
