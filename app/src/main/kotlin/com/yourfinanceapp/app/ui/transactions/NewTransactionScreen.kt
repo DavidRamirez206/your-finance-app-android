@@ -166,7 +166,7 @@ private fun TypeSelector(type: TransactionType, onChoose: (TransactionType) -> U
 /** The amount, large, shrinking as it grows so it always fits; "+", "−" or two arrows by type. */
 @Composable
 private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
-    val currency = form.account(options)?.currency ?: LocalDisplay.current.localCurrency
+    val currency = form.purchaseCurrency?.takeIf { form.foreignPurchase(options) } ?: form.account(options)?.currency ?: LocalDisplay.current.localCurrency
     val sign = when (form.type) { TransactionType.INCOME -> "+"; TransactionType.EXPENSE -> "−"; TransactionType.TRANSFER -> "⇄" }
     val color = when (form.type) {
         TransactionType.INCOME -> MaterialTheme.colorScheme.tertiary
@@ -189,6 +189,28 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
     val problem = form.amount.takeIf { it.isNotEmpty() }?.let { form.evaluate(it) as? com.yourfinanceapp.rules.RuleResult.Rejected }
     if (problem != null && problem.violation.detail == "result above the maximum") {
         Text(stringResource(R.string.amount_too_big), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
+    }
+    // DEC-173: a credit card purchase may be made in another of the user's currencies.
+    if (form.allowsInstallments(options) && form.type == TransactionType.EXPENSE && options.currencies.size > 1) {
+        var choosingCurrency by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        val cardCurrency = form.account(options)?.currency.orEmpty()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.trx_purchase_currency), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.yourfinanceapp.app.ui.components.AppChip(form.purchaseCurrency ?: cardCurrency, form.foreignPurchase(options), { choosingCurrency = true }, Modifier.testTag("purchase-currency"))
+        }
+        if (form.foreignPurchase(options)) {
+            val converted = form.purchaseConverted
+            Text(when {
+                converted == null -> stringResource(R.string.trx_no_rate)
+                else -> stringResource(R.string.trx_purchase_recorded, LocalDisplay.current.shown(converted, cardCurrency)) + (form.purchaseRate?.let { " · $it" } ?: "")
+            }, Modifier.fillMaxWidth().testTag("purchase-converted"), style = MaterialTheme.typography.bodySmall,
+                color = if (converted == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+        }
+        if (choosingCurrency) {
+            com.yourfinanceapp.app.ui.components.SearchSheet(stringResource(R.string.trx_purchase_currency),
+                options.currencies.map { com.yourfinanceapp.app.ui.components.SheetRow(it, it, selected = it == (form.purchaseCurrency ?: cardCurrency)) },
+                onPick = { form.purchaseCurrency = it.takeIf { c -> c != cardCurrency }; choosingCurrency = false }, onDismiss = { choosingCurrency = false }, tag = "purchase-currencies")
+        }
     }
     if (form.needsReceived(options)) {
         Text(stringResource(R.string.trx_received), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -441,6 +463,23 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
     val form = remember(display.format) { TransactionForm(display.format, accountId).also { f -> type?.let { f.choose(TransactionType.fromCode(it)) } } }
     // FR-TRX-025: editing the latest transaction loads it and saves it in place.
     LaunchedEffect(editId) { editId?.let { model.loadForEdit(it, form) } }
+    // DEC-173: a cash advance arrives by default in an account of the local currency.
+    LaunchedEffect(options.accounts, form.type) {
+        val card = form.account(options)
+        if (form.type == TransactionType.TRANSFER && card?.type == com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && form.toAccountId == null) {
+            form.toAccountId = options.accounts.firstOrNull { it.id != card.id && it.type != com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && it.currency == display.localCurrency }?.id
+        }
+    }
+    // DEC-173: a purchase in another currency is converted into the card's at the stored rate of the day.
+    val purchaseFrom = form.purchaseCurrency
+    val cardCurrency = form.account(options)?.currency
+    LaunchedEffect(form.foreignPurchase(options), typedAmount(form), purchaseFrom, cardCurrency) {
+        if (!form.foreignPurchase(options) || purchaseFrom == null || cardCurrency == null) { form.purchaseConverted = null; form.purchaseRate = null; return@LaunchedEffect }
+        val rate = model.rate(purchaseFrom, cardCurrency)
+        val typed = form.preview(form.amount)
+        form.purchaseConverted = if (rate != null && typed != null) com.yourfinanceapp.rules.currency.Conversion.convert(typed, rate.rate) else null
+        form.purchaseRate = rate?.let { r -> "1 $purchaseFrom = ${display.format.format(com.yourfinanceapp.rules.currency.Conversion.convert(100, r.rate))} $cardCurrency" }
+    }
     // DEC-179: the amount received between currencies follows the amount, at the stored rate of the day.
     val from = form.account(options)?.currency
     val to = form.toAccount(options)?.currency
@@ -548,4 +587,6 @@ private fun OperatingCostSheet(currency: String, onAdd: (com.yourfinanceapp.rule
         }
     }
 }
+
+private fun typedAmount(form: TransactionForm): String = form.amount
 

@@ -32,6 +32,8 @@ data class TransactionOptions(
     val names: Map<String, String> = emptyMap(),
     /** FR-CAT-007, BR-CAT-005: up to 5 most frequent category ids per type, most used first. */
     val frequent: Map<TransactionType, List<String>> = emptyMap(),
+    /** DEC-173: the user's currencies, for the currency of a credit card purchase. */
+    val currencies: List<String> = emptyList(),
 )
 
 /** Which amount the keypad types: the amount, or the amount received by a transfer between currencies. */
@@ -58,6 +60,18 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
      */
     var conversion by mutableStateOf<String?>(null)
     var noRate by mutableStateOf(false)
+
+    /**
+     * DEC-173: a credit card purchase made in another currency: the amount is typed in [purchaseCurrency] and
+     * recorded in the card's currency, converted at the stored rate of the day ([purchaseConverted]).
+     */
+    var purchaseCurrency by mutableStateOf<String?>(null)
+    var purchaseConverted by mutableStateOf<Long?>(null)
+    var purchaseRate by mutableStateOf<String?>(null)
+
+    /** Whether the amount is typed in another currency than the account's. */
+    fun foreignPurchase(options: TransactionOptions): Boolean =
+        purchaseCurrency != null && allowsInstallments(options) && type == TransactionType.EXPENSE && purchaseCurrency != account(options)?.currency
 
     fun setConverted(minor: Long?) {
         received = minor?.let { format.format(it).replace(format.thousands.toString(), "") }.orEmpty()
@@ -94,7 +108,8 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         if (method?.allowedFor(newType) == false) method = null
         if (newType != TransactionType.TRANSFER) { toAccountId = null; received = ""; if (target == AmountTarget.RECEIVED) target = AmountTarget.AMOUNT }
         if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
-        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; installments = 1 }
+        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; purchaseCurrency = null; purchaseConverted = null }
+        if (newType == TransactionType.INCOME) installments = 1
     }
 
     private fun current(): String = when (target) { AmountTarget.AMOUNT -> amount; AmountTarget.RECEIVED -> received; AmountTarget.GROSS -> gross }
@@ -132,7 +147,8 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     }
 
     /** Installments only on credit card expenses (BR-TRX-022). */
-    fun allowsInstallments(options: TransactionOptions): Boolean = type == TransactionType.EXPENSE && account(options)?.type == AccountType.CREDIT_CARD
+    fun allowsInstallments(options: TransactionOptions): Boolean =
+        (type == TransactionType.EXPENSE || type == TransactionType.TRANSFER) && account(options)?.type == AccountType.CREDIT_CARD
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
     fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>, operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()) {
@@ -165,7 +181,9 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
             net
         } else {
             if (amount.isBlank()) return RuleResult.rejected("BR-TRX-001", "amount must be greater than 0")
-            when (val r = evaluate(amount)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
+            val typed = when (val r = evaluate(amount)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
+            // DEC-173: a purchase in another currency is recorded converted into the card's.
+            if (foreignPurchase(options)) purchaseConverted ?: return RuleResult.rejected("BR-TRX-002", "no stored rate for the purchase currency") else typed
         }
         val receivedMinor = if (needsReceived(options)) {
             if (received.isBlank()) return RuleResult.rejected("BR-TRX-002", "the destination amount is required")

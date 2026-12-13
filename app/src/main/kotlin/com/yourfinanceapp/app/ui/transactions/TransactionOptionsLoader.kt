@@ -24,6 +24,7 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
             CategoryOption(c.id, path, TransactionType.fromCode(c.type), c.icon, c.parentId, own)
         }.sortedBy { it.path.lowercase() },
         tags = db.ledger().tags().map { NamedOption(it.id, it.name, it.color) },
+        currencies = db.currencies().owned().map { it.code },
         frequent = listOf(TransactionType.INCOME, TransactionType.EXPENSE).associateWith { t ->
             runCatching { categoryCases.observeChoices(t.code).first().mostFrequent.map { it.id } }.getOrDefault(emptyList())
         },
