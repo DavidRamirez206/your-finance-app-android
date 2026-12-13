@@ -63,8 +63,53 @@ object AmountKeys {
         DELETE -> text.dropLast(1)
         CLEAR -> ""
         EQUALS -> (evaluate(text, format) as? RuleResult.Ok)?.let { plain(it.value, format) } ?: text
-        else -> if (text.length < MAX_LENGTH) text + key else text
+        else -> type(text, key, format)
     }
+
+    private const val OPERATORS = "+−×÷"
+    private const val INTEGER_DIGITS = 9
+
+    /**
+     * BR-XCT-001: a key that would make the entry invalid is not taken. Each number has at most nine integer
+     * digits (999,999,999), one decimal separator and two decimals, and no leading zero; a second operator in
+     * a row replaces the first; ")" closes only an open "(".
+     */
+    fun type(text: String, key: String, format: NumberFormat): String {
+        if (text.length >= MAX_LENGTH || key.length != 1) return text
+        val c = key[0]
+        val last = text.lastOrNull()
+        val number = text.takeLastWhile { it.isDigit() || it == format.decimal }
+        return when {
+            c.isDigit() -> {
+                val decimals = number.substringAfter(format.decimal, "")
+                when {
+                    last == ')' -> text
+                    format.decimal in number && decimals.length >= 2 -> text
+                    format.decimal !in number && number.length >= INTEGER_DIGITS -> text
+                    number == "0" -> text.dropLast(1) + c
+                    else -> text + c
+                }
+            }
+            c == format.decimal -> when {
+                format.decimal in number || last == ')' -> text
+                number.isEmpty() -> text + "0" + c
+                else -> text + c
+            }
+            c in OPERATORS -> when {
+                last == null -> if (c == '−') text + c else text
+                last in OPERATORS -> if (text.length == 1) text else text.dropLast(1) + c
+                last == '(' -> if (c == '−') text + c else text
+                last == format.decimal -> text
+                else -> text + c
+            }
+            c == '(' -> if (last == null || last in OPERATORS || last == '(') text + c else text
+            c == ')' -> if (text.count { it == '(' } > text.count { it == ')' } && (last?.isDigit() == true || last == ')')) text + c else text
+            else -> text
+        }
+    }
+
+    /** A typed text is kept only if every character could have been typed on the keys (for amount text fields). */
+    fun accepts(text: String, format: NumberFormat): Boolean = text.fold("") { acc, ch -> type(acc, ch.toString(), format) } == text
 }
 
 /**

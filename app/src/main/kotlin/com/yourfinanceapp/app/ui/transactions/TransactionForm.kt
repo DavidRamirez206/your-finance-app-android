@@ -101,7 +101,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
             DELETE -> set(text.dropLast(1))
             CLEAR -> set("")
             EQUALS -> (evaluate(text) as? RuleResult.Ok)?.let { set(format.format(it.value).replace(format.thousands.toString(), "")) }
-            else -> if (text.length < MAX_LENGTH) set(text + key)
+            else -> if (text.length < MAX_LENGTH) set(com.yourfinanceapp.app.ui.components.AmountKeys.type(text, key, format))
         }
     }
 

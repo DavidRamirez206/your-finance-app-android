@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.components
 
+import org.junit.Assert.assertFalse
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.money.NumberFormat
 import org.junit.Assert.assertEquals
@@ -26,4 +27,25 @@ class AmountKeysTest {
         assertTrue(AmountKeys.evaluate("15+", f) is RuleResult.Rejected)
         assertEquals("12500,50", AmountKeys.plain(1_250_050, f))
     }
+
+    @Test
+    fun `BR-XCT-001 keys that would make an amount invalid are not taken`() {
+        val f = com.yourfinanceapp.rules.money.NumberFormat.COMMA_DOT
+        fun typed(keys: String) = keys.fold("") { acc, k -> AmountKeys.type(acc, k.toString(), f) }
+        assertEquals("2.00", typed("2.000000"))
+        assertEquals("2.5", typed("2..5"))
+        assertEquals("999999999", typed("9999999999"))
+        assertEquals("0.5", typed(".5"))
+        assertEquals("5", typed("05"))
+        assertEquals("2×3", typed("2+×3"))
+        assertEquals("−2", typed("−2"))
+        assertEquals("2", typed("+2"))
+        assertEquals("(2+3)", typed("(2+3))"))
+        assertEquals("1.25+3.50", typed("1.255+3.509"))
+        // The comma is the decimal separator of the other format.
+        assertEquals("2,00", "2,000".fold("") { acc, k -> AmountKeys.type(acc, k.toString(), com.yourfinanceapp.rules.money.NumberFormat.DOT_COMMA) })
+        assertTrue(AmountKeys.accepts("1500.25", f))
+        assertFalse(AmountKeys.accepts("1500.255", f))
+    }
 }
+

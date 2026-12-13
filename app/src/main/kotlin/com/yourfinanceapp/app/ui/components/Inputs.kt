@@ -69,7 +69,8 @@ fun AppTextField(
         value = value, onValueChange = { typed ->
             touched = true
             val kept = text?.accept(typed) ?: typed
-            onValueChange(if (amount != null) AmountGrouping.clean(kept, amount) else kept)
+            if (amount == null) onValueChange(kept)
+            else AmountGrouping.clean(kept, amount).let { clean -> if (AmountKeys.accepts(clean, amount)) onValueChange(clean) }
         }, modifier = modifier.fillMaxWidth(), label = { Text(label) },
         enabled = enabled,
         suffix = suffix?.let { { Text(it) } },

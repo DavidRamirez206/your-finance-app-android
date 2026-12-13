@@ -37,7 +37,7 @@ class TransactionFormTest {
     @Test
     fun `BR-XCT-001 an expression stops growing at its limit`() {
         val form = TransactionForm(NumberFormat.COMMA_DOT)
-        repeat(60) { form.key("1") }
+        repeat(30) { form.key("1"); form.key("+") }
         assertEquals(TransactionForm.MAX_LENGTH, form.amount.length)
     }
 
