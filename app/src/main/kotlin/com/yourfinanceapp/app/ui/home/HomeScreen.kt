@@ -169,6 +169,9 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     var dragOffset by remember { mutableFloatStateOf(0f) }
     // Where the finger is inside the held card: the list scrolls only when the finger nears an edge.
     var fingerInCard by remember { mutableFloatStateOf(0f) }
+    // How far the finger itself moved since the card was picked up (scrolling aside): the list scrolls only
+    // toward the edge the finger was taken to, never because the card was picked up near one.
+    var fingerMoved by remember { mutableFloatStateOf(0f) }
     var startIndex by remember { mutableIntStateOf(-1) }
     var order by remember { mutableStateOf(state.cards.map { it.kind }) }
     androidx.compose.runtime.LaunchedEffect(state.cards) { if (dragged == null) order = state.cards.map { it.kind } }
@@ -180,7 +183,8 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.LaunchedEffect(dragged) {
         val kind = dragged ?: return@LaunchedEffect
-        val edge = with(density) { 96.dp.toPx() }
+        val edge = with(density) { 72.dp.toPx() }
+        val intent = with(density) { 24.dp.toPx() }
         val step = with(density) { 14.dp.toPx() }
         val gap = with(density) { Spacing.l.toPx() }
         while (dragged == kind) {
@@ -191,8 +195,8 @@ private fun Summary(state: HomeState, actions: HomeActions) {
                 // Measured against the list's own height: its content padding (room for the + button) is not an edge.
                 val height = info.viewportSize.height
                 val speed = when {
-                    finger > height - edge -> step
-                    finger < edge -> -step
+                    finger > height - edge && fingerMoved > intent -> step
+                    finger < edge && fingerMoved < -intent -> -step
                     else -> 0f
                 }
                 if (speed != 0f) {
@@ -215,7 +219,7 @@ private fun Summary(state: HomeState, actions: HomeActions) {
             val drag = Modifier.pointerInput(card.kind) {
                 val gap = Spacing.l.toPx()
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { at -> fingerInCard = at.y; dragged = card.kind; dragOffset = 0f; startIndex = order.indexOf(card.kind) },
+                    onDragStart = { at -> fingerInCard = at.y; fingerMoved = 0f; dragged = card.kind; dragOffset = 0f; startIndex = order.indexOf(card.kind) },
                     onDragEnd = {
                         val target = order.indexOf(card.kind)
                         if (target >= 0 && target != startIndex) actions.onMove(card.kind, target)
@@ -225,6 +229,7 @@ private fun Summary(state: HomeState, actions: HomeActions) {
                 ) { change, amount ->
                     change.consume()
                     fingerInCard = change.position.y
+                    fingerMoved += amount.y
                     dragOffset += amount.y
                     val step = reorderStep(listState.layoutInfo.visibleItemsInfo, order, card.kind, dragOffset, gap) ?: return@detectDragGesturesAfterLongPress
                     order = step.first
