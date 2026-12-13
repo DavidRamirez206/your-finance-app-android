@@ -1288,7 +1288,7 @@
     <string name="set_mode_dark">Oscuro</string>
     <string name="set_mode_automatic">Automático</string>
     <string name="set_feminine_hint">Colores rosa y morado y los íconos femeninos</string>
-    <string name="set_variant">Variante del tema oscuro</string>
+    <string name="set_variant">Variante del tema</string>
     <string name="set_variant_rose_honey">Rosa y miel</string>
     <string name="set_variant_lilac_heaven">Lila y cielo</string>
     <string name="set_variant_orchid_lavender">Orquídea y lavanda</string>

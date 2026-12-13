@@ -98,21 +98,38 @@ private fun neutralScheme(dark: Boolean): ColorScheme = (if (!dark) {
     )
 }).containers(dark, container = if (dark) "#103d25" else "#d8f1e1", onContainer = if (dark) "#c9f0d7" else "#00391a")
 
-private fun feminineScheme(dark: Boolean): ColorScheme = (if (!dark) {
-    lightColorScheme(
-        primary = hex("#c94f7c"), onPrimary = Color.White, secondary = hex("#bda8fc"), onSecondary = Color.Black,
-        tertiary = hex("#f292d3"), onTertiary = Color.Black, background = hex("#fff7f9"), onBackground = hex("#3a2232"),
-        surface = Color.White, onSurface = hex("#3a2232"), surfaceVariant = hex("#fbe8ef"), onSurfaceVariant = hex("#985593"),
-        outline = hex("#f6a0c1"), error = hex("#c94f7c"), onError = Color.White,
+/** One variant of the feminine theme in one mode (DEC-181): every role it colors. */
+private class FeminineColors(
+    val primary: String, val onPrimary: Color, val secondary: String, val tertiary: String, val background: String, val onBackground: String,
+    val surface: String, val surfaceVariant: String, val onSurfaceVariant: String, val outline: String, val error: String,
+    val container: String, val onContainer: String, val icon: String, val iconAccent: String,
+)
+
+/** DEC-181: the three variants of the feminine theme, light and dark, all from the feminine palette (DEC-160). */
+private fun feminineColors(variant: DarkIconColors, dark: Boolean): FeminineColors = when (variant) {
+    DarkIconColors.ORCHID_LAVENDER -> if (!dark) FeminineColors("#c94f7c", Color.White, "#bda8fc", "#f292d3", "#fff7f9", "#3a2232", "#ffffff", "#fbe8ef", "#985593", "#f6a0c1", "#c94f7c", "#fbdce8", "#5a1f38", "#c94f7c", "#f292d3")
+        else FeminineColors("#f292d3", Color.Black, "#bda8fc", "#fda19a", "#1b1418", "#f6e9ef", "#261b21", "#3a2a33", "#d79df0", "#985593", "#fda19a", "#4a2a3d", "#fbd3e9", "#f292d3", "#bda8fc")
+    DarkIconColors.ROSE_HONEY -> if (!dark) FeminineColors("#c94f7c", Color.White, "#d98e2b", "#f6a0c1", "#fff8f4", "#3a2420", "#ffffff", "#fbeae2", "#9a5a44", "#f3b9a4", "#c94f7c", "#fde2d5", "#5a2a1f", "#c94f7c", "#e39a3a")
+        else FeminineColors("#f6a0c1", Color.Black, "#fbc77c", "#fda19a", "#1c1513", "#f8ebe6", "#271c19", "#3b2b27", "#f3c9a8", "#9a6a55", "#fda19a", "#4d3025", "#fbd9c8", "#f6a0c1", "#fbc77c")
+    DarkIconColors.LILAC_HEAVEN -> if (!dark) FeminineColors("#8e5bc8", Color.White, "#2f8fc4", "#d79df0", "#f9f6ff", "#2c2440", "#ffffff", "#efe7fb", "#6d58a0", "#c9b4ee", "#c94f7c", "#eadcfb", "#3a1f5e", "#8e5bc8", "#2f8fc4")
+        else FeminineColors("#d79df0", Color.Black, "#85cff3", "#bda8fc", "#16141c", "#efeaf8", "#201c28", "#322b3d", "#c9b4ee", "#6d58a0", "#fda19a", "#3d2d55", "#eadcfb", "#d79df0", "#85cff3")
+}
+
+private fun feminineScheme(dark: Boolean, variant: DarkIconColors): ColorScheme {
+    val c = feminineColors(variant, dark)
+    val base = if (!dark) lightColorScheme(
+        primary = hex(c.primary), onPrimary = c.onPrimary, secondary = hex(c.secondary), onSecondary = Color.Black,
+        tertiary = hex(c.tertiary), onTertiary = Color.Black, background = hex(c.background), onBackground = hex(c.onBackground),
+        surface = hex(c.surface), onSurface = hex(c.onBackground), surfaceVariant = hex(c.surfaceVariant), onSurfaceVariant = hex(c.onSurfaceVariant),
+        outline = hex(c.outline), error = hex(c.error), onError = Color.White,
+    ) else darkColorScheme(
+        primary = hex(c.primary), onPrimary = c.onPrimary, secondary = hex(c.secondary), onSecondary = Color.Black,
+        tertiary = hex(c.tertiary), onTertiary = Color.Black, background = hex(c.background), onBackground = hex(c.onBackground),
+        surface = hex(c.surface), onSurface = hex(c.onBackground), surfaceVariant = hex(c.surfaceVariant), onSurfaceVariant = hex(c.onSurfaceVariant),
+        outline = hex(c.outline), error = hex(c.error), onError = Color.Black,
     )
-} else {
-    darkColorScheme(
-        primary = hex("#f292d3"), onPrimary = Color.Black, secondary = hex("#bda8fc"), onSecondary = Color.Black,
-        tertiary = hex("#fda19a"), onTertiary = Color.Black, background = hex("#1b1418"), onBackground = hex("#f6e9ef"),
-        surface = hex("#261b21"), onSurface = hex("#f6e9ef"), surfaceVariant = hex("#3a2a33"), onSurfaceVariant = hex("#d79df0"),
-        outline = hex("#985593"), error = hex("#fda19a"), onError = Color.Black,
-    )
-}).containers(dark, container = if (dark) "#4a2a3d" else "#fbdce8", onContainer = if (dark) "#fbd3e9" else "#5a1f38")
+    return base.containers(dark, container = c.container, onContainer = c.onContainer)
+}
 
 /**
  * Material's container and surface-container roles in our colors, so no component falls back to Material's
@@ -138,8 +155,9 @@ fun darkFeminineIconColors(colors: DarkIconColors): Pair<String, String> = when 
 }
 
 private fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
-    val (icon, iconAccent) = if (choice.dark) darkFeminineIconColors(choice.darkIconColors) else "#c94f7c" to "#f292d3"
-    AppColors(hex("#8fe1a1"), hex("#fda19a"), hex("#8cbaf7"), hex("#f292d3"), if (choice.dark) hex("#3a2a33") else hex("#fbe8ef"), hex(icon), hex(iconAccent))
+    // DEC-181: the variant colors the icons too, in both modes.
+    val c = feminineColors(choice.darkIconColors, choice.dark)
+    AppColors(hex("#8fe1a1"), hex("#fda19a"), hex("#8cbaf7"), hex(c.tertiary), hex(c.surfaceVariant), hex(c.icon), hex(c.iconAccent))
 } else {
     val icon = if (choice.dark) "#eceef1" else "#00943e"
     AppColors(hex("#00943e"), hex("#d73337"), hex("#0065d2"), hex("#f5a400"), if (choice.dark) hex("#2f3338") else hex("#eceef1"), hex(icon), hex(icon))
@@ -158,7 +176,7 @@ fun systemReducesMotion(): Boolean {
 /** The app's theme (ADR-0032): Material 3 with our colors, type and shapes; nothing of Material's defaults shows. */
 @Composable
 fun AppTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
-    val scheme = if (choice.feminine) feminineScheme(choice.dark) else neutralScheme(choice.dark)
+    val scheme = if (choice.feminine) feminineScheme(choice.dark, choice.darkIconColors) else neutralScheme(choice.dark)
     // The status and navigation bars draw dark icons on a light theme and light ones on a dark theme.
     val view = androidx.compose.ui.platform.LocalView.current
     if (!view.isInEditMode) {

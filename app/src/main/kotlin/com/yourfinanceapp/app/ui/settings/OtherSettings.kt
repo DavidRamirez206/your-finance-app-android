@@ -311,8 +311,8 @@ fun AppearanceSettingsScreen(
         }
         AppCard(Modifier.fillMaxWidth()) {
             SwitchRow(stringResource(R.string.menu_feminine_theme), feminine, onFeminine, Modifier.testTag("appearance-feminine"), description = stringResource(R.string.set_feminine_hint))
-            // DEC-181: the variants and the text color belong to the feminine theme in dark mode.
-            if (feminine && dark) {
+            // DEC-181: the variant colors the whole feminine theme, light or dark.
+            if (feminine) {
                 Text(stringResource(R.string.set_variant), style = MaterialTheme.typography.labelLarge)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
                     listOf(com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY to R.string.set_variant_rose_honey, com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN to R.string.set_variant_lilac_heaven,
@@ -320,9 +320,8 @@ fun AppearanceSettingsScreen(
                         AppChip(stringResource(label), variant == v, { onVariant(v) }, Modifier.testTag("variant-${v.code}"))
                     }
                 }
-                SwitchRow(stringResource(R.string.set_white_text), whiteText, onWhiteText, Modifier.testTag("appearance-white-text"), description = stringResource(R.string.set_white_text_hint))
-            } else if (feminine) {
-                Text(stringResource(R.string.set_variant_dark_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The text color is a choice of the dark mode (DEC-181).
+                if (dark) SwitchRow(stringResource(R.string.set_white_text), whiteText, onWhiteText, Modifier.testTag("appearance-white-text"), description = stringResource(R.string.set_white_text_hint))
             }
         }
         AppCard(Modifier.fillMaxWidth()) {

@@ -1286,7 +1286,7 @@
     <string name="set_mode_dark">Dark</string>
     <string name="set_mode_automatic">Automatic</string>
     <string name="set_feminine_hint">Pink and purple colors and the feminine icons</string>
-    <string name="set_variant">Dark theme variant</string>
+    <string name="set_variant">Theme variant</string>
     <string name="set_variant_rose_honey">Rose and honey</string>
     <string name="set_variant_lilac_heaven">Lilac and sky</string>
     <string name="set_variant_orchid_lavender">Orchid and lavender</string>
