@@ -90,6 +90,7 @@ class HomeScreenTest {
         onStreak = { calls += "streak" },
         onByTag = { calls += "by tag $it" },
         onAllAccounts = { calls += "all accounts" },
+        onShare = { kind, _ -> calls += "share ${kind.code}" },
     )
 
     private fun show(state: HomeState = full, language: String = "en") = compose.setContent {
@@ -122,6 +123,38 @@ class HomeScreenTest {
         compose.onNodeWithTag("home-streak").assertExists()
         val order = listOf("net-worth", "gauges", "accounts-card").map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(order.sorted(), order)
+    }
+
+    private val fiveLatest = (1..5).map { TransactionRow("t$it", "expense", "Item $it", "cat_food", "Wallet", null, it * 1_000_00L, "COP", null, 0, "UTC") }
+
+    @Test
+    fun `AC-HOM-013-01 AC-XCT-004-01 the latest transactions are shared as the image of the card, its 5 items with amounts`() {
+        show(full.copy(cards = full.cards.filterNot { it is HomeCard.Latest }, latest = fiveLatest))
+        reach("card-latest_transactions")
+        (1..5).forEach { compose.onNodeWithText("Item $it", useUnmergedTree = true).assertExists() }
+        compose.onNodeWithText("5.000,00 COP", substring = true, useUnmergedTree = true).assertExists()
+        tap("share-latest_transactions")
+        assertEquals(listOf("share latest_transactions"), calls)
+    }
+
+    @Test
+    fun `FR-HOM-013 BR-XCT-011 with hidden amounts the shared card shows none, and a movable card shares from its menu`() {
+        hidden = true
+        show(full.copy(latest = fiveLatest))
+        reach("card-latest_transactions")
+        compose.onNodeWithText("5.000,00 COP", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        tap("menu-upcoming_planned_payments")
+        tap("share-upcoming_planned_payments")
+        assertEquals(listOf("share upcoming_planned_payments"), calls)
+    }
+
+    @Test
+    fun `AC-HOM-001-01 the home is one section and budgets and goals are in the side menu`() {
+        show()
+        compose.onNodeWithTag("home-tab-1").assertDoesNotExist()
+        val routes = com.yourfinanceapp.app.ui.shell.MENU.map { it.route }
+        assertTrue(com.yourfinanceapp.app.ui.shell.Route.Budgets in routes)
+        assertTrue(com.yourfinanceapp.app.ui.shell.Route.Goals in routes)
     }
 
     @Test

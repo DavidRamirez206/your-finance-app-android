@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.ui.home
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asAndroidBitmap
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -18,6 +20,9 @@ fun HomeRoute(model: HomeViewModel = viewModel()) {
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     val told: (HomeResult) -> Unit = { notice.show(it.text, it.error) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val shareTitle = androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.sta_share)
     HomeScreen(
         state,
         HomeActions(
@@ -38,6 +43,13 @@ fun HomeRoute(model: HomeViewModel = viewModel()) {
             onByTag = model::byTag,
             onAllAccounts = { navigator.open(Route.Accounts) },
             onComparison = model::comparison,
+            onShare = { _, layer ->
+                scope.launch {
+                    val bitmap = runCatching { layer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+                    val intent = bitmap?.let { runCatching { com.yourfinanceapp.app.ui.common.ShareImage.intent(context, it, shareTitle) }.getOrNull() }
+                    if (intent == null || runCatching { context.startActivity(intent) }.isFailure) notice.show(com.yourfinanceapp.app.R.string.msg_c_share_failed, true)
+                }
+            },
         ),
     )
 }

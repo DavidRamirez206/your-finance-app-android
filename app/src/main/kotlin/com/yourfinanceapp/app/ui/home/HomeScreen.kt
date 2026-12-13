@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.mutableIntStateOf
 import com.yourfinanceapp.app.ui.components.AppTextField
@@ -134,6 +136,8 @@ class HomeActions(
     /** UI-HOM-007: the list of every account. */
     val onAllAccounts: () -> Unit = {},
     val onComparison: (com.yourfinanceapp.rules.statistics.ComparisonView) -> Unit = {},
+    /** FR-HOM-013: shares the card as the image it draws, so hidden amounts stay hidden (BR-XCT-011). */
+    val onShare: (CardKind, androidx.compose.ui.graphics.layer.GraphicsLayer) -> Unit = { _, _ -> },
 )
 
 /** DEC-168: one section; budgets and goals are reached from the side menu. */
@@ -320,8 +324,12 @@ internal fun reorderTo(
 /** DEC-185: the latest transactions, fixed after the accounts: no menu, never moved nor removed. */
 @Composable
 private fun LatestCard(rows: List<TransactionRow>, actions: HomeActions) {
-    AppCard(Modifier.fillMaxWidth().testTag("card-latest_transactions")) {
-        Text(stringResource(Labels.card(CardKind.LATEST_TRANSACTIONS)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    AppCard(Modifier.fillMaxWidth().recorded(layer).testTag("card-latest_transactions")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Labels.card(CardKind.LATEST_TRANSACTIONS)), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            IconButton({ actions.onShare(CardKind.LATEST_TRANSACTIONS, layer) }, Modifier.testTag("share-latest_transactions")) { AppIcon("act_share", stringResource(R.string.sta_share)) }
+        }
         LatestContent(HomeCard.Latest(rows))
         QuietButton(stringResource(R.string.home_show_more), { actions.onShowMore(CardKind.LATEST_TRANSACTIONS) }, Modifier.testTag("more-latest_transactions"))
     }
@@ -477,7 +485,8 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
     var removing by rememberSaveable { mutableStateOf(false) }
     val dragTip = rememberDragTip()
     val keep = keepLanguage()
-    AppCard(modifier.fillMaxWidth().animateContentSize().testTag("card-${card.kind.code}")) {
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    AppCard(modifier.fillMaxWidth().animateContentSize().recorded(layer).testTag("card-${card.kind.code}")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(Labels.card(card.kind)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -492,6 +501,7 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
                         }
                         if (index > 0) DropdownMenuItem({ Text(stringResource(R.string.home_move_up)) }, { menu = false; actions.onMove(card.kind, index - 1); dragTip.offer() }, Modifier.testTag("up-${card.kind.code}"))
                         if (index < count - 1) DropdownMenuItem({ Text(stringResource(R.string.home_move_down)) }, { menu = false; actions.onMove(card.kind, index + 1); dragTip.offer() }, Modifier.testTag("down-${card.kind.code}"))
+                        DropdownMenuItem({ Text(stringResource(R.string.sta_share)) }, { menu = false; actions.onShare(card.kind, layer) }, Modifier.testTag("share-${card.kind.code}"))
                         DropdownMenuItem({ Text(stringResource(R.string.home_remove_card)) }, { menu = false; removing = true }, Modifier.testTag("remove-${card.kind.code}"))
                     }
                 }
@@ -743,3 +753,10 @@ fun rememberDragTip(): DragTip {
     }
     return tip
 }
+
+/** The card draws as usual and is also recorded in [layer], the image that is shared (FR-HOM-013). */
+private fun Modifier.recorded(layer: androidx.compose.ui.graphics.layer.GraphicsLayer): Modifier =
+    this.then(Modifier.drawWithContent {
+        layer.record { this@drawWithContent.drawContent() }
+        drawLayer(layer)
+    })

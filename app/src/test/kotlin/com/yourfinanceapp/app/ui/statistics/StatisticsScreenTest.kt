@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onRoot
@@ -124,6 +125,49 @@ class StatisticsScreenTest {
         content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
         compose.onNodeWithText("196.000,00 COP").assertExists()
         compose.onNodeWithText("104.000,00 COP").assertExists()
+    }
+
+    @Test
+    fun `AC-STA-001-01 the credit gauge opens the credit section`() {
+        assertEquals(com.yourfinanceapp.app.ui.shell.Route.Statistics(StatisticsSection.CREDIT), com.yourfinanceapp.app.ui.home.gaugeRoute(com.yourfinanceapp.rules.statistics.GaugeKind.CREDIT))
+    }
+
+    @Test
+    fun `AC-STA-001-02 AC-STA-002-02 eight sections, and a card shares but is not added to the home here`() {
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
+        listOf("gauges", "balance", "outlook", "cash_flow", "spending", "credit", "reports", "assets").forEach { compose.onNodeWithTag("sta-section-$it", useUnmergedTree = true).assertExists() }
+        assertEquals(8, StatisticsSection.entries.size)
+        compose.onNodeWithTag("sta-share-cash_flow", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("add-cash_flow", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Add to home", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-STA-003-01 the cushion gauge explains the months it measures and its limits of 1 and 3 months`() {
+        content { StatisticsScreen(StatisticsSection.GAUGES, emptyList(), actions, gauges = listOf(com.yourfinanceapp.rules.statistics.Gauge(com.yourfinanceapp.rules.statistics.GaugeKind.BALANCE, java.math.BigDecimal("2.0"), com.yourfinanceapp.rules.statistics.Band.MEDIUM))) }
+        compose.onNodeWithText("Months of your usual expenses that your available money covers", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Low under 1 month, medium 1 to 3, good 3 or more", substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `AC-XCT-008-02 the cash flow trend explains its bars and its line`() {
+        val trend = StatCard(CardKind.CASH_FLOW_TREND, PeriodOption.THIS_MONTH, null)
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(trend), actions) }
+        tap("sta-explain-cash_flow_trend")
+        compose.onNodeWithText("Income and expenses of each part of the period; the line is what was left").assertExists()
+    }
+
+    @Test
+    fun `AC-STA-002-01 AC-XCT-004-02 with hidden amounts the shared cash flow and spending cards mask every amount`() {
+        val spending = StatCard(CardKind.SPENDING_BY_CATEGORY, PeriodOption.THIS_MONTH, StatContent.Spending(false, listOf(Named("Food", 40_000_00), Named("Home", 10_000_00))))
+        content(hide = true) { StatisticsScreen(StatisticsSection.SPENDING, listOf(flow, spending), actions) }
+        listOf("300.000,00", "104.000,00", "196.000,00", "40.000,00", "10.000,00").forEach {
+            compose.onAllNodesWithText(it, substring = true, useUnmergedTree = true).assertCountEquals(0)
+        }
+        compose.onAllNodesWithText("Food", substring = true, useUnmergedTree = true).onFirst().assertExists()
+        compose.onAllNodesWithText(com.yourfinanceapp.app.ui.components.HIDDEN_AMOUNT, substring = true, useUnmergedTree = true).onFirst().assertExists()
+        tap("sta-share-cash_flow")
+        assertEquals(listOf("share:cash_flow"), calls)
     }
 
     @Test
