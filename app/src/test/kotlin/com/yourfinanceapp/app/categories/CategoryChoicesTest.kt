@@ -196,9 +196,10 @@ class CategoryChoicesTest : DatabaseTest() {
 
     @Test
     fun `AC-CAT-009-02 works offline`() = runBlocking {
-        ok(categories.update(groceries, null, "need", "cat_food_fruit"))
-        assertEquals("cat_food_fruit", db.ledger().category(groceries)!!.icon)
-        assertEquals("UpdateCategory", outbox().last().type)
+        // DEC-176: a default category is not edited; hiding it works offline and stays on this user's copy.
+        ok(categories.setVisibility(groceries, false))
+        assertEquals(false, db.ledger().category(groceries)!!.visible)
+        assertEquals("SetCategoryVisibility", outbox().last().type)
     }
 
     @Test

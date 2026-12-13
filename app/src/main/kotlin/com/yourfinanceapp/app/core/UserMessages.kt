@@ -186,6 +186,7 @@ object UserMessages {
         "BR-CAT-004.in_use" to R.string.msg_c_category_in_use,
         "BR-CAT-007.a default category cannot be renamed" to R.string.msg_c_default_no_rename,
         "BR-CAT-007.the nature of a default category is fixed" to R.string.msg_c_default_nature_fixed,
+        "BR-CAT-009.default" to R.string.cat_default_fixed,
         "BR-CAT-008.an installment is an expense" to R.string.msg_c_installment_expense,
         "BR-CAT-008.a subcategory has the type of its category" to R.string.msg_c_subcategory_type,
         "BR-CAT-008.income or expense" to R.string.msg_c_choose_income_expense,

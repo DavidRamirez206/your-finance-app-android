@@ -140,13 +140,13 @@ class CategoryUseCases(
     suspend fun delete(id: String): RuleResult<String> = safely("categories.delete") {
         val time = clock.now()
         db.withTransaction {
-            db.ledger().category(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists")
+            val category = db.ledger().category(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists")
             val references = CategoryReferences(
                 transactions = db.ledger().transactionsWithCategory(id),
                 plannedPayments = db.ledger().plannedPaymentsWithCategory(id),
                 subcategories = db.ledger().subcategoryCount(id),
             )
-            when (val checked = Categories.checkDelete(references)) {
+            when (val checked = Categories.checkDelete(references, isDefault = category.defaultKey != null)) {
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> Unit
             }

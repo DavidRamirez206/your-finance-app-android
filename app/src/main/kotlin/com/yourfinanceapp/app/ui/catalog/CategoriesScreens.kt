@@ -169,8 +169,10 @@ fun CategoryDetailScreen(category: CategoryItem?, children: List<CategoryItem>, 
                     Text(stringResource(if (category.type == "income") R.string.trx_income else R.string.trx_expense) + " · " + stringResource(natureLabel(category.nature)),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(actions.onEdit, Modifier.testTag("category-edit")) { AppIcon("act_edit", stringResource(R.string.action_edit)) }
+                // DEC-176: a default category is never edited nor deleted; it can be hidden and take subcategories.
+                if (!category.isDefault) IconButton(actions.onEdit, Modifier.testTag("category-edit")) { AppIcon("act_edit", stringResource(R.string.action_edit)) }
             }
+            if (category.isDefault) Text(stringResource(R.string.cat_default_fixed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("category-default-note"))
             SwitchRow(stringResource(R.string.cat_show), category.visible, actions.onVisible, Modifier.testTag("category-show"), description = stringResource(R.string.cat_show_hint))
         }
         if (category.parentId == null) {
@@ -181,7 +183,7 @@ fun CategoryDetailScreen(category: CategoryItem?, children: List<CategoryItem>, 
                 SecondaryButton(stringResource(R.string.cat_new_subcategory), actions.onNewSubcategory, Modifier.fillMaxWidth().testTag("category-new-sub"), icon = "act_add")
             }
         }
-        SecondaryButton(stringResource(R.string.cat_delete), actions.onDelete, Modifier.fillMaxWidth().testTag("category-delete"), icon = "act_delete")
+        if (!category.isDefault) SecondaryButton(stringResource(R.string.cat_delete), actions.onDelete, Modifier.fillMaxWidth().testTag("category-delete"), icon = "act_delete")
         Spacer(Modifier.navigationBarsPadding())
     }
 }

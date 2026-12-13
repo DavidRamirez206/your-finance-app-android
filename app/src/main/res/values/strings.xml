@@ -1276,4 +1276,5 @@
     <string name="acc_disabled_done">Account disabled</string>
     <string name="acc_enabled_done">Account enabled</string>
     <string name="acc_disabled_label">Disabled</string>
+    <string name="cat_default_fixed">Default category: it cannot be edited or deleted. You can hide it or add subcategories to it</string>
 </resources>

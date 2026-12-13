@@ -106,14 +106,12 @@ class CategoriesTest : DatabaseTest() {
     @Test
     fun `AC-CAT-004-05 name and nature of a default are fixed`() = runBlocking {
         transportation()
-        assertEquals("BR-CAT-007", rule(categories.update("cat-taxi", "Ride apps", "need", "cat_transport_taxi")))
-        assertEquals("BR-CAT-007", rule(categories.update("cat-taxi", null, "want", "cat_transport_taxi")))
+        assertEquals("BR-CAT-009", rule(categories.update("cat-taxi", "Ride apps", "need", "cat_transport_taxi")))
+        assertEquals("BR-CAT-009", rule(categories.update("cat-taxi", null, "want", "cat_transport_taxi")))
+        // AC-CAT-004-04, DEC-176: not even its icon changes, and a default is never deleted (AC-CAT-006-05).
+        assertEquals("BR-CAT-009", rule(categories.update("cat-taxi", null, "need", "cat_transport_bus")))
+        assertEquals("BR-CAT-009", rule(categories.delete("cat-taxi")))
         assertTrue(outbox().isEmpty())
-        // AC-CAT-004-04: its icon can change, and the command carries no name.
-        ok(categories.update("cat-taxi", null, "need", "cat_transport_bus"))
-        val saved = db.ledger().category("cat-taxi")!!
-        assertEquals(listOf(null, "need", "cat_transport_bus"), listOf(saved.name, saved.nature, saved.icon))
-        assertEquals(JsonNull, Json.parseToJsonElement(outbox().single().payload).jsonObject.getValue("name"))
     }
 
     @Test
