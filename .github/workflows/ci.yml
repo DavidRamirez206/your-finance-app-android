@@ -19,12 +19,16 @@ jobs:
       - uses: actions/checkout@v4
       # The shared rules module is built from the backend repository (ADR-0016, settings.gradle.kts).
       # RULES_REPO_TOKEN: a read-only token for that repository, set in Settings → Secrets → Actions.
-      - uses: actions/checkout@v4
-        with:
-          repository: DavidRamirez206/your-finance-app
-          ref: master
-          path: rules-source
-          token: ${{ secrets.RULES_REPO_TOKEN }}
+      # The branch of the same name when it exists there, master otherwise.
+      - name: Check out the rules
+        env:
+          TOKEN: ${{ secrets.RULES_REPO_TOKEN }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          url="https://x-access-token:${TOKEN}@github.com/DavidRamirez206/your-finance-app.git"
+          if git ls-remote --exit-code --heads "$url" "$BRANCH" > /dev/null; then ref="$BRANCH"; else ref=master; fi
+          echo "rules from $ref"
+          git clone --quiet --depth 1 --branch "$ref" "$url" rules-source
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
