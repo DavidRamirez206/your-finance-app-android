@@ -143,6 +143,12 @@ class MainActivity : FragmentActivity() {
         soundsOn = prefs.soundsEnabled
         val choice = ThemeChoice.from(prefs.theme, prefs.appearanceMode, prefs.whiteText, prefs.darkIconColors, isSystemInDarkTheme(), systemReducesMotion())
         val scope = rememberCoroutineScope()
+        // 5.2: the screens the user was on survive the lock (it only covers them); signing out starts again at home.
+        val backStack = rememberNavBackStack(Route.Home)
+        val signedIn = profile != null
+        androidx.compose.runtime.LaunchedEffect(signedIn) {
+            if (!signedIn && (backStack.size != 1 || backStack.firstOrNull() != Route.Home)) { backStack.clear(); backStack.add(Route.Home) }
+        }
         Localized(prefs.language) {
             AppTheme(choice) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -172,7 +178,7 @@ class MainActivity : FragmentActivity() {
                                 onFeminine = { on -> scope.launch { settings.setTheme(if (on) Theme.FEMININE else Theme.NEUTRAL) } },
                                 onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
                             ),
-                            rememberNavBackStack(Route.Home),
+                            backStack,
                             screen = { route -> CompositionLocalProvider(LocalDisplay provides display) { AppScreen(route) } },
                             onError = { feedback.play(SoundEvent.ERROR) },
                             onSound = feedback::play,
