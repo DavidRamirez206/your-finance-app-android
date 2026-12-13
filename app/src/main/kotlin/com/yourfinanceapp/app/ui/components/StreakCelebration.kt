@@ -79,7 +79,8 @@ fun StreakCelebration(rise: StreakRise, onCheer: () -> Unit, onDismiss: () -> Un
     }
     BackHandler { dismiss() }
     // The flame starts one below so it jumps (and lights up when the streak was out) as the screen opens.
-    var shown by remember(rise) { mutableIntStateOf(if (reduce) rise.count else (rise.count - 1).coerceAtLeast(0)) }
+    // Only a real rise counts up; seeing the streak again keeps the day's number.
+    var shown by remember(rise) { mutableIntStateOf(if (reduce || rise.replay) rise.count else (rise.count - 1).coerceAtLeast(0)) }
     var talking by remember(rise) { mutableStateOf(reduce) }
     val entrance = remember(rise) { Animatable(if (reduce) 1f else 0.2f) }
     val sparks = remember(rise) { Animatable(0f) }
@@ -109,7 +110,7 @@ fun StreakCelebration(rise: StreakRise, onCheer: () -> Unit, onDismiss: () -> Un
                 )
             }
             StreakFlame(shown, Modifier.graphicsLayer { scaleX = entrance.value; scaleY = entrance.value }, size = 170.dp)
-            Text("${if (reduce) rise.count else countUp(shown, rise.count)}", color = Orange, fontSize = 84.sp, fontWeight = FontWeight.Black, modifier = Modifier.testTag("streak-celebration-count"))
+            Text("${if (reduce || rise.replay) rise.count else countUp(shown, rise.count)}", color = Orange, fontSize = 84.sp, fontWeight = FontWeight.Black, modifier = Modifier.testTag("streak-celebration-count"))
             Text(
                 if (rise.friend == null) pluralStringResource(R.plurals.stk_rise_mine, rise.count, rise.count)
                 else pluralStringResource(R.plurals.stk_rise_friend, rise.count, rise.count, rise.friend),

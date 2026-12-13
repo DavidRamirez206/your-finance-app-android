@@ -23,9 +23,18 @@ object StreakOpenings {
         fun run(step: suspend () -> Unit) {
             scope.launch { guardedSuspend("streak", Unit) { step() } }
         }
+        var ticking: kotlinx.coroutines.Job? = null
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = run { reporter().foreground() }
-            override fun onStop(owner: LifecycleOwner) = run { reporter().background() }
+            override fun onStart(owner: LifecycleOwner) {
+                run { reporter().foreground() }
+                // While the app stays open, a new local day counts as soon as it starts.
+                ticking?.cancel()
+                ticking = scope.launch { while (true) { kotlinx.coroutines.delay(60_000); guardedSuspend("streak", Unit) { reporter().tick() } } }
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                ticking?.cancel()
+                run { reporter().background() }
+            }
         })
         context.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = run { reporter().connected() }

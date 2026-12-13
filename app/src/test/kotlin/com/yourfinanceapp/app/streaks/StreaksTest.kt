@@ -208,7 +208,7 @@ class StreaksTest : DatabaseTest() {
         assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(7, "Luis"), rises.last())
         // A touch on the streak plays the celebration again with the current number.
         reporter.celebrate()
-        assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(3), rises.last())
+        assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(3, replay = true), rises.last())
         // Signing out forgets the number: the next account's first answer is its own rise.
         reporter.forget()
         assertEquals(null, reporter.current.value)
@@ -222,6 +222,21 @@ class StreaksTest : DatabaseTest() {
         val memory = com.yourfinanceapp.app.streaks.domain.StreakMemory.InMemory().apply { remember(5) }
         val reporter = StreakReporter(api, { false }, { "ana" }, { false }, memory)
         assertEquals(5, reporter.current.value)
+    }
+
+    @Test
+    fun `DEC-158 a new local day counts while the app stays open, once`() = runBlocking {
+        var day = java.time.LocalDate.of(2026, 12, 12)
+        val open = StreakReporter(api, { true }, { "ana" }, { false }, com.yourfinanceapp.app.streaks.domain.StreakMemory.InMemory()) { day }
+        open.foreground()
+        val first = api.opened
+        open.tick()
+        assertEquals(first, api.opened)
+        day = day.plusDays(1)
+        open.tick()
+        assertEquals(first + 1, api.opened)
+        open.tick()
+        assertEquals(first + 1, api.opened)
     }
 }
 

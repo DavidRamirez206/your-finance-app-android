@@ -13,7 +13,8 @@ import kotlinx.coroutines.sync.withLock
  * safety sync, change notices and scheduled work never count for the streak.
  */
 /** A streak that just went up: the personal one, or the one shared with [friend] in a chat (FR-STK-001, FR-STK-002). */
-data class StreakRise(val count: Int, val friend: String? = null)
+/** A streak shown big: a rise counts up to [count]; a [replay] (the user touched the streak) shows the day's number as it is. */
+data class StreakRise(val count: Int, val friend: String? = null, val replay: Boolean = false)
 
 /** The last streak number this device saw, kept between runs so a rise is noticed also on the first answer of a run. */
 interface StreakMemory {
@@ -35,10 +36,14 @@ class StreakReporter(
     private val account: () -> Any?,
     private val isLocked: () -> Boolean,
     private val memory: StreakMemory = StreakMemory.InMemory(),
+    /** Today in the device's time zone (the server counts the day in the user's zone, sent by the device). */
+    private val today: () -> java.time.LocalDate = { java.time.LocalDate.now() },
 ) {
     private val lock = Mutex()
     @Volatile private var foreground = false
     @Volatile private var told = false
+    /** The local day the last opening was told; a new day while the app stays open is told again. */
+    @Volatile private var toldDay: java.time.LocalDate? = null
 
     /**
      * The personal streak as last answered by the server. Until the first answer of this run it is the last
@@ -64,7 +69,7 @@ class StreakReporter(
 
     /** The user asked to see the celebration of the personal streak again. */
     fun celebrate() {
-        current.value?.takeIf { it > 0 }?.let { rises.tryEmit(StreakRise(it)) }
+        current.value?.takeIf { it > 0 }?.let { rises.tryEmit(StreakRise(it, replay = true)) }
     }
 
     /** Signing out forgets the number, so the next account starts from its own. */
@@ -88,6 +93,14 @@ class StreakReporter(
     /** The connection came back. */
     suspend fun connected() = tell()
 
+    /**
+     * Checked often while the app is open: the first moment of a new local day counts as that day's opening,
+     * even when the app was never closed (DEC-158).
+     */
+    suspend fun tick() {
+        if (foreground && toldDay != null && toldDay != today()) { told = false; tell() }
+    }
+
     /** The user just signed in: the opening counts now, not only at the next visit (DEC-158). */
     suspend fun signedIn() = tell()
 
@@ -102,6 +115,6 @@ class StreakReporter(
         if (!foreground || told || account() == null || isLocked() || !isOnline()) return@withLock
         val answer = guardedSuspend("streak opening", null) { api.opened() }
         told = answer is SocialAnswer.Done
-        if (answer is SocialAnswer.Done) answered(answer.value.current)
+        if (answer is SocialAnswer.Done) { toldDay = today(); answered(answer.value.current) }
     }
 }

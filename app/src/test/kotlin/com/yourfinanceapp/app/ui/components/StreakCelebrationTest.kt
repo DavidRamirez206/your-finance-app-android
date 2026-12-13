@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +42,14 @@ class StreakCelebrationTest {
         assertEquals(false, closed)
         compose.mainClock.advanceTimeBy(600)
         assertEquals(true, closed)
+    }
+
+    @Test
+    fun `UI-STK-001 seeing the streak again keeps the day's number, without counting up`() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = false)) { StreakCelebration(StreakRise(3, replay = true), {}, {}) } }
+        compose.mainClock.advanceTimeBy(16)
+        compose.onNodeWithTag("streak-celebration-count", useUnmergedTree = true).assertTextEquals("3")
     }
 }
 
