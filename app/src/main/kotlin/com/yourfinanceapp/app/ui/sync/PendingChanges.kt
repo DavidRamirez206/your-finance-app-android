@@ -84,10 +84,12 @@ fun PendingChangesScreen(changes: List<OutboxEntity>?, zone: String, onRetry: (L
                 if (stopped) {
                     val reason = change.failureRuleId?.let { UserMessages.refusal(it, change.failureMessageKey) } ?: R.string.pending_upload_failed
                     Text(stringResource(reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("pending-reason-${change.position}"))
+                    val canDiscard = com.yourfinanceapp.app.core.sync.OutboxUploader.discardable(change, changes.orEmpty())
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         PrimaryButton(stringResource(R.string.pending_retry), { onRetry(change.position) }, Modifier.weight(1f).testTag("pending-retry-${change.position}"), icon = "act_sync")
-                        SecondaryButton(stringResource(R.string.pending_discard), { onDiscard(change.position) }, Modifier.weight(1f).testTag("pending-discard-${change.position}"), icon = "act_delete")
+                        if (canDiscard) SecondaryButton(stringResource(R.string.pending_discard), { onDiscard(change.position) }, Modifier.weight(1f).testTag("pending-discard-${change.position}"), icon = "act_delete")
                     }
+                    if (!canDiscard) Text(stringResource(R.string.pending_chained), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("pending-chained-${change.position}"))
                 } else {
                     Text(stringResource(R.string.pending_waiting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

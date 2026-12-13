@@ -1198,24 +1198,24 @@
     <string name="dbt_state_overdue">Vencida</string>
     <string name="dbt_state_soon">Por vencer</string>
     <string name="dbt_state_on_time">A tiempo</string>
-    <string name="sta_tip_credit">Debes %1$s de un cupo de %2$s: %3$s usado</string>
-    <string name="sta_tip_ratio">Pagos de deudas %1$s de %2$s de ingresos: %3$s</string>
+    <string name="sta_tip_credit">Deuda de %1$s sobre un cupo de %2$s (%3$s utilizado)</string>
+    <string name="sta_tip_ratio">Pagos de deuda: %1$s · Ingresos: %2$s · Relación: %3$s</string>
     <string name="trx_detail_type">Tipo</string>
-    <string name="trx_detail_received">Recibido</string>
+    <string name="trx_detail_received">Monto recibido</string>
     <string name="trx_detail_warranty">Garantía</string>
-    <string name="trx_detail_origin">Viene de</string>
-    <string name="trx_detail_sync">Subida</string>
-    <string name="trx_detail_pending">Por subir</string>
-    <string name="trx_detail_uploaded">Subido</string>
-    <string name="trx_origin_planned">Un pago planificado</string>
-    <string name="trx_origin_installment">Una cuota</string>
-    <string name="trx_origin_debt">Una deuda</string>
+    <string name="trx_detail_origin">Origen</string>
+    <string name="trx_detail_sync">Sincronización</string>
+    <string name="trx_detail_pending">Pendiente de sincronizar</string>
+    <string name="trx_detail_uploaded">Sincronizado</string>
+    <string name="trx_origin_planned">Pago planificado</string>
+    <string name="trx_origin_installment">Cuota</string>
+    <string name="trx_origin_debt">Deuda</string>
     <string name="dbt_sort_newest">Más recientes primero</string>
     <string name="dbt_sort_oldest">Más antiguos primero</string>
-    <string name="dbt_open_movement">Ver el movimiento de la deuda</string>
+    <string name="dbt_open_movement">Ver movimiento de la deuda</string>
     <string name="stk_cheer">¡Ujuuu!</string>
-    <string name="stk_rise_keep">Vuelve mañana para mantenerla</string>
-    <string name="stk_tap_to_close">Toca en cualquier parte para continuar</string>
+    <string name="stk_rise_keep">Regresa mañana para mantener tu racha</string>
+    <string name="stk_tap_to_close">Toca la pantalla para continuar</string>
     <plurals name="stk_rise_mine">
         <item quantity="one">¡Racha de %1$d día!</item>
         <item quantity="many">¡Racha de %1$d días!</item>
@@ -1226,4 +1226,18 @@
         <item quantity="many">¡Racha de %1$d días con %2$s!</item>
         <item quantity="other">¡Racha de %1$d días con %2$s!</item>
     </plurals>
+    <string name="stuck_title">Cambio pendiente de sincronizar</string>
+    <string name="stuck_what">Cambio</string>
+    <string name="stuck_why">Motivo</string>
+    <string name="stuck_blocking">Cambio que detiene la sincronización</string>
+    <string name="stuck_blocking_this">Este cambio</string>
+    <string name="stuck_nothing_blocks">Ningún cambio detiene la sincronización</string>
+    <string name="stuck_already_gone">Este cambio ya fue sincronizado o descartado</string>
+    <string name="stuck_all">Ver cambios pendientes</string>
+    <plurals name="stuck_behind">
+        <item quantity="one">%d cambio en espera</item>
+        <item quantity="many">%d cambios en espera</item>
+        <item quantity="other">%d cambios en espera</item>
+    </plurals>
+    <string name="pending_chained">No se puede descartar porque los movimientos posteriores dependen de él. Reintenta el envío</string>
 </resources>

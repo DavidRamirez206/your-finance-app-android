@@ -1199,24 +1199,24 @@
     <string name="dbt_state_overdue">Overdue</string>
     <string name="dbt_state_soon">Due soon</string>
     <string name="dbt_state_on_time">On time</string>
-    <string name="sta_tip_credit">You owe %1$s of a %2$s limit: %3$s used</string>
-    <string name="sta_tip_ratio">Debt payments %1$s of %2$s income: %3$s</string>
+    <string name="sta_tip_credit">Debt of %1$s on a %2$s limit (%3$s used)</string>
+    <string name="sta_tip_ratio">Debt payments: %1$s · Income: %2$s · Ratio: %3$s</string>
     <string name="trx_detail_type">Type</string>
-    <string name="trx_detail_received">Received</string>
+    <string name="trx_detail_received">Amount received</string>
     <string name="trx_detail_warranty">Warranty</string>
-    <string name="trx_detail_origin">Comes from</string>
-    <string name="trx_detail_sync">Upload</string>
-    <string name="trx_detail_pending">Waiting to upload</string>
-    <string name="trx_detail_uploaded">Uploaded</string>
-    <string name="trx_origin_planned">A planned payment</string>
-    <string name="trx_origin_installment">An installment</string>
-    <string name="trx_origin_debt">A debt</string>
+    <string name="trx_detail_origin">Origin</string>
+    <string name="trx_detail_sync">Synchronization</string>
+    <string name="trx_detail_pending">Pending synchronization</string>
+    <string name="trx_detail_uploaded">Synchronized</string>
+    <string name="trx_origin_planned">Planned payment</string>
+    <string name="trx_origin_installment">Installment</string>
+    <string name="trx_origin_debt">Debt</string>
     <string name="dbt_sort_newest">Newest first</string>
     <string name="dbt_sort_oldest">Oldest first</string>
-    <string name="dbt_open_movement">See the debt\'s movement</string>
+    <string name="dbt_open_movement">View debt movement</string>
     <string name="stk_cheer">Woo-hoo!</string>
-    <string name="stk_rise_keep">Come back tomorrow to keep it going</string>
-    <string name="stk_tap_to_close">Tap anywhere to continue</string>
+    <string name="stk_rise_keep">Come back tomorrow to keep your streak</string>
+    <string name="stk_tap_to_close">Tap the screen to continue</string>
     <plurals name="stk_rise_mine">
         <item quantity="one">%1$d day streak!</item>
         <item quantity="other">%1$d day streak!</item>
@@ -1225,4 +1225,17 @@
         <item quantity="one">%1$d day streak with %2$s!</item>
         <item quantity="other">%1$d day streak with %2$s!</item>
     </plurals>
+    <string name="stuck_title">Change pending synchronization</string>
+    <string name="stuck_what">Change</string>
+    <string name="stuck_why">Reason</string>
+    <string name="stuck_blocking">Change holding the synchronization</string>
+    <string name="stuck_blocking_this">This change</string>
+    <string name="stuck_nothing_blocks">No change is holding the synchronization</string>
+    <string name="stuck_already_gone">This change was already synchronized or discarded</string>
+    <string name="stuck_all">View pending changes</string>
+    <plurals name="stuck_behind">
+        <item quantity="one">%d change waiting</item>
+        <item quantity="other">%d changes waiting</item>
+    </plurals>
+    <string name="pending_chained">It cannot be discarded because later movements depend on it. Retry sending it</string>
 </resources>

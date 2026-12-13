@@ -85,10 +85,12 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
      * is removed at once; anything else returns to what the server has when the device reloads its data,
      * as soon as nothing is left waiting.
      */
-    suspend fun discard(position: Long) {
-        db.withTransaction {
-            val command = db.outbox().byPosition(position) ?: return@withTransaction
-            if (command.state != OutboxState.FAILED) return@withTransaction
+    suspend fun discard(position: Long): Boolean = db.withTransaction {
+        run {
+            val command = db.outbox().byPosition(position) ?: return@withTransaction false
+            if (command.state != OutboxState.FAILED) return@withTransaction false
+            // DEC-189: movements are chained; giving one up would break the ones recorded after it.
+            if (!discardable(command, db.outbox().all())) return@withTransaction false
             db.outbox().delete(position)
             when (command.type) {
                 // Debt movements: the movement goes like a transaction; the debt or record returns when the device reloads.
@@ -132,7 +134,9 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
             val state = db.sync().get() ?: SyncStateEntity()
             db.sync().save(state.copy(resyncNeeded = true))
         }
+        true
     }
+
 
     private suspend fun accepted(command: OutboxEntity) {
         db.withTransaction {
@@ -158,6 +162,17 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
     }
 
     companion object {
+        private val MOVEMENT = Regex("Transaction|Debt|Occurrence")
+
+        /** A movement or something created that waits ahead of a movement. */
+        private fun chains(type: String) = MOVEMENT.containsMatchIn(type) || type.startsWith("Create")
+
+        /**
+         * DEC-189: a stopped change can be given up only when no movement recorded after it waits behind it:
+         * movements are chained (balances, latest transaction), so the first one that does not upload holds the rest.
+         */
+        fun discardable(command: OutboxEntity, queue: List<OutboxEntity>): Boolean =
+            !chains(command.type) || queue.none { it.position > command.position && MOVEMENT.containsMatchIn(it.type) }
         /** BR-XCT-006. */
         const val MAX_ATTEMPTS = 5
         const val UPLOAD_FAILED = "error.upload_failed"

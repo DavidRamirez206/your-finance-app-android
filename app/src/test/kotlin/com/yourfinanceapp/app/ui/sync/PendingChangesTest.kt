@@ -36,7 +36,9 @@ class PendingChangesTest {
         compose.onNodeWithText("Esperando para subir").assertExists()
         compose.onNodeWithTag("pending-retry-2").assertDoesNotExist()
         compose.onNodeWithTag("pending-retry-1").performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithTag("pending-discard-1").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(listOf("retry 1", "discard 1"), calls)
+        // DEC-189: a movement waits behind it, so it can only be sent again.
+        compose.onNodeWithTag("pending-discard-1").assertDoesNotExist()
+        compose.onNodeWithTag("pending-chained-1").assertExists()
+        assertEquals(listOf("retry 1"), calls)
     }
 }

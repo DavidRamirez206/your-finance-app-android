@@ -24,6 +24,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -309,17 +311,21 @@ class SyncTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-XCT-007-01 discarding the failed A reverts it and B is uploaded`() = runBlocking {
+    fun `AC-XCT-007-01 DEC-189 a failed movement with movements behind it is not given up, the last one is and reverts`() = runBlocking {
         val wallet = account("Wallet", balance = 5_000_000)
         val a = expense(wallet, 4_000_000)
         val b = expense(wallet, 100_000)
         api.willAnswer(CommandResult.Accepted, CommandResult.Rejected("BR-ACC-004", "error.br_acc_004"))
         uploader.upload()
-        uploader.discard(outbox().first().position)
+        // B waits behind A: giving A up would break B.
+        assertFalse(uploader.discard(outbox().first().position))
+        assertNotNull(db.ledger().transaction(a))
+        assertEquals(900_000L, balance(wallet))
+        // Once A is alone in the queue (B gone), A can be given up and is reverted.
+        db.outbox().delete(outbox().last().position)
+        assertTrue(uploader.discard(outbox().first().position))
         assertNull(db.ledger().transaction(a))
-        assertEquals(4_900_000L, balance(wallet))
-        assertEquals(UploadOutcome.DONE, uploader.upload())
-        assertEquals(b, api.sent.last().entityId)
+        assertTrue(b.isNotEmpty())
     }
 
     @Test

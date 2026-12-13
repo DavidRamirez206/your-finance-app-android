@@ -16,6 +16,7 @@ import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import com.yourfinanceapp.rules.notification.NotificationType
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,4 +85,21 @@ class NotificationScreensTest {
         tap("confirm-yes")
         assertEquals(listOf("budgets:false", "usage_reminder@07:00"), calls)
     }
+
+    @Test
+    fun `FR-XCT-007 the unsynced notice explains what failed, what holds the others and lets the stopped change go again`() {
+        fun change(p: Long, state: com.yourfinanceapp.app.core.db.OutboxState, rule: String? = null) =
+            com.yourfinanceapp.app.core.db.OutboxEntity(p, "c$p", "CreateTransaction", "e$p", "{}", 0, "UTC", state = state, failureRuleId = rule)
+        val stopped = change(1, com.yourfinanceapp.app.core.db.OutboxState.FAILED, "BR-ACC-004")
+        val retried = mutableListOf<Long>()
+        var all = false
+        content { StuckUploadDialog(StuckUpload(stopped, stopped, 2), "UTC", onRetry = { retried += it }, onDiscard = {}, onAll = { all = true }, onClose = {}) }
+        compose.onNodeWithText("This change").assertExists()
+        compose.onNodeWithTag("stuck-behind", useUnmergedTree = true).assertExists()
+        tap("stuck-retry")
+        assertEquals(listOf(1L), retried)
+        tap("stuck-all")
+        assertTrue(all)
+    }
+
 }

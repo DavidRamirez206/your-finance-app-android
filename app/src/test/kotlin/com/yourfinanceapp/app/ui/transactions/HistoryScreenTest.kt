@@ -169,7 +169,7 @@ class HistoryScreenTest {
             TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options,
                 onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
         }
-        listOf("Luis Prueba", "Cash", "3", "Phone · 12 months", "A planned payment", "Waiting to upload").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Luis Prueba", "Cash", "3", "Phone · 12 months", "Planned payment", "Pending synchronization").forEach { compose.onNodeWithText(it).assertExists() }
     }
 
     @Test
