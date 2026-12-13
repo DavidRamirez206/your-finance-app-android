@@ -141,7 +141,7 @@ private fun bandColor(band: Band?): Color = when (band) { Band.GOOD -> Income; B
 
 @Composable
 private fun palette(): List<Color> = com.yourfinanceapp.app.ui.theme.LocalThemeChoice.current.let { choice ->
-    com.yourfinanceapp.app.ui.theme.Palettes.series(choice.feminine, choice.dark).map { com.yourfinanceapp.app.ui.theme.hex(it) }
+    com.yourfinanceapp.app.ui.theme.Palettes.series(choice.feminine, choice.dark, choice.darkIconColors).map { com.yourfinanceapp.app.ui.theme.hex(it) }
 }
 
 /** UI-STA-001: section chips over the cards of the chosen section, each with its period, explanation and share. */
@@ -250,13 +250,16 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
         }
         is StatContent.Amounts -> if (content.rows.isEmpty()) Empty() else
             run {
-                val rows = content.rows.take(8)
+                // DEC-183: the card is filtered by the accounts or categories it shows.
+                val allNames = content.rows.map { it.name ?: stringResource(R.string.trx_uncategorized) }
+                val kept = cardFilter(allNames)
+                val rows = content.rows.filterIndexed { i, _ -> allNames[i] in kept }.take(8)
                 val total = content.rows.sumOf { kotlin.math.abs(it.amountMinor) }.coerceAtLeast(1)
                 val names = rows.map { it.name ?: stringResource(R.string.trx_uncategorized) }
                 val tips = rows.mapIndexed { i, r -> "${names[i]}: ${display.shown(r.amountMinor, local)} (${display.decimal(BigDecimal(kotlin.math.abs(r.amountMinor) * 100).divide(BigDecimal(total), 1, java.math.RoundingMode.HALF_UP))} %)" }
                 HorizontalBars(rows.mapIndexed { i, r -> BarRow(names[i], r.amountMinor, display.shown(r.amountMinor, local)) }, tip = { tips[it] })
             }
-        is StatContent.Currencies -> if (content.rows.isEmpty()) Empty() else content.rows.forEach { row ->
+        is StatContent.Currencies -> if (content.rows.isEmpty()) Empty() else cardFilter(content.rows.map { it.currency }).let { kept -> content.rows.filter { it.currency in kept } }.forEach { row ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(row.currency, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Column(horizontalAlignment = Alignment.End) {
@@ -516,3 +519,30 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
         },
     ), gauges, onGauge = { navigator.open(com.yourfinanceapp.app.ui.home.gaugeRoute(it)) })
 }
+
+/**
+ * DEC-183: chips of what a card shows, "All" chosen at first. From "All", touching a name shows only it; then
+ * each touch adds or leaves out a name, at least one stays, and "All" brings every one back. Returns the names kept.
+ */
+@Composable
+private fun cardFilter(names: List<String>): Set<String> {
+    if (names.size < 2) return names.toSet()
+    var hidden by androidx.compose.runtime.saveable.rememberSaveable(names) { mutableStateOf(emptyList<String>()) }
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().testTag("card-filter"), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        AppChip(stringResource(R.string.history_all), hidden.isEmpty(), { hidden = emptyList() }, Modifier.testTag("card-filter-all"))
+        names.distinct().forEach { name ->
+            val on = name !in hidden
+            AppChip(name, on && hidden.isNotEmpty(), {
+                val all = names.distinct()
+                hidden = when {
+                    // From "All", a name shows only itself.
+                    hidden.isEmpty() -> all - name
+                    on -> (hidden + name).takeIf { it.size < all.size } ?: hidden
+                    else -> hidden - name
+                }
+            }, Modifier.testTag("card-filter-$name"))
+        }
+    }
+    return names.filterNot { it in hidden }.toSet()
+}
+

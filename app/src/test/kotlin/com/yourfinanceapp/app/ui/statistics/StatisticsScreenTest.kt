@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -187,6 +190,15 @@ class StatisticsScreenTest {
     fun `UI-STA-001 expenses without a tag are untagged in the tag view`() {
         content { StatCardBody(StatContent.Spending(true, listOf(Named(null, 50_000)))) }
         compose.onAllNodesWithText("Untagged", useUnmergedTree = true).onFirst().assertExists()
+    }
+
+    @Test
+    fun `DEC-183 a card is filtered by what it shows`() {
+        content { androidx.compose.foundation.layout.Column { StatCardBody(StatContent.Amounts(listOf(Named("Wallet", 50_000), Named("Bank", 70_000)))) } }
+        compose.onNodeWithTag("card-filter-Wallet").performClick()
+        compose.onAllNodesWithText("Bank", useUnmergedTree = true).fetchSemanticsNodes().size.let { assertEquals(1, it) }
+        compose.onNodeWithTag("card-filter-all").performClick()
+        compose.onAllNodesWithText("Bank", useUnmergedTree = true).fetchSemanticsNodes().size.let { assertEquals(2, it) }
     }
 }
 
