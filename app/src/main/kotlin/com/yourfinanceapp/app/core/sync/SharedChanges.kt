@@ -70,7 +70,7 @@ class SharedChanges(private val db: AppDatabase) {
                 ),
             )
             "split" -> db.groups().upsertSplit(
-                SplitEntity(row.text("id")!!, row.text("user_id")!!, row.text("group_id")!!, row.text("transaction_id")!!, row.text("mode")!!, version),
+                SplitEntity(row.text("id")!!, row.text("user_id")!!, row.text("group_id"), row.text("transaction_id")!!, row.text("mode")!!, version),
             )
             "split_share" -> db.groups().upsertShareOfSplit(
                 SplitShareEntity(row.text("id")!!, row.text("split_id")!!, row.text("user_id")!!, row.number("amount_minor")!!, row.text("state")!!, version),

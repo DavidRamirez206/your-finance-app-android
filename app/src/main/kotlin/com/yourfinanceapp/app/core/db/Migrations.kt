@@ -58,6 +58,16 @@ object Migrations {
         migration(32, 33, "ALTER TABLE `notification_preference` ADD COLUMN `reminderDays` TEXT"),
         // DEC-206: up to three reminders of a planned payment.
         migration(33, 34, "ALTER TABLE `planned_payment` ADD COLUMN `reminders` TEXT"),
+        // DEC-209: a split with friends belongs to no group; SQLite only drops NOT NULL by rebuilding the table.
+        migration(
+            34, 35,
+            "CREATE TABLE IF NOT EXISTS `split_new` (`id` TEXT NOT NULL, `userId` TEXT NOT NULL, `groupId` TEXT, `transactionId` TEXT NOT NULL, `mode` TEXT NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "INSERT INTO `split_new` (`id`, `userId`, `groupId`, `transactionId`, `mode`, `version`) SELECT `id`, `userId`, `groupId`, `transactionId`, `mode`, `version` FROM `split`",
+            "DROP TABLE `split`",
+            "ALTER TABLE `split_new` RENAME TO `split`",
+            "CREATE INDEX IF NOT EXISTS `index_split_groupId` ON `split` (`groupId`)",
+            "CREATE INDEX IF NOT EXISTS `index_split_transactionId` ON `split` (`transactionId`)",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */
