@@ -326,6 +326,8 @@ data class ExchangeRateEntity(
     /** Decimal text, never a binary floating-point number. */
     val unitsPerUsd: String,
     val source: String,
+    /** When the server fetched it from the provider, epoch milliseconds (DEC-200); null for rates kept before. */
+    val fetchedAt: Long? = null,
 )
 
 /** An inbox entry (FR-NOT-001), written by the server in the user's language. */

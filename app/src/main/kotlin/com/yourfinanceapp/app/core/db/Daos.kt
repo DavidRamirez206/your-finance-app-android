@@ -221,6 +221,8 @@ interface CurrencyDao {
     @Query("select name from account where currency = :code order by name limit 1") suspend fun accountUsing(code: String): String?
     @Query("select name from planned_payment where currency = :code order by name limit 1") suspend fun plannedPaymentUsing(code: String): String?
     @Query("select max(rateDate) from exchange_rate") suspend fun latestRateDate(): String?
+    /** DEC-200: the last time any stored rate was fetched; it changes with each download of rates. */
+    @Query("select max(fetchedAt) from exchange_rate") fun observeLastFetch(): kotlinx.coroutines.flow.Flow<Long?>
 
     /** The rate of [currency] in force on [date]: that day's, or the latest earlier one (FR-CUR-004). */
     @Query("select * from exchange_rate where currency = :currency and rateDate <= :date order by rateDate desc limit 1")

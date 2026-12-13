@@ -118,5 +118,15 @@ class MigrationsTest {
         v30.prepare("select dflt_value from pragma_table_info('account') where name = 'disabled'").use { it.step(); assertEquals("0", it.getText(0)) }
         v30.close()
     }
-}
 
+    @Test
+    fun `DEC-200 30 to 31 keeps the rates and adds when they were fetched`() {
+        helper.createDatabase(30).also { v30 ->
+            v30.execSQL("insert into exchange_rate (rateDate, currency, unitsPerUsd, source) values ('2026-12-12', 'EUR', '0.9', 'frankfurter')")
+            v30.close()
+        }
+        val v31 = helper.runMigrationsAndValidate(31, Migrations.ALL.toList())
+        v31.prepare("select unitsPerUsd, fetchedAt is null from exchange_rate").use { it.step(); assertEquals("0.9", it.getText(0)); assertEquals(1L, it.getLong(1)) }
+        v31.close()
+    }
+}

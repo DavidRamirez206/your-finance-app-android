@@ -38,6 +38,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -52,7 +53,7 @@ class RatesViewModel @Inject constructor(private val db: AppDatabase, private va
     val local: StateFlow<String?> = db.currencies().observeOwned().mapLatest { list -> list.firstOrNull { it.isLocal }?.code }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun rows(spanish: Boolean): StateFlow<List<RateRow>?> = db.currencies().observeOwned().mapLatest { list ->
+    fun rows(spanish: Boolean): StateFlow<List<RateRow>?> = db.currencies().observeOwned().combine(db.currencies().observeLastFetch()) { list, _ -> list }.mapLatest { list ->
         val local = list.firstOrNull { it.isLocal }?.code
         list.sortedWith(compareByDescending<com.yourfinanceapp.app.core.db.CurrencyEntity> { it.isLocal }.thenBy { it.code }).map { c ->
             val rate = local?.let { rates.rate(c.code, it, LocalDate.now()) }
@@ -60,16 +61,37 @@ class RatesViewModel @Inject constructor(private val db: AppDatabase, private va
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The latest rates from the server; false without a connection (the stored ones keep being used). */
-    fun refresh(done: (Boolean) -> Unit) = viewModelScope.launch { done(refresher.refresh()) }
+    /** DEC-200: when the stored rates were last fetched. */
+    val lastFetch: StateFlow<Long?> = db.currencies().observeLastFetch().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _refreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing
+
+    /** DEC-200: the latest rates, from the provider when old; the stored ones keep being used otherwise. */
+    fun refresh(done: (com.yourfinanceapp.app.currencies.domain.RatesRefresh) -> Unit) = viewModelScope.launch {
+        _refreshing.value = true
+        try { done(refresher.refreshFromProvider()) } finally { _refreshing.value = false }
+    }
 }
 
 /** DEC-179: the rate of each of the user's currencies against the local one, and the day it is from. */
 @Composable
-fun RatesScreen(rows: List<RateRow>, local: String?, onRefresh: () -> Unit) {
+fun RatesScreen(rows: List<RateRow>, local: String?, onRefresh: () -> Unit, lastFetch: Long? = null, refreshing: Boolean = false) {
     val display = LocalDisplay.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("rates"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Text(stringResource(R.string.rates_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // DEC-200: the date and time of the last update, always in view.
+        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+        val updated = lastFetch?.let {
+            java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT).withLocale(locale)
+                .format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))
+        }
+        AppCard(Modifier.fillMaxWidth().testTag("rates-updated")) {
+            Text(stringResource(R.string.rates_last_update), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(updated ?: stringResource(R.string.rates_never), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("rates-updated-at"))
+            Text(stringResource(R.string.rates_refresh_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SecondaryButton(stringResource(if (refreshing) R.string.rates_refreshing else R.string.rates_refresh), onRefresh, Modifier.fillMaxWidth().testTag("rates-refresh"), icon = "act_sync", enabled = !refreshing)
+        }
         rows.forEach { r ->
             AppCard(Modifier.fillMaxWidth().testTag("rate-${r.code}")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -90,7 +112,6 @@ fun RatesScreen(rows: List<RateRow>, local: String?, onRefresh: () -> Unit) {
                 }
             }
         }
-        SecondaryButton(stringResource(R.string.rates_refresh), onRefresh, Modifier.fillMaxWidth().testTag("rates-refresh"), icon = "act_sync")
         Spacer(Modifier.navigationBarsPadding())
     }
 }
@@ -101,5 +122,15 @@ fun RatesRoute(model: RatesViewModel = viewModel()) {
     val rows by androidx.compose.runtime.remember(spanish) { model.rows(spanish) }.collectAsState()
     val local by model.local.collectAsState()
     val notice = LocalNotice.current
-    RatesScreen(rows ?: return, local, onRefresh = { model.refresh { ok -> notice.show(if (ok) R.string.rates_refreshed else R.string.rates_offline, !ok) } })
+    val lastFetch by model.lastFetch.collectAsState()
+    val refreshing by model.refreshing.collectAsState()
+    RatesScreen(rows ?: return, local, lastFetch = lastFetch, refreshing = refreshing, onRefresh = {
+        model.refresh { r ->
+            when (r) {
+                com.yourfinanceapp.app.currencies.domain.RatesRefresh.FRESH -> notice.show(R.string.rates_refreshed, false)
+                com.yourfinanceapp.app.currencies.domain.RatesRefresh.STALE -> notice.show(R.string.rates_provider_down, true)
+                com.yourfinanceapp.app.currencies.domain.RatesRefresh.OFFLINE -> notice.show(R.string.rates_offline, true)
+            }
+        }
+    })
 }

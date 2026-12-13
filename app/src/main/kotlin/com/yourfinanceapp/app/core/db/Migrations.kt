@@ -50,6 +50,8 @@ object Migrations {
         ),
         // DEC-177: disabled accounts.
         migration(29, 30, "ALTER TABLE `account` ADD COLUMN `disabled` INTEGER NOT NULL DEFAULT 0"),
+        // DEC-200: when each rate was fetched.
+        migration(30, 31, "ALTER TABLE `exchange_rate` ADD COLUMN `fetchedAt` INTEGER"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

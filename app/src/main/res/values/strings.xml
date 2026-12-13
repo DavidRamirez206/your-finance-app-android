@@ -1377,4 +1377,9 @@
     <string name="shp_uncheck_all">Unmark all</string>
     <string name="shp_all_checked">Every item marked bought</string>
     <string name="shp_all_unchecked">Every item unmarked</string>
+    <string name="rates_last_update">Last update</string>
+    <string name="rates_never">Not updated yet</string>
+    <string name="rates_refresh_hint">Rates are updated on their own several times a day. Refresh asks for new ones when the stored rates are more than an hour old</string>
+    <string name="rates_refreshing">Refreshing</string>
+    <string name="rates_provider_down">The rates provider did not answer. The stored rates are kept</string>
 </resources>

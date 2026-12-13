@@ -33,7 +33,7 @@ class RatesScreenTest {
                             RateRow("USD", "US dollar", false, 410_000, LocalDate.of(2026, 12, 12)),
                             RateRow("EUR", "Euro", false, null, null),
                         ),
-                        "COP", onRefresh = { refreshed++ },
+                        "COP", onRefresh = { refreshed++ }, lastFetch = java.time.Instant.parse("2026-12-12T15:30:00Z").toEpochMilli(),
                     )
                 }
             }
@@ -41,6 +41,9 @@ class RatesScreenTest {
         compose.onNodeWithText("1 USD = 4,100.00 COP").assertExists()
         compose.onNodeWithText("Local currency").assertExists()
         compose.onNodeWithText("No rate stored yet").assertExists()
+        // DEC-200: the date and time of the last update are always shown.
+        compose.onNodeWithText("Last update").assertExists()
+        assert(compose.onNodeWithTag("rates-updated-at").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text.contains("2026"))
         compose.onNodeWithTag("rates-refresh").performClick()
         assertEquals(1, refreshed)
     }
