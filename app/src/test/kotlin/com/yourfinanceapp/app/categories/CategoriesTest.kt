@@ -34,7 +34,9 @@ class CategoriesTest : DatabaseTest() {
 
     /** The default catalog of the database script: key, English name, Spanish name. */
     private fun catalog(): List<Triple<String, String, String>> {
-        val script = File("../../your-finance-app/src/backend/src/main/resources/db/data.sql").readText()
+        // The backend checkout next to this repository, or the one YFA_RULES_BUILD names (CI), relative to the repository root.
+        val backend = System.getenv("YFA_RULES_BUILD")?.takeIf { it.isNotBlank() }?.let { File(it).takeIf(File::isAbsolute) ?: File("..", it) } ?: File("../../your-finance-app")
+        val script = File(backend, "src/backend/src/main/resources/db/data.sql").readText()
         val start = script.indexOf("insert into app.default_category")
         val block = script.substring(start, script.indexOf(";", start))
         val row = Regex("""\('([a-z0-9_]+)', (?:null|'[a-z0-9_]+'), '(?:income|expense)', '[a-z]+', '[a-z0-9_]+', '((?:[^']|'')*)', '((?:[^']|'')*)', \d+\)""")
