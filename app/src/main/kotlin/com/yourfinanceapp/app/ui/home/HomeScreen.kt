@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.runtime.mutableIntStateOf
 import com.yourfinanceapp.app.ui.components.AppTextField
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
@@ -159,31 +160,45 @@ private val listPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top 
 @Composable
 private fun Summary(state: HomeState, actions: HomeActions) {
     var adding by rememberSaveable { mutableStateOf(false) }
-    // UI-HOM-005: press and hold a card, then drag it over others; it is saved where it is dropped.
+    // UI-HOM-005: press and hold a card and drag it anywhere: it follows the finger over the others, which make
+    // room as it passes their middle; it is saved once, where it is dropped.
     var dragged by remember { mutableStateOf<CardKind?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    var startIndex by remember { mutableIntStateOf(-1) }
+    var order by remember { mutableStateOf(state.cards.map { it.kind }) }
+    androidx.compose.runtime.LaunchedEffect(state.cards) { if (dragged == null) order = state.cards.map { it.kind } }
+    val byKind = state.cards.associateBy { it.kind }
+    val shown = order.mapNotNull { byKind[it] } + state.cards.filter { it.kind !in order }
+    val currentCards by androidx.compose.runtime.rememberUpdatedState(state.cards)
     val listState = rememberLazyListState()
     LazyColumn(Modifier.fillMaxSize().testTag("home-summary"), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         item(key = "net-worth") { NetWorthCard(state) }
         item(key = "gauges") { GaugesCard(state.gauges, actions.onGauge) }
         item(key = "accounts") { AccountsCard(state, actions) }
         item(key = "latest") { LatestCard(state.latest, actions) }
-        items(state.cards, key = { it.kind.code }) { card ->
-            val index = state.cards.indexOf(card)
+        items(shown, key = { it.kind.code }) { card ->
+            val index = shown.indexOf(card)
             val moving = dragged == card.kind
-            val drag = Modifier.pointerInput(card.kind, state.cards.size) {
+            val drag = Modifier.pointerInput(card.kind) {
+                val gap = Spacing.l.toPx()
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { dragged = card.kind; dragOffset = 0f },
+                    onDragStart = { dragged = card.kind; dragOffset = 0f; startIndex = order.indexOf(card.kind) },
                     onDragEnd = {
-                        val target = dropIndex(listState, card.kind.code, dragOffset, index, state.cards.size)
-                        if (target != index) actions.onMove(card.kind, target)
+                        val target = order.indexOf(card.kind)
+                        if (target >= 0 && target != startIndex) actions.onMove(card.kind, target)
                         dragged = null; dragOffset = 0f
                     },
-                    onDragCancel = { dragged = null; dragOffset = 0f },
-                ) { change, amount -> change.consume(); dragOffset += amount.y }
+                    onDragCancel = { order = currentCards.map { it.kind }; dragged = null; dragOffset = 0f },
+                ) { change, amount ->
+                    change.consume()
+                    dragOffset += amount.y
+                    val step = reorderStep(listState.layoutInfo.visibleItemsInfo, order, card.kind, dragOffset, gap) ?: return@detectDragGesturesAfterLongPress
+                    order = step.first
+                    dragOffset += step.second
+                }
             }
             val look = if (moving) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset; scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 24f } else Modifier.animateItem()
-            MovableCard(card, index, state.cards.size, actions, look.then(drag))
+            MovableCard(card, index, shown.size, actions, look.then(drag))
         }
         item(key = "add-cards") {
             SecondaryButton(stringResource(R.string.home_add_cards), { adding = true }, Modifier.fillMaxWidth().testTag("add-cards"), icon = "act_add")
@@ -192,18 +207,24 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     if (adding) CatalogSheet(state.addable, onPick = { adding = false; actions.onAdd(it) }, onDismiss = { adding = false })
 }
 
-/** The fixed cards, never moved (FR-HOM-002). */
-private val fixedKeys = setOf("net-worth", "gauges", "accounts", "latest", "add-cards")
-
-/** Where a card dragged by [offset] pixels lands: past the middle of every movable card it went beyond. */
-internal fun dropIndex(list: LazyListState, key: String, offset: Float, index: Int, count: Int): Int {
-    val visible = list.layoutInfo.visibleItemsInfo
-    val self = visible.firstOrNull { it.key == key } ?: return index
-    val center = self.offset + self.size / 2 + offset
-    val others = visible.filter { it.key != key && it.key !in fixedKeys }
-    val down = others.count { it.offset > self.offset && it.offset + it.size / 2 < center }
-    val up = others.count { it.offset < self.offset && it.offset + it.size / 2 > center }
-    return (index + down - up).coerceIn(0, count - 1)
+/**
+ * One step of a live reorder: when the dragged card's middle passes the middle of its neighbour, the two swap
+ * and the drag offset is corrected by the neighbour's height plus the gap, so the card stays under the finger.
+ * Null while no swap is due.
+ */
+internal fun reorderStep(visible: List<androidx.compose.foundation.lazy.LazyListItemInfo>, order: List<CardKind>, kind: CardKind, offset: Float, gap: Float): Pair<List<CardKind>, Float>? {
+    val i = order.indexOf(kind)
+    val self = visible.firstOrNull { it.key == kind.code } ?: return null
+    val center = self.offset + self.size / 2f + offset
+    val next = order.getOrNull(i + 1)?.let { n -> visible.firstOrNull { it.key == n.code } }
+    if (next != null && offset > 0 && center > next.offset + next.size / 2f) {
+        return order.toMutableList().apply { add(i + 1, removeAt(i)) } to -(next.size + gap)
+    }
+    val previous = order.getOrNull(i - 1)?.let { p -> visible.firstOrNull { it.key == p.code } }
+    if (previous != null && offset < 0 && center < previous.offset + previous.size / 2f) {
+        return order.toMutableList().apply { add(i - 1, removeAt(i)) } to (previous.size + gap)
+    }
+    return null
 }
 
 /** DEC-185: the latest transactions, fixed after the accounts: no menu, never moved nor removed. */
