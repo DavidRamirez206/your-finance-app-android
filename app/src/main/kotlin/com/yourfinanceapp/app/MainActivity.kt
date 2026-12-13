@@ -117,9 +117,14 @@ class MainActivity : FragmentActivity() {
         val (prefs, profile, unread) = data
         // A sign-out shows the entry from its first step, never the step it was left on (such as "Preparing").
         var hadProfile by remember { mutableStateOf(false) }
+        // FR-NOT-004: since Android 13 nothing is shown without this permission, pushes included; asked once signed in.
+        val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
         LaunchedEffect(profile == null) {
             if (profile != null) {
                 hadProfile = true
+                if (com.yourfinanceapp.app.notifications.push.NotifyPermission.needed(this@MainActivity)) {
+                    com.yourfinanceapp.app.core.guarded("notify permission", Unit) { askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                }
                 // DEC-158: signing in in the foreground is an opening of the day.
                 com.yourfinanceapp.app.core.guardedSuspend("streak sign-in", Unit) { streakReporter.signedIn() }
             }

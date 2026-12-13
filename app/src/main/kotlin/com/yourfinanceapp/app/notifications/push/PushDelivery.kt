@@ -34,6 +34,12 @@ import com.yourfinanceapp.app.notifications.domain.UnsyncedTexts
 import java.util.UUID
 import kotlinx.coroutines.tasks.await
 
+/** FR-NOT-004: whether the app still has to ask to show notifications (Android 13 and later). */
+object NotifyPermission {
+    fun needed(context: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+}
+
 /** The channel every push uses; the server names it in each message (ADR-0012). */
 object PushChannel {
     const val ID = "notifications"
