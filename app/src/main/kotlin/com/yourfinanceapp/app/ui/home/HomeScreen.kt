@@ -202,7 +202,7 @@ private fun Summary(state: HomeState, actions: HomeActions) {
                 if (speed != 0f) {
                     val used = listState.scrollBy(speed)
                     dragOffset += used
-                    reorderStep(listState.layoutInfo.visibleItemsInfo, order, kind, dragOffset, gap)?.let { (moved, fix) -> order = moved; dragOffset += fix }
+                    reorderStep(listState.layoutInfo.visibleItemsInfo, order, kind, dragOffset, gap, FIXED_BEFORE_CARDS)?.let { (moved, fix) -> order = moved; dragOffset += fix }
                 }
             }
             androidx.compose.runtime.withFrameNanos { }
@@ -231,7 +231,7 @@ private fun Summary(state: HomeState, actions: HomeActions) {
                     fingerInCard = change.position.y
                     fingerMoved += amount.y
                     dragOffset += amount.y
-                    val step = reorderStep(listState.layoutInfo.visibleItemsInfo, order, card.kind, dragOffset, gap) ?: return@detectDragGesturesAfterLongPress
+                    val step = reorderStep(listState.layoutInfo.visibleItemsInfo, order, card.kind, dragOffset, gap, FIXED_BEFORE_CARDS) ?: return@detectDragGesturesAfterLongPress
                     order = step.first
                     dragOffset += step.second
                 }
@@ -246,14 +246,24 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     if (adding) CatalogSheet(state.addable, onPick = { adding = false; actions.onAdd(it) }, onDismiss = { adding = false })
 }
 
+/** Net worth, gauges, accounts and latest transactions come before the movable cards (DEC-168, DEC-185). */
+private const val FIXED_BEFORE_CARDS = 4
+
 /**
  * One step of a live reorder: when the dragged card's middle passes the middle of its neighbour, the two swap
  * and the drag offset is corrected by the neighbour's height plus the gap, so the card stays under the finger.
  * Null while no swap is due.
  */
-internal fun reorderStep(visible: List<androidx.compose.foundation.lazy.LazyListItemInfo>, order: List<CardKind>, kind: CardKind, offset: Float, gap: Float): Pair<List<CardKind>, Float>? {
+internal fun reorderStep(
+    visible: List<androidx.compose.foundation.lazy.LazyListItemInfo>, order: List<CardKind>, kind: CardKind, offset: Float, gap: Float,
+    /** Items of the list before the first movable card. */
+    firstCard: Int = 0,
+): Pair<List<CardKind>, Float>? {
     val i = order.indexOf(kind)
     val self = visible.firstOrNull { it.key == kind.code } ?: return null
+    // The list places the cards a frame after a swap: until it shows the card where the order says, the old
+    // positions would swap it straight back.
+    if (self.index != firstCard + i) return null
     val center = self.offset + self.size / 2f + offset
     val next = order.getOrNull(i + 1)?.let { n -> visible.firstOrNull { it.key == n.code } }
     if (next != null && offset > 0 && center > next.offset + next.size / 2f) {

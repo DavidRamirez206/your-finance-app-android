@@ -34,4 +34,11 @@ class ReorderStepTest {
         // The first card has nowhere higher to go.
         assertNull(reorderStep(visible, order, a, -500f, 20f))
     }
+
+    @Test
+    fun `UI-HOM-005 no second swap until the list shows the first one, so a card is never swapped back`() {
+        // The order already has the card first, but the list still shows the old places.
+        assertNull(reorderStep(visible, listOf(c, a, b), c, -330f, 20f))
+    }
 }
+
