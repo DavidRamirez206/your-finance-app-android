@@ -166,11 +166,13 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     // UI-HOM-005: press and hold a card and drag it anywhere: it follows the finger over the others, which make
     // room as it passes their middle; it is saved once, where it is dropped.
     var dragged by remember { mutableStateOf<CardKind?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    // Where the finger is inside the held card: the list scrolls only when the finger nears an edge.
+    // Where the held card is drawn, in the list's coordinates (those of each item's offset). Only the finger
+    // moves it: scrolling moves the other cards, and the card is drawn here whatever its place in the list.
+    var cardTop by remember { mutableFloatStateOf(0f) }
+    var cardSize by remember { mutableIntStateOf(0) }
     var fingerInCard by remember { mutableFloatStateOf(0f) }
-    // How far the finger itself moved since the card was picked up (scrolling aside): the list scrolls only
-    // toward the edge the finger was taken to, never because the card was picked up near one.
+    // How far the finger moved since the card was picked up: the list scrolls only toward the edge the finger
+    // was taken to, never because the card was picked up near one.
     var fingerMoved by remember { mutableFloatStateOf(0f) }
     var startIndex by remember { mutableIntStateOf(-1) }
     var order by remember { mutableStateOf(state.cards.map { it.kind }) }
@@ -179,32 +181,27 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     val shown = order.mapNotNull { byKind[it] } + state.cards.filter { it.kind !in order }
     val currentCards by androidx.compose.runtime.rememberUpdatedState(state.cards)
     val listState = rememberLazyListState()
-    // UI-HOM-005: a card held near the top or bottom edge scrolls the list, and stays under the finger.
+    fun reorder(kind: CardKind) {
+        reorderTo(listState.layoutInfo.visibleItemsInfo, order, kind, cardTop + cardSize / 2f, FIXED_BEFORE_CARDS)?.let { order = it }
+    }
+    // UI-HOM-005: while the finger is near the top or bottom edge, the list scrolls under the held card.
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.LaunchedEffect(dragged) {
         val kind = dragged ?: return@LaunchedEffect
         val edge = with(density) { 72.dp.toPx() }
         val intent = with(density) { 24.dp.toPx() }
         val step = with(density) { 14.dp.toPx() }
-        val gap = with(density) { Spacing.l.toPx() }
         while (dragged == kind) {
-            val info = listState.layoutInfo
-            val self = info.visibleItemsInfo.firstOrNull { it.key == kind.code }
-            if (self != null) {
-                val finger = self.offset + dragOffset + fingerInCard
-                // Measured against the list's own height: its content padding (room for the + button) is not an edge.
-                val height = info.viewportSize.height
-                val speed = when {
-                    finger > height - edge && fingerMoved > intent -> step
-                    finger < edge && fingerMoved < -intent -> -step
-                    else -> 0f
-                }
-                if (speed != 0f) {
-                    val used = listState.scrollBy(speed)
-                    dragOffset += used
-                    reorderStep(listState.layoutInfo.visibleItemsInfo, order, kind, dragOffset, gap, FIXED_BEFORE_CARDS)?.let { (moved, fix) -> order = moved; dragOffset += fix }
-                }
+            val finger = cardTop + fingerInCard
+            // Measured against the list's own height: its content padding (room for the + button) is not an edge.
+            val height = listState.layoutInfo.viewportSize.height
+            val speed = when {
+                finger > height - edge && fingerMoved > intent -> step
+                finger < edge && fingerMoved < -intent -> -step
+                else -> 0f
             }
+            if (speed != 0f) listState.scrollBy(speed)
+            reorder(kind)
             androidx.compose.runtime.withFrameNanos { }
         }
     }
@@ -217,33 +214,41 @@ private fun Summary(state: HomeState, actions: HomeActions) {
             val index = shown.indexOf(card)
             val moving = dragged == card.kind
             val drag = Modifier.pointerInput(card.kind) {
-                val gap = Spacing.l.toPx()
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { at -> fingerInCard = at.y; fingerMoved = 0f; dragged = card.kind; dragOffset = 0f; startIndex = order.indexOf(card.kind) },
+                    onDragStart = { at ->
+                        val self = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == card.kind.code }
+                        cardTop = self?.offset?.toFloat() ?: 0f
+                        cardSize = self?.size ?: 0
+                        fingerInCard = at.y; fingerMoved = 0f
+                        startIndex = order.indexOf(card.kind)
+                        dragged = card.kind
+                    },
                     onDragEnd = {
                         val target = order.indexOf(card.kind)
                         if (target >= 0 && target != startIndex) actions.onMove(card.kind, target)
-                        dragged = null; dragOffset = 0f
+                        dragged = null
                     },
-                    onDragCancel = { order = currentCards.map { it.kind }; dragged = null; dragOffset = 0f },
+                    onDragCancel = { order = currentCards.map { it.kind }; dragged = null },
                 ) { change, amount ->
                     change.consume()
-                    fingerInCard = change.position.y
+                    cardTop += amount.y
                     fingerMoved += amount.y
-                    dragOffset += amount.y
-                    val step = reorderStep(listState.layoutInfo.visibleItemsInfo, order, card.kind, dragOffset, gap, FIXED_BEFORE_CARDS) ?: return@detectDragGesturesAfterLongPress
-                    order = step.first
-                    dragOffset += step.second
+                    reorder(card.kind)
                 }
             }
             // While held, the card stays composed even when its place scrolls out of view: otherwise the list
-            // would drop it, cancel the drag and the card would fall back to where it was.
+            // would drop it and cancel the drag.
             val pinnable = androidx.compose.ui.layout.LocalPinnableContainer.current
             androidx.compose.runtime.DisposableEffect(moving) {
                 val handle = if (moving) pinnable?.pin() else null
                 onDispose { handle?.release() }
             }
-            val look = if (moving) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset; scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 24f } else Modifier.animateItem()
+            val look = if (moving) Modifier.zIndex(1f).graphicsLayer {
+                // Read at drawing time, after this frame's layout: the card is where the finger is, never a frame late.
+                val slot = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == card.kind.code }?.offset
+                translationY = if (slot != null) cardTop - slot else 0f
+                scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 24f
+            } else Modifier.animateItem()
             MovableCard(card, index, shown.size, actions, look.then(drag))
         }
         item(key = "add-cards") {
@@ -257,29 +262,18 @@ private fun Summary(state: HomeState, actions: HomeActions) {
 private const val FIXED_BEFORE_CARDS = 4
 
 /**
- * One step of a live reorder: when the dragged card's middle passes the middle of its neighbour, the two swap
- * and the drag offset is corrected by the neighbour's height plus the gap, so the card stays under the finger.
- * Null while no swap is due.
+ * The order after the held card's middle [center] (list coordinates) passed the middle of a neighbour; null while
+ * no move is due, or while the list does not yet show the card where the order says (the old places would
+ * move it straight back).
  */
-internal fun reorderStep(
-    visible: List<androidx.compose.foundation.lazy.LazyListItemInfo>, order: List<CardKind>, kind: CardKind, offset: Float, gap: Float,
-    /** Items of the list before the first movable card. */
-    firstCard: Int = 0,
-): Pair<List<CardKind>, Float>? {
+internal fun reorderTo(visible: List<androidx.compose.foundation.lazy.LazyListItemInfo>, order: List<CardKind>, kind: CardKind, center: Float, firstCard: Int = 0): List<CardKind>? {
     val i = order.indexOf(kind)
     val self = visible.firstOrNull { it.key == kind.code } ?: return null
-    // The list places the cards a frame after a swap: until it shows the card where the order says, the old
-    // positions would swap it straight back.
     if (self.index != firstCard + i) return null
-    val center = self.offset + self.size / 2f + offset
     val next = order.getOrNull(i + 1)?.let { n -> visible.firstOrNull { it.key == n.code } }
-    if (next != null && offset > 0 && center > next.offset + next.size / 2f) {
-        return order.toMutableList().apply { add(i + 1, removeAt(i)) } to -(next.size + gap)
-    }
+    if (next != null && center > next.offset + next.size / 2f) return order.toMutableList().apply { add(i + 1, removeAt(i)) }
     val previous = order.getOrNull(i - 1)?.let { p -> visible.firstOrNull { it.key == p.code } }
-    if (previous != null && offset < 0 && center < previous.offset + previous.size / 2f) {
-        return order.toMutableList().apply { add(i - 1, removeAt(i)) } to (previous.size + gap)
-    }
+    if (previous != null && center < previous.offset + previous.size / 2f) return order.toMutableList().apply { add(i - 1, removeAt(i)) }
     return null
 }
 

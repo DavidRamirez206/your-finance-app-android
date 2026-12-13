@@ -19,26 +19,20 @@ class ReorderStepTest {
     private val visible = listOf(Item(a.code, 0, 300, 0), Item(b.code, 320, 300, 1), Item(c.code, 640, 300, 2))
 
     @Test
-    fun `UI-HOM-005 a card dragged past the middle of the next one swaps with it and stays under the finger`() {
-        assertNull(reorderStep(visible, order, a, 100f, 20f))
-        val (moved, correction) = reorderStep(visible, order, a, 330f, 20f)!!
-        assertEquals(listOf(b, a, c), moved)
-        assertEquals(-320f, correction)
+    fun `UI-HOM-005 a card whose middle passes the middle of the next one moves after it`() {
+        assertNull(reorderTo(visible, order, a, 150f + 100f))
+        assertEquals(listOf(b, a, c), reorderTo(visible, order, a, 150f + 330f))
     }
 
     @Test
-    fun `UI-HOM-005 dragged up past the middle of the previous one it swaps upwards`() {
-        val (moved, correction) = reorderStep(visible, order, c, -330f, 20f)!!
-        assertEquals(listOf(a, c, b), moved)
-        assertEquals(320f, correction)
+    fun `UI-HOM-005 dragged up past the middle of the previous one it moves before it`() {
+        assertEquals(listOf(a, c, b), reorderTo(visible, order, c, 790f - 330f))
         // The first card has nowhere higher to go.
-        assertNull(reorderStep(visible, order, a, -500f, 20f))
+        assertNull(reorderTo(visible, order, a, -500f))
     }
 
     @Test
-    fun `UI-HOM-005 no second swap until the list shows the first one, so a card is never swapped back`() {
-        // The order already has the card first, but the list still shows the old places.
-        assertNull(reorderStep(visible, listOf(c, a, b), c, -330f, 20f))
+    fun `UI-HOM-005 no second move until the list shows the first one, so a card is never moved back`() {
+        assertNull(reorderTo(visible, listOf(c, a, b), c, 790f - 330f))
     }
 }
-
