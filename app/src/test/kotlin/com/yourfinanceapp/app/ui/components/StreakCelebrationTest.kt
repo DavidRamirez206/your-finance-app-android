@@ -29,4 +29,18 @@ class StreakCelebrationTest {
         compose.onNodeWithTag("streak-celebration").performClick()
         assertEquals(true, closed)
     }
+
+    @Test
+    fun `UI-STK-001 with motion the celebration fades out before it closes`() {
+        var closed = false
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = false)) { StreakCelebration(StreakRise(4), {}, { closed = true }) } }
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.onNodeWithTag("streak-celebration").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(false, closed)
+        compose.mainClock.advanceTimeBy(600)
+        assertEquals(true, closed)
+    }
 }
+

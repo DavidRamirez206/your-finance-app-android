@@ -195,7 +195,7 @@ fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Un
     var pin by rememberSaveable { mutableStateOf("") }
     var again by rememberSaveable { mutableStateOf("") }
     var fingerprint by rememberSaveable { mutableStateOf(offersFingerprint) }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = pin.isNotEmpty() || again.isNotEmpty()) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_pin_title), style = MaterialTheme.typography.titleLarge)

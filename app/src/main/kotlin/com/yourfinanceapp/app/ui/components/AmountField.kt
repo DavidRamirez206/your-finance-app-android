@@ -147,7 +147,7 @@ fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSa
     var text by rememberSaveable { mutableStateOf(initial) }
     val result = AmountKeys.evaluate(text, format)
     val hasOperator = text.any { it in "+−×÷()" }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss, dirty = text != initial) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().testTag("amount-keypad"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(label, style = MaterialTheme.typography.titleMedium)

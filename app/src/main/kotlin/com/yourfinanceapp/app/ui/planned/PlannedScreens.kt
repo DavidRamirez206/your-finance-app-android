@@ -221,10 +221,11 @@ private fun Fact(label: Int, value: String?) {
 fun ConfirmOccurrenceSheet(proposal: ConfirmationProposal, currency: String, onConfirm: (Long?) -> Unit, onDismiss: () -> Unit) {
     val display = LocalDisplay.current
     val installment = proposal.principalMinor != null
-    var amount by rememberSaveable { mutableStateOf(display.format.format(proposal.amountMinor).replace(display.format.thousands.toString(), "")) }
+    val initialAmount = remember(proposal) { display.format.format(proposal.amountMinor).replace(display.format.thousands.toString(), "") }
+    var amount by rememberSaveable { mutableStateOf(initialAmount) }
     val notice = LocalNotice.current
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount != initialAmount) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("confirm-occurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_confirm_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

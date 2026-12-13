@@ -205,7 +205,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
     val keep = keepLanguage()
     val account = options.accounts.firstOrNull { it.id == accountId }
     val otherCurrency = account != null && account.currency != draft.debt.currency
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount.isNotBlank() || accountAmount.isNotBlank()) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("debt-record-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.dbt_add_record), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -433,7 +433,7 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
 private fun BankNameSheet(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
     var name by rememberSaveable { mutableStateOf(initial) }
-    androidx.compose.material3.ModalBottomSheet(onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = name != initial) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("bank-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.dbt_new_bank), style = MaterialTheme.typography.titleLarge)

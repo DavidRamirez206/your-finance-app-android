@@ -508,7 +508,7 @@ private fun OperatingCostSheet(currency: String, onAdd: (com.yourfinanceapp.rule
     var amount by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val format = LocalDisplay.current.format
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
-    androidx.compose.material3.ModalBottomSheet(onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = concept.isNotBlank() || amount.isNotBlank()) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("cost-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.trx_cost_add), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)

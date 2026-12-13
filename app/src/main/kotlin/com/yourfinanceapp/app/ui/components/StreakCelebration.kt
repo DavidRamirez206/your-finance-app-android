@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.components
 
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -66,7 +67,16 @@ private val Sparks = listOf(Color(0xFFFFD23F), Color(0xFFFF9F1C), Color(0xFFFF5A
 @Composable
 fun StreakCelebration(rise: StreakRise, onCheer: () -> Unit, onDismiss: () -> Unit) {
     val reduce = LocalThemeChoice.current.reduceMotion
-    val dismiss by rememberUpdatedState(onDismiss)
+    val done by rememberUpdatedState(onDismiss)
+    // Closing fades the screen out and shrinks it a little; with reduce motion it closes at once.
+    val fade = remember(rise) { Animatable(1f) }
+    val closing = androidx.compose.runtime.rememberCoroutineScope()
+    var leaving by remember(rise) { mutableStateOf(false) }
+    fun dismiss() {
+        if (leaving) return
+        leaving = true
+        if (reduce) done() else closing.launch { fade.animateTo(0f, tween(320, easing = LinearEasing)); done() }
+    }
     BackHandler { dismiss() }
     // The flame starts one below so it jumps (and lights up when the streak was out) as the screen opens.
     var shown by remember(rise) { mutableIntStateOf(if (reduce) rise.count else (rise.count - 1).coerceAtLeast(0)) }
@@ -83,6 +93,7 @@ fun StreakCelebration(rise: StreakRise, onCheer: () -> Unit, onDismiss: () -> Un
     }
     Box(
         Modifier.fillMaxSize()
+            .graphicsLayer { alpha = fade.value; val k = 0.92f + 0.08f * fade.value; scaleX = k; scaleY = k }
             .background(Brush.verticalGradient(listOf(Color(0xF21A0E05), Color(0xF2331405))))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dismiss() }
             .testTag("streak-celebration"),

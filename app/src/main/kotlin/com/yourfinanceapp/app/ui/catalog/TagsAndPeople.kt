@@ -87,9 +87,9 @@ private fun <T> CatalogList(
 /** The fields of a sheet that creates or edits, with save and, when editing, delete. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditSheet(title: Int, tag: String, onSave: () -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit, fields: @Composable () -> Unit) {
+private fun EditSheet(title: Int, tag: String, onSave: () -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit, dirty: Boolean = false, fields: @Composable () -> Unit) {
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag(tag),
@@ -128,7 +128,7 @@ fun TagsScreen(tags: List<TagEntity>?, query: String, onQuery: (String) -> Unit,
 fun TagSheet(draft: TagDraft, onSave: (TagDraft) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(draft.name) }
     var color by rememberSaveable { mutableStateOf(draft.color) }
-    EditSheet(if (draft.id == null) R.string.tag_new_title else R.string.tag_edit_title, "tag-sheet", { onSave(draft.copy(name = name, color = color)) }, onDelete, onDismiss) {
+    EditSheet(if (draft.id == null) R.string.tag_new_title else R.string.tag_edit_title, "tag-sheet", { onSave(draft.copy(name = name, color = color)) }, onDelete, onDismiss, dirty = name != draft.name || color != draft.color) {
         AppTextField(name, { name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("tag-name"), hint = stringResource(R.string.tag_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
         Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
         ColorPicker(color, { color = it }, name.ifBlank { stringResource(R.string.acc_name) })
@@ -186,7 +186,7 @@ fun PeopleScreen(people: List<CounterpartyEntity>?, query: String, onQuery: (Str
 fun PersonSheet(draft: PersonDraft, onSave: (PersonDraft) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
     var first by rememberSaveable { mutableStateOf(draft.first) }
     var last by rememberSaveable { mutableStateOf(draft.last) }
-    EditSheet(if (draft.id == null) R.string.cpt_new_title else R.string.cpt_edit_title, "person-sheet", { onSave(draft.copy(first = first, last = last)) }, onDelete, onDismiss) {
+    EditSheet(if (draft.id == null) R.string.cpt_new_title else R.string.cpt_edit_title, "person-sheet", { onSave(draft.copy(first = first, last = last)) }, onDelete, onDismiss, dirty = first != draft.first || last != draft.last) {
         AppTextField(first, { first = it }, stringResource(R.string.cpt_first_name), Modifier.fillMaxWidth().testTag("person-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
         AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = false))
     }
