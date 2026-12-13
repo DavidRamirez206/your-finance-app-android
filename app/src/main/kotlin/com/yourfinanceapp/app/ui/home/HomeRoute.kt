@@ -36,6 +36,7 @@ fun HomeRoute(model: HomeViewModel = viewModel()) {
             onGoals = { navigator.open(Route.Goals) },
             onStreak = model::celebrateStreak,
             onByTag = model::byTag,
+            onAllAccounts = { navigator.open(Route.Accounts) },
             onComparison = model::comparison,
         ),
     )

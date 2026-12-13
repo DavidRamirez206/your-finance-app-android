@@ -130,6 +130,8 @@ class HomeActions(
     val onStreak: () -> Unit = {},
     /** The choices inside a statistics card: by category or by tag, and the comparison view. */
     val onByTag: (Boolean) -> Unit = {},
+    /** UI-HOM-007: the list of every account. */
+    val onAllAccounts: () -> Unit = {},
     val onComparison: (com.yourfinanceapp.rules.statistics.ComparisonView) -> Unit = {},
 )
 
@@ -315,6 +317,8 @@ private fun AccountsCard(state: HomeState, actions: HomeActions) {
             Text(stringResource(R.string.home_no_accounts_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         AccountGrid(state.accounts, actions)
+        // UI-HOM-007: every account, from the bottom left like the other cards.
+        if (state.ownAccounts.isNotEmpty()) QuietButton(stringResource(R.string.home_show_more), actions.onAllAccounts, Modifier.testTag("more-accounts"))
     }
     if (choosing) AccountChooser(state, actions) { choosing = false }
 }
@@ -389,13 +393,16 @@ private fun AccountChooser(state: HomeState, actions: HomeActions, onDismiss: ()
                             .padding(vertical = Spacing.xs).testTag("pick-account-${account.id}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(on && !account.disabled, null, enabled = !account.disabled)
+                        // The account on the left, its check box apart on the right (UI-HOM-007).
                         IconBadge(Labels.accountIcon(account.type), colorOf(account.shownColor, MaterialTheme.colorScheme.primaryContainer), inkOn(account.shownColor).color)
                         Spacer(Modifier.width(Spacing.m))
                         Column(Modifier.weight(1f)) {
                             Text(account.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(stringResource(Labels.accountType(AccountType.fromCode(account.type))), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(Labels.accountType(AccountType.fromCode(account.type))) + if (account.disabled) " · " + stringResource(R.string.acc_disabled_label) else "",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Spacer(Modifier.width(Spacing.l))
+                        Checkbox(on && !account.disabled, null, enabled = !account.disabled)
                     }
                 }
             }

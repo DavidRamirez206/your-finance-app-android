@@ -88,6 +88,7 @@ class HomeScreenTest {
         onGauge = { calls += "gauge ${it.name}" },
         onStreak = { calls += "streak" },
         onByTag = { calls += "by tag $it" },
+        onAllAccounts = { calls += "all accounts" },
     )
 
     private fun show(state: HomeState = full, language: String = "en") = compose.setContent {
@@ -275,6 +276,13 @@ class HomeScreenTest {
         compose.waitForIdle()
         assertTrue("by tag true" in calls)
         assertTrue("streak" in calls)
+    }
+
+    @Test
+    fun `UI-HOM-007 the accounts card shows every account from its show more`() {
+        show()
+        tap("more-accounts")
+        assertTrue("all accounts" in calls)
     }
 }
 
