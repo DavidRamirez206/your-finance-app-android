@@ -34,6 +34,8 @@ class HttpNotificationApi(private val api: ApiClient) : NotificationApi {
                     enabled = node.getValue("enabled").jsonPrimitive.content.toBoolean(),
                     reminderTime = node["reminderTime"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.take(5),
                     position = index,
+                    // DEC-204: a server before it sends no days.
+                    reminderDays = node["reminderDays"]?.takeIf { it !is JsonNull }?.jsonArray?.joinToString(",") { it.jsonPrimitive.content },
                 )
             }
         } catch (e: RuntimeException) {

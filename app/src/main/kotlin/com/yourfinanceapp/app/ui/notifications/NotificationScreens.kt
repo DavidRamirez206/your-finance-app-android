@@ -72,7 +72,11 @@ import kotlinx.coroutines.launch
 /** [change] is null when it was already uploaded or given up; [blocking] is the stopped change holding the queue. */
 data class StuckUpload(val change: com.yourfinanceapp.app.core.db.OutboxEntity?, val blocking: com.yourfinanceapp.app.core.db.OutboxEntity?, val behind: Int, val canDiscard: Boolean = true)
 
-data class PreferenceRow(val type: NotificationType, val enabled: Boolean, val time: LocalTime?)
+data class PreferenceRow(val type: NotificationType, val enabled: Boolean, val time: LocalTime?, val days: List<Int>? = null)
+
+/** DEC-204: the warranty reminders stored, or the default of 30 days. */
+fun warrantyDays(stored: String?): List<Int> =
+    stored?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.takeIf { it.isNotEmpty() } ?: com.yourfinanceapp.rules.warranty.Warranties.DEFAULT_REMINDER_DAYS
 
 @HiltViewModel
 class NotificationsViewModel @Inject constructor(
@@ -87,7 +91,10 @@ class NotificationsViewModel @Inject constructor(
         val byType = stored.associateBy { it.type }
         NotificationType.entries.map { type ->
             val row = byType[type.code]
-            PreferenceRow(type, row?.enabled ?: type.enabledByDefault, if (type.scheduled) row?.reminderTime?.let(LocalTime::parse) ?: type.defaultTime else null)
+            PreferenceRow(
+                type, row?.enabled ?: type.enabledByDefault, if (type.scheduled) row?.reminderTime?.let(LocalTime::parse) ?: type.defaultTime else null,
+                if (type == NotificationType.WARRANTIES) warrantyDays(row?.reminderDays) else null,
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -126,6 +133,8 @@ class NotificationsViewModel @Inject constructor(
     fun setEnabled(type: NotificationType, on: Boolean, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setEnabled(type.code, on)) }
 
     fun setTime(type: NotificationType, time: LocalTime, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setReminderTime(type.code, time)) }
+
+    fun setWarrantyDays(days: List<Int>, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setWarrantyReminders(days)) }
 }
 
 /** UI-NOT-001: newest first, unread marked, "Mark all as read", and the settings at the top right. */
@@ -177,8 +186,9 @@ fun typeLabel(type: NotificationType): Int = when (type) {
 
 /** FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen among the 24 hours. */
 @Composable
-fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit) {
+fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit, onDays: (List<Int>) -> Unit = {}) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosingDays by rememberSaveable { mutableStateOf(false) }
     var timing by remember { mutableStateOf<Pair<String, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize().testTag("notification-settings"), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         items(rows, key = { it.type.code }) { row ->
@@ -187,6 +197,7 @@ fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (Notificatio
                 row.time?.let { t ->
                     QuietButton(stringResource(R.string.not_time, t.toString()), { choosing = row.type.code }, Modifier.testTag("nt-time-${row.type.code}"))
                 }
+                row.days?.let { d -> QuietButton(warrantyDaysLabel(d), { choosingDays = true }, Modifier.testTag("nt-days-${row.type.code}")) }
             }
         }
     }
@@ -196,6 +207,7 @@ fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (Notificatio
         SearchSheet(stringResource(typeLabel(type)), (0..23).map { h -> LocalTime.of(h, 0).toString().let { SheetRow(it, it, selected = current?.hour == h) } },
             onPick = { choosing = null; timing = type.code to it }, onDismiss = { choosing = null }, tag = "nt-hours")
     }
+    if (choosingDays) WarrantyRemindersSheet(rows.firstOrNull { it.type == NotificationType.WARRANTIES }?.days.orEmpty(), onSave = { choosingDays = false; onDays(it) }, onDismiss = { choosingDays = false })
     // DEC-166: a switch applies at once; a reminder time is not in that list, so it asks first.
     timing?.let { (code, time) ->
         val t = NotificationType.entries.first { it.code == code }
@@ -228,7 +240,8 @@ fun NotificationSettingsRoute(model: NotificationsViewModel = viewModel()) {
     val rows by model.preferences.collectAsState()
     val notice = LocalNotice.current
     fun report(r: RuleResult<Unit>) = notice.show(ActionMessages.of(com.yourfinanceapp.app.core.Action.NOTIFICATION_SETTINGS_SAVED, r), r is RuleResult.Rejected)
-    NotificationSettingsScreen(rows, onToggle = { t, on -> model.setEnabled(t, on, ::report) }, onTime = { t, time -> model.setTime(t, time, ::report) })
+    NotificationSettingsScreen(rows, onToggle = { t, on -> model.setEnabled(t, on, ::report) }, onTime = { t, time -> model.setTime(t, time, ::report) },
+        onDays = { model.setWarrantyDays(it, ::report) })
 }
 
 /**
@@ -281,5 +294,67 @@ private fun StuckLine(label: Int, value: String) {
     Column {
         Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** DEC-204: "30, 15 and 3 days before". */
+@Composable
+fun warrantyDaysLabel(days: List<Int>): String {
+    val list = days.joinToString(", ").let { text ->
+        if (days.size < 2) text else days.dropLast(1).joinToString(", ") + " " + stringResource(R.string.war_reminders_and) + " " + days.last()
+    }
+    return androidx.compose.ui.res.pluralStringResource(R.plurals.war_reminders_label, days.last(), list)
+}
+
+/** The days a warranty reminder can be chosen among (DEC-204). */
+val WARRANTY_REMINDER_CHOICES = listOf(365, 180, 120, 90, 60, 45, 30, 20, 15, 10, 7, 5, 3, 2, 1)
+
+/**
+ * DEC-204: up to three reminders before a warranty expires, each equal to or fewer days than the one before.
+ * Each one is chosen from a list that only offers what keeps that order; saving asks to confirm.
+ */
+@Composable
+fun WarrantyRemindersSheet(initial: List<Int>, onSave: (List<Int>) -> Unit, onDismiss: () -> Unit) {
+    var days by rememberSaveable { mutableStateOf(initial.ifEmpty { com.yourfinanceapp.rules.warranty.Warranties.DEFAULT_REMINDER_DAYS }) }
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = days != initial) {
+        keep {
+            Column(Modifier.fillMaxWidth().padding(Spacing.l).testTag("war-reminders"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(stringResource(R.string.war_reminders_title), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.war_reminders_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                days.forEachIndexed { i, d ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        com.yourfinanceapp.app.ui.components.ListRow(
+                            stringResource(R.string.war_reminder_n, i + 1), Modifier.weight(1f).testTag("war-reminder-$i"),
+                            subtitle = androidx.compose.ui.res.pluralStringResource(R.plurals.war_days_before, d, d), onClick = { picking = i },
+                        )
+                        if (days.size > 1) IconButton({ days = days.filterIndexed { j, _ -> j != i } }, Modifier.testTag("war-reminder-remove-$i")) {
+                            AppIcon("act_delete", stringResource(R.string.war_reminder_remove))
+                        }
+                    }
+                }
+                if (days.size < com.yourfinanceapp.rules.warranty.Warranties.MAX_REMINDERS && days.last() > 1) {
+                    QuietButton(stringResource(R.string.war_reminder_add), {
+                        days = days + (WARRANTY_REMINDER_CHOICES.firstOrNull { it < days.last() } ?: 1)
+                    }, Modifier.testTag("war-reminder-add"))
+                }
+                com.yourfinanceapp.app.ui.components.PrimaryButton(stringResource(R.string.action_save), { confirming = true }, Modifier.fillMaxWidth().testTag("war-reminders-save"), icon = "act_save")
+            }
+        }
+    }
+    picking?.let { i ->
+        // Only what stays equal to or fewer days than the reminder before, and not fewer than the one after.
+        val upper = days.getOrNull(i - 1) ?: com.yourfinanceapp.rules.warranty.Warranties.MAX_REMINDER_DAYS
+        val lower = days.getOrNull(i + 1) ?: 1
+        val choices = (WARRANTY_REMINDER_CHOICES + days[i]).distinct().filter { it in lower..upper }.sortedDescending()
+        com.yourfinanceapp.app.ui.components.SearchSheet(stringResource(R.string.war_reminder_n, i + 1),
+            choices.map { c -> com.yourfinanceapp.app.ui.components.SheetRow(c.toString(), androidx.compose.ui.res.pluralStringResource(R.plurals.war_days_before, c, c), selected = c == days[i]) },
+            onPick = { v -> days = days.toMutableList().also { it[i] = v.toInt() }; picking = null }, onDismiss = { picking = null }, tag = "war-reminder-days")
+    }
+    if (confirming) {
+        com.yourfinanceapp.app.ui.components.ConfirmDialog(warrantyDaysLabel(days), stringResource(R.string.war_reminders_title), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = false; onSave(days) }, onDismiss = { confirming = false })
     }
 }

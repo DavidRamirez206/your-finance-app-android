@@ -1404,4 +1404,18 @@
     <string name="shp_icon_remove">Quitar</string>
     <string name="rates_in_force_since">Vigente desde el %1$s</string>
     <string name="sta_total_local">Saldo total en %1$s</string>
+    <string name="war_reminders_title">Avisos de garantías</string>
+    <string name="war_reminders_hint">Hasta 3 avisos, cada uno con igual o menos días que el anterior</string>
+    <string name="war_reminder_n">Aviso %1$d</string>
+    <string name="war_reminder_add">Añadir aviso</string>
+    <string name="war_reminder_remove">Quitar aviso</string>
+    <string name="war_reminders_and">y</string>
+    <plurals name="war_days_before">
+        <item quantity="one">%1$d día antes</item>
+        <item quantity="other">%1$d días antes</item>
+    </plurals>
+    <plurals name="war_reminders_label">
+        <item quantity="one">Avisar %1$s día antes</item>
+        <item quantity="other">Avisar %1$s días antes</item>
+    </plurals>
 </resources>

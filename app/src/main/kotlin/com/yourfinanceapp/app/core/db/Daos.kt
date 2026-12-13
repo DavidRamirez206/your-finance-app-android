@@ -246,6 +246,7 @@ interface NotificationDao {
     @Query("select * from notification_preference where type = :type") suspend fun preference(type: String): NotificationPreferenceEntity?
     @Query("update notification_preference set enabled = :enabled where type = :type") suspend fun setEnabled(type: String, enabled: Boolean)
     @Query("update notification_preference set reminderTime = :time where type = :type") suspend fun setReminderTime(type: String, time: String)
+    @Query("update notification_preference set reminderDays = :days where type = :type") suspend fun setReminderDays(type: String, days: String)
 }
 
 @Dao

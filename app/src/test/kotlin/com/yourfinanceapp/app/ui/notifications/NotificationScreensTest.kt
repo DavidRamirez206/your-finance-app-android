@@ -87,6 +87,22 @@ class NotificationScreensTest {
     }
 
     @Test
+    fun `DEC-204 warranty reminders are chosen, added and removed, then confirmed`() {
+        val rows = listOf(PreferenceRow(NotificationType.WARRANTIES, true, LocalTime.of(9, 0), listOf(30)))
+        val saved = mutableListOf<List<Int>>()
+        content { NotificationSettingsScreen(rows, onToggle = { _, _ -> }, onTime = { _, _ -> }, onDays = { saved += it }) }
+        compose.onNodeWithText("Remind 30 days before").assertExists()
+        tap("nt-days-warranties")
+        tap("war-reminder-add")
+        tap("war-reminder-add")
+        compose.onNodeWithTag("war-reminder-add", useUnmergedTree = true).assertDoesNotExist()
+        tap("war-reminder-remove-1")
+        tap("war-reminders-save")
+        tap("confirm-yes")
+        assertEquals(listOf(listOf(30, 15)), saved)
+    }
+
+    @Test
     fun `FR-XCT-007 the unsynced notice explains what failed, what holds the others and lets the stopped change go again`() {
         fun change(p: Long, state: com.yourfinanceapp.app.core.db.OutboxState, rule: String? = null) =
             com.yourfinanceapp.app.core.db.OutboxEntity(p, "c$p", "CreateTransaction", "e$p", "{}", 0, "UTC", state = state, failureRuleId = rule)

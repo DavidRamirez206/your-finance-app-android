@@ -140,4 +140,15 @@ class MigrationsTest {
         v32.prepare("select name, icon is null from shopping_list").use { it.step(); assertEquals("Party", it.getText(0)); assertEquals(1L, it.getLong(1)) }
         v32.close()
     }
+
+    @Test
+    fun `DEC-204 32 to 33 keeps the preferences and adds the warranty reminders, none by default`() {
+        helper.createDatabase(32).also { v32 ->
+            v32.execSQL("insert into notification_preference (type, enabled, reminderTime, position) values ('warranties', 1, '09:00', 10)")
+            v32.close()
+        }
+        val v33 = helper.runMigrationsAndValidate(33, Migrations.ALL.toList())
+        v33.prepare("select reminderTime, reminderDays is null from notification_preference").use { it.step(); assertEquals("09:00", it.getText(0)); assertEquals(1L, it.getLong(1)) }
+        v33.close()
+    }
 }

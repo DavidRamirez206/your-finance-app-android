@@ -1402,4 +1402,18 @@
     <string name="shp_icon_remove">Remove</string>
     <string name="rates_in_force_since">In force since %1$s</string>
     <string name="sta_total_local">Total balance in %1$s</string>
+    <string name="war_reminders_title">Warranty reminders</string>
+    <string name="war_reminders_hint">Up to 3 reminders, each with the same or fewer days than the one before</string>
+    <string name="war_reminder_n">Reminder %1$d</string>
+    <string name="war_reminder_add">Add reminder</string>
+    <string name="war_reminder_remove">Remove reminder</string>
+    <string name="war_reminders_and">and</string>
+    <plurals name="war_days_before">
+        <item quantity="one">%1$d day before</item>
+        <item quantity="other">%1$d days before</item>
+    </plurals>
+    <plurals name="war_reminders_label">
+        <item quantity="one">Remind %1$s day before</item>
+        <item quantity="other">Remind %1$s days before</item>
+    </plurals>
 </resources>

@@ -351,6 +351,8 @@ data class NotificationPreferenceEntity(
     val enabled: Boolean,
     val reminderTime: String? = null,
     val position: Int,
+    /** DEC-204: for warranties, the days before expiry of each reminder, comma separated; null is 30. */
+    val reminderDays: String? = null,
 )
 
 /** A category used by a transaction at [recordedAt] (BR-CAT-005). */

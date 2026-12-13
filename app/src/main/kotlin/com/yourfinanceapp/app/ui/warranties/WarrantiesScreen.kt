@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.warranties
 
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,15 +57,24 @@ class WarrantiesViewModel @Inject constructor(db: AppDatabase, warranties: Warra
 
 /** FR-WAR-002, FR-WAR-005: the warranties of the user's expenses, active first and soonest to expire first. */
 @Composable
-fun WarrantiesScreen(rows: List<WarrantyRow>, onOpen: (String) -> Unit) {
+fun WarrantiesScreen(rows: List<WarrantyRow>, onOpen: (String) -> Unit, reminders: List<Int>? = null, onReminders: () -> Unit = {}) {
+    // DEC-204: when the user is reminded, changed from here as in the notification settings.
+    val remindersRow: @Composable () -> Unit = {
+        reminders?.let { d ->
+            com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.war_reminders_title), Modifier.testTag("war-reminders-open"),
+                subtitle = com.yourfinanceapp.app.ui.notifications.warrantyDaysLabel(d), leading = { com.yourfinanceapp.app.ui.components.AppIcon("nav_notifications", null) }, onClick = onReminders)
+        }
+    }
     if (rows.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(Spacing.l).testTag("warranties"), verticalArrangement = Arrangement.Center) {
             EmptyState("nav_warranties", stringResource(R.string.war_empty_title), stringResource(R.string.war_empty_body))
+            remindersRow()
         }
         return
     }
     LazyColumn(Modifier.fillMaxSize().testTag("warranties"), contentPadding = androidx.compose.foundation.layout.PaddingValues(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         item { Text(stringResource(R.string.war_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { remindersRow() }
         items(rows, key = { it.transactionId }) { row -> WarrantyCard(row) { onOpen(row.transactionId) } }
     }
 }
@@ -93,8 +103,16 @@ private fun WarrantyCard(row: WarrantyRow, onClick: () -> Unit) {
 private fun dp4() = androidx.compose.ui.unit.Dp(2f)
 
 @Composable
-fun WarrantiesRoute(model: WarrantiesViewModel = viewModel()) {
+fun WarrantiesRoute(model: WarrantiesViewModel = viewModel(), notifications: com.yourfinanceapp.app.ui.notifications.NotificationsViewModel = viewModel()) {
     val rows by model.rows.collectAsState()
+    val preferences by notifications.preferences.collectAsState()
     val open = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current
-    WarrantiesScreen(rows ?: return, onOpen = { id -> open?.invoke(id) })
+    val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
+    var choosing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val days = preferences.firstOrNull { it.type == com.yourfinanceapp.rules.notification.NotificationType.WARRANTIES }?.days
+    WarrantiesScreen(rows ?: return, onOpen = { id -> open?.invoke(id) }, reminders = days, onReminders = { choosing = true })
+    if (choosing) com.yourfinanceapp.app.ui.notifications.WarrantyRemindersSheet(days.orEmpty(), onSave = { d ->
+        choosing = false
+        notifications.setWarrantyDays(d) { r -> notice.show(com.yourfinanceapp.app.core.ActionMessages.of(com.yourfinanceapp.app.core.Action.NOTIFICATION_SETTINGS_SAVED, r), r is com.yourfinanceapp.rules.RuleResult.Rejected) }
+    }, onDismiss = { choosing = false })
 }

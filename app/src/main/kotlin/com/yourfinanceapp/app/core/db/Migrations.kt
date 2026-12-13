@@ -54,6 +54,8 @@ object Migrations {
         migration(30, 31, "ALTER TABLE `exchange_rate` ADD COLUMN `fetchedAt` INTEGER"),
         // DEC-203: the icon of a shopping list.
         migration(31, 32, "ALTER TABLE `shopping_list` ADD COLUMN `icon` TEXT"),
+        // DEC-204: the warranty reminders chosen by the user.
+        migration(32, 33, "ALTER TABLE `notification_preference` ADD COLUMN `reminderDays` TEXT"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */
