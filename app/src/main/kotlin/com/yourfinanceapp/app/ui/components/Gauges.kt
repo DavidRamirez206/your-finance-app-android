@@ -1,12 +1,12 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -66,7 +66,8 @@ fun GaugeDial(gauge: Gauge, modifier: Modifier = Modifier, onClick: () -> Unit) 
             .padding(Spacing.s).semantics { contentDescription = "$name, $value" }.testTag("gauge-${gauge.kind.name.lowercase()}"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Canvas(Modifier.width(88.dp).aspectRatio(2f)) {
+        // The needle's hub sits on the arc's baseline; room below it keeps it clear of the value.
+        Canvas(Modifier.width(88.dp).height(56.dp)) {
             val stroke = size.width * 0.11f
             val arc = Size(size.width - stroke, size.width - stroke)
             val topLeft = Offset(stroke / 2, stroke / 2)
@@ -83,6 +84,7 @@ fun GaugeDial(gauge: Gauge, modifier: Modifier = Modifier, onClick: () -> Unit) 
                 drawArc(track, 180f, 180f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
             }
         }
+        androidx.compose.foundation.layout.Spacer(Modifier.height(Spacing.xs))
         Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         // Every name sits right under its own dial, centered, on up to two lines, so the rows line up.
         Text(name, Modifier.fillMaxWidth().heightIn(min = 32.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
