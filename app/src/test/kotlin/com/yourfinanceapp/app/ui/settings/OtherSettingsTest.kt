@@ -187,4 +187,16 @@ class OtherSettingsTest {
         tap("variant-${orq.code}")
         assertEquals(listOf(orq.code), calls)
     }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp")
+    fun `AC-XCT-009-01 a fresh installation opens in English on a phone set to Spanish`() {
+        // No stored preferences yet: the app uses the defaults, whose language is English (SRC L267).
+        val fresh = com.yourfinanceapp.app.core.db.PreferencesEntity()
+        assertEquals("en", fresh.language)
+        assertEquals("en", com.yourfinanceapp.app.settings.domain.AppLanguage().current)
+        compose.setContent { Localized(fresh.language) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.action_save)) } }
+        compose.onNodeWithText("Save").assertExists()
+        compose.onNodeWithText("Guardar").assertDoesNotExist()
+    }
 }

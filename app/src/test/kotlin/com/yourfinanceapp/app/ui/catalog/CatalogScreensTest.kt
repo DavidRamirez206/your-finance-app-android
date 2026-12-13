@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.ui.catalog
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -140,6 +141,20 @@ class CatalogScreensTest {
         assertEquals("#e91e63", saved!!.color)
         tap("tag-sheet-delete")
         assertTrue(deleted)
+    }
+
+    @Test
+    fun `AC-XCT-002-01 declining the confirmation creates no tag and keeps the form`() {
+        val saved = mutableListOf<TagDraft>()
+        content { TagEditor(TagDraft(null, "", "#1565c0"), check = { _, ok -> ok() }, save = { saved += it }, onDelete = null, onClose = {}) }
+        compose.onNodeWithTag("tag-name").performTextInput("Trip")
+        tap("tag-sheet-save")
+        tap("confirm-no")
+        assertTrue(saved.isEmpty())
+        compose.onNodeWithTag("tag-name").assertTextContains("Trip")
+        tap("tag-sheet-save")
+        tap("confirm-yes")
+        assertEquals(listOf("Trip"), saved.map { it.name })
     }
 
     @Test

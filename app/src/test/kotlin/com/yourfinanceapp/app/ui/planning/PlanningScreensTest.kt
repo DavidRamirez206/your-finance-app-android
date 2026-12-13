@@ -125,6 +125,15 @@ class PlanningScreensTest {
     }
 
     @Test
+    fun `AC-XCT-010-01 a budget name keeps 30 of 31 typed characters`() {
+        val form = BudgetForm(NumberFormat.DOT_COMMA).apply { currency = "COP" }
+        content { EditBudgetScreen(form, TransactionOptions(), listOf("COP"), onSave = {}, onDelete = null) }
+        compose.onNodeWithTag("bud-name").performTextInput("a".repeat(31))
+        compose.waitForIdle()
+        assertEquals("a".repeat(30), form.name)
+    }
+
+    @Test
     fun `FR-BUD-004 a budget is filled back with its scope and alerts`() {
         val form = BudgetForm(NumberFormat.COMMA_DOT)
         form.fill(BudgetEntity("b1", "Trip", "Spain", "one_time", "2027-01-01", "2027-01-31", 5_000_00, "EUR", true, false), listOf("c1"), emptyList(), listOf("t1"))
