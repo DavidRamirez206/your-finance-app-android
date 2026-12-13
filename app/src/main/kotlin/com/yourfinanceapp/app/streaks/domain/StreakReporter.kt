@@ -59,6 +59,11 @@ class StreakReporter(
         if (count > before) rises.tryEmit(StreakRise(count))
     }
 
+    /** The user asked to see the celebration of the personal streak again. */
+    fun celebrate() {
+        current.value?.takeIf { it > 0 }?.let { rises.tryEmit(StreakRise(it)) }
+    }
+
     /** Signing out forgets the number, so the next account starts from its own. */
     fun forget() = memory.remember(0).also { current.value = null }
 

@@ -84,6 +84,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        feedback.preload()
         setContent { App() }
         // A change saved on this phone goes up at once when there is a connection: each new command in the
         // queue starts the upload (the counting is after the commit, so the upload always finds it).

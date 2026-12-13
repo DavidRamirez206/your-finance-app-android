@@ -206,6 +206,9 @@ class StreaksTest : DatabaseTest() {
         assertEquals(1, rises.size)
         reporter.chatRose("Luis", 7)
         assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(7, "Luis"), rises.last())
+        // A touch on the streak plays the celebration again with the current number.
+        reporter.celebrate()
+        assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(3), rises.last())
         // Signing out forgets the number: the next account's first answer is its own rise.
         reporter.forget()
         assertEquals(null, reporter.current.value)

@@ -55,6 +55,11 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { if (streaks.current.value == null) streaks.refresh() }
     }
 
+    /** The streak touched: its celebration plays again with the current number. */
+    fun celebrateStreak() {
+        streaks.celebrate()
+    }
+
     private suspend fun load(): HomeState {
         val categories = db.ledger().categories().associateBy { it.id }
         val accounts = db.ledger().observeAccountsOnce().associateBy { it.id }

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.shell
 
+import com.yourfinanceapp.app.ui.feedback.tapSounds
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,6 +40,9 @@ fun keepLanguage(): @Composable (@Composable () -> Unit) -> Unit {
     val configuration = LocalConfiguration.current
     val resources = LocalResources.current
     return { inner ->
-        CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides configuration, LocalResources provides resources, content = inner)
+        CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides configuration, LocalResources provides resources) {
+            // A sheet or a dialog is its own window: its touches sound here (ADR-0034).
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.tapSounds()) { inner() }
+        }
     }
 }

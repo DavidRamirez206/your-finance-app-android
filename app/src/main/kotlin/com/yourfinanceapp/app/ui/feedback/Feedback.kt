@@ -54,7 +54,7 @@ class Feedback(private val context: Context, private val enabled: () -> Boolean)
     /** A sound asked for while still loading plays as soon as it is loaded, not silently skipped. */
     private val waiting = HashSet<Int>()
     private val pool: SoundPool by lazy {
-        SoundPool.Builder().setMaxStreams(3).setAudioAttributes(SoundPolicy.ATTRIBUTES).build().apply {
+        SoundPool.Builder().setMaxStreams(4).setAudioAttributes(SoundPolicy.ATTRIBUTES).build().apply {
             setOnLoadCompleteListener { pool, id, status ->
                 if (status != 0) return@setOnLoadCompleteListener
                 ready += id
@@ -67,13 +67,17 @@ class Feedback(private val context: Context, private val enabled: () -> Boolean)
     fun play(event: SoundEvent) = guarded("sound", Unit) {
         val audio = context.getSystemService(AudioManager::class.java) ?: return@guarded
         if (!SoundPolicy.allowed(enabled(), audio.ringerMode)) return@guarded
-        val id = loaded.getOrPut(event) {
-            @Suppress("DiscouragedApi")
-            val raw = context.resources.getIdentifier(event.file, "raw", context.packageName)
-            if (raw == 0) return@guarded
-            pool.load(context, raw, 1)
-        }
+        val id = load(event) ?: return@guarded
         if (id in ready) pool.play(id, 1f, 1f, 1, 0, 1f) else waiting += id
+    }
+
+    /** Loads every sound ahead, so the first one asked for is not late. */
+    fun preload() = guarded("sound", Unit) { SoundEvent.entries.forEach { load(it) } }
+
+    private fun load(event: SoundEvent): Int? = loaded[event] ?: run {
+        @Suppress("DiscouragedApi")
+        val raw = context.resources.getIdentifier(event.file, "raw", context.packageName)
+        if (raw == 0) null else pool.load(context, raw, 1).also { loaded[event] = it }
     }
 
     /** A light tap of the vibration motor, only if the system's touch feedback is on. */

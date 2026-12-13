@@ -34,6 +34,7 @@ fun HomeRoute(model: HomeViewModel = viewModel()) {
             onGauge = { navigator.open(gaugeRoute(it)) },
             onBudgets = { navigator.open(Route.Budgets) },
             onGoals = { navigator.open(Route.Goals) },
+            onStreak = model::celebrateStreak,
         ),
     )
 }

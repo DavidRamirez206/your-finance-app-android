@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.shell
 
+import com.yourfinanceapp.app.ui.feedback.tapSounds
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
@@ -115,9 +116,11 @@ fun AppShell(
 ) {
     var celebrating by remember { androidx.compose.runtime.mutableStateOf<com.yourfinanceapp.app.streaks.domain.StreakRise?>(null) }
     androidx.compose.runtime.LaunchedEffect(streakRises) { streakRises.collect { celebrating = it } }
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.feedback.LocalSound provides onSound) {
-    ShellContent(state, actions, backStack, screen, onError, onSound, screenHost)
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    // ADR-0034: every touch taken as a click on the screen sounds.
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().tapSounds()) {
+        ShellContent(state, actions, backStack, screen, onError, onSound, screenHost)
     }
     celebrating?.let { rise ->
         val cheer = rememberCoroutineScope()
@@ -128,6 +131,7 @@ fun AppShell(
                 onSound(com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_CHEER)
             }
         }, onDismiss = { celebrating = null })
+    }
     }
     }
 }
