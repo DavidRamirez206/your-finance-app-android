@@ -1264,4 +1264,16 @@
     <string name="upload_server_error">The server could not process the change due to an internal error. The app will retry automatically</string>
     <string name="upload_signed_out">Your session has expired. Sign in again to send your changes</string>
     <string name="upload_unexpected_answer">The server returned an unexpected response. Try again in a few minutes</string>
+    <string name="acc_disable">Disable account</string>
+    <string name="acc_enable">Enable account</string>
+    <string name="acc_disable_hint">For an account you closed at the bank. It keeps its history and is no longer offered for new transactions, planned payments, budgets, goals or debts. Its balance must be 0</string>
+    <string name="acc_enable_hint">The account is disabled. Enable it to use it again for new transactions</string>
+    <string name="acc_confirm_disable">Disable this account?</string>
+    <string name="acc_confirm_disable_body">Planned payments of this account that have not been confirmed will be deleted. Its history is kept and you can enable it again</string>
+    <string name="acc_confirm_enable">Enable this account?</string>
+    <string name="acc_confirm_enable_body">The account will be offered again for new transactions</string>
+    <string name="acc_disable_balance">Only an account with a balance of 0 can be disabled</string>
+    <string name="acc_disabled_done">Account disabled</string>
+    <string name="acc_enabled_done">Account enabled</string>
+    <string name="acc_disabled_label">Disabled</string>
 </resources>

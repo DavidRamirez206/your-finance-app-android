@@ -58,7 +58,7 @@ class HomeViewModel @Inject constructor(
         }
         // The streak comes from the reporter, which hears it when the opening is told (DEC-158).
         viewModelScope.launch { streaks.current.collect { n -> if (n != null) _state.value = _state.value.copy(streak = n) } }
-        viewModelScope.launch { if (streaks.current.value == null) streaks.refresh() }
+        viewModelScope.launch { streaks.refresh() }
     }
 
     /** The streak touched: its celebration plays again with the current number. */

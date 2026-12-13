@@ -3,6 +3,7 @@ package com.yourfinanceapp.app.accounts.domain
 import com.yourfinanceapp.app.core.db.CreditLimitChangeEntity
 import com.yourfinanceapp.rules.statistics.CreditLimits
 import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.SyncState
 import java.time.Instant
 import com.yourfinanceapp.rules.account.DayMovement
 import com.yourfinanceapp.rules.account.BalanceChart
@@ -129,6 +130,38 @@ class AccountUseCases(
             schedules.removeForAccount(id)
             db.ledger().deleteAccount(id)
             outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /**
+     * DEC-177, DEC-194: disables an account whose balance is exactly 0. Its planned payments that never became
+     * a transaction are deleted; the others lose their pending occurrences. History stays.
+     */
+    suspend fun disable(id: String): RuleResult<String> = safely("accounts.disable") {
+        val time = clock.now()
+        return db.withTransaction {
+            val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (account.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
+            if (account.balanceMinor != 0L) return@withTransaction RuleResult.rejected("BR-ACC-026", "balance_not_zero")
+            for (plan in db.plans().paymentsOfAccount(id)) {
+                if (plan.installmentPlanId == null && db.plans().confirmedCount(plan.id) == 0) {
+                    db.plans().deleteOccurrencesOf(plan.id); db.plans().deleteTags(plan.id); db.plans().deletePayment(plan.id)
+                } else db.plans().deletePending(plan.id)
+            }
+            db.ledger().updateAccount(account.copy(disabled = true, syncState = SyncState.PENDING))
+            outbox.enqueue("DisableAccount", id, buildJsonObject { put("id", id) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /** DEC-177: a disabled account is offered again. */
+    suspend fun enable(id: String): RuleResult<String> = safely("accounts.enable") {
+        val time = clock.now()
+        return db.withTransaction {
+            val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            db.ledger().updateAccount(account.copy(disabled = false, syncState = SyncState.PENDING))
+            outbox.enqueue("EnableAccount", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)
         }
     }

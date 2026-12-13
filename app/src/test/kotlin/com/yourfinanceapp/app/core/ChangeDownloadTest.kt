@@ -270,15 +270,15 @@ class ChangeDownloadTest : DatabaseTest() {
         val stopped = outbox().first()
         assertEquals(OutboxState.FAILED, stopped.state)
 
-        uploader.discard(stopped.position)
+        // DEC-189: a movement with another movement behind it is never given up.
+        assertFalse(uploader.discard(stopped.position))
+        assertNotNull(db.ledger().transaction(rejected))
+        // Once the following one is gone (accepted on retry here), the stopped one alone can be given up.
+        db.outbox().delete(outbox().first { it.entityId == next }.position)
+        assertTrue(uploader.discard(stopped.position))
         assertNull(db.ledger().transaction(rejected))
         assertTrue(db.ledger().entriesOf(rejected).isEmpty())
-        assertEquals(950_000L, balance(wallet))
-        assertEquals(listOf(next), outbox().map { it.entityId })
         assertTrue(db.sync().get()!!.resyncNeeded)
-        // The queue continues with the following change.
-        assertEquals(UploadOutcome.DONE, uploader.upload())
-        assertEquals(3, api.sent.size)
         assertTrue(outbox().isEmpty())
     }
 
@@ -296,22 +296,16 @@ class ChangeDownloadTest : DatabaseTest() {
     fun `BR-XCT-005 after a discard the device returns to what the server has`() = runBlocking {
         // The account never reached the server: its creation was rejected and the user gives it up.
         val ghost = account("Ghost", balance = 1_000_000)
-        val onGhost = expense(ghost, 10_000)
         api.willAnswer(CommandResult.Rejected("BR-ACC-001", "error.br_acc_001.duplicate"))
-        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
-        uploader.discard(outbox().first().position)
-        assertNull(db.ledger().account(ghost))
-
-        // The expense that depended on it is rejected and discarded too.
-        api.willAnswer(CommandResult.Rejected("BR-TRX-003", "error.br_trx_003"))
         assertEquals(UploadOutcome.BLOCKED, uploader.upload())
         // A download while something still waits does not reload.
         accountRow("acc-1", "Wallet", 600_000, 1, 12)
         expenseRows("trx-1", "acc-1", 400_000, 1, 600_000, 13)
         assertTrue(downloader.download())
+        // With nothing behind it, the rejected creation is given up (DEC-189), and the device must reload.
+        assertTrue(uploader.discard(outbox().first().position))
+        assertNull(db.ledger().account(ghost))
         assertTrue(db.sync().get()!!.resyncNeeded)
-        uploader.discard(outbox().first().position)
-        assertNull(db.ledger().transaction(onGhost))
 
         // Nothing waits now: everything is asked again from the start and only the server's rows remain.
         feed.asked.clear()

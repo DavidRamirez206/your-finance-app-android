@@ -157,6 +157,13 @@ interface PlanDao {
     @Query("delete from planned_payment where id = :id") suspend fun deletePayment(id: String)
     @Query("delete from occurrence where plannedPaymentId = :paymentId") suspend fun deleteOccurrencesOf(paymentId: String)
     @Query("delete from occurrence where id = :id") suspend fun deleteOccurrence(id: String)
+    /** DEC-194: whether any occurrence of the payment became a transaction. */
+    @Query("select count(*) from occurrence where plannedPaymentId = :paymentId and state = 'confirmed'") suspend fun confirmedCount(paymentId: String): Int
+    @Query(
+        "delete from occurrence where plannedPaymentId = :paymentId and state = 'pending' " +
+            "and not exists (select 1 from share_payment s where s.occurrenceId = occurrence.id)",
+    )
+    suspend fun deletePending(paymentId: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertOccurrenceIfMissing(occurrence: OccurrenceEntity): Long
     @Query("select dueDate from occurrence where plannedPaymentId = :paymentId") suspend fun occurrenceDates(paymentId: String): List<String>
     /** A member's confirmed share keeps its occurrence (BR-PLN-017). */

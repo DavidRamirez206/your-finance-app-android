@@ -48,6 +48,8 @@ object Migrations {
             28, 29,
             "CREATE TABLE IF NOT EXISTS `transaction_operating_cost` (`transactionId` TEXT NOT NULL, `position` INTEGER NOT NULL, `concept` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, PRIMARY KEY(`transactionId`, `position`))",
         ),
+        // DEC-177: disabled accounts.
+        migration(29, 30, "ALTER TABLE `account` ADD COLUMN `disabled` INTEGER NOT NULL DEFAULT 0"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

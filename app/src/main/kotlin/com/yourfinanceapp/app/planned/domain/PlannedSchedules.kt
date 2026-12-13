@@ -26,6 +26,8 @@ class PlannedSchedules(private val db: AppDatabase) {
     /** Creates the missing occurrences; regenerating first removes the pending ones from [today] on. */
     suspend fun extend(payment: PlannedPaymentEntity, today: LocalDate, regenerate: Boolean = false): Int {
         if (payment.installmentPlanId != null) return 0
+        // DEC-194: a disabled account produces no more occurrences.
+        if (db.ledger().account(payment.accountId)?.disabled == true) return 0
         if (regenerate) db.plans().deleteFuturePending(payment.id, today.toString())
         val existing = db.plans().occurrenceDates(payment.id).map(LocalDate::parse)
         val recurrence = payment.recurrenceSpec()?.let { spec ->

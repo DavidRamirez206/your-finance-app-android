@@ -15,7 +15,8 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
     val byId = categories.associateBy { it.id }
     fun name(id: String?): String? = byId[id]?.let { names.nameOf(it) }
     return TransactionOptions(
-        accounts = db.ledger().observeAccountsOnce().filter { it.ownerId == null }
+        // DEC-177: a disabled account is not offered for new movements.
+        accounts = db.ledger().observeAccountsOnce().filter { it.ownerId == null && !it.disabled }
             .map { AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.color, it.balanceMinor) },
         categories = categories.filter { it.type == "income" || it.type == "expense" }.mapNotNull { c ->
             val own = names.nameOf(c) ?: return@mapNotNull null

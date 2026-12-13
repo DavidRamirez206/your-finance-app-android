@@ -205,7 +205,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 minAlertThresholdMinor = row.number("min_alert_threshold_minor"), maxAlertEnabled = row.flag("max_alert_enabled"),
                                 maxAlertThresholdMinor = row.number("max_alert_threshold_minor"), creditLimitMinor = row.number("credit_limit_minor"),
                                 interestRate = row.text("interest_rate"), rateType = row.text("rate_type"), termMonths = row.number("term_months")?.toInt(),
-                                cashAdvanceRate = row.text("cash_advance_rate"),
+                                cashAdvanceRate = row.text("cash_advance_rate"), disabled = row.flag("disabled"),
                                 // Entries of changes still waiting on this device may be numbered above the server's.
                                 lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
                                 version = change.version, syncState = SyncState.SYNCED,

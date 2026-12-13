@@ -40,8 +40,11 @@ class StreakReporter(
     @Volatile private var foreground = false
     @Volatile private var told = false
 
-    /** The personal streak as last answered by the server; null until the first answer of this run. */
-    val current = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+    /**
+     * The personal streak as last answered by the server. Until the first answer of this run it is the last
+     * number this device knew, so the streak shows without a connection; null when there is none.
+     */
+    val current = kotlinx.coroutines.flow.MutableStateFlow(memory.last()?.takeIf { it > 0 })
 
     /** Each rise of a streak, for the big celebration; a rise nobody is showing is dropped, never queued for later. */
     val rises = kotlinx.coroutines.flow.MutableSharedFlow<StreakRise>(extraBufferCapacity = 4)

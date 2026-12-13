@@ -97,6 +97,9 @@ class AccountForm(private val format: NumberFormat) {
 
     /** DEC-177: a linked goal locks the type and the initial balance (not the currency). */
     var goalLinked by mutableStateOf(false)
+
+    /** DEC-177: whether the account is disabled now. */
+    var disabled by mutableStateOf(false)
     val typeLocked: Boolean get() = locked || goalLinked
 
     val isDebt: Boolean get() = type.isDebt
@@ -111,7 +114,7 @@ class AccountForm(private val format: NumberFormat) {
         rateType = account.rateType?.let { code -> RateType.entries.firstOrNull { it.code == code } }; term = account.termMonths?.toString().orEmpty()
         minAlert = account.minAlertEnabled; minThreshold = account.minAlertThresholdMinor?.let(::text).orEmpty()
         maxAlert = account.maxAlertEnabled; maxThreshold = account.maxAlertThresholdMinor?.let(::text).orEmpty()
-        excluded = account.excludedFromStatistics; this.locked = locked
+        excluded = account.excludedFromStatistics; this.locked = locked; disabled = account.disabled
     }
 
     private fun text(minor: Long): String = format.format(minor).replace(format.thousands.toString(), "")
@@ -182,12 +185,25 @@ class EditAccountViewModel @Inject constructor(private val db: AppDatabase, priv
         val r = accounts.delete(id)
         onResult(AccountSaved(ActionMessages.of(Action.ACCOUNT_DELETED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
     }
+
+    /** DEC-177, DEC-194: disables or enables the account. */
+    fun setDisabled(id: String, disable: Boolean, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
+        val r = if (disable) accounts.disable(id) else accounts.enable(id)
+        val text = when {
+            r is RuleResult.Rejected && r.violation.ruleId == "BR-ACC-026" -> R.string.acc_disable_balance
+            r is RuleResult.Rejected -> com.yourfinanceapp.app.core.UserMessages.refusal(r.violation.ruleId, r.violation.detail)
+            disable -> R.string.acc_disabled_done
+            else -> R.string.acc_enabled_done
+        }
+        onResult(AccountSaved(text, r is RuleResult.Rejected, r is RuleResult.Ok))
+    }
 }
 
 /** UI-ACC-002: main, notifications and actions, each item with a short description of what it is. */
 @Composable
 fun EditAccountScreen(
     form: AccountForm, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity>, onSave: () -> Unit, onDelete: (() -> Unit)?,
+    onToggleDisabled: (() -> Unit)? = null,
     onAddCurrency: (String, (Boolean) -> Unit) -> (() -> Unit) = { _, done -> done(false); {} },
 ) {
     var choosingCurrency by rememberSaveable { mutableStateOf(false) }
@@ -243,6 +259,11 @@ fun EditAccountScreen(
             SwitchRow(stringResource(R.string.acc_excluded), form.excluded, { form.excluded = it }, Modifier.testTag("acc-excluded"), description = stringResource(R.string.acc_excluded_hint))
         }
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("acc-save"), icon = "act_save")
+        // DEC-177: a disabled account keeps its history and can be enabled again.
+        if (onToggleDisabled != null) {
+            SecondaryButton(stringResource(if (form.disabled) R.string.acc_enable else R.string.acc_disable), onToggleDisabled, Modifier.fillMaxWidth().testTag("acc-disable"), icon = if (form.disabled) "act_add" else "act_close")
+            Hint(if (form.disabled) R.string.acc_enable_hint else R.string.acc_disable_hint)
+        }
         if (onDelete != null) SecondaryButton(stringResource(R.string.acc_delete), onDelete, Modifier.fillMaxWidth().testTag("acc-delete"), icon = "act_delete")
         Spacer(Modifier.navigationBarsPadding())
     }
@@ -275,6 +296,7 @@ fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<AccountInput?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    var toggling by remember { mutableStateOf(false) }
     val editing = accountId != null
     EditAccountScreen(
         form, currencies,
@@ -285,6 +307,7 @@ fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel
             }
         },
         onDelete = if (editing) ({ deleting = true }) else null,
+        onToggleDisabled = if (editing) ({ toggling = true }) else null,
         onAddCurrency = { code, done ->
             val job = picker.add(code) { change ->
                 notice.show(ActionMessages.of(Action.CURRENCY_ADDED, change), change != com.yourfinanceapp.app.currencies.domain.CurrencyChange.Done)
@@ -300,6 +323,16 @@ fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel
             stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { confirming = null; model.save(input, editing) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } },
             onDismiss = { confirming = null },
+        )
+    }
+    if (toggling && accountId != null) {
+        val disable = !form.disabled
+        ConfirmDialog(
+            stringResource(if (disable) R.string.acc_confirm_disable else R.string.acc_confirm_enable),
+            stringResource(if (disable) R.string.acc_confirm_disable_body else R.string.acc_confirm_enable_body),
+            stringResource(if (disable) R.string.acc_disable else R.string.acc_enable), stringResource(R.string.action_cancel),
+            onConfirm = { toggling = false; model.setDisabled(accountId, disable) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } },
+            onDismiss = { toggling = false }, destructive = disable,
         )
     }
     if (deleting && accountId != null) {

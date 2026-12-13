@@ -216,4 +216,12 @@ class StreaksTest : DatabaseTest() {
         watch.cancel()
     }
 
+
+    @Test
+    fun `AC-STK-001-06 without an answer yet the streak shows the last number this device knew`() {
+        val memory = com.yourfinanceapp.app.streaks.domain.StreakMemory.InMemory().apply { remember(5) }
+        val reporter = StreakReporter(api, { false }, { "ana" }, { false }, memory)
+        assertEquals(5, reporter.current.value)
+    }
 }
+

@@ -109,7 +109,8 @@ private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -
             Column(Modifier.weight(1f)) {
                 Text(account.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val joint = if (account.ownerId != null) " · ${stringResource(R.string.acc_joint)}" else ""
-                Text(stringResource(Labels.accountType(type)) + joint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Labels.accountType(type)) + joint + if (account.disabled) " · " + stringResource(R.string.acc_disabled_label) else "",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.titleSmall)
         }

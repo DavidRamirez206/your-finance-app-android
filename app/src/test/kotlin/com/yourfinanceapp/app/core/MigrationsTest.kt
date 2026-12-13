@@ -110,5 +110,13 @@ class MigrationsTest {
         v29.prepare("select concept, amountMinor from transaction_operating_cost").use { it.step(); assertEquals("Fuel", it.getText(0)); assertEquals(15000L, it.getLong(1)) }
         v29.close()
     }
+
+    @Test
+    fun `DEC-177 29 to 30 adds disabled accounts, enabled by default`() {
+        helper.createDatabase(29).close()
+        val v30 = helper.runMigrationsAndValidate(30, Migrations.ALL.toList())
+        v30.prepare("select dflt_value from pragma_table_info('account') where name = 'disabled'").use { it.step(); assertEquals("0", it.getText(0)) }
+        v30.close()
+    }
 }
 

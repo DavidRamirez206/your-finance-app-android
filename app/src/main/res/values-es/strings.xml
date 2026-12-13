@@ -1266,4 +1266,16 @@
     <string name="upload_server_error">El servidor no pudo procesar el cambio por un error interno. La app volverá a intentarlo automáticamente</string>
     <string name="upload_signed_out">Tu sesión expiró. Inicia sesión de nuevo para enviar tus cambios</string>
     <string name="upload_unexpected_answer">El servidor devolvió una respuesta inesperada. Inténtalo de nuevo en unos minutos</string>
+    <string name="acc_disable">Deshabilitar cuenta</string>
+    <string name="acc_enable">Habilitar cuenta</string>
+    <string name="acc_disable_hint">Para una cuenta que cerraste en el banco. Conserva su historial y deja de ofrecerse para nuevos movimientos, pagos planificados, presupuestos, metas o deudas. Su saldo debe ser 0</string>
+    <string name="acc_enable_hint">La cuenta está deshabilitada. Habilítala para volver a usarla en nuevos movimientos</string>
+    <string name="acc_confirm_disable">¿Deshabilitar esta cuenta?</string>
+    <string name="acc_confirm_disable_body">Se eliminarán los pagos planificados de esta cuenta que no se hayan confirmado. Su historial se conserva y podrás habilitarla de nuevo</string>
+    <string name="acc_confirm_enable">¿Habilitar esta cuenta?</string>
+    <string name="acc_confirm_enable_body">La cuenta volverá a ofrecerse para nuevos movimientos</string>
+    <string name="acc_disable_balance">Solo se puede deshabilitar una cuenta con saldo 0</string>
+    <string name="acc_disabled_done">Cuenta deshabilitada</string>
+    <string name="acc_enabled_done">Cuenta habilitada</string>
+    <string name="acc_disabled_label">Deshabilitada</string>
 </resources>
