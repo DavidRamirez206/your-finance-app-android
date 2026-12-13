@@ -89,6 +89,10 @@ data class ShellState(
     val dark: Boolean,
     val feminine: Boolean,
     val hideAmounts: Boolean,
+    /** 6.1: the user's photo shows instead of the icon when there is one (DEC-134). */
+    val userId: String = "",
+    val photoVersion: Int? = null,
+    val api: com.yourfinanceapp.app.core.net.ApiClient? = null,
 )
 
 /** The switches of the side menu (SRC L262-L264): each one changes a preference, without restarting anything. */
@@ -272,7 +276,9 @@ private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, o
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.l)) {
             Row(Modifier.padding(Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                    AppIcon(state.profileIcon, null, size = 40.dp)
+                    com.yourfinanceapp.app.ui.components.ProfilePhoto(state.api, state.userId, state.photoVersion, 40.dp, Modifier.testTag("menu-photo")) {
+                        AppIcon(state.profileIcon, null, size = 40.dp)
+                    }
                 }
                 Text(state.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

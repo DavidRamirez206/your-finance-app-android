@@ -71,6 +71,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var identity: FirebaseIdentity
     @Inject lateinit var streakReporter: com.yourfinanceapp.app.streaks.domain.StreakReporter
     @Inject lateinit var goals: com.yourfinanceapp.app.goals.domain.GoalUseCases
+    @Inject lateinit var api: com.yourfinanceapp.app.core.net.ApiClient
 
     private val entry: EntryViewModel by viewModels()
 
@@ -174,6 +175,9 @@ class MainActivity : FragmentActivity() {
                                 dark = choice.dark,
                                 feminine = choice.feminine,
                                 hideAmounts = prefs.hideAmounts,
+                                userId = profile.userId,
+                                photoVersion = profile.photoVersion,
+                                api = api,
                             ),
                             ShellActions(
                                 // The menu's switch picks light or dark; "automatic" is offered again in Settings.
