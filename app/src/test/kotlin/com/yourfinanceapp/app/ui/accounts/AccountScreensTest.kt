@@ -143,6 +143,20 @@ class AccountScreensTest {
     }
 
     @Test
+    fun `AC-ACC-002-01 AC-ACC-011-04 AC-XCT-008-01 eight types offered, the card rate asks to check it with the bank, and leaving out of statistics is explained`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        val cop = com.yourfinanceapp.app.core.db.CurrencyEntity("COP", "$", "Colombian peso", "Peso colombiano", true, true, true)
+        content { EditAccountScreen(form, listOf(cop), onSave = {}, onDelete = null) }
+        val offered = listOf("general", "cash", "checking", "credit_card", "savings", "bonus", "insurance", "investment")
+        offered.forEach { compose.onNodeWithTag("acc-type-$it").assertExists() }
+        // DEC-172: a loan or a mortgage is money borrowed from a bank.
+        AccountType.entries.map { it.code }.filter { it !in offered }.forEach { compose.onNodeWithTag("acc-type-$it").assertDoesNotExist() }
+        tap("acc-type-credit_card")
+        compose.onNodeWithText("Confirm the rate and its type with your bank", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Its transactions do not count in statistics", substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `BR-ACC-003 amounts are read in the user's format and a wrong one is refused before saving`() {
         val form = AccountForm(NumberFormat.DOT_COMMA)
         form.name = "Visa"; form.type = AccountType.CREDIT_CARD; form.currency = "COP"

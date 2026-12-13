@@ -653,7 +653,7 @@
     <string name="acc_color">Color</string>
     <string name="acc_credit_limit">Cupo</string>
     <string name="acc_rate">Tasa de interés, %</string>
-    <string name="acc_rate_hint">De 0 a 100, con hasta 2 decimales</string>
+    <string name="acc_rate_hint">Confirma la tasa y su tipo con tu banco. De 0 a 100, hasta 2 decimales</string>
     <string name="acc_term">Plazo, meses</string>
     <string name="acc_min_alert">Alerta de saldo mínimo</string>
     <string name="acc_min_alert_hint">Te avisa cuando el saldo llega a este monto</string>

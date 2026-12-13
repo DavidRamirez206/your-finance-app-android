@@ -319,7 +319,7 @@ class HistoryTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-TRX-023-03 account detail filter cleared`() {
+    fun `AC-TRX-023-03 AC-ACC-008-03 account detail filter cleared`() {
         val state = HistoryFilterState()
         state.update { it.copy(kind = KindFilter.NO_TRANSFERS) }
         state.openFromAccountDetail("wallet")

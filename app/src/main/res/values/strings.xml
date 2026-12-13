@@ -654,7 +654,7 @@
     <string name="acc_color">Color</string>
     <string name="acc_credit_limit">Credit limit</string>
     <string name="acc_rate">Interest rate, %</string>
-    <string name="acc_rate_hint">From 0 to 100, with up to 2 decimals</string>
+    <string name="acc_rate_hint">Confirm the rate and its type with your bank. From 0 to 100, up to 2 decimals</string>
     <string name="acc_term">Term, months</string>
     <string name="acc_min_alert">Minimum balance alert</string>
     <string name="acc_min_alert_hint">Notifies you when the balance reaches this amount</string>
