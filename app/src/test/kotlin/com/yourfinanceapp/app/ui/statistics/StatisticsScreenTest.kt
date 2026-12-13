@@ -58,10 +58,10 @@ class StatisticsScreenTest {
     )
     private val march = Period(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31))
 
-    private fun content(language: String = "en", hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent {
+    private fun content(language: String = "en", hide: Boolean = false, feminine: Boolean = false, body: @Composable () -> Unit) = compose.setContent {
         Localized(language) {
             CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, "COP", language)) {
-                AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() }
+                AppTheme(ThemeChoice(feminine = feminine, dark = false, reduceMotion = true)) { body() }
             }
         }
     }
@@ -125,6 +125,17 @@ class StatisticsScreenTest {
         content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
         compose.onNodeWithText("196.000,00 COP").assertExists()
         compose.onNodeWithText("104.000,00 COP").assertExists()
+    }
+
+    @Test
+    fun `AC-SET-002-05 with the feminine theme spending by category uses the first 5 pastel colors in order, each named in the legend`() {
+        val names = listOf("Food", "Home", "Health", "Fun", "Pets")
+        val rows = names.mapIndexed { i, n -> Named(n, (50 - i * 5) * 1_000_00L) }
+        content(feminine = true) { StatCardBody(StatContent.Spending(false, rows)) }
+        val pastel = com.yourfinanceapp.app.ui.theme.Palettes.series(feminine = true, dark = false).take(5).map { com.yourfinanceapp.app.ui.theme.hex(it) }
+        val legend = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(com.yourfinanceapp.app.ui.components.LegendColor)).fetchSemanticsNodes()
+        assertEquals(pastel, legend.map { it.config[com.yourfinanceapp.app.ui.components.LegendColor] })
+        assertEquals(names, legend.map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { t -> t.text } })
     }
 
     @Test

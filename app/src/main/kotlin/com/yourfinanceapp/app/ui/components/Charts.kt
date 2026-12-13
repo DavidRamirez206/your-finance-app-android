@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.setValue
 
 import androidx.compose.runtime.getValue
@@ -203,10 +204,14 @@ fun HorizontalBars(rows: List<BarRow>, modifier: Modifier = Modifier, color: Col
     }
 }
 
+/** The color of a legend entry, readable by tests and accessibility tools. */
+val LegendColor = androidx.compose.ui.semantics.SemanticsPropertyKey<Color>("LegendColor")
+var androidx.compose.ui.semantics.SemanticsPropertyReceiver.legendColor by LegendColor
+
 /** A small colored dot with its label, for chart legends. */
 @Composable
 fun LegendItem(color: Color, label: String, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.semantics(mergeDescendants = true) { legendColor = color }, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(Spacing.xs))
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
