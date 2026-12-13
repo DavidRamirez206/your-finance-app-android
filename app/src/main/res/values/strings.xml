@@ -1214,4 +1214,15 @@
     <string name="dbt_sort_newest">Newest first</string>
     <string name="dbt_sort_oldest">Oldest first</string>
     <string name="dbt_open_movement">See the debt\'s movement</string>
+    <string name="stk_cheer">Woo-hoo!</string>
+    <string name="stk_rise_keep">Come back tomorrow to keep it going</string>
+    <string name="stk_tap_to_close">Tap anywhere to continue</string>
+    <plurals name="stk_rise_mine">
+        <item quantity="one">%1$d day streak!</item>
+        <item quantity="other">%1$d day streak!</item>
+    </plurals>
+    <plurals name="stk_rise_friend">
+        <item quantity="one">%1$d day streak with %2$s!</item>
+        <item quantity="other">%1$d day streak with %2$s!</item>
+    </plurals>
 </resources>

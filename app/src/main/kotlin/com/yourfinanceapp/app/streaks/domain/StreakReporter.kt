@@ -12,12 +12,29 @@ import kotlinx.coroutines.sync.withLock
  * when the connection comes while the app is still in the foreground. Nothing in the background calls it: the
  * safety sync, change notices and scheduled work never count for the streak.
  */
+/** A streak that just went up: the personal one, or the one shared with [friend] in a chat (FR-STK-001, FR-STK-002). */
+data class StreakRise(val count: Int, val friend: String? = null)
+
+/** The last streak number this device saw, kept between runs so a rise is noticed also on the first answer of a run. */
+interface StreakMemory {
+    fun last(): Int?
+    fun remember(count: Int)
+
+    /** Kept only while the app runs; for tests. */
+    class InMemory : StreakMemory {
+        private var value: Int? = null
+        override fun last() = value
+        override fun remember(count: Int) { value = count }
+    }
+}
+
 class StreakReporter(
     private val api: StreakApi,
     private val isOnline: () -> Boolean,
     /** The signed-in account, null when nobody is signed in. */
     private val account: () -> Any?,
     private val isLocked: () -> Boolean,
+    private val memory: StreakMemory = StreakMemory.InMemory(),
 ) {
     private val lock = Mutex()
     @Volatile private var foreground = false
@@ -25,6 +42,25 @@ class StreakReporter(
 
     /** The personal streak as last answered by the server; null until the first answer of this run. */
     val current = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+
+    /** Each rise of a streak, for the big celebration; a rise nobody is showing is dropped, never queued for later. */
+    val rises = kotlinx.coroutines.flow.MutableSharedFlow<StreakRise>(extraBufferCapacity = 4)
+
+    /** A chat's streak with [friend] went up (the chat screen tells it when the server answers a higher number). */
+    fun chatRose(friend: String, count: Int) {
+        rises.tryEmit(StreakRise(count, friend))
+    }
+
+    /** The server answered [count] for the personal streak: shown, remembered, and celebrated if it went up. */
+    private fun answered(count: Int) {
+        val before = memory.last() ?: 0
+        current.value = count
+        memory.remember(count)
+        if (count > before) rises.tryEmit(StreakRise(count))
+    }
+
+    /** Signing out forgets the number, so the next account starts from its own. */
+    fun forget() = memory.remember(0).also { current.value = null }
 
     /** The app came to the foreground. */
     suspend fun foreground() {
@@ -51,13 +87,13 @@ class StreakReporter(
     suspend fun refresh() {
         if (account() == null || !isOnline()) return
         val answer = guardedSuspend("streak read", null) { api.mine() }
-        if (answer is SocialAnswer.Done) current.value = answer.value.current
+        if (answer is SocialAnswer.Done) answered(answer.value.current)
     }
 
     private suspend fun tell() = lock.withLock {
         if (!foreground || told || account() == null || isLocked() || !isOnline()) return@withLock
         val answer = guardedSuspend("streak opening", null) { api.opened() }
         told = answer is SocialAnswer.Done
-        if (answer is SocialAnswer.Done) current.value = answer.value.current
+        if (answer is SocialAnswer.Done) answered(answer.value.current)
     }
 }

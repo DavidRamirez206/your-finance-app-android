@@ -12,6 +12,8 @@ enum class SoundEvent(val file: String) {
     SAVE("sound_save"), DELETE("sound_delete"), ERROR("sound_error"), NOTICE("sound_notice"),
     GOAL_REACHED("sound_goal"), STREAK_UP("sound_streak"), DEBT_CLOSED("sound_debt_closed"),
     MESSAGE_SENT("sound_message_sent"), MESSAGE_RECEIVED("sound_message_received"), TAP("sound_tap"),
+    /** The streak's cheer, "u-juuu", with the big celebration. */
+    STREAK_CHEER("sound_streak_cheer"),
 }
 
 /**

@@ -108,6 +108,38 @@ fun AppShell(
     onError: () -> Unit = {},
     /** ADR-0034: the sound of each message: saved, deleted, notice. Errors keep [onError]. */
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit = {},
+    /** Each streak that goes up, shown big over everything (UI-STK-001). */
+    streakRises: kotlinx.coroutines.flow.Flow<com.yourfinanceapp.app.streaks.domain.StreakRise> = kotlinx.coroutines.flow.emptyFlow(),
+    /** Wraps each screen; the app passes the transaction detail host (FR-TRX-024). */
+    screenHost: @Composable (@Composable () -> Unit) -> Unit = { it() },
+) {
+    var celebrating by remember { androidx.compose.runtime.mutableStateOf<com.yourfinanceapp.app.streaks.domain.StreakRise?>(null) }
+    androidx.compose.runtime.LaunchedEffect(streakRises) { streakRises.collect { celebrating = it } }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    ShellContent(state, actions, backStack, screen, onError, onSound, screenHost)
+    celebrating?.let { rise ->
+        val cheer = rememberCoroutineScope()
+        com.yourfinanceapp.app.ui.components.StreakCelebration(rise, onCheer = {
+            cheer.launch {
+                onSound(com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_UP)
+                kotlinx.coroutines.delay(550)
+                onSound(com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_CHEER)
+            }
+        }, onDismiss = { celebrating = null })
+    }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShellContent(
+    state: ShellState,
+    actions: ShellActions,
+    backStack: NavBackStack<NavKey>,
+    screen: @Composable (Route) -> Unit,
+    onError: () -> Unit,
+    onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit,
+    screenHost: @Composable (@Composable () -> Unit) -> Unit,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -187,7 +219,7 @@ fun AppShell(
                 entryProvider = { key ->
                     NavEntry(key) {
                         CompositionLocalProvider(LocalNavigator provides navigator, LocalNotice provides notice) {
-                            com.yourfinanceapp.app.ui.transactions.TransactionDetailHost { screen(key as Route) }
+                            screenHost { screen(key as Route) }
                         }
                     }
                 },

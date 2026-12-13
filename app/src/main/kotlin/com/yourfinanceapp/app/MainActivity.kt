@@ -165,6 +165,8 @@ class MainActivity : FragmentActivity() {
                             screen = { route -> CompositionLocalProvider(LocalDisplay provides display) { AppScreen(route) } },
                             onError = { feedback.play(SoundEvent.ERROR) },
                             onSound = feedback::play,
+                            streakRises = streakReporter.rises,
+                            screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
                         )
                     }
                 }

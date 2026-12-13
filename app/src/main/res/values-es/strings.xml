@@ -1213,4 +1213,17 @@
     <string name="dbt_sort_newest">Más recientes primero</string>
     <string name="dbt_sort_oldest">Más antiguos primero</string>
     <string name="dbt_open_movement">Ver el movimiento de la deuda</string>
+    <string name="stk_cheer">¡Ujuuu!</string>
+    <string name="stk_rise_keep">Vuelve mañana para mantenerla</string>
+    <string name="stk_tap_to_close">Toca en cualquier parte para continuar</string>
+    <plurals name="stk_rise_mine">
+        <item quantity="one">¡Racha de %1$d día!</item>
+        <item quantity="many">¡Racha de %1$d días!</item>
+        <item quantity="other">¡Racha de %1$d días!</item>
+    </plurals>
+    <plurals name="stk_rise_friend">
+        <item quantity="one">¡Racha de %1$d día con %2$s!</item>
+        <item quantity="many">¡Racha de %1$d días con %2$s!</item>
+        <item quantity="other">¡Racha de %1$d días con %2$s!</item>
+    </plurals>
 </resources>

@@ -201,11 +201,12 @@ object AppModule {
         store: AuthDeviceStore,
         filters: HistoryFilterState,
         socket: ChatSocket,
+        streaks: StreakReporter,
     ): SignOut {
         // DEC-159: nothing of the account stays on the device for the next one.
         val traces = DeviceAccountTraces(
             api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
-            listOf(filters::reset, socket::hide), context,
+            listOf(filters::reset, socket::hide, { streaks.forget() }), context,
         )
         return SignOut(db, traces) { identity.signOut() }
     }
@@ -368,7 +369,7 @@ object AppModule {
     @Provides
     @Singleton
     fun streakReporter(@ApplicationContext context: Context, api: ApiClient, identity: FirebaseIdentity, lock: DeviceLock): StreakReporter =
-        StreakReporter(HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }).also { reporter ->
+        StreakReporter(HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }, com.yourfinanceapp.app.streaks.data.SharedStreakMemory(context)).also { reporter ->
             // Unlocking with the PIN or the fingerprint tells the reporter (DEC-158).
             lock.onUnlocked = { CoroutineScope(Dispatchers.IO).launch { guardedSuspend("streak unlock", Unit) { reporter.unlocked() } } }
         }
