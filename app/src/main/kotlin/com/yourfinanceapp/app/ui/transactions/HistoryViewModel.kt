@@ -45,6 +45,9 @@ data class TransactionFacts(
     val warrantyProduct: String? = null,
     val origin: String = "manual",
     val pending: Boolean = false,
+    /** DEC-190: the gross amount of an income and its operating costs (concept and amount), in the order typed. */
+    val grossMinor: Long? = null,
+    val operatingCosts: List<Pair<String, Long>> = emptyList(),
 )
 
 data class HistoryResult(val text: Int, val error: Boolean)
@@ -111,6 +114,8 @@ class HistoryViewModel @Inject constructor(
             warrantyProduct = t.warrantyProduct,
             origin = t.origin,
             pending = t.syncState != com.yourfinanceapp.app.core.db.SyncState.SYNCED,
+            grossMinor = t.grossAmountMinor,
+            operatingCosts = db.ledger().operatingCosts(id).map { it.concept to it.amountMinor },
         )
         onOpened(OpenedTransaction(row(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }

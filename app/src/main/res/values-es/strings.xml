@@ -1392,4 +1392,8 @@
     <string name="acc_total_by_currency">Saldo por moneda</string>
     <string name="acc_choose_currencies">Elige hasta 3 monedas</string>
     <string name="acc_currencies_full">Máximo 3 monedas. Quita una primero</string>
+    <string name="trx_see_costs">Ver costos operativos (%1$d)</string>
+    <string name="trx_detail_gross">Ingreso bruto</string>
+    <string name="trx_detail_costs_total">Total de costos operativos</string>
+    <string name="trx_detail_net">Ingreso neto</string>
 </resources>

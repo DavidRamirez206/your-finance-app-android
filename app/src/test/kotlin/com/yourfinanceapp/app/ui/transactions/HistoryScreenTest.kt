@@ -163,6 +163,21 @@ class HistoryScreenTest {
     }
 
     @Test
+    fun `DEC-190 an income with operating costs shows its gross amount and opens its costs one by one`() {
+        val facts = TransactionFacts(grossMinor = 1_200_00, operatingCosts = listOf("Fuel" to 150_00L, "Fees" to 50_00L))
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options,
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
+        }
+        tap("transaction-costs")
+        compose.onNodeWithTag("costs-dialog").assertExists()
+        compose.onNodeWithText("Fuel").assertExists()
+        compose.onNodeWithText("Fees").assertExists()
+        tap("costs-close")
+        compose.onNodeWithTag("transaction-dialog").assertExists()
+    }
+
+    @Test
     fun `FR-TRX-024 the detail shows who, how, where it came from and whether it is uploaded`() {
         val facts = TransactionFacts(person = "Luis Prueba", method = "cash", installments = 3, warrantyMonths = 12, warrantyProduct = "Phone", origin = "planned_payment", pending = true)
         content {

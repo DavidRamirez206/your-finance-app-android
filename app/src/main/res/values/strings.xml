@@ -1390,4 +1390,8 @@
     <string name="acc_total_by_currency">Balance by currency</string>
     <string name="acc_choose_currencies">Choose up to 3 currencies</string>
     <string name="acc_currencies_full">Up to 3 currencies. Remove one first</string>
+    <string name="trx_see_costs">See operating costs (%1$d)</string>
+    <string name="trx_detail_gross">Gross income</string>
+    <string name="trx_detail_costs_total">Total operating costs</string>
+    <string name="trx_detail_net">Net income</string>
 </resources>

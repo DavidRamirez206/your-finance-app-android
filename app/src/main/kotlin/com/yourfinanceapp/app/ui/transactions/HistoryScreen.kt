@@ -380,9 +380,12 @@ private const val ALL = "__all__"
 fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var costs by rememberSaveable { mutableStateOf(false) }
     val row = opened.row
     val keep = keepLanguage()
-    if (!editing) {
+    if (costs) {
+        OperatingCostsDialog(opened, onClose = { costs = false })
+    } else if (!editing) {
         AlertDialog(
             onDismissRequest = onClose, modifier = Modifier.testTag("transaction-dialog"),
             title = { keep { Text(title(row)) } },
@@ -398,6 +401,11 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
                         f.person?.let { Detail(if (row.type == "income") R.string.trx_payer else R.string.trx_payee, it) }
                         f.method?.let { m -> com.yourfinanceapp.rules.ledger.PaymentMethod.fromCode(m)?.let { Detail(R.string.trx_method, stringResource(methodLabel(it))) } }
                         if (f.installments > 1) Detail(R.string.trx_installments, f.installments.toString())
+                        // DEC-190: an income with a gross amount shows it, and its operating costs one by one.
+                        if (f.grossMinor != null) Detail(R.string.trx_detail_gross, com.yourfinanceapp.app.ui.common.LocalDisplay.current.shown(f.grossMinor, row.currency))
+                        if (f.operatingCosts.isNotEmpty()) {
+                            SecondaryButton(stringResource(R.string.trx_see_costs, f.operatingCosts.size), { costs = true }, Modifier.fillMaxWidth().testTag("transaction-costs"), icon = "act_info")
+                        }
                         if (f.warrantyMonths != null) Detail(R.string.trx_detail_warranty, listOfNotNull(f.warrantyProduct, "${f.warrantyMonths} ${androidx.compose.ui.res.pluralStringResource(R.plurals.rec_months, f.warrantyMonths)}").joinToString(" · "))
                         originLabel(f.origin)?.let { Detail(R.string.trx_detail_origin, stringResource(it)) }
                         Detail(R.string.history_date, com.yourfinanceapp.app.ui.home.dateAndTime(row.recordedAt, row.zone))
@@ -512,4 +520,34 @@ fun HistoryRoute(fromAccount: String? = null, model: HistoryViewModel = viewMode
             onClose = { opened = null },
             onFullEdit = { opened = null; navigator.open(Route.EditTransaction(o.row.id)) })
     }
+}
+
+/** DEC-190: the operating costs of an income, each with its amount, their total, the gross amount and the net. */
+@Composable
+private fun OperatingCostsDialog(opened: OpenedTransaction, onClose: () -> Unit) {
+    val keep = keepLanguage()
+    val display = com.yourfinanceapp.app.ui.common.LocalDisplay.current
+    val currency = opened.row.currency
+    val costs = opened.facts.operatingCosts
+    AlertDialog(
+        onDismissRequest = onClose, modifier = Modifier.testTag("costs-dialog"),
+        title = { keep { Text(stringResource(R.string.trx_costs_title)) } },
+        text = {
+            keep {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    costs.forEachIndexed { i, (concept, amount) ->
+                        Row(Modifier.fillMaxWidth().testTag("cost-$i"), verticalAlignment = Alignment.CenterVertically) {
+                            Text(concept, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(display.shown(amount, currency), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    androidx.compose.material3.HorizontalDivider()
+                    Detail(R.string.trx_detail_costs_total, display.shown(costs.sumOf { it.second }, currency))
+                    opened.facts.grossMinor?.let { Detail(R.string.trx_detail_gross, display.shown(it, currency)) }
+                    Detail(R.string.trx_detail_net, display.shown(opened.row.amountMinor, currency))
+                }
+            }
+        },
+        confirmButton = { keep { QuietButton(stringResource(R.string.action_close), onClose, Modifier.testTag("costs-close")) } },
+    )
 }
