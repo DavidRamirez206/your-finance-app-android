@@ -149,6 +149,9 @@ class MainActivity : FragmentActivity() {
         androidx.compose.runtime.LaunchedEffect(signedIn) {
             if (!signedIn && (backStack.size != 1 || backStack.firstOrNull() != Route.Home)) { backStack.clear(); backStack.add(Route.Home) }
         }
+        // The language layer replaces the context: the screens find the activity's result registry (camera,
+        // gallery, files) here, not through that context.
+        CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides this@MainActivity) {
         Localized(prefs.language) {
             AppTheme(choice) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -188,6 +191,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
         }
     }
 
