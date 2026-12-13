@@ -1394,7 +1394,7 @@
     <string name="trx_detail_gross">Gross income</string>
     <string name="trx_detail_costs_total">Total operating costs</string>
     <string name="trx_detail_net">Net income</string>
-    <string name="home_drag_tip_title">Move cards by dragging</string>
-    <string name="home_drag_tip_body">Press and hold a card, then drag it up or down to any place. It is saved where you drop it</string>
+    <string name="home_drag_tip_title">Drag to move</string>
+    <string name="home_drag_tip_body">Press and hold a card, then drag it to any position</string>
     <string name="tip_never">Don\'t show again</string>
 </resources>
