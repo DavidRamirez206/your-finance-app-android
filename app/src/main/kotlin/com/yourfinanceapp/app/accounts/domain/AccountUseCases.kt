@@ -93,6 +93,10 @@ class AccountUseCases(
             val lockedFieldChanged = input.type.code != current.type || input.currency != current.currency ||
                 input.initialBalanceMinor != current.initialBalanceMinor
             if (locked && lockedFieldChanged) return@withTransaction RuleResult.rejected("BR-ACC-008", "currency, type and initial balance are locked")
+            // DEC-177: a linked goal locks the type and the initial balance too.
+            if (db.ledger().goalLinks(input.id) > 0 && (input.type.code != current.type || input.initialBalanceMinor != current.initialBalanceMinor)) {
+                return@withTransaction RuleResult.rejected("BR-ACC-008", "type and initial balance are locked while a goal is linked")
+            }
             // A locked initial balance is history: only the current balance is held against a new credit limit.
             val toCheck = if (locked) input.definition().copy(initialBalanceMinor = 0) else input.definition()
             val definition = when (val checked = Accounts.check(toCheck)) {

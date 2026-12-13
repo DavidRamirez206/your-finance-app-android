@@ -9,6 +9,18 @@ import com.yourfinanceapp.app.R
  * own text gets the general text of its kind, never the key.
  */
 object UserMessages {
+    /** BR-XCT-006: why a change did not upload: the rule that refused it, or the technical cause. */
+    fun uploadReason(failureRuleId: String?, failureMessageKey: String?, failed: Boolean): Int = when {
+        failureRuleId != null -> refusal(failureRuleId, failureMessageKey)
+        failureMessageKey == com.yourfinanceapp.app.core.sync.OutboxUploader.NO_CONNECTION -> R.string.upload_no_connection
+        failureMessageKey == com.yourfinanceapp.app.core.sync.OutboxUploader.SERVER_UNREACHABLE -> R.string.upload_server_unreachable
+        failureMessageKey == com.yourfinanceapp.app.core.sync.OutboxUploader.SERVER_ERROR -> R.string.upload_server_error
+        failureMessageKey == com.yourfinanceapp.app.core.sync.OutboxUploader.SIGNED_OUT -> R.string.upload_signed_out
+        failureMessageKey == com.yourfinanceapp.app.core.sync.OutboxUploader.UNEXPECTED_ANSWER -> R.string.upload_unexpected_answer
+        failed -> R.string.upload_server_unreachable
+        else -> R.string.pending_waiting
+    }
+
     @StringRes val offline = R.string.msg_offline
     @StringRes val noAnswer = R.string.msg_no_answer
     @StringRes val notSaved = R.string.msg_not_saved
@@ -135,6 +147,7 @@ object UserMessages {
         "BR-ACC-007.threshold must be between 0.01 and 999,999,999.99" to R.string.msg_c_alert_range,
         "BR-ACC-007.threshold required" to R.string.msg_c_alert_missing,
         "BR-ACC-008.currency, type and initial balance are locked" to R.string.msg_c_account_locked,
+        "BR-ACC-008.type and initial balance are locked while a goal is linked" to R.string.acc_goal_locked_hint,
         "BR-ACC-009.the account has transactions" to R.string.msg_c_account_has_transactions,
         "BR-ACC-009.the account is in use" to R.string.msg_c_account_in_use,
         "BR-ACC-010.credit limit must be between 0.01 and 999,999,999.99" to R.string.msg_c_credit_limit_range,

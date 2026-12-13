@@ -95,6 +95,27 @@ class SyncTest : DatabaseTest() {
     }
 
     @Test
+    fun `BR-XCT-006 a stopped change says whether the connection, the server or the session failed`() = runBlocking {
+        var online = false
+        val told = OutboxUploader(db, api, notifier) { online }
+        account("Wallet", balance = 10_000_000)
+        suspend fun stopWith(reason: String): String? {
+            db.outbox().update(outbox().first().copy(state = OutboxState.PENDING, attempts = 0, failureMessageKey = null))
+            api.willAnswer(*Array(5) { CommandResult.TechnicalFailure(reason) })
+            repeat(5) { told.upload() }
+            return outbox().first().failureMessageKey
+        }
+        assertEquals(OutboxUploader.NO_CONNECTION, stopWith("network"))
+        online = true
+        assertEquals(OutboxUploader.SERVER_UNREACHABLE, stopWith("network"))
+        assertEquals(OutboxUploader.SERVER_ERROR, stopWith("http_503"))
+        assertEquals(OutboxUploader.SIGNED_OUT, stopWith("signed_out"))
+        assertEquals(OutboxUploader.UNEXPECTED_ANSWER, stopWith("unreadable_answer"))
+        assertEquals(com.yourfinanceapp.app.R.string.upload_server_error, UserMessages.uploadReason(null, OutboxUploader.SERVER_ERROR, failed = true))
+        assertEquals(com.yourfinanceapp.app.R.string.upload_no_connection, UserMessages.uploadReason(null, OutboxUploader.NO_CONNECTION, failed = true))
+    }
+
+    @Test
     fun `DEC-187 a change stopped by technical failures goes again on a fresh start, a rejected one waits for the user`() = runBlocking {
         val wallet = account("Wallet", balance = 10_000_000)
         api.willAnswer(*Array(5) { CommandResult.TechnicalFailure("network") })

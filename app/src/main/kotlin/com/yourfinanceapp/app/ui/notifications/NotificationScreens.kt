@@ -250,8 +250,7 @@ fun StuckUploadDialog(stuck: StuckUpload, zone: String, onRetry: (Long) -> Unit,
                     if (change == null) Text(stringResource(R.string.stuck_already_gone), modifier = Modifier.testTag("stuck-gone"))
                     else {
                         StuckLine(R.string.stuck_what, "${stringResource(com.yourfinanceapp.app.ui.sync.changeLabel(change.type))} · ${com.yourfinanceapp.app.ui.home.shortDate(change.recordedAt, zone)}")
-                        val reason = change.failureRuleId?.let { com.yourfinanceapp.app.core.UserMessages.refusal(it, change.failureMessageKey) }
-                            ?: if (change.state == com.yourfinanceapp.app.core.db.OutboxState.FAILED) R.string.pending_upload_failed else R.string.pending_waiting
+                        val reason = com.yourfinanceapp.app.core.UserMessages.uploadReason(change.failureRuleId, change.failureMessageKey, change.state == com.yourfinanceapp.app.core.db.OutboxState.FAILED)
                         StuckLine(R.string.stuck_why, stringResource(reason))
                     }
                     if (blocking != null) {

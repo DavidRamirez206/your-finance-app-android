@@ -25,7 +25,13 @@ enum class UploadOutcome {
  * business rejection stops at once; a technical failure is retried up to [MAX_ATTEMPTS] times
  * (BR-XCT-006). Either way the following commands wait.
  */
-class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, private val notifier: SyncNotifier) {
+class OutboxUploader(
+    private val db: AppDatabase,
+    private val api: CommandApi,
+    private val notifier: SyncNotifier,
+    /** Whether the device has internet now: tells "no connection" from "the server does not answer". */
+    private val isOnline: () -> Boolean = { true },
+) {
 
     suspend fun upload(): UploadOutcome {
         while (true) {
@@ -44,7 +50,7 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
                         db.outbox().update(head.copy(attempts = attempts))
                         return UploadOutcome.RETRY
                     }
-                    failed(head.copy(attempts = attempts, failureRuleId = null, failureMessageKey = UPLOAD_FAILED))
+                    failed(head.copy(attempts = attempts, failureRuleId = null, failureMessageKey = technicalKey(result.reason)))
                     notifier.uploadFailed(head)
                     return UploadOutcome.BLOCKED
                 }
@@ -146,6 +152,14 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
         }
     }
 
+    /** The cause of a technical failure, as the user is told it: connection, server, session or answer. */
+    private fun technicalKey(reason: String): String = when {
+        reason == "network" -> if (isOnline()) SERVER_UNREACHABLE else NO_CONNECTION
+        reason == "signed_out" -> SIGNED_OUT
+        reason.startsWith("http_5") -> SERVER_ERROR
+        else -> UNEXPECTED_ANSWER
+    }
+
     private suspend fun failed(command: OutboxEntity) {
         db.withTransaction {
             db.outbox().update(command.copy(state = OutboxState.FAILED))
@@ -176,5 +190,10 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
         /** BR-XCT-006. */
         const val MAX_ATTEMPTS = 5
         const val UPLOAD_FAILED = "error.upload_failed"
+        const val NO_CONNECTION = "error.upload_failed.no_connection"
+        const val SERVER_UNREACHABLE = "error.upload_failed.server_unreachable"
+        const val SERVER_ERROR = "error.upload_failed.server_error"
+        const val SIGNED_OUT = "error.upload_failed.signed_out"
+        const val UNEXPECTED_ANSWER = "error.upload_failed.unexpected_answer"
     }
 }

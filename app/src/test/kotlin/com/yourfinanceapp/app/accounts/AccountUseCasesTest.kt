@@ -100,6 +100,16 @@ class AccountUseCasesTest : DatabaseTest() {
     }
 
     @Test
+    fun `DEC-177 a linked goal locks the type and the initial balance`() = runBlocking {
+        val id = ok(accounts.create(input()))
+        db.planning().linkAccounts(listOf(com.yourfinanceapp.app.core.db.GoalAccountEntity("g1", id)))
+        assertEquals("BR-ACC-008", rule(accounts.update(input(id, type = AccountType.CHECKING))))
+        assertEquals("BR-ACC-008", rule(accounts.update(input(id, initial = 5))))
+        ok(accounts.update(input(id, name = "Rainy day")))
+        Unit
+    }
+
+    @Test
     fun `AC-ACC-009-03 initial balance editable before transactions`() = runBlocking {
         val id = ok(accounts.create(input()))
         ok(accounts.update(input(id, initial = 25_000_000)))

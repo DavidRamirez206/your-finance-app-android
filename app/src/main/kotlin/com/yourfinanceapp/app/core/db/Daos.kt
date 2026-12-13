@@ -29,6 +29,9 @@ interface LedgerDao {
     /** Any transaction, even a deleted one (BR-ACC-008, BR-ACC-009). */
     @Query("select count(*) from account_entry where accountId = :accountId") suspend fun entryCount(accountId: String): Int
 
+    /** DEC-177: goals linked to the account, which lock its type and initial balance. */
+    @Query("select count(*) from goal_account where accountId = :accountId") suspend fun goalLinks(accountId: String): Int
+
     /** BR-ACC-009: budgets, goals, planned payments and debts that use the account (its own installment plan aside). */
     @Query(
         """select (select count(*) from budget_scope where kind = 'account' and refId = :accountId)

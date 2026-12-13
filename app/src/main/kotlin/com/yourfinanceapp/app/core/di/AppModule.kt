@@ -337,7 +337,8 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun uploader(db: AppDatabase, api: CommandApi, notifier: SyncNotifier): OutboxUploader = OutboxUploader(db, api, notifier)
+    fun uploader(@ApplicationContext context: Context, db: AppDatabase, api: CommandApi, notifier: SyncNotifier): OutboxUploader =
+        OutboxUploader(db, api, notifier) { com.yourfinanceapp.app.core.net.NetworkState.online(context) }
 
     @Provides
     @Singleton

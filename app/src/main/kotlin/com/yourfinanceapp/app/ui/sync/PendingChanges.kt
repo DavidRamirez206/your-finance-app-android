@@ -82,7 +82,7 @@ fun PendingChangesScreen(changes: List<OutboxEntity>?, zone: String, onRetry: (L
                 Text(stringResource(changeLabel(change.type)), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(shortDate(change.recordedAt, zone), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (stopped) {
-                    val reason = change.failureRuleId?.let { UserMessages.refusal(it, change.failureMessageKey) } ?: R.string.pending_upload_failed
+                    val reason = UserMessages.uploadReason(change.failureRuleId, change.failureMessageKey, failed = true)
                     Text(stringResource(reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("pending-reason-${change.position}"))
                     val canDiscard = com.yourfinanceapp.app.core.sync.OutboxUploader.discardable(change, changes.orEmpty())
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {

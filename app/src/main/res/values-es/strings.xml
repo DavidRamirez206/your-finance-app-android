@@ -1260,4 +1260,10 @@
     <string name="sta_top_day">Día de mayor gasto: %1$s</string>
     <string name="sta_vs_previous">Variación del neto frente al periodo anterior</string>
     <string name="trx_method_by_account">Definido por el tipo de cuenta</string>
+    <string name="acc_goal_locked_hint">El tipo y el saldo inicial no se pueden cambiar mientras la cuenta tenga una meta vinculada</string>
+    <string name="upload_no_connection">Sin conexión a internet. El cambio se enviará automáticamente cuando vuelva la conexión</string>
+    <string name="upload_server_unreachable">El servidor no responde. La app volverá a intentarlo automáticamente</string>
+    <string name="upload_server_error">El servidor no pudo procesar el cambio por un error interno. La app volverá a intentarlo automáticamente</string>
+    <string name="upload_signed_out">Tu sesión expiró. Inicia sesión de nuevo para enviar tus cambios</string>
+    <string name="upload_unexpected_answer">El servidor devolvió una respuesta inesperada. Inténtalo de nuevo en unos minutos</string>
 </resources>

@@ -95,6 +95,10 @@ class AccountForm(private val format: NumberFormat) {
     /** Currency, type and initial balance cannot change once the account has transactions (BR-ACC-008). */
     var locked by mutableStateOf(false)
 
+    /** DEC-177: a linked goal locks the type and the initial balance (not the currency). */
+    var goalLinked by mutableStateOf(false)
+    val typeLocked: Boolean get() = locked || goalLinked
+
     val isDebt: Boolean get() = type.isDebt
     val hasCreditLimit: Boolean get() = type == AccountType.CREDIT_CARD
     val hasRate: Boolean get() = type == AccountType.CREDIT_CARD || type == AccountType.LOAN || type == AccountType.MORTGAGE
@@ -156,7 +160,7 @@ class EditAccountViewModel @Inject constructor(private val db: AppDatabase, priv
     fun load(form: AccountForm, accountId: String?) {
         if (_loaded.value) return
         viewModelScope.launch {
-            if (accountId != null) db.ledger().account(accountId)?.let { form.fill(it, db.ledger().entryCount(it.id) > 0) }
+            if (accountId != null) db.ledger().account(accountId)?.let { form.fill(it, db.ledger().entryCount(it.id) > 0); form.goalLinked = db.ledger().goalLinks(it.id) > 0 }
             else db.currencies().local()?.let { form.currency = it.code }
             _loaded.value = true
         }
@@ -196,19 +200,19 @@ fun EditAccountScreen(
             AppTextField(form.description, { form.description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("acc-description"), text = com.yourfinanceapp.app.ui.components.TextSpec.note(),
                 singleLine = false, hint = stringResource(R.string.acc_description_hint))
             Text(stringResource(R.string.acc_type), style = MaterialTheme.typography.labelLarge)
-            Hint(if (form.locked) R.string.acc_locked_hint else R.string.acc_type_hint)
+            Hint(if (form.locked) R.string.acc_locked_hint else if (form.goalLinked) R.string.acc_goal_locked_hint else R.string.acc_type_hint)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 // BR-ACC-008: with transactions only the account's own type is shown, and it cannot change.
                 // DEC-172: loans and mortgages are debts with a bank now; an existing account keeps its own type.
-                AccountType.entries.filter { (!form.locked || it == form.type) && (it !in setOf(AccountType.LOAN, AccountType.MORTGAGE) || it == form.type && form.id != null) }.forEach { t ->
-                    AppChip(stringResource(Labels.accountType(t)), t == form.type, { if (!form.locked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
+                AccountType.entries.filter { (!form.typeLocked || it == form.type) && (it !in setOf(AccountType.LOAN, AccountType.MORTGAGE) || it == form.type && form.id != null) }.forEach { t ->
+                    AppChip(stringResource(Labels.accountType(t)), t == form.type, { if (!form.typeLocked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
                 }
             }
             SecondaryButton(
                 "${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}",
                 { if (!form.locked) choosingCurrency = true }, Modifier.fillMaxWidth().testTag("acc-currency"), icon = "act_currency", enabled = !form.locked,
             )
-            AmountField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance), Modifier.fillMaxWidth().testTag("acc-initial"), hint = stringResource(if (form.locked) R.string.acc_locked_hint else R.string.acc_initial_hint), enabled = !form.locked)
+            AmountField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance), Modifier.fillMaxWidth().testTag("acc-initial"), hint = stringResource(if (form.locked) R.string.acc_locked_hint else if (form.goalLinked) R.string.acc_goal_locked_hint else R.string.acc_initial_hint), enabled = !form.typeLocked)
             Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
             ColorPicker(form.color, { form.color = it }, form.name.ifBlank { stringResource(R.string.acc_name) })
         }
