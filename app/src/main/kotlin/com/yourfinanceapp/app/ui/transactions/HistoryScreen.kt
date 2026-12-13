@@ -235,6 +235,13 @@ private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, on
                     else -> CustomBar(filters.period, onFilters)
                 }
             }
+            // UI-TRX-008: dots say the bars slide sideways, and which one is shown.
+            Row(Modifier.fillMaxWidth().padding(top = Spacing.xs).testTag("filter-dots"), horizontalArrangement = Arrangement.Center) {
+                repeat(3) { i ->
+                    Box(Modifier.padding(horizontal = 3.dp).size(if (pager.currentPage == i) 8.dp else 6.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (pager.currentPage == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
+                }
+            }
         } else {
             Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 val chosen = options.accounts.filter { it.id in filters.accountIds }
@@ -295,10 +302,26 @@ private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> H
     }
 }
 
+/**
+ * DEC-196: the current period by its name ("This month"); an earlier one by its dates: "11 DEC - 2026",
+ * "7 - 13 DEC 2026", "NOV - 2026", "2025". Without a calendar period it names the current month.
+ */
 @Composable
 private fun calendarLabel(unit: CalendarUnit, offset: Int?): String {
     val base = stringResource(when (unit) { CalendarUnit.DAY -> R.string.period_today; CalendarUnit.WEEK -> R.string.period_this_week; CalendarUnit.MONTH -> R.string.period_this_month; CalendarUnit.YEAR -> R.string.period_this_year })
-    return when (offset) { null -> stringResource(R.string.history_all); 0 -> base; else -> "$base ($offset)" }
+    if (offset == null || offset == 0) return base
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    fun month(date: java.time.LocalDate) = java.time.format.DateTimeFormatter.ofPattern("MMM", locale).format(date).replace(".", "").uppercase(locale)
+    val today = java.time.LocalDate.now()
+    return when (unit) {
+        CalendarUnit.DAY -> today.plusDays(offset.toLong()).let { "${it.dayOfMonth} ${month(it)} - ${it.year}" }
+        CalendarUnit.WEEK -> today.plusWeeks(offset.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).let { start ->
+            val end = start.plusDays(6)
+            if (start.month == end.month) "${start.dayOfMonth} - ${end.dayOfMonth} ${month(end)} ${end.year}" else "${start.dayOfMonth} ${month(start)} - ${end.dayOfMonth} ${month(end)} ${end.year}"
+        }
+        CalendarUnit.MONTH -> today.plusMonths(offset.toLong()).let { "${month(it)} - ${it.year}" }
+        CalendarUnit.YEAR -> "${today.year + offset}"
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
