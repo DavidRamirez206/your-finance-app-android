@@ -38,6 +38,9 @@ import kotlinx.coroutines.flow.stateIn
 /** A labelled amount: a category, an account, a currency, a tag or a plan. */
 data class Named(val name: String?, val amountMinor: Long, val icon: String? = null, val color: String? = null)
 
+/** An account of the balance by account: its balance in its currency and its value in the local one. */
+data class AccountBalance(val name: String, val balanceMinor: Long, val currency: String, val localMinor: Long, val color: String?)
+
 /** A point of a trend: the sub-period and its value. */
 data class TrendPoint(val period: Period, val valueMinor: Long)
 
@@ -45,6 +48,8 @@ data class TrendPoint(val period: Period, val valueMinor: Long)
 sealed interface StatContent {
     data class Trend(val points: List<TrendPoint>) : StatContent
     data class Amounts(val rows: List<Named>) : StatContent
+    /** Each account in its own currency, and the total of all of them in the local currency, always first. */
+    data class AccountBalances(val totalLocalMinor: Long, val rows: List<AccountBalance>) : StatContent
     data class Currencies(val rows: List<CurrencyBalance>) : StatContent
     data class Timeline(val rows: List<TimelineRow>) : StatContent
     data class ForecastBars(val forecast: Forecast) : StatContent
@@ -131,7 +136,10 @@ class StatCardLoader @Inject constructor(
             CardKind.BALANCE_TREND -> StatContent.Trend(statistics.netWorthTrend(period).map { TrendPoint(it.first, it.second) })
             CardKind.BALANCE_BY_ACCOUNT -> {
                 val accounts = db.ledger().observeAccountsOnce().associateBy { it.id }
-                StatContent.Amounts(statistics.balanceByAccount().map { Named(accounts[it.key]?.name, it.amountMinor, accounts[it.key]?.let { a -> "acc_type_${a.type}" }, accounts[it.key]?.shownColor) })
+                val rows = statistics.balanceByAccount().mapNotNull { k ->
+                    accounts[k.key]?.let { a -> AccountBalance(a.name, a.balanceMinor, a.currency, k.amountMinor, a.shownColor) }
+                }
+                StatContent.AccountBalances(rows.sumOf { it.localMinor }, rows)
             }
             CardKind.BALANCE_BY_CURRENCY -> StatContent.Currencies(statistics.balanceByCurrency())
             CardKind.PLANNED_BY_CATEGORY -> StatContent.Amounts(byCategory(statistics.plannedByCategory(period)))

@@ -28,7 +28,11 @@ object StatSamples {
 
     fun of(kind: CardKind, label: (String) -> String): StatContent? = when (kind) {
         CardKind.BALANCE_TREND -> StatContent.Trend(months(6).zip(listOf(2_100_000_00L, 2_250_000_00, 2_180_000_00, 2_420_000_00, 2_510_000_00, 2_690_000_00)) { p, v -> TrendPoint(p, v) })
-        CardKind.BALANCE_BY_ACCOUNT -> StatContent.Amounts(listOf(Named(label("Savings"), 1_800_000_00), Named(label("Wallet"), 450_000_00), Named(label("Card"), -320_000_00)))
+        CardKind.BALANCE_BY_ACCOUNT -> StatContent.AccountBalances(1_930_000_00, listOf(
+            AccountBalance(label("Savings") ?: "", 1_800_000_00, "COP", 1_800_000_00, null),
+            AccountBalance(label("Wallet") ?: "", 450_000_00, "COP", 450_000_00, null),
+            AccountBalance(label("Card") ?: "", -320_000_00, "COP", -320_000_00, null),
+        ))
         CardKind.BALANCE_BY_CURRENCY -> StatContent.Currencies(listOf(CurrencyBalance("COP", 2_100_000_00, 2_100_000_00), CurrencyBalance("USD", 150_00, 600_000_00)))
         CardKind.PLANNED_BY_CATEGORY, CardKind.RECURRING_DEBT_PAYMENTS -> StatContent.Amounts(listOf(Named(label("Rent"), 1_200_000_00), Named(label("Services"), 280_000_00), Named(label("Phone"), 90_000_00)))
         CardKind.PLANNED_TIMELINE -> StatContent.Timeline(listOf(

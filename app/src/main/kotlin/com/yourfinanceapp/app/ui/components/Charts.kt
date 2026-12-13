@@ -177,7 +177,7 @@ data class BarRow(val label: String, val value: Long, val text: String, val colo
 
 /** Labelled bars side by side with their amounts, longest first as given; each bar relative to the largest. */
 @Composable
-fun HorizontalBars(rows: List<BarRow>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, tip: ((Int) -> String)? = null) {
+fun HorizontalBars(rows: List<BarRow>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, tip: ((Int) -> String)? = null, colors: List<Color> = emptyList()) {
     val progress = growth(rows)
     val max = rows.maxOfOrNull { kotlin.math.abs(it.value) }?.takeIf { it > 0 } ?: 1L
     // A touched row shows its detail above the bars and the others fade (UI-STA-001).
@@ -195,7 +195,8 @@ fun HorizontalBars(rows: List<BarRow>, modifier: Modifier = Modifier, color: Col
                 }
                 Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
                     Box(Modifier.fillMaxWidth(kotlin.math.abs(row.value).toFloat() / max * progress.value).fillMaxHeight().clip(CircleShape)
-                        .background(if (row.value < 0) MaterialTheme.colorScheme.error else row.color ?: color))
+                        // Each bar takes the next color of the series, so bars are told apart (UI-STA-001).
+                        .background(if (row.value < 0) MaterialTheme.colorScheme.error else row.color ?: colors.getOrNull(i % colors.size.coerceAtLeast(1)) ?: color))
                 }
             }
         }

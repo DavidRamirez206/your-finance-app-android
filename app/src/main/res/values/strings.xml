@@ -1401,4 +1401,5 @@
     <string name="shp_icon_hint">Optional, to tell the list apart</string>
     <string name="shp_icon_remove">Remove</string>
     <string name="rates_in_force_since">In force since %1$s</string>
+    <string name="sta_total_local">Total balance in %1$s</string>
 </resources>

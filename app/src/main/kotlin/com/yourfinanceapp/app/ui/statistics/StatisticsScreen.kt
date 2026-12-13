@@ -258,8 +258,20 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 val total = content.rows.sumOf { kotlin.math.abs(it.amountMinor) }.coerceAtLeast(1)
                 val names = rows.map { it.name ?: stringResource(R.string.trx_uncategorized) }
                 val tips = rows.mapIndexed { i, r -> "${names[i]}: ${display.shown(r.amountMinor, local)} (${display.decimal(BigDecimal(kotlin.math.abs(r.amountMinor) * 100).divide(BigDecimal(total), 1, java.math.RoundingMode.HALF_UP))} %)" }
-                HorizontalBars(rows.mapIndexed { i, r -> BarRow(names[i], r.amountMinor, display.shown(r.amountMinor, local)) }, tip = { tips[it] })
+                HorizontalBars(colors = colors, rows = rows.mapIndexed { i, r -> BarRow(names[i], r.amountMinor, display.shown(r.amountMinor, local)) }, tip = { tips[it] })
             }
+        is StatContent.AccountBalances -> if (content.rows.isEmpty()) Empty() else run {
+            // The total of every account in the local currency, always first and in its own color; then each
+            // account in its currency. Bars compare the local values; the filter keeps the total.
+            val kept = cardFilter(content.rows.map { it.name })
+            val rows = content.rows.filter { it.name in kept }.take(8)
+            val totalLabel = stringResource(R.string.sta_total_local, local)
+            val bars = listOf(BarRow(totalLabel, content.totalLocalMinor, display.shown(content.totalLocalMinor, local), MaterialTheme.colorScheme.tertiary)) +
+                rows.mapIndexed { i, r -> BarRow(r.name, r.localMinor, display.shown(r.balanceMinor, r.currency), colors[i % colors.size]) }
+            val tips = listOf("$totalLabel: ${display.shown(content.totalLocalMinor, local)}") +
+                rows.map { r -> if (r.currency == local) "${r.name}: ${display.shown(r.balanceMinor, local)}" else "${r.name}: ${display.shown(r.balanceMinor, r.currency)} ≈ ${display.shown(r.localMinor, local)}" }
+            HorizontalBars(colors = colors, rows = bars, modifier = Modifier.testTag("sta-balance-by-account"), tip = { tips[it] })
+        }
         is StatContent.Currencies -> if (content.rows.isEmpty()) Empty() else cardFilter(content.rows.map { it.currency }).let { kept -> content.rows.filter { it.currency in kept } }.forEach { row ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(row.currency, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -368,11 +380,11 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                         top.take(5).forEachIndexed { i, row -> LegendItem(colors[i % colors.size], row.name ?: none) }
                     }
                 }
-                HorizontalBars(top.take(5).mapIndexed { i, it -> BarRow(it.name ?: none, it.amountMinor, display.shown(it.amountMinor, local), colors[i % colors.size]) })
+                HorizontalBars(colors = colors, rows = top.take(5).mapIndexed { i, it -> BarRow(it.name ?: none, it.amountMinor, display.shown(it.amountMinor, local), colors[i % colors.size]) })
             }
         }
         is StatContent.Natures -> if (content.rows.values.all { it == 0L }) Empty() else
-            HorizontalBars(Nature.entries.mapNotNull { n -> content.rows[n]?.takeIf { it > 0 }?.let { BarRow(stringResource(natureLabel(n.code)), it, display.shown(it, local)) } })
+            HorizontalBars(colors = colors, rows = Nature.entries.mapNotNull { n -> content.rows[n]?.takeIf { it > 0 }?.let { BarRow(stringResource(natureLabel(n.code)), it, display.shown(it, local)) } })
         is StatContent.CreditUse -> content.utilization?.let { u ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(u.percent.toFloat() / 100f, bandColor(Gauges.credit(u.percent).band),
@@ -390,7 +402,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             // One bar per card, as long as its highest use; a touch gives its average and its highest.
             val avg = stringResource(R.string.sta_average); val top = stringResource(R.string.sta_maximum)
             val tips = content.rows.map { (name, u) -> "$name\n$avg ${percentText(u.average, display::decimal)} · $top ${percentText(u.maximum, display::decimal)}" }
-            HorizontalBars(content.rows.map { (name, u) ->
+            HorizontalBars(colors = colors, rows = content.rows.map { (name, u) ->
                 val max = u.maximum
                 BarRow(name, ((max ?: BigDecimal.ZERO) * BigDecimal(100)).toLong(), percentText(max, display::decimal), max?.let { bandColor(Gauges.credit(it).band) })
             }, tip = { tips[it] })
@@ -435,7 +447,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 val tips = content.trend.map { "${longDate(it.period.end.toString())}: ${display.shown(it.valueMinor, local)}" }
                 LineChart(content.trend.map { it.valueMinor }, tip = { tips[it] })
             }
-            if (content.byType.isNotEmpty()) HorizontalBars(content.byType.map { (type, v) -> BarRow(stringResource(Labels.accountType(type)), v, display.shown(v, local)) })
+            if (content.byType.isNotEmpty()) HorizontalBars(colors = colors, rows = content.byType.map { (type, v) -> BarRow(stringResource(Labels.accountType(type)), v, display.shown(v, local)) })
             Row { Text(stringResource(R.string.sta_liquidity), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(content.liquidity, display::decimal)) }
         }
     }

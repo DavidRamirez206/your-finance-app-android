@@ -1403,4 +1403,5 @@
     <string name="shp_icon_hint">Opcional, para distinguir la lista</string>
     <string name="shp_icon_remove">Quitar</string>
     <string name="rates_in_force_since">Vigente desde el %1$s</string>
+    <string name="sta_total_local">Saldo total en %1$s</string>
 </resources>

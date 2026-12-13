@@ -172,6 +172,17 @@ class StatisticsScreenTest {
     }
 
     @Test
+    fun `FR-STA-005 the balance by account starts with the total in local currency and shows each account in its own currency`() {
+        content { StatCardBody(StatContent.AccountBalances(1_000_000, listOf(
+            com.yourfinanceapp.app.ui.statistics.AccountBalance("Savings", 600_000, "COP", 600_000, null),
+            com.yourfinanceapp.app.ui.statistics.AccountBalance("Travel", 10_000, "EUR", 400_000, null),
+        ))) }
+        compose.onNodeWithTag("sta-balance-by-account").assertExists()
+        compose.onNodeWithText("Total balance in COP", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("EUR", substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `UI-STA-001 the balance forecast colors each bar and shows its legend`() {
         content { StatCardBody(StatContent.ForecastBars(com.yourfinanceapp.rules.statistics.Forecast(100_000, 20_000, 30_000, 10_000, 5_000, true))) }
         compose.onNodeWithTag("sta-forecast-chart").assertExists()
