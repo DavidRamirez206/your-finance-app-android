@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.auth
 
+import kotlinx.coroutines.launch
 import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.guardedSuspend
 import androidx.room.withTransaction
@@ -243,20 +244,32 @@ interface AccountTraces {
  * on the device for the next one (DEC-159): the database is emptied and compacted, so its rows are not left
  * in free pages, and every other trace goes too. Changes still waiting are lost; with any, the user confirms first.
  */
-class SignOut(private val db: AppDatabase, private val traces: AccountTraces = AccountTraces.NONE, private val signOut: () -> Unit) {
+class SignOut(
+    private val db: AppDatabase,
+    private val traces: AccountTraces = AccountTraces.NONE,
+    /** Where the slow cleaning goes on after the session ended (compacting, forgetting the Google account). */
+    private val background: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
+    private val signOut: () -> Unit,
+) {
     suspend fun request(confirmed: Boolean): SignOutResult {
         // When the queue cannot be read, the user is asked as if changes were waiting: nothing is lost unasked.
         val pending = guardedSuspend("signOut.count", -1) { db.outbox().count() }
         if (pending != 0 && !confirmed) return SignOutResult.ConfirmLoss(maxOf(pending, 0))
-        // Each step on its own: signing out always ends the session, even if one of them fails now.
-        guardedSuspend("signOut.device", Unit) { traces.forgetDevice() }
+        // Each step on its own, and none may keep the user waiting: telling the server is given a few seconds
+        // (without a connection it is skipped; the server forgets the device when its token expires).
+        guardedSuspend("signOut.device", Unit) { kotlinx.coroutines.withTimeoutOrNull(DEVICE_WAIT_MS) { traces.forgetDevice() } }
         // The session ends before the data goes: a download still running can no longer bring the profile
         // back once the tables are empty.
         guarded("signOut", Unit) { signOut() }
-        guardedSuspend("signOut.credentials", Unit) { traces.forgetCredentials() }
-        // Room clears and compacts only off the main thread; doing it there failed and left the profile in place.
+        // Room clears only off the main thread; doing it there failed and left the profile in place. The
+        // profile going away is what takes the app back to the entry, at once.
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
+        }
+        guarded("signOut.local", Unit) { traces.clearLocal() }
+        // What may take long goes on after the user is already out.
+        background.launch {
+            guardedSuspend("signOut.credentials", Unit) { kotlinx.coroutines.withTimeoutOrNull(CREDENTIALS_WAIT_MS) { traces.forgetCredentials() } }
             guarded("signOut.compact", Unit) {
                 val sqlite = db.openHelper.writableDatabase
                 sqlite.execSQL("VACUUM")
@@ -264,7 +277,11 @@ class SignOut(private val db: AppDatabase, private val traces: AccountTraces = A
                 sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
             }
         }
-        guarded("signOut.local", Unit) { traces.clearLocal() }
         return SignOutResult.SignedOut
+    }
+
+    companion object {
+        const val DEVICE_WAIT_MS = 4_000L
+        const val CREDENTIALS_WAIT_MS = 5_000L
     }
 }

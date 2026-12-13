@@ -329,11 +329,28 @@ class ProfileEditorTest : DatabaseTest() {
             override suspend fun forgetDevice() = Unit
             override fun clearLocal() = Unit
         }
-        val signOut = SignOut(db, traces) { profileWhenSignedOut = kotlinx.coroutines.runBlocking { db.profile().get() != null } }
+        val signOut = SignOut(db, traces, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { profileWhenSignedOut = kotlinx.coroutines.runBlocking { db.profile().get() != null } }
         assertEquals(SignOutResult.SignedOut, signOut.request(confirmed = true))
         // Signed out while the data was still there: no download can bring the profile back after the tables empty.
         assertEquals(true, profileWhenSignedOut)
         assertEquals(true, forgotten)
+        assertEquals(null, db.profile().get())
+    }
+
+    @Test
+    fun `DEC-159 signing out never hangs on a server or a Google account that does not answer`() = kotlinx.coroutines.runBlocking {
+        db.profile().upsert(com.yourfinanceapp.app.core.db.ProfileEntity(userId = "me", username = "ana", firstName = "Ana", lastName = "R", email = "a@x.co", country = "CO", profileIcon = "avatar_fox", photoVersion = null))
+        val traces = object : AccountTraces {
+            override suspend fun forgetCredentials() { kotlinx.coroutines.awaitCancellation() }
+            override suspend fun forgetDevice() { kotlinx.coroutines.awaitCancellation() }
+            override fun clearLocal() = Unit
+        }
+        var signedOut = false
+        val started = System.currentTimeMillis()
+        assertEquals(SignOutResult.SignedOut, SignOut(db, traces) { signedOut = true }.request(confirmed = true))
+        // Out after the server's short wait, not after the Google account (that goes on in the background).
+        assertTrue(System.currentTimeMillis() - started < SignOut.DEVICE_WAIT_MS + 2_000)
+        assertTrue(signedOut)
         assertEquals(null, db.profile().get())
     }
 }
