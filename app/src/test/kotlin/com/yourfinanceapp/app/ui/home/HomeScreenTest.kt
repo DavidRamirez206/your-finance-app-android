@@ -224,6 +224,13 @@ class HomeScreenTest {
         compose.onNodeWithTag("up-spending_breakdown").assertDoesNotExist()
         tap("down-spending_breakdown")
         assertEquals(listOf("move spending_breakdown 1"), calls)
+        // DEC-202: the tip about dragging, until "Don't show again".
+        compose.onNodeWithTag("drag-tip").assertExists()
+        tap("drag-tip-never")
+        compose.onNodeWithTag("drag-tip").assertDoesNotExist()
+        tap("menu-spending_breakdown")
+        tap("down-spending_breakdown")
+        compose.onNodeWithTag("drag-tip").assertDoesNotExist()
     }
 
     @Test

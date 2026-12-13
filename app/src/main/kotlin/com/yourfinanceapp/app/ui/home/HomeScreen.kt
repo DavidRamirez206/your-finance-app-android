@@ -475,6 +475,7 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
     var menu by remember { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
+    val dragTip = rememberDragTip()
     val keep = keepLanguage()
     AppCard(modifier.fillMaxWidth().animateContentSize().testTag("card-${card.kind.code}")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -489,8 +490,8 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
                         if (card.kind.periods.options.isNotEmpty()) {
                             DropdownMenuItem({ Text(stringResource(R.string.home_card_settings)) }, { menu = false; settings = true }, Modifier.testTag("settings-${card.kind.code}"))
                         }
-                        if (index > 0) DropdownMenuItem({ Text(stringResource(R.string.home_move_up)) }, { menu = false; actions.onMove(card.kind, index - 1) }, Modifier.testTag("up-${card.kind.code}"))
-                        if (index < count - 1) DropdownMenuItem({ Text(stringResource(R.string.home_move_down)) }, { menu = false; actions.onMove(card.kind, index + 1) }, Modifier.testTag("down-${card.kind.code}"))
+                        if (index > 0) DropdownMenuItem({ Text(stringResource(R.string.home_move_up)) }, { menu = false; actions.onMove(card.kind, index - 1); dragTip.offer() }, Modifier.testTag("up-${card.kind.code}"))
+                        if (index < count - 1) DropdownMenuItem({ Text(stringResource(R.string.home_move_down)) }, { menu = false; actions.onMove(card.kind, index + 1); dragTip.offer() }, Modifier.testTag("down-${card.kind.code}"))
                         DropdownMenuItem({ Text(stringResource(R.string.home_remove_card)) }, { menu = false; removing = true }, Modifier.testTag("remove-${card.kind.code}"))
                     }
                 }
@@ -709,3 +710,36 @@ private fun sampleLabels(): Map<String, String> = mapOf(
     "Fun" to stringResource(R.string.sample_fun), "Health" to stringResource(R.string.sample_health), "Salary" to stringResource(R.string.sample_salary),
     "Other" to stringResource(R.string.sample_other),
 )
+
+/**
+ * DEC-202: after "Move up" or "Move down", a window tells that holding a card lets the user drag it anywhere,
+ * until the user asks not to see it again (kept on the device).
+ */
+class DragTip internal constructor(private val prefs: android.content.SharedPreferences?) {
+    var showing by mutableStateOf(false)
+        private set
+
+    fun offer() { if (prefs?.getBoolean(KEY, false) != true) showing = true }
+    fun close() { showing = false }
+    fun never() { prefs?.edit()?.putBoolean(KEY, true)?.apply(); showing = false }
+
+    private companion object { const val KEY = "drag_cards_hidden" }
+}
+
+@Composable
+fun rememberDragTip(): DragTip {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tip = remember { DragTip(runCatching { context.getSharedPreferences("tips", android.content.Context.MODE_PRIVATE) }.getOrNull()) }
+    if (tip.showing) {
+        val keep = keepLanguage()
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = tip::close, modifier = Modifier.testTag("drag-tip"),
+            icon = { AppIcon("act_sort", null) },
+            title = { keep { Text(stringResource(R.string.home_drag_tip_title)) } },
+            text = { keep { Text(stringResource(R.string.home_drag_tip_body)) } },
+            confirmButton = { keep { PrimaryButton(stringResource(R.string.action_close), tip::close, Modifier.testTag("drag-tip-close")) } },
+            dismissButton = { keep { QuietButton(stringResource(R.string.tip_never), tip::never, Modifier.testTag("drag-tip-never")) } },
+        )
+    }
+    return tip
+}

@@ -1396,4 +1396,7 @@
     <string name="trx_detail_gross">Ingreso bruto</string>
     <string name="trx_detail_costs_total">Total de costos operativos</string>
     <string name="trx_detail_net">Ingreso neto</string>
+    <string name="home_drag_tip_title">Mueve las tarjetas arrastrando</string>
+    <string name="home_drag_tip_body">Mantén oprimida una tarjeta y arrástrala hacia arriba o hacia abajo hasta cualquier posición. Queda guardada donde la sueltes</string>
+    <string name="tip_never">No mostrar más</string>
 </resources>
