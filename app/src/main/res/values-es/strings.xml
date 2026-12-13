@@ -1263,7 +1263,7 @@
     <string name="acc_goal_locked_hint">El tipo y el saldo inicial no se pueden cambiar mientras la cuenta tenga una meta vinculada</string>
     <string name="upload_no_connection">Sin conexión a internet. El cambio se enviará automáticamente cuando vuelva la conexión</string>
     <string name="upload_server_unreachable">El servidor no responde. La app volverá a intentarlo automáticamente</string>
-    <string name="upload_server_error">El servidor no pudo procesar el cambio por un error interno. La app volverá a intentarlo automáticamente</string>
+    <string name="upload_server_error">El servidor no pudo procesar el cambio. La app volverá a intentarlo automáticamente</string>
     <string name="upload_signed_out">Tu sesión expiró. Inicia sesión de nuevo para enviar tus cambios</string>
     <string name="upload_unexpected_answer">El servidor devolvió una respuesta inesperada. Inténtalo de nuevo en unos minutos</string>
     <string name="acc_disable">Deshabilitar cuenta</string>
@@ -1428,4 +1428,5 @@
     <string name="legal_copy_failed">No se pudo copiar el correo</string>
     <string name="pln_reminders_hint">Hasta 3 recordatorios</string>
     <string name="entry_number_format_hint">Cómo se escriben y digitan los montos. Puedes cambiarlo en Ajustes</string>
+    <string name="msg_rule_war_003">Hasta 3 recordatorios, cada uno con menos días que el anterior</string>
 </resources>

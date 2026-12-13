@@ -1261,7 +1261,7 @@
     <string name="acc_goal_locked_hint">The type and initial balance cannot be changed while a goal is linked to this account</string>
     <string name="upload_no_connection">No internet connection. The change will be sent automatically when the connection returns</string>
     <string name="upload_server_unreachable">The server is not responding. The app will retry automatically</string>
-    <string name="upload_server_error">The server could not process the change due to an internal error. The app will retry automatically</string>
+    <string name="upload_server_error">The server could not process the change. The app will retry automatically</string>
     <string name="upload_signed_out">Your session has expired. Sign in again to send your changes</string>
     <string name="upload_unexpected_answer">The server returned an unexpected response. Try again in a few minutes</string>
     <string name="acc_disable">Disable account</string>
@@ -1426,4 +1426,5 @@
     <string name="legal_copy_failed">The email could not be copied</string>
     <string name="pln_reminders_hint">Up to 3 reminders</string>
     <string name="entry_number_format_hint">How amounts are written and typed. You can change it in Settings</string>
+    <string name="msg_rule_war_003">Up to 3 reminders, each with fewer days than the previous one</string>
 </resources>

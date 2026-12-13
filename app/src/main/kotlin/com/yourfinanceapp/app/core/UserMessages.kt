@@ -395,6 +395,7 @@ object UserMessages {
         "BR-TRX-024" to R.string.msg_rule_trx_024,
         "BR-TRX-026" to R.string.msg_rule_trx_026,
         "BR-WAR-001" to R.string.msg_rule_war_001,
+        "BR-WAR-003" to R.string.msg_rule_war_003,
         "BR-XCT-001" to R.string.msg_rule_xct_001,
         "BR-XCT-004" to R.string.msg_rule_xct_004,
         "BR-XCT-007" to R.string.msg_rule_xct_007,

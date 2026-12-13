@@ -76,10 +76,22 @@ class CatalogScreensTest {
         tap("category-show")
         tap("category-c2")
         tap("category-new-sub")
+        // DEC-176: a default category is neither edited nor deleted.
+        compose.onNodeWithTag("category-edit").assertDoesNotExist()
+        compose.onNodeWithTag("category-delete").assertDoesNotExist()
+        assertEquals(listOf(false), visible)
+        assertEquals(listOf("open c2", "sub"), calls)
+    }
+
+    @Test
+    fun `DEC-176 an own category is edited and deleted from its detail`() {
+        content {
+            CategoryDetailScreen(food.copy(id = "c9", isDefault = false), emptyList(), CategoryDetailActions(onEdit = { calls += "edit" }, onVisible = {}, onOpen = {},
+                onNewSubcategory = {}, onDelete = { calls += "delete" }))
+        }
         tap("category-edit")
         tap("category-delete")
-        assertEquals(listOf(false), visible)
-        assertEquals(listOf("open c2", "sub", "edit", "delete"), calls)
+        assertEquals(listOf("edit", "delete"), calls)
     }
 
     @Test
