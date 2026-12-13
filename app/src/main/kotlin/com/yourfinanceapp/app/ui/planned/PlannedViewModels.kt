@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.planned
 
+import com.yourfinanceapp.app.ui.transactions.keepOptionsFresh
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
@@ -111,6 +112,7 @@ class EditPlannedViewModel @Inject constructor(
         loaded = true
         viewModelScope.launch {
             _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions())
+            viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) }
             if (planId != null) db.plans().payment(planId)?.let { form.fill(it, db.plans().tagsOf(it.id)) }
             else _options.value.accounts.firstOrNull()?.let { form.accountId = it.id }
         }

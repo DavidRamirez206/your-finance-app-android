@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.planning
 
+import com.yourfinanceapp.app.ui.transactions.keepOptionsFresh
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +106,7 @@ class EditBudgetViewModel @Inject constructor(
         loaded = true
         viewModelScope.launch {
             _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions())
+            viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) }
             val budget = id?.let { db.planning().budget(it) }
             if (budget != null) budgets.scopeOf(budget.id).let { scope -> form.fill(budget, scope.categoryIds.toList(), scope.accountIds.toList(), scope.tagIds.toList()) }
             else db.currencies().local()?.let { form.currency = it.code }

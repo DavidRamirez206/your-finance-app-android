@@ -39,6 +39,7 @@ class NewTransactionViewModel @Inject constructor(
 
     init {
         reload()
+        viewModelScope.keepOptionsFresh(db, _options) { load() }
     }
 
     private fun reload(then: () -> Unit = {}) = viewModelScope.launch { _options.value = runCatching { load() }.getOrDefault(TransactionOptions()); then() }

@@ -18,10 +18,10 @@ import java.time.LocalDate
 
 /** The recurrence as the dialog of UI-PLN-001 fills it; [spec] is what the rules receive (BR-PLN-004, BR-PLN-005). */
 class RecurrenceDraft {
-    var unit by mutableStateOf("monthly")
+    var unit by mutableStateOf("month")
     var every by mutableStateOf(1)
     val weekdays = mutableStateListOf<DayOfWeek>()
-    var monthlyMode by mutableStateOf("day")
+    var monthlyMode by mutableStateOf("by_day")
     var monthDay by mutableStateOf(1)
     var ordinal by mutableStateOf(1)
     var weekday by mutableStateOf(DayOfWeek.MONDAY)
@@ -30,22 +30,22 @@ class RecurrenceDraft {
     var count by mutableStateOf(12)
 
     /** Some months have no day 29, 30 or 31: the user is told (BR-PLN-005). */
-    val warnsShortMonths: Boolean get() = unit == "monthly" && monthlyMode == "day" && monthDay > 28
+    val warnsShortMonths: Boolean get() = unit == "month" && monthlyMode == "by_day" && monthDay > 28
 
     fun spec(): RecurrenceSpec = RecurrenceSpec(
         unit = unit, every = every,
-        weekdays = if (unit == "weekly") RecurrenceSpec.mask(weekdays) else null,
-        monthlyMode = if (unit == "monthly") monthlyMode else null,
-        monthDay = if (unit == "monthly" && monthlyMode == "day") monthDay else null,
-        ordinal = if (unit == "monthly" && monthlyMode == "weekday") ordinal else null,
-        weekday = if (unit == "monthly" && monthlyMode == "weekday") RecurrenceSpec.code(weekday) else null,
-        end = end, untilDate = if (end == "until") untilDate else null, count = if (end == "count") count else null,
+        weekdays = if (unit == "week") RecurrenceSpec.mask(weekdays) else null,
+        monthlyMode = if (unit == "month") monthlyMode else null,
+        monthDay = if (unit == "month" && monthlyMode == "by_day") monthDay else null,
+        ordinal = if (unit == "month" && monthlyMode == "by_ordinal_weekday") ordinal else null,
+        weekday = if (unit == "month" && monthlyMode == "by_ordinal_weekday") RecurrenceSpec.code(weekday) else null,
+        end = end, untilDate = if (end == "until_date") untilDate else null, count = if (end == "after_count") count else null,
     )
 
     fun fill(spec: RecurrenceSpec) {
         unit = spec.unit; every = spec.every
         weekdays.clear(); spec.weekdays?.let { weekdays.addAll(RecurrenceSpec.days(it).sortedBy { d -> RecurrenceSpec.code(d) }) }
-        monthlyMode = spec.monthlyMode ?: "day"; spec.monthDay?.let { monthDay = it }; spec.ordinal?.let { ordinal = it }
+        monthlyMode = spec.monthlyMode ?: "by_day"; spec.monthDay?.let { monthDay = it }; spec.ordinal?.let { ordinal = it }
         spec.weekday?.let { weekday = RecurrenceSpec.day(it) }
         end = spec.end; untilDate = spec.untilDate; spec.count?.let { count = it }
     }

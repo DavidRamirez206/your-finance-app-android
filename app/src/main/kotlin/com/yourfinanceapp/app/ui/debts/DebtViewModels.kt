@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.debts
 
+import com.yourfinanceapp.app.ui.transactions.keepOptionsFresh
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -72,6 +73,7 @@ class DebtsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions()) }
+        viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) }
     }
 
     fun checkRecord(input: DebtRecordInput, done: (Outcome?) -> Unit) = viewModelScope.launch {
@@ -150,7 +152,7 @@ class NewDebtViewModel @Inject constructor(
     val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { list -> list.sortedByDescending { it.isLocal }.map { it.code } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    init { reload() }
+    init { reload(); viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) } }
 
     private fun reload(then: () -> Unit = {}) = viewModelScope.launch {
         _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions()); then()

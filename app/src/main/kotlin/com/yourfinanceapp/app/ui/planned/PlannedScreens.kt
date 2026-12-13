@@ -363,8 +363,8 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("recurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_repeats), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    listOf("daily" to R.string.rec_daily, "weekly" to R.string.rec_weekly, "monthly" to R.string.rec_monthly, "yearly" to R.string.rec_yearly).forEach { (u, label) ->
-                        AppChip(stringResource(label), r.unit == u, { r.unit = u }, Modifier.testTag("rec-$u"))
+                    listOf("day" to R.string.rec_daily, "week" to R.string.rec_weekly, "month" to R.string.rec_monthly, "year" to R.string.rec_yearly).forEach { (u, label) ->
+                        AppChip(stringResource(label), r.unit == u, { r.unit = u }, Modifier.testTag("rec-" + mapOf("day" to "daily", "week" to "weekly", "month" to "monthly", "year" to "yearly").getValue(u)))
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -373,7 +373,7 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
                     Text(pluralStringResource(unitPlural(r.unit), r.every), style = MaterialTheme.typography.bodyLarge)
                 }
                 when (r.unit) {
-                    "weekly" -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    "week" -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         WEEK.forEach { d ->
                             val on = d in r.weekdays
                             Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
@@ -384,18 +384,18 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
                             }
                         }
                     }
-                    "monthly" -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.monthlyMode = "day" }.testTag("rec-mode-day")) {
-                            RadioButton(r.monthlyMode == "day", { r.monthlyMode = "day" })
+                    "month" -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.monthlyMode = "by_day" }.testTag("rec-mode-day")) {
+                            RadioButton(r.monthlyMode == "by_day", { r.monthlyMode = "by_day" })
                             Text(stringResource(R.string.rec_every_day_of_month))
                             Stepper(r.monthDay, 1..31, "rec-month-day") { r.monthDay = it }
                         }
                         if (r.warnsShortMonths) Text(stringResource(R.string.rec_short_months), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("rec-warning"))
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.monthlyMode = "weekday" }.testTag("rec-mode-weekday")) {
-                            RadioButton(r.monthlyMode == "weekday", { r.monthlyMode = "weekday" })
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.monthlyMode = "by_ordinal_weekday" }.testTag("rec-mode-weekday")) {
+                            RadioButton(r.monthlyMode == "by_ordinal_weekday", { r.monthlyMode = "by_ordinal_weekday" })
                             Text(stringResource(R.string.rec_every_weekday_of_month))
                         }
-                        if (r.monthlyMode == "weekday") {
+                        if (r.monthlyMode == "by_ordinal_weekday") {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                                 listOf(R.string.rec_first, R.string.rec_second, R.string.rec_third, R.string.rec_fourth).forEachIndexed { i, label ->
                                     AppChip(stringResource(label), r.ordinal == i + 1, { r.ordinal = i + 1 }, Modifier.testTag("rec-ordinal-${i + 1}"))
@@ -411,12 +411,12 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "never" }.testTag("rec-end-never")) {
                     RadioButton(r.end == "never", { r.end = "never" }); Text(stringResource(R.string.rec_never))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "until"; pickingUntil = true }.testTag("rec-end-until")) {
-                    RadioButton(r.end == "until", { r.end = "until"; pickingUntil = true })
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "until_date"; pickingUntil = true }.testTag("rec-end-until")) {
+                    RadioButton(r.end == "until_date", { r.end = "until_date"; pickingUntil = true })
                     Text(stringResource(R.string.rec_until) + (r.untilDate?.let { " " + longDate(it.toString()) } ?: ""))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "count" }.testTag("rec-end-count")) {
-                    RadioButton(r.end == "count", { r.end = "count" })
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "after_count" }.testTag("rec-end-count")) {
+                    RadioButton(r.end == "after_count", { r.end = "after_count" })
                     Text(stringResource(R.string.rec_after))
                     Stepper(r.count, 1..99, "rec-count") { r.count = it }
                     Text(pluralStringResource(R.plurals.rec_events, r.count))
@@ -434,7 +434,7 @@ private val WEEK = listOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
 @Composable
 private fun dayName(day: DayOfWeek, style: TextStyle): String = day.getDisplayName(style, LocalConfiguration.current.locales[0])
 
-private fun unitPlural(unit: String): Int = when (unit) { "daily" -> R.plurals.rec_days; "weekly" -> R.plurals.rec_weeks; "yearly" -> R.plurals.rec_years; else -> R.plurals.rec_months }
+private fun unitPlural(unit: String): Int = when (unit) { "day" -> R.plurals.rec_days; "week" -> R.plurals.rec_weeks; "year" -> R.plurals.rec_years; else -> R.plurals.rec_months }
 
 @Composable
 private fun Stepper(value: Int, range: IntRange, tag: String, onChange: (Int) -> Unit) {
@@ -450,17 +450,17 @@ private fun Stepper(value: Int, range: IntRange, tag: String, onChange: (Int) ->
 @Composable
 fun recurrenceText(spec: RecurrenceSpec): String {
     val parts = mutableListOf(stringResource(R.string.rec_every) + " " + spec.every + " " + pluralStringResource(unitPlural(spec.unit), spec.every))
-    if (spec.unit == "weekly") spec.weekdays?.let { mask -> parts += WEEK.filter { it in RecurrenceSpec.days(mask) }.map { dayName(it, TextStyle.SHORT) }.joinToString() }
-    if (spec.unit == "monthly" && spec.monthlyMode == "day") spec.monthDay?.let { parts += stringResource(R.string.rec_day_n, it) }
+    if (spec.unit == "week") spec.weekdays?.let { mask -> parts += WEEK.filter { it in RecurrenceSpec.days(mask) }.map { dayName(it, TextStyle.SHORT) }.joinToString() }
+    if (spec.unit == "month" && spec.monthlyMode == "by_day") spec.monthDay?.let { parts += stringResource(R.string.rec_day_n, it) }
     val n = spec.ordinal
     val w = spec.weekday
-    if (spec.unit == "monthly" && spec.monthlyMode == "weekday" && n != null && w != null) {
+    if (spec.unit == "month" && spec.monthlyMode == "by_ordinal_weekday" && n != null && w != null) {
         val ordinal = listOf(R.string.rec_first, R.string.rec_second, R.string.rec_third, R.string.rec_fourth).getOrNull(n - 1)
         if (ordinal != null) parts += stringResource(ordinal) + " " + dayName(RecurrenceSpec.day(w), TextStyle.FULL)
     }
     when (spec.end) {
-        "until" -> spec.untilDate?.let { parts += stringResource(R.string.rec_until) + " " + longDate(it.toString()) }
-        "count" -> spec.count?.let { parts += "$it " + pluralStringResource(R.plurals.rec_events, it) }
+        "until_date" -> spec.untilDate?.let { parts += stringResource(R.string.rec_until) + " " + longDate(it.toString()) }
+        "after_count" -> spec.count?.let { parts += "$it " + pluralStringResource(R.plurals.rec_events, it) }
     }
     return parts.joinToString(" · ")
 }

@@ -84,7 +84,7 @@ class PlannedScreensTest {
     @Test
     fun `FR-PLN-005 FR-PLN-008 due occurrences and the next one can be confirmed or skipped`() {
         val p = PlannedPaymentEntity("p1", "expense", "Rent", "rent", "a1", 900_000_00, "COP", "bank_transfer", frequency = "recurring", paymentDate = "2026-11-05",
-            recUnit = "monthly", recEvery = 1, recMonthlyMode = "day", recMonthDay = 5, recEnd = "never")
+            recUnit = "month", recEvery = 1, recMonthlyMode = "by_day", recMonthDay = 5, recEnd = "never")
         val pending = listOf(OccurrenceEntity("o1", "p1", "2026-12-05"), OccurrenceEntity("o2", "p1", "2027-01-05"), OccurrenceEntity("o3", "p1", "2027-02-05"))
         content {
             PlannedDetailScreen(PlannedDetail(p, "Rent", "cat_home_rent", "Wallet", null, emptyList(), pending), today,
@@ -135,8 +135,10 @@ class PlannedScreensTest {
         val spec = form.recurrence.spec()
         assertEquals(RecurrenceSpec.mask(listOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)), spec.weekdays)
         assertEquals(2, spec.every)
-        assertEquals("count", spec.end)
+        assertEquals("after_count", spec.end)
         assertEquals(12, spec.count)
+        // The rules accept what the form sends: a recurring payment can be saved (BR-PLN-004, BR-PLN-005).
+        assertTrue(com.yourfinanceapp.rules.planned.PlannedPayments.build(spec) is com.yourfinanceapp.rules.RuleResult.Ok)
         tap("pln-save")
         assertEquals(listOf("save"), calls)
     }
@@ -151,7 +153,7 @@ class PlannedScreensTest {
         tap("rec-mode-weekday")
         tap("rec-ordinal-2")
         val spec = r.spec()
-        assertEquals("weekday", spec.monthlyMode)
+        assertEquals("by_ordinal_weekday", spec.monthlyMode)
         assertEquals(2, spec.ordinal)
         assertNull(spec.monthDay)
         assertFalse(r.warnsShortMonths)
@@ -175,7 +177,7 @@ class PlannedScreensTest {
     fun `FR-PLN-003 a planned payment is filled back with its recurrence`() {
         val form = PlannedForm(NumberFormat.COMMA_DOT)
         form.fill(PlannedPaymentEntity("p1", "income", "Salary", "pay", "a1", 5_000_000_00, "COP", "bank_transfer", frequency = "recurring", paymentDate = "2026-12-30",
-            recUnit = "monthly", recEvery = 1, recMonthlyMode = "weekday", recOrdinal = 4, recWeekday = 5, recEnd = "until", recUntil = "2027-12-31"), listOf("t1"))
+            recUnit = "month", recEvery = 1, recMonthlyMode = "by_ordinal_weekday", recOrdinal = 4, recWeekday = 5, recEnd = "until_date", recUntil = "2027-12-31"), listOf("t1"))
         assertEquals(TransactionType.INCOME, form.type)
         assertEquals("5000000.00", form.amount)
         assertTrue(form.recurring)
@@ -190,4 +192,20 @@ class PlannedScreensTest {
         compose.onNodeWithText("Mensual").assertExists()
         compose.onNodeWithText("Para siempre").assertExists()
     }
+
+    @Test
+    fun `BR-PLN-004 every recurrence the form can make is accepted by the rules`() {
+        val draft = RecurrenceDraft()
+        listOf("day", "week", "month", "year").forEach { unit ->
+            listOf("by_day", "by_ordinal_weekday").forEach { mode ->
+                listOf("never", "until_date", "after_count").forEach { end ->
+                    draft.unit = unit; draft.monthlyMode = mode; draft.end = end; draft.untilDate = java.time.LocalDate.of(2027, 12, 31)
+                    draft.startOn(java.time.LocalDate.of(2027, 1, 15))
+                    val result = com.yourfinanceapp.rules.planned.PlannedPayments.build(draft.spec())
+                    assertTrue("$unit $mode $end: $result", result is com.yourfinanceapp.rules.RuleResult.Ok)
+                }
+            }
+        }
+    }
+
 }

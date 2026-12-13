@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -28,4 +30,16 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
             .map { NamedOption(it.id, listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ")) }.sortedBy { it.name.lowercase() },
         names = db.counterparties().all().associate { it.id to listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") },
     )
+}
+
+/**
+ * Keeps [options] up to date while a form is open: a person, account, category or tag added anywhere (Settings,
+ * another screen, a download) appears without leaving the form. A failed reload keeps what was shown.
+ */
+fun kotlinx.coroutines.CoroutineScope.keepOptionsFresh(
+    db: AppDatabase,
+    options: kotlinx.coroutines.flow.MutableStateFlow<TransactionOptions>,
+    load: suspend () -> TransactionOptions,
+) = launch {
+    com.yourfinanceapp.app.core.db.DataChanges.observe(db).drop(1).collect { options.value = runCatching { load() }.getOrDefault(options.value) }
 }
