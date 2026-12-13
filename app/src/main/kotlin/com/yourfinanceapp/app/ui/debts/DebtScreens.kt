@@ -107,6 +107,8 @@ class DebtsActions(
     val onRecord: (DebtEntity) -> Unit = {},
     val onLent: () -> Unit = {},
     val onBorrowed: () -> Unit = {},
+    /** DEC-209: what goes above the active debts, such as the shares to answer. */
+    val header: @Composable () -> Unit = {},
 )
 
 /** "Active" and "Closed" swiped sideways; search, "View all" with filters, and "I lent" / "I borrowed". */
@@ -138,6 +140,7 @@ fun DebtsScreen(active: List<DebtListEntry>?, closed: List<DebtListEntry>?, filt
                 val list = if (page == 0) active else closed
                 LazyColumn(Modifier.fillMaxSize().testTag("debts-list-$page"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    if (page == 0) item(key = "header") { actions.header() }
                     if (list != null && list.isEmpty()) item(key = "empty") {
                         EmptyState("nav_debts", stringResource(if (page == 0) R.string.dbt_empty_active else R.string.dbt_empty_closed), stringResource(R.string.dbt_empty_body))
                     }
@@ -463,6 +466,7 @@ fun DebtsRoute(model: DebtsViewModel = viewModel()) {
         onRecord = { recording = RecordDraft(it) },
         onLent = { navigator.open(Route.NewDebt(DebtKind.LENT.code)) },
         onBorrowed = { navigator.open(Route.BorrowChoice) },
+        header = { PendingShares() },
     ))
     recording?.let { draft ->
         DebtRecordSheet(draft, options, onSave = { input -> model.checkRecord(input) { refused -> if (refused != null) notice.show(refused.text, true) else { recording = null; confirming = input } } },

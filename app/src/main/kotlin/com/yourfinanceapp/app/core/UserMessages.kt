@@ -80,6 +80,7 @@ object UserMessages {
         "BR-GRP-003.payer_account" to R.string.msg_grp_split_payer_account,
         "BR-GRP-003.not_member" to R.string.msg_grp_split_not_member,
         "BR-GRP-003.nobody" to R.string.msg_grp_split_nobody,
+        "BR-GRP-003.too_many" to R.string.msg_grp_split_too_many,
         "BR-SHR-008.declined_recently" to R.string.msg_shr_declined_recently,
         "BR-AUT-001.email" to R.string.msg_rule_aut_001_email,
         "BR-AUT-011.content" to R.string.msg_rule_aut_011_content,

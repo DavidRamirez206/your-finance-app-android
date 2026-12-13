@@ -1431,4 +1431,35 @@
     <string name="ach_goal_title">Goal reached</string>
     <string name="ach_budget_title">Budget kept</string>
     <string name="ach_budget_kept_in">Kept · %1$s</string>
+    <!-- DEC-209: split an expense with friends -->
+    <string name="split_with_friends">Split with friends</string>
+    <string name="split_hint">Up to 9 friends. Each one accepts or declines their share</string>
+    <string name="split_mode">How to split</string>
+    <string name="split_mode_equal">Equal parts</string>
+    <string name="split_mode_amounts">Amounts</string>
+    <string name="split_mode_percentages">Percentages</string>
+    <string name="split_me">You</string>
+    <string name="split_amount_hint">Amount this person pays</string>
+    <string name="split_percent_hint">Percentage this person pays</string>
+    <string name="split_no_friends">No friends yet</string>
+    <string name="friends_empty_body">Save, budget and split expenses with your people</string>
+    <string name="split_confirm">Split this expense?</string>
+    <string name="split_confirm_body">Your friends receive their share to accept or decline</string>
+    <string name="split_action">Split</string>
+    <string name="split_sent">Split sent</string>
+    <string name="split_missing_value">Fill in every share</string>
+    <string name="shares_pending_title">Shares to answer</string>
+    <string name="share_from">%1$s split an expense with you: %2$s</string>
+    <string name="a_friend">A friend</string>
+    <string name="share_accept">Accept</string>
+    <string name="share_decline">Decline</string>
+    <string name="share_decline_confirm">Decline this share?</string>
+    <string name="share_decline_body">No debt is created</string>
+    <string name="share_accepted">Share accepted</string>
+    <string name="share_declined">Share declined</string>
+    <string name="share_accept_title">Accept share</string>
+    <string name="share_accept_hint">Creates a debt with the friend who paid, due on the chosen date</string>
+    <string name="share_due">Due date</string>
+    <string name="msg_grp_split_too_many">Up to 9 friends</string>
+    <string name="trx_split">Split with friends</string>
 </resources>

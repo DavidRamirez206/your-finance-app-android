@@ -324,6 +324,9 @@ class GroupsTest : SharedThingsTest() {
         feed.row("split_share", """{"id":"sh-f","split_id":"sp-f","user_id":"me","amount_minor":5000,"state":"pending"}""")
         download()
         assertNull(db.groups().split("sp-f")!!.groupId)
+        // The share waits for the user's answer, with who paid; the user's own splits are not listed.
+        val pending = db.groups().observePendingShares("me").first()
+        assertEquals(listOf(com.yourfinanceapp.app.core.db.PendingShareRow("sh-f", 5000, null, "u-luis", "Luis G")), pending)
         done(groups.declineShare("sh-f"))
         Unit
     }

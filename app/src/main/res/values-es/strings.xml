@@ -1433,4 +1433,35 @@
     <string name="ach_goal_title">Meta cumplida</string>
     <string name="ach_budget_title">Presupuesto cumplido</string>
     <string name="ach_budget_kept_in">Cumplido · %1$s</string>
+    <!-- DEC-209: split an expense with friends -->
+    <string name="split_with_friends">Dividir con amigos</string>
+    <string name="split_hint">Hasta 9 amigos. Cada uno acepta o rechaza su parte</string>
+    <string name="split_mode">Cómo dividir</string>
+    <string name="split_mode_equal">Partes iguales</string>
+    <string name="split_mode_amounts">Montos</string>
+    <string name="split_mode_percentages">Porcentajes</string>
+    <string name="split_me">Tú</string>
+    <string name="split_amount_hint">Monto que paga esta persona</string>
+    <string name="split_percent_hint">Porcentaje que paga esta persona</string>
+    <string name="split_no_friends">Aún no tienes amigos</string>
+    <string name="friends_empty_body">Ahorra, presupuesta y divide gastos con tu gente</string>
+    <string name="split_confirm">¿Dividir este gasto?</string>
+    <string name="split_confirm_body">Tus amigos reciben su parte para aceptarla o rechazarla</string>
+    <string name="split_action">Dividir</string>
+    <string name="split_sent">División enviada</string>
+    <string name="split_missing_value">Completa todas las partes</string>
+    <string name="shares_pending_title">Partes por responder</string>
+    <string name="share_from">%1$s dividió un gasto contigo: %2$s</string>
+    <string name="a_friend">Un amigo</string>
+    <string name="share_accept">Aceptar</string>
+    <string name="share_decline">Rechazar</string>
+    <string name="share_decline_confirm">¿Rechazar esta parte?</string>
+    <string name="share_decline_body">No se crea ninguna deuda</string>
+    <string name="share_accepted">Parte aceptada</string>
+    <string name="share_declined">Parte rechazada</string>
+    <string name="share_accept_title">Aceptar parte</string>
+    <string name="share_accept_hint">Crea una deuda con el amigo que pagó, con vencimiento en la fecha elegida</string>
+    <string name="share_due">Vencimiento</string>
+    <string name="msg_grp_split_too_many">Hasta 9 amigos</string>
+    <string name="trx_split">Dividir con amigos</string>
 </resources>

@@ -175,3 +175,6 @@ data class AccountMemberSettingEntity(
     val maxAlertThresholdMinor: Long?,
     val version: Long = 0,
 )
+
+/** A share waiting for the user's answer, with who paid (DEC-209). */
+data class PendingShareRow(val shareId: String, val amountMinor: Long, val currency: String?, val payerId: String, val payerName: String?)

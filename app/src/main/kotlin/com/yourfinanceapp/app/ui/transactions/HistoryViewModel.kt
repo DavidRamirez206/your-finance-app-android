@@ -48,6 +48,8 @@ data class TransactionFacts(
     /** DEC-190: the gross amount of an income and its operating costs (concept and amount), in the order typed. */
     val grossMinor: Long? = null,
     val operatingCosts: List<Pair<String, Long>> = emptyList(),
+    /** DEC-209: one of the user's own expenses, not split yet, can be split with friends. */
+    val splittable: Boolean = false,
 )
 
 data class HistoryResult(val text: Int, val error: Boolean)
@@ -116,6 +118,7 @@ class HistoryViewModel @Inject constructor(
             pending = t.syncState != com.yourfinanceapp.app.core.db.SyncState.SYNCED,
             grossMinor = t.grossAmountMinor,
             operatingCosts = db.ledger().operatingCosts(id).map { it.concept to it.amountMinor },
+            splittable = t.type == com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE.code && t.recordedBy == null && !t.deleted && !db.groups().isSplit(id),
         )
         onOpened(OpenedTransaction(row(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }
