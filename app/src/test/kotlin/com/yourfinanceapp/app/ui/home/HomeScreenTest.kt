@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithTag
 import org.junit.Assert.assertTrue
@@ -285,4 +286,3 @@ class HomeScreenTest {
         assertTrue("all accounts" in calls)
     }
 }
-

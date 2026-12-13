@@ -188,9 +188,11 @@ private fun Summary(state: HomeState, actions: HomeActions) {
             val self = info.visibleItemsInfo.firstOrNull { it.key == kind.code }
             if (self != null) {
                 val finger = self.offset + dragOffset + fingerInCard
+                // Measured against the list's own height: its content padding (room for the + button) is not an edge.
+                val height = info.viewportSize.height
                 val speed = when {
-                    finger > info.viewportEndOffset - edge -> step
-                    finger < info.viewportStartOffset + edge -> -step
+                    finger > height - edge -> step
+                    finger < edge -> -step
                     else -> 0f
                 }
                 if (speed != 0f) {
