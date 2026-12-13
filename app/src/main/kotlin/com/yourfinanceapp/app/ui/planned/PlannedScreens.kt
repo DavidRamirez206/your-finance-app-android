@@ -258,11 +258,14 @@ fun reminderLabel(code: String): Int = when (code) {
     "three_days" -> R.string.pln_reminder_three_days; "one_week" -> R.string.pln_reminder_one_week; else -> R.string.pln_reminder_none
 }
 
-private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, TAGS, DATE, RECURRENCE }
+private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, TAGS, DATE, RECURRENCE, NEW_PERSON, NEW_TAG }
 
 /** Divided into containers; the first is the income or expense selector (UI-PLN-001). */
 @Composable
-fun EditPlannedScreen(form: PlannedForm, options: TransactionOptions, onSave: () -> Unit) {
+fun EditPlannedScreen(
+    form: PlannedForm, options: TransactionOptions, onSave: () -> Unit,
+    onCreateTag: (com.yourfinanceapp.app.ui.catalog.TagDraft) -> Unit = {}, onCreatePerson: (com.yourfinanceapp.app.ui.catalog.PersonDraft) -> Unit = {},
+) {
     var choosing by rememberSaveable { mutableStateOf<PlanChoosing?>(null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-planned"),
@@ -316,9 +319,13 @@ fun EditPlannedScreen(form: PlannedForm, options: TransactionOptions, onSave: ()
         PlanChoosing.CATEGORY -> CategoryPickerSheet(options, form.type, form.categoryId, onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null })
         PlanChoosing.PERSON -> SearchSheet(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
             options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
-            onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-people")
+            onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-people",
+            footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = PlanChoosing.NEW_PERSON }, Modifier.fillMaxWidth().testTag("pln-person-new"), icon = "act_add") })
         PlanChoosing.TAGS -> SearchSheet(stringResource(R.string.trx_tags), options.tags.map { SheetRow(it.id, it.name, selected = it.id in form.tagIds) },
-            onPick = { id -> if (id in form.tagIds) form.tagIds.remove(id) else if (form.tagIds.size < 3) form.tagIds.add(id) }, onDismiss = { choosing = null }, tag = "pln-tag-list")
+            onPick = { id -> if (id in form.tagIds) form.tagIds.remove(id) else if (form.tagIds.size < 3) form.tagIds.add(id) }, onDismiss = { choosing = null }, tag = "pln-tag-list",
+            footer = { SecondaryButton(stringResource(R.string.tag_new_title), { choosing = PlanChoosing.NEW_TAG }, Modifier.fillMaxWidth().testTag("pln-tag-new"), icon = "act_add") })
+        PlanChoosing.NEW_TAG -> com.yourfinanceapp.app.ui.catalog.TagSheet(com.yourfinanceapp.app.ui.catalog.TagDraft(null, "", "#1565c0"), onSave = { choosing = null; onCreateTag(it) }, onDelete = null, onDismiss = { choosing = null })
+        PlanChoosing.NEW_PERSON -> com.yourfinanceapp.app.ui.catalog.PersonSheet(com.yourfinanceapp.app.ui.catalog.PersonDraft(null, "", ""), onSave = { choosing = null; onCreatePerson(it) }, onDelete = null, onDismiss = { choosing = null })
         PlanChoosing.DATE -> DateDialog(form.paymentDate, onPick = { form.paymentDate = it; choosing = null }, onDismiss = { choosing = null })
         PlanChoosing.RECURRENCE -> RecurrenceSheet(form.recurrence) { choosing = null }
         null -> Unit
@@ -521,12 +528,27 @@ fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel())
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<PlannedPaymentInput?>(null) }
     val editing = planId != null
+    var newTag by remember { mutableStateOf<com.yourfinanceapp.app.ui.catalog.TagDraft?>(null) }
+    var newPerson by remember { mutableStateOf<com.yourfinanceapp.app.ui.catalog.PersonDraft?>(null) }
     EditPlannedScreen(form, options, onSave = {
         when (val input = form.input(options)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
         }
-    })
+    },
+        onCreateTag = { d -> model.checkTag(d.name, d.color) { refused -> if (refused != null) notice.show(refused.text, true) else newTag = d } },
+        onCreatePerson = { d -> val refused = model.checkPerson(d.first, d.last); if (refused != null) notice.show(refused.text, true) else newPerson = d },
+    )
+    newTag?.let { d ->
+        ConfirmDialog(stringResource(R.string.tag_confirm_new), stringResource(R.string.tag_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { newTag = null; model.createTag(d.name, d.color) { r, id -> notice.show(r.text, r.error); if (id != null && form.tagIds.size < 3) form.tagIds.add(id) } },
+            onDismiss = { newTag = null })
+    }
+    newPerson?.let { d ->
+        fun create(saved: Boolean) { newPerson = null; model.createPerson(d.first, d.last, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }
+        com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.contact_save_title, "${d.first} ${d.last}"), stringResource(R.string.contact_save_body),
+            onSave = { create(true) }, onOnlyOnce = { create(false) }, onCancel = { newPerson = null })
+    }
     confirming?.let { input ->
         ConfirmDialog(stringResource(if (editing) R.string.acc_confirm_edit else R.string.pln_confirm_new), stringResource(if (editing) R.string.pln_edit_body else R.string.pln_new_body),
             stringResource(R.string.action_save), stringResource(R.string.action_cancel),

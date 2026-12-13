@@ -118,6 +118,24 @@ class PlannedScreensTest {
     }
 
     @Test
+    fun `UI-CPT-001 UI-TAG-001 a person and a tag can be created from the planned payment form`() {
+        val form = PlannedForm(NumberFormat.DOT_COMMA).apply { paymentDate = LocalDate.of(2026, 12, 14) }
+        val people = mutableListOf<String>()
+        val tags = mutableListOf<String>()
+        content { EditPlannedScreen(form, options, onSave = {}, onCreateTag = { tags += it.name }, onCreatePerson = { people += it.first }) }
+        tap("pln-person")
+        tap("pln-person-new")
+        compose.onNodeWithTag("person-first", useUnmergedTree = true).performTextInput("Ana")
+        tap("person-sheet-save")
+        assertEquals(listOf("Ana"), people)
+        tap("pln-tags")
+        tap("pln-tag-new")
+        compose.onNodeWithTag("tag-name", useUnmergedTree = true).performTextInput("Hogar")
+        tap("tag-sheet-save")
+        assertEquals(listOf("Hogar"), tags)
+    }
+
+    @Test
     fun `UI-PLN-001 the form switches type, and the weekly recurrence keeps at least one day`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
         content { EditPlannedScreen(form, options, onSave = { calls += "save" }) }

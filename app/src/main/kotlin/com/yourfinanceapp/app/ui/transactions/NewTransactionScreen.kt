@@ -132,8 +132,9 @@ fun NewTransactionScreen(
         // UI-TAG-001: the tags not chosen yet, with a search and a way to create one.
         Choosing.TAG -> SearchSheet(
             stringResource(R.string.trx_add_tag),
-            options.tags.filter { it.id !in form.tagIds }.map { SheetRow(it.id, it.name, color = it.color?.let { c -> colorOf(c, MaterialTheme.colorScheme.secondaryContainer) }) },
-            onPick = { if (form.tagIds.size < MAX_TAGS) form.tagIds.add(it); choosing = null }, onDismiss = { choosing = null }, tag = "tags",
+            // The sheet stays open: each touch adds or removes a tag, up to three.
+            options.tags.map { SheetRow(it.id, it.name, color = it.color?.let { c -> colorOf(c, MaterialTheme.colorScheme.secondaryContainer) }, selected = it.id in form.tagIds) },
+            onPick = { id -> if (id in form.tagIds) form.tagIds.remove(id) else if (form.tagIds.size < MAX_TAGS) form.tagIds.add(id) }, onDismiss = { choosing = null }, tag = "tags",
             footer = { SecondaryButton(stringResource(R.string.tag_new_title), { choosing = Choosing.NEW_TAG }, Modifier.fillMaxWidth().testTag("tags-new"), icon = "act_add") },
         )
         Choosing.NEW_TAG -> TagSheet(TagDraft(null, "", "#1565c0"), onSave = { choosing = null; onCreateTag(it) }, onDelete = null, onDismiss = { choosing = null })
