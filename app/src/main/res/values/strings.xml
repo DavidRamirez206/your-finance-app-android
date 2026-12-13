@@ -1199,4 +1199,6 @@
     <string name="dbt_state_overdue">Overdue</string>
     <string name="dbt_state_soon">Due soon</string>
     <string name="dbt_state_on_time">On time</string>
+    <string name="sta_tip_credit">You owe %1$s of a %2$s limit: %3$s used</string>
+    <string name="sta_tip_ratio">Debt payments %1$s of %2$s income: %3$s</string>
 </resources>

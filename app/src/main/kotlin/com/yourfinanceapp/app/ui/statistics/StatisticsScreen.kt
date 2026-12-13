@@ -213,7 +213,8 @@ private fun percentText(value: BigDecimal?, decimal: (BigDecimal) -> String): St
 /** The cards whose chart answers a touch with its detail (the "i" says so). */
 private val TOUCHABLE = setOf(
     CardKind.BALANCE_TREND, CardKind.BALANCE_FORECAST, CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON,
-    CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.ASSETS,
+    CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.ASSETS, CardKind.CREDIT_UTILIZATION, CardKind.UTILIZATION_BY_CARD,
+    CardKind.DEBT_TO_INCOME, CardKind.RECURRING_DEBT_PAYMENTS, CardKind.BALANCE_BY_ACCOUNT, CardKind.PLANNED_BY_CATEGORY,
 )
 
 @Composable
@@ -228,7 +229,13 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             Row { Text(longDate(content.points.first().period.end.toString()), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall); Money(content.points.last().valueMinor, local, style = MaterialTheme.typography.titleSmall) }
         }
         is StatContent.Amounts -> if (content.rows.isEmpty()) Empty() else
-            HorizontalBars(content.rows.take(8).map { BarRow(it.name ?: stringResource(R.string.trx_uncategorized), it.amountMinor, display.shown(it.amountMinor, local)) })
+            run {
+                val rows = content.rows.take(8)
+                val total = content.rows.sumOf { kotlin.math.abs(it.amountMinor) }.coerceAtLeast(1)
+                val names = rows.map { it.name ?: stringResource(R.string.trx_uncategorized) }
+                val tips = rows.mapIndexed { i, r -> "${names[i]}: ${display.shown(r.amountMinor, local)} (${display.decimal(BigDecimal(kotlin.math.abs(r.amountMinor) * 100).divide(BigDecimal(total), 1, java.math.RoundingMode.HALF_UP))} %)" }
+                HorizontalBars(rows.mapIndexed { i, r -> BarRow(names[i], r.amountMinor, display.shown(r.amountMinor, local)) }, tip = { tips[it] })
+            }
         is StatContent.Currencies -> if (content.rows.isEmpty()) Empty() else content.rows.forEach { row ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(row.currency, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -334,7 +341,8 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             HorizontalBars(Nature.entries.mapNotNull { n -> content.rows[n]?.takeIf { it > 0 }?.let { BarRow(stringResource(natureLabel(n.code)), it, display.shown(it, local)) } })
         is StatContent.CreditUse -> content.utilization?.let { u ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RingGauge(u.percent.toFloat() / 100f, bandColor(Gauges.credit(u.percent).band)) {
+                RingGauge(u.percent.toFloat() / 100f, bandColor(Gauges.credit(u.percent).band),
+                    tip = stringResource(R.string.sta_tip_credit, display.shown(u.debtMinor, local), display.shown(u.limitMinor, local), percentText(u.percent, display::decimal))) {
                     Text(percentText(u.percent, display::decimal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("sta-credit-percent"))
                 }
                 Spacer(Modifier.width(Spacing.l))
@@ -344,15 +352,20 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 }
             }
         } ?: Empty()
-        is StatContent.Cards -> if (content.rows.isEmpty()) Empty() else content.rows.forEach { (name, u) ->
-            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Row { Text(stringResource(R.string.sta_average), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(u.average, display::decimal)) }
-            Row { Text(stringResource(R.string.sta_maximum), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(u.maximum, display::decimal)) }
+        is StatContent.Cards -> if (content.rows.isEmpty()) Empty() else {
+            // One bar per card, as long as its highest use; a touch gives its average and its highest.
+            val avg = stringResource(R.string.sta_average); val top = stringResource(R.string.sta_maximum)
+            val tips = content.rows.map { (name, u) -> "$name\n$avg ${percentText(u.average, display::decimal)} · $top ${percentText(u.maximum, display::decimal)}" }
+            HorizontalBars(content.rows.map { (name, u) ->
+                val max = u.maximum
+                BarRow(name, ((max ?: BigDecimal.ZERO) * BigDecimal(100)).toLong(), percentText(max, display::decimal), max?.let { bandColor(Gauges.credit(it).band) })
+            }, tip = { tips[it] })
         }
         is StatContent.Ratio -> {
             val r = content.ratio
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RingGauge((r.percent?.toFloat() ?: 0f) / 100f, bandColor(Gauges.payables(r.percent).band)) {
+                RingGauge((r.percent?.toFloat() ?: 0f) / 100f, bandColor(Gauges.payables(r.percent).band),
+                    tip = if (r.noIncome) null else stringResource(R.string.sta_tip_ratio, display.shown(r.paymentsMinor, local), display.shown(r.income.amountMinor, local), percentText(r.percent, display::decimal))) {
                     Text(if (r.noIncome) stringResource(R.string.sta_no_income_yet) else percentText(r.percent, display::decimal), style = MaterialTheme.typography.labelLarge,
                         textAlign = TextAlign.Center, modifier = Modifier.padding(Spacing.s).testTag("sta-ratio"))
                 }

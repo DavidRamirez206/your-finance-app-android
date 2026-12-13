@@ -1198,4 +1198,6 @@
     <string name="dbt_state_overdue">Vencida</string>
     <string name="dbt_state_soon">Por vencer</string>
     <string name="dbt_state_on_time">A tiempo</string>
+    <string name="sta_tip_credit">Debes %1$s de un cupo de %2$s: %3$s usado</string>
+    <string name="sta_tip_ratio">Pagos de deudas %1$s de %2$s de ingresos: %3$s</string>
 </resources>

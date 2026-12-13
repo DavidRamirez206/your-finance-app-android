@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performClick
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import org.junit.Rule
@@ -49,5 +50,19 @@ class ChartTouchTest {
         } }
         compose.onNodeWithTag("line-chart").performTouchInput { click(Offset(width * 0.1f, height / 2f)) }
         compose.onNodeWithTag("chart-tip").assertDoesNotExist()
+    }
+
+    @Test
+    fun `UI-STA-001 a row of bars and a ring show their detail when touched`() {
+        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
+            androidx.compose.foundation.layout.Column {
+                HorizontalBars(listOf(BarRow("Visa", 80, "80 %"), BarRow("Master", 20, "20 %")), tip = { "card $it" })
+                RingGauge(0.4f, Color.Green, tip = "ring detail")
+            }
+        } }
+        compose.onNodeWithTag("bar-row-1").performClick()
+        compose.onNodeWithText("card 1").assertExists()
+        compose.onNodeWithTag("ring-gauge").performClick()
+        compose.onNodeWithText("ring detail").assertExists()
     }
 }

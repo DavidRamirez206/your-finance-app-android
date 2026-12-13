@@ -1,5 +1,13 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.runtime.setValue
+
+import androidx.compose.runtime.getValue
+
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.foundation.clickable
+
 import androidx.compose.ui.platform.testTag
 
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -149,9 +157,14 @@ fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Mod
 
 /** A ring filled to [fraction] (0 to 1) of [color], with [center] in its middle. */
 @Composable
-fun RingGauge(fraction: Float, color: Color, modifier: Modifier = Modifier, size: Dp = 120.dp, center: @Composable () -> Unit = {}) {
+fun RingGauge(fraction: Float, color: Color, modifier: Modifier = Modifier, size: Dp = 120.dp, tip: String? = null, center: @Composable () -> Unit = {}) {
     val rest = (1f - fraction).coerceAtLeast(0f)
-    DonutChart(listOf((fraction.coerceIn(0f, 1f) * 1000).toLong(), (rest * 1000).toLong()), listOf(color, Color.Transparent), modifier, size, center = center)
+    var shown by remember { androidx.compose.runtime.mutableStateOf(false) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (tip != null) ChartTip(tip.takeIf { shown }, Modifier.width(size + 40.dp))
+        DonutChart(listOf((fraction.coerceIn(0f, 1f) * 1000).toLong(), (rest * 1000).toLong()), listOf(color, Color.Transparent),
+            modifier.then(if (tip == null) Modifier else Modifier.testTag("ring-gauge").clickable { shown = !shown }), size, center = center)
+    }
 }
 
 /** One row of [HorizontalBars]: a label, its value and the text shown for it. */
@@ -159,12 +172,17 @@ data class BarRow(val label: String, val value: Long, val text: String, val colo
 
 /** Labelled bars side by side with their amounts, longest first as given; each bar relative to the largest. */
 @Composable
-fun HorizontalBars(rows: List<BarRow>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+fun HorizontalBars(rows: List<BarRow>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, tip: ((Int) -> String)? = null) {
     val progress = growth(rows)
     val max = rows.maxOfOrNull { kotlin.math.abs(it.value) }?.takeIf { it > 0 } ?: 1L
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        rows.forEach { row ->
-            Column {
+    // A touched row shows its detail above the bars and the others fade (UI-STA-001).
+    val pick = rememberChartPick(rows)
+    val picked = pick.value?.takeIf { it < rows.size }
+    if (tip != null) ChartTip(picked?.let(tip))
+    Column(modifier.fillMaxWidth().testTag("horizontal-bars"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        rows.forEachIndexed { i, row ->
+            val touch = if (tip == null) Modifier else Modifier.clickable { pick.value = if (pick.value == i) null else i }
+            Column(touch.testTag("bar-row-$i").graphicsLayer { alpha = if (picked != null && picked != i) 0.4f else 1f }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(row.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.width(Spacing.s))
