@@ -76,6 +76,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.border
 
 @HiltViewModel
 class OtherSettingsViewModel @Inject constructor(private val settings: SettingsUseCases, private val lock: DeviceLock) : ViewModel() {
@@ -381,11 +384,12 @@ fun AppearanceSettingsScreen(
             SwitchRow(stringResource(R.string.menu_feminine_theme), feminine, onFeminine, Modifier.testTag("appearance-feminine"), description = stringResource(R.string.set_feminine_hint))
             // DEC-181: the variant colors the whole feminine theme, light or dark.
             if (feminine) {
-                Text(stringResource(R.string.set_variant), style = MaterialTheme.typography.labelLarge)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
+                Text(stringResource(R.string.set_variant), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Spacing.s))
+                // One full-width option per variant, with its two colors, so the long names never wrap unevenly.
+                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
                     listOf(com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY to R.string.set_variant_rose_honey, com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN to R.string.set_variant_lilac_heaven,
                         com.yourfinanceapp.rules.settings.DarkIconColors.ORCHID_LAVENDER to R.string.set_variant_orchid_lavender).forEach { (v, label) ->
-                        AppChip(stringResource(label), variant == v, { onVariant(v) }, Modifier.testTag("variant-${v.code}"))
+                        VariantOption(stringResource(label), com.yourfinanceapp.app.ui.theme.darkFeminineIconColors(v), variant == v, { onVariant(v) }, Modifier.testTag("variant-${v.code}"))
                     }
                 }
                 // The text color is a choice of the dark mode (DEC-181).
@@ -395,6 +399,31 @@ fun AppearanceSettingsScreen(
         AppCard(Modifier.fillMaxWidth()) {
             SwitchRow(stringResource(R.string.set_sounds), sounds, onSounds, Modifier.testTag("appearance-sounds"), description = stringResource(R.string.set_sounds_hint))
         }
+    }
+}
+
+/** A variant of the feminine theme: its two colors, its name and a check when chosen (DEC-181). */
+@Composable
+private fun VariantOption(name: String, colors: Pair<String, String>, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    androidx.compose.foundation.layout.Row(
+        modifier.fillMaxWidth().clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClick = onClick).padding(horizontal = Spacing.m, vertical = 12.dp)
+            .semantics { this.selected = selected },
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.m),
+    ) {
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy((-6).dp)) {
+            listOf(colors.first, colors.second).forEach {
+                androidx.compose.foundation.layout.Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.yourfinanceapp.app.ui.theme.hex(it))
+                    .border(2.dp, MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape))
+            }
+        }
+        Text(name, style = MaterialTheme.typography.bodyLarge, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f))
+        if (selected) com.yourfinanceapp.app.ui.components.AppIcon("act_check", null, size = 22.dp, tint = MaterialTheme.colorScheme.primary)
     }
 }
 

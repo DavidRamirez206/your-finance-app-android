@@ -2,6 +2,8 @@ package com.yourfinanceapp.app.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -167,5 +169,22 @@ class OtherSettingsTest {
     fun `DEC-170 without the lock there is no time to choose`() {
         content { SecuritySettingsScreen(false, false, onTurnOn = { _, _, _ -> }, onTurnOff = {}, onInvalidPin = {}) }
         compose.onNodeWithTag("lock-after-immediately").assertDoesNotExist()
+    }
+
+    @Test
+    fun `DEC-181 the feminine variants are listed one per row with the chosen one selected`() {
+        val rosa = com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY; val lila = com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN; val orq = com.yourfinanceapp.rules.settings.DarkIconColors.ORCHID_LAVENDER
+        content {
+            AppearanceSettingsScreen(com.yourfinanceapp.rules.settings.AppearanceMode.DARK, feminine = true, dark = true, variant = lila, whiteText = false, sounds = true,
+                onMode = {}, onFeminine = {}, onVariant = { calls += it.code }, onWhiteText = {}, onSounds = {})
+        }
+        compose.onNodeWithTag("variant-${lila.code}").assertIsSelected()
+        compose.onNodeWithTag("variant-${rosa.code}").assertIsNotSelected()
+        val rose = compose.onNodeWithTag("variant-${rosa.code}").fetchSemanticsNode().boundsInRoot
+        val lilac = compose.onNodeWithTag("variant-${lila.code}").fetchSemanticsNode().boundsInRoot
+        assertTrue(lilac.top >= rose.bottom)
+        assertEquals(rose.width, lilac.width)
+        tap("variant-${orq.code}")
+        assertEquals(listOf(orq.code), calls)
     }
 }
