@@ -283,7 +283,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `BR-SET-002 hidden amounts mask every figure on the home`() {
+    fun `BR-SET-002 AC-SET-003-01 hidden amounts mask every figure on the home`() {
         hidden = true
         show()
         compose.onNodeWithText("1.234,56 COP").assertDoesNotExist()

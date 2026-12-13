@@ -49,9 +49,11 @@ class HistoryScreenTest {
     private var filters by mutableStateOf(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All))
     private val opened = mutableListOf<String>()
 
+    private var hidden = false
+
     private fun content(language: String = "en", body: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
         Localized(language) {
-            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language)) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hidden, "COP", language)) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() }
             }
         }
@@ -77,6 +79,14 @@ class HistoryScreenTest {
         compose.onNodeWithText("Planned payment").assertExists()
         tap("history-t1")
         assertEquals(listOf("t1"), opened)
+    }
+
+    @Test
+    fun `AC-SET-003-01 with hidden amounts the history shows none`() {
+        hidden = true
+        history()
+        compose.onNodeWithText("Salary").assertExists()
+        compose.onNodeWithText("1.500,00 COP").assertDoesNotExist()
     }
 
     @Test

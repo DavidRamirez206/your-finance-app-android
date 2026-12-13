@@ -42,9 +42,9 @@ class NewTransactionScreenTest {
 
     private val created = mutableListOf<Any>()
 
-    private fun show(options: TransactionOptions = this.options, language: String = "en") = compose.setContent {
+    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false) = compose.setContent {
         Localized(language) {
-            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language)) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, "COP", language)) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
                     NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ }, onCreateTag = { created += it }, onCreatePerson = { created += it })
                 }
@@ -73,6 +73,13 @@ class NewTransactionScreenTest {
         assertEquals(1, saves)
         assertEquals("a1", form.accountId)
         assertEquals("c1", form.categoryId)
+    }
+
+    @Test
+    fun `AC-SET-003-02 with hidden amounts the digits being typed are visible`() {
+        show(hide = true)
+        listOf("4", "5", "6").forEach { tap("key-$it") }
+        compose.onNodeWithText("456").assertExists()
     }
 
     @Test
