@@ -48,6 +48,7 @@ sealed interface Route : NavKey {
 
     /** FR-ACC-010: an account, its balance and its transactions. */
     @Serializable data class AccountDetail(val accountId: String) : Route
+    @Serializable data class ShoppingListDetail(val listId: String) : Route
 
     /** BR-TRX-016: the history opened from an account detail, filtered by that account until it returns. */
     @Serializable data class AccountHistory(val accountId: String) : Route

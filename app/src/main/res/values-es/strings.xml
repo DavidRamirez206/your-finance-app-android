@@ -1335,4 +1335,31 @@
         <item quantity="one">Queda %1$d día</item>
         <item quantity="other">Quedan %1$d días</item>
     </plurals>
+    <string name="shp_empty_title">Sin listas de compras</string>
+    <string name="shp_empty_body">Haz una lista de lo que vas a comprar, con precios para saber cuánto falta</string>
+    <string name="shp_new">Nueva lista</string>
+    <string name="shp_edit_title">Editar lista</string>
+    <string name="shp_detail_title">Lista de compras</string>
+    <string name="shp_total">Total</string>
+    <string name="shp_remaining">Falta por comprar</string>
+    <string name="shp_delete">Borrar lista</string>
+    <string name="shp_item_name">Artículo</string>
+    <string name="shp_item_name_hint">Por ejemplo, leche o arroz</string>
+    <string name="shp_item_price">Precio</string>
+    <string name="shp_item_price_hint">Opcional</string>
+    <string name="shp_add_item">Agregar artículo</string>
+    <string name="shp_no_items">Aún no hay artículos</string>
+    <string name="shp_name_hint">Por ejemplo, mercado de la semana</string>
+    <string name="shp_item_edit">Editar artículo</string>
+    <string name="shp_item_remove">Quitar artículo</string>
+    <string name="shp_item_remove_confirm">¿Quitar este artículo?</string>
+    <string name="shp_confirm_new">¿Crear esta lista?</string>
+    <string name="shp_confirm_body">Podrás editarla después</string>
+    <string name="shp_confirm_delete">¿Borrar esta lista?</string>
+    <string name="shp_confirm_delete_body">Se borran la lista y sus artículos</string>
+    <string name="shp_created">Lista creada</string>
+    <string name="shp_updated">Lista actualizada</string>
+    <string name="shp_deleted">Lista borrada</string>
+    <string name="shp_item_saved">Artículo guardado</string>
+    <string name="shp_item_removed">Artículo quitado</string>
 </resources>

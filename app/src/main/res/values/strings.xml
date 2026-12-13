@@ -1333,4 +1333,31 @@
         <item quantity="one">%1$d day left</item>
         <item quantity="other">%1$d days left</item>
     </plurals>
+    <string name="shp_empty_title">No shopping lists</string>
+    <string name="shp_empty_body">Make a list of what to buy, with prices to know how much is left</string>
+    <string name="shp_new">New list</string>
+    <string name="shp_edit_title">Edit list</string>
+    <string name="shp_detail_title">Shopping list</string>
+    <string name="shp_total">Total</string>
+    <string name="shp_remaining">Left to buy</string>
+    <string name="shp_delete">Delete list</string>
+    <string name="shp_item_name">Item</string>
+    <string name="shp_item_name_hint">For example, milk or rice</string>
+    <string name="shp_item_price">Price</string>
+    <string name="shp_item_price_hint">Optional</string>
+    <string name="shp_add_item">Add item</string>
+    <string name="shp_no_items">No items yet</string>
+    <string name="shp_name_hint">For example, groceries of the week</string>
+    <string name="shp_item_edit">Edit item</string>
+    <string name="shp_item_remove">Remove item</string>
+    <string name="shp_item_remove_confirm">Remove this item?</string>
+    <string name="shp_confirm_new">Create this list?</string>
+    <string name="shp_confirm_body">You can edit it later</string>
+    <string name="shp_confirm_delete">Delete this list?</string>
+    <string name="shp_confirm_delete_body">The list and its items are deleted</string>
+    <string name="shp_created">List created</string>
+    <string name="shp_updated">List updated</string>
+    <string name="shp_deleted">List deleted</string>
+    <string name="shp_item_saved">Item saved</string>
+    <string name="shp_item_removed">Item removed</string>
 </resources>
