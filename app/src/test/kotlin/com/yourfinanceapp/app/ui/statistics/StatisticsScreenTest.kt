@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -195,10 +196,16 @@ class StatisticsScreenTest {
     @Test
     fun `DEC-183 a card is filtered by what it shows`() {
         content { androidx.compose.foundation.layout.Column { StatCardBody(StatContent.Amounts(listOf(Named("Wallet", 50_000), Named("Bank", 70_000)))) } }
-        compose.onNodeWithTag("card-filter-Wallet").performClick()
-        compose.onAllNodesWithText("Bank", useUnmergedTree = true).fetchSemanticsNodes().size.let { assertEquals(1, it) }
-        compose.onNodeWithTag("card-filter-all").performClick()
-        compose.onAllNodesWithText("Bank", useUnmergedTree = true).fetchSemanticsNodes().size.let { assertEquals(2, it) }
+        compose.onNodeWithTag("card-filter").performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        // Leaving Wallet out shows only Bank.
+        compose.onNodeWithTag("card-filter-Wallet", useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithTag("bar-row-1", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("card-filter-all", useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("bar-row-1", useUnmergedTree = true).assertExists()
     }
 }
 

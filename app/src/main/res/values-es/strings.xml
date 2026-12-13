@@ -1309,4 +1309,6 @@
     <string name="set_photo_place">Ubica tu foto</string>
     <string name="set_photo_place_hint">Arrastra la foto para que el círculo muestre lo que quieres</string>
     <string name="set_photo_edit">Cambiar foto de perfil</string>
+    <string name="sta_filter">Filtrar</string>
+    <string name="sta_filter_chosen">%1$d elegidas</string>
 </resources>

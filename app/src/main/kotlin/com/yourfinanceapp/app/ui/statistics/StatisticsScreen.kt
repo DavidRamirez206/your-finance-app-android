@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.runtime.remember
@@ -521,28 +522,40 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
 }
 
 /**
- * DEC-183: chips of what a card shows, "All" chosen at first. From "All", touching a name shows only it; then
- * each touch adds or leaves out a name, at least one stays, and "All" brings every one back. Returns the names kept.
+ * DEC-183: one filter button per card ("All" or how many are chosen); it opens the list of what the card shows,
+ * with a check box each. At least one stays chosen; "All" brings every one back. Returns the names kept.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun cardFilter(names: List<String>): Set<String> {
-    if (names.size < 2) return names.toSet()
-    var hidden by androidx.compose.runtime.saveable.rememberSaveable(names) { mutableStateOf(emptyList<String>()) }
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().testTag("card-filter"), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        AppChip(stringResource(R.string.history_all), hidden.isEmpty(), { hidden = emptyList() }, Modifier.testTag("card-filter-all"))
-        names.distinct().forEach { name ->
-            val on = name !in hidden
-            AppChip(name, on && hidden.isNotEmpty(), {
-                val all = names.distinct()
-                hidden = when {
-                    // From "All", a name shows only itself.
-                    hidden.isEmpty() -> all - name
-                    on -> (hidden + name).takeIf { it.size < all.size } ?: hidden
-                    else -> hidden - name
+    val all = names.distinct()
+    if (all.size < 2) return all.toSet()
+    var hidden by androidx.compose.runtime.saveable.rememberSaveable(all) { mutableStateOf(emptyList<String>()) }
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val label = if (hidden.isEmpty()) stringResource(R.string.history_all) else stringResource(R.string.sta_filter_chosen, all.size - hidden.size)
+    AppChip("${stringResource(R.string.sta_filter)}: $label", hidden.isNotEmpty(), { open = true }, Modifier.testTag("card-filter"))
+    if (open) {
+        val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
+        androidx.compose.material3.ModalBottomSheet({ open = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            keep {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).testTag("card-filter-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(stringResource(R.string.sta_filter), style = MaterialTheme.typography.titleLarge)
+                    Row(Modifier.fillMaxWidth().clickable { hidden = emptyList() }.padding(vertical = Spacing.xs).testTag("card-filter-all"), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(hidden.isEmpty(), null)
+                        Text(stringResource(R.string.history_all), style = MaterialTheme.typography.bodyLarge)
+                    }
+                    all.forEach { name ->
+                        val on = name !in hidden
+                        Row(Modifier.fillMaxWidth().clickable {
+                            hidden = if (on) (hidden + name).takeIf { it.size < all.size } ?: hidden else hidden - name
+                        }.padding(vertical = Spacing.xs).testTag("card-filter-$name"), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(on, null)
+                            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
                 }
-            }, Modifier.testTag("card-filter-$name"))
+            }
         }
     }
-    return names.filterNot { it in hidden }.toSet()
+    return all.filterNot { it in hidden }.toSet()
 }
-

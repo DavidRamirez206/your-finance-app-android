@@ -1307,4 +1307,6 @@
     <string name="set_photo_place">Place your photo</string>
     <string name="set_photo_place_hint">Drag the photo so the circle shows what you want</string>
     <string name="set_photo_edit">Change profile photo</string>
+    <string name="sta_filter">Filter</string>
+    <string name="sta_filter_chosen">%1$d chosen</string>
 </resources>
