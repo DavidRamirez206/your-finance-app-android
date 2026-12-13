@@ -171,4 +171,14 @@ class MigrationsTest {
         v35.prepare("select groupId from split where id = 'sp-1'").use { it.step(); assertEquals("g-1", it.getText(0)) }
         v35.close()
     }
+
+    @Test
+    fun `DEC-210 35 to 36 adds the savings challenges`() {
+        helper.createDatabase(35).close()
+        val v36 = helper.runMigrationsAndValidate(36, Migrations.ALL.toList())
+        v36.execSQL("INSERT INTO challenge (id, ownerId, name, endsOn, closedAt, version) VALUES ('c-1', 'me', 'Trip', '2027-01-10', NULL, 0)")
+        v36.execSQL("INSERT INTO challenge_entry (id, challengeId, userId, goalId, percent, place, version) VALUES ('e-1', 'c-1', 'me', 'g-1', 40, NULL, 0)")
+        v36.prepare("select percent from challenge_entry where challengeId = 'c-1'").use { it.step(); assertEquals(40L, it.getLong(0)) }
+        v36.close()
+    }
 }

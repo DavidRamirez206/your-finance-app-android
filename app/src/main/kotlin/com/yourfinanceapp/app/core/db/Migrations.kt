@@ -69,6 +69,14 @@ object Migrations {
             "CREATE INDEX IF NOT EXISTS `index_split_groupId` ON `split` (`groupId`)",
             "CREATE INDEX IF NOT EXISTS `index_split_transactionId` ON `split` (`transactionId`)",
         ),
+        // DEC-210: savings challenges between friends and everyone's percentage.
+        migration(
+            35, 36,
+            "CREATE TABLE IF NOT EXISTS `challenge` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `name` TEXT NOT NULL, `endsOn` TEXT NOT NULL, `closedAt` INTEGER, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `challenge_entry` (`id` TEXT NOT NULL, `challengeId` TEXT NOT NULL, `userId` TEXT NOT NULL, `goalId` TEXT NOT NULL, `percent` INTEGER NOT NULL, `place` INTEGER, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_challenge_entry_challengeId` ON `challenge_entry` (`challengeId`)",
+            "CREATE INDEX IF NOT EXISTS `index_challenge_entry_goalId` ON `challenge_entry` (`goalId`)",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

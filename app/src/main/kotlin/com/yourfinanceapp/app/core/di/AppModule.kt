@@ -328,6 +328,11 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun challenges(db: AppDatabase, online: OnlineCommands, sharing: com.yourfinanceapp.app.sharing.domain.SharingUseCases, clock: ServerClock): com.yourfinanceapp.app.goals.domain.ChallengeUseCases =
+        com.yourfinanceapp.app.goals.domain.ChallengeUseCases(db, online, sharing, clock)
+
+    @Provides
+    @Singleton
     fun jointAccounts(@ApplicationContext context: Context, db: AppDatabase, online: OnlineCommands, api: ApiClient, downloader: ChangeDownloader): JointAccountUseCases =
         JointAccountUseCases(db, online, HttpJointAccountApi(api), { NetworkState.online(context) }) { downloader.download() }
 

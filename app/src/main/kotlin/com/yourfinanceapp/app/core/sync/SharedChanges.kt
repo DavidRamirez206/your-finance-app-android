@@ -7,6 +7,8 @@ import com.yourfinanceapp.app.core.db.PlanMemberEntity
 import com.yourfinanceapp.app.core.db.SharePaymentEntity
 import com.yourfinanceapp.app.core.db.BudgetEntity
 import com.yourfinanceapp.app.core.db.BudgetScopeEntity
+import com.yourfinanceapp.app.core.db.ChallengeEntity
+import com.yourfinanceapp.app.core.db.ChallengeEntryEntity
 import com.yourfinanceapp.app.core.db.GoalAccountEntity
 import com.yourfinanceapp.app.core.db.GoalEntity
 import com.yourfinanceapp.app.core.db.ChatMessageEntity
@@ -74,6 +76,13 @@ class SharedChanges(private val db: AppDatabase) {
             )
             "split_share" -> db.groups().upsertShareOfSplit(
                 SplitShareEntity(row.text("id")!!, row.text("split_id")!!, row.text("user_id")!!, row.number("amount_minor")!!, row.text("state")!!, version),
+            )
+            // DEC-210: a savings challenge and everyone's percentage.
+            "challenge" -> db.challenges().upsertChallenge(
+                ChallengeEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, row.text("ends_on")!!, row.text("closed_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() }, version),
+            )
+            "challenge_entry" -> db.challenges().upsertEntry(
+                ChallengeEntryEntity(row.text("id")!!, row.text("challenge_id")!!, row.text("user_id")!!, row.text("goal_id")!!, row.number("percent")!!.toInt(), row.number("place")?.toInt(), version),
             )
             "grp_activity" -> db.groups().upsertActivity(
                 GroupActivityEntity(row.text("id")!!, row.text("group_id")!!, row.text("actor_id"), row.text("kind")!!, row.text("target_id"), row.instant("created_at"), version),
@@ -213,6 +222,13 @@ class SharedChanges(private val db: AppDatabase) {
             }
             "split_share" -> db.groups().deleteShareOfSplit(id)
             "grp_activity" -> db.groups().deleteActivity(id)
+            // The user left the challenge, or it was cancelled: nothing of it stays.
+            "challenge" -> {
+                db.challenges().deleteEntriesOf(id)
+                db.challenges().deleteChallenge(id)
+                leftChat("challenge", id)
+            }
+            "challenge_entry" -> db.challenges().deleteEntry(id)
             // An account no longer shown by a group, or a joint account the user left.
             "account" -> {
                 db.groups().deleteSharedAccount(id)

@@ -466,6 +466,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             // The user left a shared thing, or it was deleted: its members and sent invitations go too (ADR-0030).
             "shopping_list" -> leftThing("list", gone.id)
             "grp" -> leftThing("group", gone.id)
+            "challenge" -> leftThing("challenge", gone.id)
         }
     }
 
