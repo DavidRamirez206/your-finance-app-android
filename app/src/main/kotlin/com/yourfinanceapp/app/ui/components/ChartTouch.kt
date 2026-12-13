@@ -31,13 +31,13 @@ fun rememberChartPick(key: Any?): MutableState<Int?> = remember(key) { mutableSt
  */
 fun Modifier.pickAlong(count: Int, pick: MutableState<Int?>, enabled: Boolean = true): Modifier =
     if (!enabled || count <= 0) this else this
-        .pointerInput(count) {
+        .pointerInput(count, pick) {
             detectTapGestures { offset ->
                 val i = (offset.x / size.width * count).toInt().coerceIn(0, count - 1)
                 pick.value = if (pick.value == i) null else i
             }
         }
-        .pointerInput(count) {
+        .pointerInput(count, pick) {
             detectHorizontalDragGestures { change, _ ->
                 pick.value = (change.position.x / size.width * count).toInt().coerceIn(0, count - 1)
             }

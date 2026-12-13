@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.runtime.remember
 
 import androidx.compose.runtime.LaunchedEffect
@@ -282,9 +284,16 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             val values = listOf(f.initialBalanceMinor, -f.plannedExpensesMinor, f.plannedIncomeMinor, -f.expectedExpensesMinor, f.expectedIncomeMinor, f.finalBalanceMinor)
             val labels = listOf(R.string.sta_initial_balance, R.string.sta_planned_expenses, R.string.sta_planned_income, R.string.sta_expected_expenses, R.string.sta_expected_income, R.string.sta_final_balance)
             val names = labels.map { stringResource(it) }
-            BarChart(values.map { BarGroup(listOf(it)) }, listOf(ForecastBlue), Modifier.testTag("sta-forecast-chart"), tip = { i -> "${names[i]}: ${display.shown(values[i], local)}" })
-            labels.zip(values).forEach { (label, v) ->
-                Row { Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(v, local, style = MaterialTheme.typography.bodyMedium, color = if (v < 0) Expense else MaterialTheme.colorScheme.onSurface) }
+            // Balances in blue, expenses in red, income in green; each row below is the legend of its bar.
+            val barColors = listOf(ForecastBlue, Expense, Income, Expense.copy(alpha = 0.7f), Income.copy(alpha = 0.7f), ForecastBlue)
+            BarChart(values.map { BarGroup(listOf(it)) }, listOf(ForecastBlue), Modifier.testTag("sta-forecast-chart"), tip = { i -> "${names[i]}: ${display.shown(values[i], local)}" }, groupColors = barColors)
+            labels.zip(values).forEachIndexed { i, (label, v) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(barColors[i]).testTag("forecast-legend-$i"))
+                    Spacer(Modifier.width(Spacing.s))
+                    Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Money(v, local, style = MaterialTheme.typography.bodyMedium, color = if (v < 0) Expense else MaterialTheme.colorScheme.onSurface)
+                }
             }
             if (!f.estimateAvailable) Text(stringResource(R.string.sta_no_estimate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

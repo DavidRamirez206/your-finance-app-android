@@ -70,6 +70,8 @@ data class BarGroup(val values: List<Long>)
 fun BarChart(
     groups: List<BarGroup>, colors: List<Color>, modifier: Modifier = Modifier, height: Dp = 160.dp, line: List<Long>? = null,
     lineColor: Color = MaterialTheme.colorScheme.onSurface, tip: ((Int) -> String)? = null,
+    /** One color per group instead of one per series, when each bar means something different. */
+    groupColors: List<Color>? = null,
 ) {
     val progress = growth(groups)
     val axis = MaterialTheme.colorScheme.outlineVariant
@@ -95,7 +97,7 @@ fun BarChart(
                 val top = y(v * progress.value)
                 val x = g * slot + start + s * bar
                 val (from, to) = if (top < zero) top to zero else zero to top
-                val color = colors[s % colors.size].let { if (picked != null && picked != g) it.copy(alpha = 0.35f) else it }
+                val color = (groupColors?.getOrNull(g) ?: colors[s % colors.size]).let { if (picked != null && picked != g) it.copy(alpha = 0.35f) else it }
                 drawRoundRect(color, Offset(x + 1.dp.toPx(), from), Size(bar - 2.dp.toPx(), (to - from).coerceAtLeast(1f)), CornerRadius(3.dp.toPx()))
             }
         }
@@ -121,6 +123,9 @@ fun BarChart(
 fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Modifier, size: Dp = 140.dp, onPick: ((Int?) -> Unit)? = null, picked: Int? = null, center: @Composable () -> Unit = {}) {
     val progress = growth(values)
     val track = MaterialTheme.colorScheme.surfaceVariant
+    // The latest choice and callback, so a filter that changes them never leaves the ring answering stale ones.
+    val currentPick by androidx.compose.runtime.rememberUpdatedState(onPick)
+    val currentPicked by androidx.compose.runtime.rememberUpdatedState(picked)
     val touch = if (onPick == null) Modifier else Modifier.pointerInput(values) {
         detectTapGestures { p ->
             // The slice under the finger, by its angle from the top, clockwise.
@@ -131,7 +136,7 @@ fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Mod
             val angle = ((Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()) + 90.0 + 360.0) % 360.0).toFloat()
             var from = 0f
             val hit = values.indices.firstOrNull { i -> val v = values[i]; if (v <= 0) false else { val to = from + v / total * 360f; (angle in from..to).also { from = to } } }
-            onPick(if (hit == picked) null else hit)
+            currentPick?.invoke(if (hit == currentPicked) null else hit)
         }
     }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {

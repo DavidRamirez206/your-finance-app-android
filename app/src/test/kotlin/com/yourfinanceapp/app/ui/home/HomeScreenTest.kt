@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.home
 
+import org.junit.Assert.assertTrue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,8 @@ class HomeScreenTest {
         onNewTransaction = { calls += "new transaction" },
         onShowMore = { calls += "more ${it.code}" },
         onGauge = { calls += "gauge ${it.name}" },
+        onStreak = { calls += "streak" },
+        onByTag = { calls += "by tag $it" },
     )
 
     private fun show(state: HomeState = full, language: String = "en") = compose.setContent {
@@ -258,4 +261,17 @@ class HomeScreenTest {
         compose.onNodeWithText("Create one to start recording").assertExists()
         compose.onNodeWithTag("add-account").assertExists()
     }
+
+    @Test
+    fun `DEC-183 a spending card of the home switches between category and tag, and the streak replays its celebration`() {
+        val spending = HomeCard.Statistic(CardKind.SPENDING_BY_CATEGORY, PeriodOption.THIS_MONTH,
+            com.yourfinanceapp.app.ui.statistics.StatContent.Spending(false, listOf(com.yourfinanceapp.app.ui.statistics.Named("Food", 50_000))))
+        show(full.copy(cards = listOf(spending), streak = 4))
+        tap("sta-by-tag")
+        compose.onNodeWithTag("home-streak").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertTrue("by tag true" in calls)
+        assertTrue("streak" in calls)
+    }
 }
+

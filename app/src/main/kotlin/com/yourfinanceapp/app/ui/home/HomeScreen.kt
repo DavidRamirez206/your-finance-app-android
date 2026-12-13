@@ -126,6 +126,9 @@ class HomeActions(
     val onGoals: () -> Unit = {},
     /** A touch on the streak shows its celebration again. */
     val onStreak: () -> Unit = {},
+    /** The choices inside a statistics card: by category or by tag, and the comparison view. */
+    val onByTag: (Boolean) -> Unit = {},
+    val onComparison: (com.yourfinanceapp.rules.statistics.ComparisonView) -> Unit = {},
 )
 
 /** DEC-168: one section; budgets and goals are reached from the side menu. */
@@ -380,7 +383,9 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
             is HomeCard.Spending -> SpendingContent(card)
             is HomeCard.Latest -> LatestContent(card)
             is HomeCard.Upcoming -> UpcomingContent(card)
-            is HomeCard.Statistic -> card.content?.let { com.yourfinanceapp.app.ui.statistics.StatCardBody(it) }
+            is HomeCard.Statistic -> card.content?.let {
+                com.yourfinanceapp.app.ui.statistics.StatCardBody(it, com.yourfinanceapp.app.ui.statistics.StatisticsActions(onComparison = actions.onComparison, onByTag = actions.onByTag))
+            }
                 ?: Text(stringResource(R.string.sta_no_data), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         QuietButton(stringResource(R.string.home_show_more), { actions.onShowMore(card.kind) }, Modifier.testTag("more-${card.kind.code}"))

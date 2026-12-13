@@ -165,4 +165,12 @@ class StatisticsScreenTest {
         compose.onNodeWithText("9.677,42 COP").assertExists()
         compose.onNodeWithTag("sta-empty", useUnmergedTree = true).assertExists()
     }
+
+    @Test
+    fun `UI-STA-001 the balance forecast colors each bar and shows its legend`() {
+        content { StatCardBody(StatContent.ForecastBars(com.yourfinanceapp.rules.statistics.Forecast(100_000, 20_000, 30_000, 10_000, 5_000, true))) }
+        compose.onNodeWithTag("sta-forecast-chart").assertExists()
+        (0..5).forEach { compose.onNodeWithTag("forecast-legend-$it", useUnmergedTree = true).assertExists() }
+    }
 }
+

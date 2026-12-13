@@ -65,4 +65,18 @@ class ChartTouchTest {
         compose.onNodeWithTag("ring-gauge").performClick()
         compose.onNodeWithText("ring detail").assertExists()
     }
+
+    @Test
+    fun `UI-STA-001 a chart still answers touches after a filter changes its data`() {
+        val data = androidx.compose.runtime.mutableStateOf(listOf(10L, 20L, 30L))
+        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
+            BarChart(data.value.map { BarGroup(listOf(it)) }, listOf(Color.Blue), tip = { "point $it of ${data.value.sum()}" })
+        } }
+        // Same number of points, new values: the gesture must write to the chart's current state.
+        data.value = listOf(40L, 50L, 60L)
+        compose.waitForIdle()
+        compose.onNodeWithTag("bar-chart").performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
+        compose.onNodeWithText("point 2 of 150").assertExists()
+    }
 }
+

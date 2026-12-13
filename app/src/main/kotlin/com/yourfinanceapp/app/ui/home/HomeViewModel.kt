@@ -37,11 +37,17 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
+    /** The choices inside the statistics cards of the home (by tag, comparison view), as in the statistics area. */
+    private val choice = MutableStateFlow(com.yourfinanceapp.app.ui.statistics.CardOptions())
+
+    fun byTag(on: Boolean) { choice.value = choice.value.copy(byTag = on) }
+    fun comparison(view: com.yourfinanceapp.rules.statistics.ComparisonView) { choice.value = choice.value.copy(comparison = view) }
+
     init {
         viewModelScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             // Any write to the finance tables (the first download included) recomputes what the home shows.
-            com.yourfinanceapp.app.core.db.DataChanges.observe(db)
+            kotlinx.coroutines.flow.combine(com.yourfinanceapp.app.core.db.DataChanges.observe(db), choice) { _, c -> c }
                 .debounce(120)
                 .collectLatest {
                     _state.value = runCatching { load() }.getOrElse { e ->
@@ -88,7 +94,7 @@ class HomeViewModel @Inject constructor(
                         UpcomingRow(o.id, plan.name, plan.type, o.dueDate, plan.amountMinor, plan.currency, categories[plan.categoryId]?.icon)
                     },
                 )
-                else -> HomeCard.Statistic(kind, home.period(kind), runCatching { cardsLoader.content(kind, home.period(kind) ?: kind.defaultPeriod ?: com.yourfinanceapp.rules.time.PeriodOption.THIS_MONTH) }.getOrNull())
+                else -> HomeCard.Statistic(kind, home.period(kind), runCatching { cardsLoader.content(kind, home.period(kind) ?: kind.defaultPeriod ?: com.yourfinanceapp.rules.time.PeriodOption.THIS_MONTH, choice.value) }.getOrNull())
             }
         }
         return HomeState(
