@@ -51,6 +51,17 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     var gross by mutableStateOf("")
         private set
     var target by mutableStateOf(AmountTarget.AMOUNT)
+
+    /**
+     * DEC-179: between currencies the amount received is computed with the stored rate of the day, never typed.
+     * [conversion] says which rate was used ("1 USD = 4,100.00 COP · 12 Dec"), or null while there is none.
+     */
+    var conversion by mutableStateOf<String?>(null)
+    var noRate by mutableStateOf(false)
+
+    fun setConverted(minor: Long?) {
+        received = minor?.let { format.format(it).replace(format.thousands.toString(), "") }.orEmpty()
+    }
     var accountId by mutableStateOf(initialAccount)
     var toAccountId by mutableStateOf<String?>(null)
     var categoryId by mutableStateOf<String?>(null)

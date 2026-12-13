@@ -192,7 +192,12 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
     }
     if (form.needsReceived(options)) {
         Text(stringResource(R.string.trx_received), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        AmountBox("", form.received, form.toAccount(options)?.currency.orEmpty(), MaterialTheme.colorScheme.onSurface, form.target == AmountTarget.RECEIVED, form, "received") { form.target = AmountTarget.RECEIVED }
+        // DEC-179: computed with the rate of the day, not typed.
+        AmountBox("", form.received, form.toAccount(options)?.currency.orEmpty(), MaterialTheme.colorScheme.onSurface, false, form, "received") { }
+        val conversion = form.conversion
+        Text(if (form.noRate) stringResource(R.string.trx_no_rate) else conversion?.let { stringResource(R.string.trx_rate_used, it) }.orEmpty(),
+            Modifier.fillMaxWidth().testTag("conversion-rate"), style = MaterialTheme.typography.bodySmall,
+            color = if (form.noRate) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
     }
     if (form.type == TransactionType.INCOME) {
         Text(stringResource(R.string.trx_gross), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -436,6 +441,18 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
     val form = remember(display.format) { TransactionForm(display.format, accountId).also { f -> type?.let { f.choose(TransactionType.fromCode(it)) } } }
     // FR-TRX-025: editing the latest transaction loads it and saves it in place.
     LaunchedEffect(editId) { editId?.let { model.loadForEdit(it, form) } }
+    // DEC-179: the amount received between currencies follows the amount, at the stored rate of the day.
+    val from = form.account(options)?.currency
+    val to = form.toAccount(options)?.currency
+    val typed = form.preview(form.amount)
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    LaunchedEffect(form.needsReceived(options), typed, from, to) {
+        if (!form.needsReceived(options) || from == null || to == null) { form.conversion = null; form.noRate = false; return@LaunchedEffect }
+        val rate = model.rate(from, to)
+        form.noRate = rate == null
+        form.setConverted(if (rate != null && typed != null) com.yourfinanceapp.rules.currency.Conversion.convert(typed, rate.rate) else null)
+        form.conversion = rate?.let { r -> "1 $from = ${display.format.format(com.yourfinanceapp.rules.currency.Conversion.convert(100, r.rate))} $to" + (r.rateDate?.let { d -> " · " + d.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale)) } ?: "") }
+    }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     var confirming by remember { mutableStateOf<com.yourfinanceapp.app.transactions.domain.TransactionInput?>(null) }
     var newTag by remember { mutableStateOf<TagDraft?>(null) }

@@ -37,6 +37,11 @@ class NewTransactionViewModel @Inject constructor(
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
 
+    private val rates = com.yourfinanceapp.app.currencies.domain.DeviceRates(db)
+
+    /** DEC-179: the stored rate of today (or the latest earlier one) from [from] to [to]. */
+    suspend fun rate(from: String, to: String) = rates.rate(from, to, java.time.LocalDate.now())
+
     init {
         reload()
         viewModelScope.keepOptionsFresh(db, _options) { load() }

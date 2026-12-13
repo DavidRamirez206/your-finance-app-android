@@ -1311,4 +1311,14 @@
     <string name="set_photo_edit">Cambiar foto de perfil</string>
     <string name="sta_filter">Filtrar</string>
     <string name="sta_filter_chosen">%1$d elegidas</string>
+    <string name="trx_rate_used">Calculado con %1$s</string>
+    <string name="trx_no_rate">Aún no hay una tasa guardada para estas monedas. Conéctate para obtenerla</string>
+    <string name="rates_title">Monedas y tasas</string>
+    <string name="rates_settings_hint">La tasa de cambio de cada una de tus monedas</string>
+    <string name="rates_hint">La tasa de cada una de tus monedas frente a tu moneda local. Las transferencias entre monedas usan la tasa del día</string>
+    <string name="rates_local">Moneda local</string>
+    <string name="rates_none">Aún no hay una tasa guardada</string>
+    <string name="rates_refresh">Actualizar tasas</string>
+    <string name="rates_refreshed">Tasas actualizadas</string>
+    <string name="rates_offline">No se pudieron actualizar las tasas. Se usan las guardadas</string>
 </resources>

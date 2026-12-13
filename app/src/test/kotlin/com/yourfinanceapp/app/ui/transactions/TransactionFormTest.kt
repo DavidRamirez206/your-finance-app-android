@@ -163,4 +163,19 @@ class TransactionFormTest {
         form.choose(TransactionType.EXPENSE)
         assertTrue(form.costs.isEmpty())
     }
+
+    @Test
+    fun `DEC-179 the amount received between currencies is the converted one, not typed`() {
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a1")
+        form.choose(TransactionType.TRANSFER)
+        form.toAccountId = "a2"
+        form.type("4", "1", "0", "0")
+        form.setConverted(100)
+        assertEquals("1.00", form.received)
+        assertEquals(100L, (form.input(options) as RuleResult.Ok).value.destinationAmountMinor)
+        // Without a stored rate there is nothing to send, and the rule says the amount is missing.
+        form.setConverted(null)
+        assertEquals("BR-TRX-002", (form.input(options) as RuleResult.Rejected).violation.ruleId)
+    }
 }
+

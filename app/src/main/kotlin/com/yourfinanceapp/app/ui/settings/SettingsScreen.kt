@@ -40,6 +40,7 @@ val GENERAL = listOf(
 /** UI-SET-001, section "Other settings". */
 val OTHER = listOf(
     SettingsOption("nav_settings", R.string.set_appearance, R.string.set_appearance_hint, Route.AppearanceSettings, "settings-appearance"),
+    SettingsOption("act_currency", R.string.rates_title, R.string.rates_settings_hint, Route.Rates, "settings-rates"),
     SettingsOption("nav_notifications", R.string.not_settings_title, R.string.set_notifications_hint, Route.NotificationSettings, "settings-notifications"),
     SettingsOption("act_lock", R.string.set_security, R.string.set_security_hint, Route.SecuritySettings, "settings-security"),
     SettingsOption("nav_settings", R.string.set_advanced, R.string.set_advanced_hint, Route.AdvancedSettings, "settings-advanced"),

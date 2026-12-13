@@ -30,6 +30,7 @@ sealed interface Route : NavKey {
     @Serializable data object SecuritySettings : Route
     @Serializable data object AdvancedSettings : Route
     @Serializable data object AppearanceSettings : Route
+    @Serializable data object Rates : Route
     @Serializable data object About : Route
 
     /** FR-AUT-008 to FR-AUT-011, FR-SET-008 to FR-SET-010: the profile, and personal data and privacy. */

@@ -1309,4 +1309,14 @@
     <string name="set_photo_edit">Change profile photo</string>
     <string name="sta_filter">Filter</string>
     <string name="sta_filter_chosen">%1$d chosen</string>
+    <string name="trx_rate_used">Calculated at %1$s</string>
+    <string name="trx_no_rate">There is no stored rate for these currencies yet. Connect to get it</string>
+    <string name="rates_title">Currencies and rates</string>
+    <string name="rates_settings_hint">The exchange rate of each of your currencies</string>
+    <string name="rates_hint">The rate of each of your currencies against your local currency. Transfers between currencies use the rate of the day</string>
+    <string name="rates_local">Local currency</string>
+    <string name="rates_none">No rate stored yet</string>
+    <string name="rates_refresh">Update rates</string>
+    <string name="rates_refreshed">Rates updated</string>
+    <string name="rates_offline">Rates could not be updated. The stored ones are used</string>
 </resources>
