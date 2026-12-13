@@ -75,6 +75,13 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     /** FR-STA-010. */
     suspend fun cashFlow(option: PeriodOption): CashFlow = Flows.cashFlow(source.transactions(), period(option))
 
+    /** DEC-193: the net of the previous period of the same length, and the day with the largest expenses. */
+    suspend fun cashFlowExtras(option: PeriodOption): Pair<Long, Pair<java.time.LocalDate, Long>?> {
+        val transactions = source.transactions()
+        val periods = comparison(option)
+        return Flows.cashFlow(transactions, periods.previous).netMinor to Flows.topExpenseDay(transactions, period(option))
+    }
+
     /** FR-STA-011: the cash flow of each part of the period. */
     suspend fun cashFlowTrend(option: PeriodOption): List<Pair<Period, CashFlow>> = Flows.trend(source.transactions(), period(option), source.calculator())
 

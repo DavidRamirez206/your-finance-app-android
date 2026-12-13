@@ -494,7 +494,7 @@
     <string name="card_spending_breakdown">Desglose de gastos</string>
     <string name="card_latest_transactions">Últimos movimientos</string>
     <string name="card_upcoming_planned_payments">Próximos pagos planificados</string>
-    <string name="card_balance_trend">Tendencia del saldo</string>
+    <string name="card_balance_trend">Tendencia del patrimonio</string>
     <string name="card_balance_by_account">Saldo por cuenta</string>
     <string name="card_balance_by_currency">Saldo por moneda</string>
     <string name="card_planned_by_category">Planificado por categoría</string>
@@ -946,7 +946,7 @@
     <string name="sta_share">Compartir como imagen</string>
     <string name="sta_period">Periodo</string>
     <string name="sta_no_data">Nada que mostrar en este periodo</string>
-    <string name="sta_explain_balance_trend">Tu saldo total al final de cada parte del periodo. Si la línea sube, tienes más dinero que antes</string>
+    <string name="sta_explain_balance_trend">Tu patrimonio neto al final de cada parte del periodo: lo que tienes menos lo que debes. Los préstamos y las transferencias entre tus cuentas no lo mueven</string>
     <string name="sta_explain_balance_by_account">Cuánto aporta cada cuenta a tu saldo hoy. Las deudas restan</string>
     <string name="sta_explain_balance_by_currency">Tu dinero en cada moneda y su valor en tu moneda local</string>
     <string name="sta_explain_planned_by_category">Lo que costarán tus pagos planificados en el periodo, por categoría</string>
@@ -1255,4 +1255,8 @@
     <string name="form_discard_body">La información ingresada en este formulario no se guardará</string>
     <string name="form_discard_confirm">Descartar</string>
     <string name="form_discard_keep">Continuar editando</string>
+    <string name="sta_untagged">Sin etiqueta</string>
+    <string name="sta_savings_rate">Tasa de ahorro</string>
+    <string name="sta_top_day">Día de mayor gasto: %1$s</string>
+    <string name="sta_vs_previous">Variación del neto frente al periodo anterior</string>
 </resources>

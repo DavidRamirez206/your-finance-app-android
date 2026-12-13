@@ -48,7 +48,7 @@ sealed interface StatContent {
     data class Currencies(val rows: List<CurrencyBalance>) : StatContent
     data class Timeline(val rows: List<TimelineRow>) : StatContent
     data class ForecastBars(val forecast: Forecast) : StatContent
-    data class Flow(val flow: CashFlow) : StatContent
+    data class Flow(val flow: CashFlow, val previousNetMinor: Long? = null, val topDay: Pair<LocalDate, Long>? = null) : StatContent
     data class FlowTrend(val points: List<Pair<Period, CashFlow>>) : StatContent
     data class Comparison(val view: ComparisonView, val lines: List<List<Long>>) : StatContent
     data class Spending(val byTag: Boolean, val rows: List<Named>) : StatContent
@@ -127,7 +127,8 @@ class StatCardLoader @Inject constructor(
         fun category(id: String?) = categories[id]?.let { Named(names.nameOf(it), 0, it.icon) } ?: Named(null, 0)
         fun byCategory(rows: List<com.yourfinanceapp.rules.statistics.KeyAmount>) = rows.map { category(it.key).copy(amountMinor = it.amountMinor) }
         return when (kind) {
-            CardKind.BALANCE_TREND -> StatContent.Trend(statistics.balanceTrend(period).map { TrendPoint(it.first, it.second) })
+            // DEC-171: the trend shows the net worth at the end of each part, so loans and transfers do not move it.
+            CardKind.BALANCE_TREND -> StatContent.Trend(statistics.netWorthTrend(period).map { TrendPoint(it.first, it.second) })
             CardKind.BALANCE_BY_ACCOUNT -> {
                 val accounts = db.ledger().observeAccountsOnce().associateBy { it.id }
                 StatContent.Amounts(statistics.balanceByAccount().map { Named(accounts[it.key]?.name, it.amountMinor, accounts[it.key]?.let { a -> "acc_type_${a.type}" }, accounts[it.key]?.color) })
@@ -142,7 +143,7 @@ class StatCardLoader @Inject constructor(
                 })
             }
             CardKind.BALANCE_FORECAST -> StatContent.ForecastBars(statistics.forecast(period))
-            CardKind.CASH_FLOW -> StatContent.Flow(statistics.cashFlow(period))
+            CardKind.CASH_FLOW -> statistics.cashFlowExtras(period).let { (previous, top) -> StatContent.Flow(statistics.cashFlow(period), previous, top) }
             CardKind.CASH_FLOW_TREND -> StatContent.FlowTrend(statistics.cashFlowTrend(period))
             CardKind.PERIOD_COMPARISON -> StatContent.Comparison(choice.comparison, statistics.comparisonLines(period, choice.comparison))
             CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BREAKDOWN ->

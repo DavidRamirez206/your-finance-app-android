@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.ui.test.onFirst
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
@@ -171,6 +172,21 @@ class StatisticsScreenTest {
         content { StatCardBody(StatContent.ForecastBars(com.yourfinanceapp.rules.statistics.Forecast(100_000, 20_000, 30_000, 10_000, 5_000, true))) }
         compose.onNodeWithTag("sta-forecast-chart").assertExists()
         (0..5).forEach { compose.onNodeWithTag("forecast-legend-$it", useUnmergedTree = true).assertExists() }
+    }
+
+    @Test
+    fun `DEC-193 the cash flow shows the savings rate, the highest spending day and the change from the previous period`() {
+        content { StatCardBody(StatContent.Flow(com.yourfinanceapp.rules.statistics.CashFlow(200_000, 150_000), previousNetMinor = 20_000, topDay = java.time.LocalDate.of(2026, 12, 3) to 90_000L)) }
+        compose.onNodeWithTag("sta-savings-rate", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("25", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("sta-top-day", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("sta-vs-previous", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `UI-STA-001 expenses without a tag are untagged in the tag view`() {
+        content { StatCardBody(StatContent.Spending(true, listOf(Named(null, 50_000)))) }
+        compose.onAllNodesWithText("Untagged", useUnmergedTree = true).onFirst().assertExists()
     }
 }
 

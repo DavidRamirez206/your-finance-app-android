@@ -110,9 +110,10 @@ class PlanningScreensTest {
         tap("bud-period-weekly")
         typeAmount("bud-amount", "300000")
         tap("bud-categories")
-        compose.onNodeWithTag("bud-category-list-c2").assertDoesNotExist()
-        tap("bud-category-list-c1")
-        compose.onNodeWithTag("bud-category-list-c1").assertExists()
+        // The transaction picker, expense categories only, staying open to choose several.
+        compose.onNodeWithTag("pick-c2", useUnmergedTree = true).assertDoesNotExist()
+        tap("pick-c1")
+        compose.onNodeWithTag("category-picker", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("bud-delete").assertDoesNotExist()
         val input = (form.input() as RuleResult.Ok).value
         assertEquals(BudgetPeriod.WEEKLY, input.period)

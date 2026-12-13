@@ -174,8 +174,9 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
     fun toggle(list: MutableList<String>, id: String) { if (id in list) list.remove(id) else list.add(id) }
     when (choosing) {
         BudgetChoosing.CURRENCY -> com.yourfinanceapp.app.ui.components.CurrencyPickerSheet(form.currency, onPick = { form.currency = it; choosing = null }, onDismiss = { choosing = null }, tag = "bud-currencies")
-        BudgetChoosing.CATEGORIES -> SearchSheet(stringResource(R.string.bud_categories), options.categories.filter { it.type == TransactionType.EXPENSE }.map { SheetRow(it.id, it.path, icon = it.icon, selected = it.id in form.categoryIds) },
-            onPick = { toggle(form.categoryIds, it) }, onDismiss = { choosing = null }, tag = "bud-category-list")
+        // The same picker as transactions, choosing several expense categories (UI-BUD-001).
+        BudgetChoosing.CATEGORIES -> com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet(options, TransactionType.EXPENSE, null,
+            onPick = { toggle(form.categoryIds, it) }, onDismiss = { choosing = null }, chosen = form.categoryIds)
         BudgetChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.bud_accounts), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id in form.accountIds) },
             onPick = { toggle(form.accountIds, it) }, onDismiss = { choosing = null }, tag = "bud-account-list")
         BudgetChoosing.TAGS -> SearchSheet(stringResource(R.string.bud_tags), options.tags.map { SheetRow(it.id, it.name, selected = it.id in form.tagIds) },

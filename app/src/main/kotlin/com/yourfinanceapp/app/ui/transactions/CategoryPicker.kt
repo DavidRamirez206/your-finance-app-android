@@ -48,7 +48,12 @@ import com.yourfinanceapp.rules.text.Search
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoryPickerSheet(options: TransactionOptions, type: TransactionType, selected: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun CategoryPickerSheet(
+    options: TransactionOptions, type: TransactionType, selected: String?, onPick: (String) -> Unit, onDismiss: () -> Unit,
+    /** Several categories at once (a budget): each pick adds or removes one and the sheet stays open. */
+    chosen: Collection<String>? = null,
+) {
+    fun on(id: String) = chosen?.contains(id) ?: (selected == id)
     var query by rememberSaveable { mutableStateOf("") }
     var parent by rememberSaveable { mutableStateOf<String?>(null) }
     val offered = remember(options, type) { options.categories.filter { it.type == type } }
@@ -67,24 +72,24 @@ fun CategoryPickerSheet(options: TransactionOptions, type: TransactionType, sele
                     when {
                         level != null -> {
                             val p = byId[level]
-                            if (p != null) item(key = "self") { Line(p, p.name, selected == p.id, hasChildren = false, tag = "pick-${p.id}") { onPick(p.id) } }
-                            items(offered.filter { it.parentId == level }, key = { it.id }) { c -> Line(c, c.name, selected == c.id, false, "pick-${c.id}") { onPick(c.id) } }
+                            if (p != null) item(key = "self") { Line(p, p.name, on(p.id), hasChildren = false, tag = "pick-${p.id}") { onPick(p.id) } }
+                            items(offered.filter { it.parentId == level }, key = { it.id }) { c -> Line(c, c.name, on(c.id), false, "pick-${c.id}") { onPick(c.id) } }
                         }
                         Search.fragments(query).isNotEmpty() -> {
                             val found = Search.filter(offered, query) { listOf(it.path) }
                             if (found.isEmpty()) item(key = "none") { Text(stringResource(R.string.search_none), Modifier.padding(Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            items(found, key = { it.id }) { c -> Line(c, c.path, selected == c.id, false, "pick-${c.id}") { onPick(c.id) } }
+                            items(found, key = { it.id }) { c -> Line(c, c.path, on(c.id), false, "pick-${c.id}") { onPick(c.id) } }
                         }
                         else -> {
                             val frequent = options.frequent[type].orEmpty().mapNotNull(byId::get)
                             if (frequent.isNotEmpty()) {
                                 item(key = "h-frequent") { Header(R.string.cat_most_frequent) }
-                                items(frequent, key = { "f-" + it.id }) { c -> Line(c, c.path, selected == c.id, false, "frequent-${c.id}") { onPick(c.id) } }
+                                items(frequent, key = { "f-" + it.id }) { c -> Line(c, c.path, on(c.id), false, "frequent-${c.id}") { onPick(c.id) } }
                             }
                             item(key = "h-all") { Header(R.string.cat_all) }
                             items(offered.filter { it.parentId == null }, key = { it.id }) { c ->
                                 val children = offered.any { it.parentId == c.id }
-                                Line(c, c.name, selected == c.id, children, "pick-${c.id}") { if (children) parent = c.id else onPick(c.id) }
+                                Line(c, c.name, on(c.id), children, "pick-${c.id}") { if (children) parent = c.id else onPick(c.id) }
                             }
                         }
                     }

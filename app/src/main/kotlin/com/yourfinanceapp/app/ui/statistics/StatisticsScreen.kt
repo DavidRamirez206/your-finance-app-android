@@ -302,6 +302,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             BarChart(listOf(BarGroup(listOf(content.flow.incomeMinor, content.flow.expensesMinor))), listOf(Income, Expense), height = 120.dp,
                 tip = { "$inc ${display.shown(content.flow.incomeMinor, local)} · $exp ${display.shown(content.flow.expensesMinor, local)} · $net ${display.shown(content.flow.netMinor, local)}" })
             FlowLines(content.flow.incomeMinor, content.flow.expensesMinor, content.flow.netMinor)
+            FlowExtras(content)
         }
         is StatContent.FlowTrend -> if (content.points.isEmpty()) Empty() else {
             val inc = stringResource(R.string.sta_income); val exp = stringResource(R.string.sta_expenses); val net = stringResource(R.string.sta_net)
@@ -349,7 +350,9 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 var slice by androidx.compose.runtime.remember(top) { mutableStateOf<Int?>(null) }
                 val total = top.sumOf { it.amountMinor }.coerceAtLeast(1)
                 val other = stringResource(R.string.sta_other)
-                val sliceNames = top.take(5).map { it.name ?: stringResource(R.string.trx_uncategorized) } + other
+                // UI-STA-001: expenses without a tag are "Untagged" in the tag view, "Uncategorized" in the other.
+                val none = stringResource(if (content.byTag) R.string.sta_untagged else R.string.trx_uncategorized)
+                val sliceNames = top.take(5).map { it.name ?: none } + other
                 val sliceValues = top.take(5).map { it.amountMinor } + listOf(top.drop(5).sumOf { it.amountMinor })
                 ChartTip(slice?.let { i -> "${sliceNames[i]}: ${display.shown(sliceValues[i], local)} (${display.decimal(java.math.BigDecimal(sliceValues[i] * 100).divide(java.math.BigDecimal(total), 1, java.math.RoundingMode.HALF_UP))} %)" })
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,10 +361,10 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                     }
                     Spacer(Modifier.width(Spacing.m))
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        top.take(5).forEachIndexed { i, row -> LegendItem(colors[i % colors.size], row.name ?: stringResource(R.string.trx_uncategorized)) }
+                        top.take(5).forEachIndexed { i, row -> LegendItem(colors[i % colors.size], row.name ?: none) }
                     }
                 }
-                HorizontalBars(top.take(5).mapIndexed { i, it -> BarRow(it.name ?: stringResource(R.string.trx_uncategorized), it.amountMinor, display.shown(it.amountMinor, local), colors[i % colors.size]) })
+                HorizontalBars(top.take(5).mapIndexed { i, it -> BarRow(it.name ?: none, it.amountMinor, display.shown(it.amountMinor, local), colors[i % colors.size]) })
             }
         }
         is StatContent.Natures -> if (content.rows.values.all { it == 0L }) Empty() else
@@ -439,6 +442,33 @@ private fun FlowLines(income: Long, expenses: Long, net: Long) {
     Row { Text(stringResource(R.string.sta_income), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(income, LocalDisplay.current.localCurrency, style = MaterialTheme.typography.bodyMedium, color = Income) }
     Row { Text(stringResource(R.string.sta_expenses), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(expenses, LocalDisplay.current.localCurrency, style = MaterialTheme.typography.bodyMedium, color = Expense) }
     Row { Text(stringResource(R.string.sta_net), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold); Money(net, LocalDisplay.current.localCurrency, Modifier.testTag("sta-net")) }
+}
+
+/** DEC-193: savings rate, the day with the largest expenses and the change against the previous period. */
+@Composable
+private fun FlowExtras(content: StatContent.Flow) {
+    val display = LocalDisplay.current
+    val local = display.localCurrency
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
+    com.yourfinanceapp.rules.statistics.Flows.savingsRate(content.flow)?.let { rate ->
+        Row(Modifier.testTag("sta-savings-rate")) {
+            Text(stringResource(R.string.sta_savings_rate), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text("${display.decimal(rate)} %", style = MaterialTheme.typography.bodyMedium, color = if (rate.signum() < 0) Expense else Income)
+        }
+    }
+    content.topDay?.let { (day, amount) ->
+        Row(Modifier.testTag("sta-top-day")) {
+            Text(stringResource(R.string.sta_top_day, longDate(day.toString())), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Money(amount, local, style = MaterialTheme.typography.bodyMedium, color = Expense)
+        }
+    }
+    content.previousNetMinor?.let { previous ->
+        val change = content.flow.netMinor - previous
+        Row(Modifier.testTag("sta-vs-previous")) {
+            Text(stringResource(R.string.sta_vs_previous), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text((if (change > 0) "+" else "") + display.shown(change, local), style = MaterialTheme.typography.bodyMedium, color = if (change < 0) Expense else Income)
+        }
+    }
 }
 
 @Composable

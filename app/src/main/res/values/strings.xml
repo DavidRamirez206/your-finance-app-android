@@ -495,7 +495,7 @@
     <string name="card_spending_breakdown">Spending breakdown</string>
     <string name="card_latest_transactions">Latest transactions</string>
     <string name="card_upcoming_planned_payments">Upcoming planned payments</string>
-    <string name="card_balance_trend">Balance trend</string>
+    <string name="card_balance_trend">Net worth trend</string>
     <string name="card_balance_by_account">Balance by account</string>
     <string name="card_balance_by_currency">Balance by currency</string>
     <string name="card_planned_by_category">Planned by category</string>
@@ -947,7 +947,7 @@
     <string name="sta_share">Share as image</string>
     <string name="sta_period">Period</string>
     <string name="sta_no_data">Nothing to show for this period</string>
-    <string name="sta_explain_balance_trend">Your overall balance at the end of each part of the period. If the line goes up, you have more money than before</string>
+    <string name="sta_explain_balance_trend">Your net worth at the end of each part of the period: what you own minus what you owe. Loans and transfers between your accounts do not move it</string>
     <string name="sta_explain_balance_by_account">How much each account adds to your balance today. Debts subtract</string>
     <string name="sta_explain_balance_by_currency">Your money in each currency, and its value in your local currency</string>
     <string name="sta_explain_planned_by_category">What your planned payments will cost in the period, by category</string>
@@ -1253,4 +1253,8 @@
     <string name="form_discard_body">The information entered in this form will not be saved</string>
     <string name="form_discard_confirm">Discard</string>
     <string name="form_discard_keep">Continue editing</string>
+    <string name="sta_untagged">Untagged</string>
+    <string name="sta_savings_rate">Savings rate</string>
+    <string name="sta_top_day">Highest spending day: %1$s</string>
+    <string name="sta_vs_previous">Net change from the previous period</string>
 </resources>
