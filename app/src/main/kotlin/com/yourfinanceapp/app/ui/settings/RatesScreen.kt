@@ -105,7 +105,7 @@ fun RatesScreen(rows: List<RateRow>, local: String?, onRefresh: () -> Unit, last
                             r.unitInLocalMinor == null -> Text(stringResource(R.string.rates_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                             else -> {
                                 Text("1 ${r.code} = ${display.format.format(r.unitInLocalMinor)} ${local.orEmpty()}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                r.rateDate?.let { Text(com.yourfinanceapp.app.ui.home.longDate(it.toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                r.rateDate?.let { Text(stringResource(R.string.rates_in_force_since, com.yourfinanceapp.app.ui.home.longDate(it.toString())), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                         }
                     }
