@@ -192,6 +192,20 @@ class ShoppingUseCases(
     }
 
     /** FR-SHP-002: removes an item. */
+    /**
+     * DEC-199: marks every item of the list bought, or none, so a list can be used again. Each item that changes
+     * is one check, like checking it by hand; it stops at the first refusal and says how many changed.
+     */
+    suspend fun checkAll(listId: String, bought: Boolean): RuleResult<Int> {
+        var changed = 0
+        for (item in db.shopping().items(listId).filter { it.bought != bought }) {
+            val result = check(item.id, bought)
+            if (result is RuleResult.Rejected) return result
+            changed++
+        }
+        return RuleResult.ok(changed)
+    }
+
     suspend fun removeItem(itemId: String): RuleResult<String> = onItem(itemId) { removeItemLocal(itemId) }
 
     private suspend fun removeItemLocal(itemId: String): RuleResult<String> = safely("shopping.removeItem") {

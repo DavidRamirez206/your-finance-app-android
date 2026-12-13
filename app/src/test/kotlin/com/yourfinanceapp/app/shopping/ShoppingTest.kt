@@ -57,6 +57,16 @@ class ShoppingTest : SharedThingsTest() {
     }
 
     @Test
+    fun `DEC-199 every item is marked bought, then none, to use the list again`() = runBlocking {
+        me()
+        val id = list("Party", ItemInput("Bread"), ItemInput("Milk", bought = true), ItemInput("Rice"))
+        assertEquals(2, (shopping.checkAll(id, true) as com.yourfinanceapp.rules.RuleResult.Ok).value)
+        assertEquals(listOf(true, true, true), shopping.observeItems(id).first().map { it.bought })
+        assertEquals(3, (shopping.checkAll(id, false) as com.yourfinanceapp.rules.RuleResult.Ok).value)
+        assertEquals(listOf(false, false, false), shopping.observeItems(id).first().map { it.bought })
+    }
+
+    @Test
     fun `AC-SHP-001-04 declining the confirmation creates nothing`() = runBlocking {
         me()
         ok(shopping.checkCreate("Party", null, "COP", listOf(ItemInput("Bread"))))

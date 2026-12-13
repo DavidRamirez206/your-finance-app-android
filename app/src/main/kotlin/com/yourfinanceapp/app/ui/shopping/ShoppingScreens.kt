@@ -121,6 +121,10 @@ class ShoppingViewModel @Inject constructor(private val db: AppDatabase, private
         val r = shopping.check(itemId, bought); if (r is RuleResult.Rejected) report(0, r, show)
     }
 
+    fun checkAll(listId: String, bought: Boolean, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        report(if (bought) R.string.shp_all_checked else R.string.shp_all_unchecked, shopping.checkAll(listId, bought), show)
+    }
+
     fun updateItem(itemId: String, name: String, priceMinor: Long, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
         report(R.string.shp_item_saved, shopping.updateItem(itemId, name.trim(), priceMinor), show)
     }
@@ -170,7 +174,7 @@ private fun Int.dpx() = androidx.compose.ui.unit.Dp(this.toFloat())
 fun ShoppingListScreen(
     list: ShoppingListEntity, items: List<ShoppingItemEntity>, totals: ListTotals, role: ListRole,
     onAdd: (String, Long) -> Unit, onCheck: (ShoppingItemEntity, Boolean) -> Unit, onEditItem: (ShoppingItemEntity) -> Unit,
-    onEditList: () -> Unit, onDeleteList: () -> Unit,
+    onEditList: () -> Unit, onDeleteList: () -> Unit, onCheckAll: (Boolean) -> Unit = {},
 ) {
     val display = LocalDisplay.current
     var name by rememberSaveable { mutableStateOf("") }
@@ -203,6 +207,13 @@ fun ShoppingListScreen(
                 PrimaryButton(stringResource(R.string.shp_add_item), {
                     if (name.isNotBlank()) { onAdd(name, parseMinor(display.format, price) ?: 0); name = ""; price = "" }
                 }, Modifier.fillMaxWidth().testTag("shopping-add"), icon = "act_add", enabled = name.isNotBlank())
+            }
+        }
+        if (items.isNotEmpty() && role != ListRole.NONE) item {
+            // DEC-199: the whole list bought, or none again to use it another time.
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SecondaryButton(stringResource(R.string.shp_check_all), { onCheckAll(true) }, Modifier.weight(1f).testTag("shopping-check-all"), enabled = items.any { !it.bought })
+                SecondaryButton(stringResource(R.string.shp_uncheck_all), { onCheckAll(false) }, Modifier.weight(1f).testTag("shopping-uncheck-all"), enabled = items.any { it.bought })
             }
         }
         if (items.isEmpty()) item { Text(stringResource(R.string.shp_no_items), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -299,7 +310,8 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
         onAdd = { n, p -> model.addItem(l.id, n, p, notice::show) },
         onCheck = { item, on -> model.check(item.id, on, notice::show) },
         onEditItem = { editingItem = it },
-        onEditList = { editingList = true }, onDeleteList = { deleting = true })
+        onEditList = { editingList = true }, onDeleteList = { deleting = true },
+        onCheckAll = { model.checkAll(l.id, it, notice::show) })
     if (editingList) ShoppingListSheet(l, currencies.ifEmpty { listOf(l.currency) }, l.currency, onSave = { n, d, c ->
         model.checkSave(l.id, n, d, c) { refused -> if (refused != null) notice.show(refused, true) else { editingList = false; savingList = Triple(n, d, c) } }
     }, onDismiss = { editingList = false })

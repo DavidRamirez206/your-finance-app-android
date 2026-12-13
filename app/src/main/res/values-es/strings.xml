@@ -1375,4 +1375,8 @@
         <item quantity="one">%1$d mes</item>
         <item quantity="other">%1$d meses</item>
     </plurals>
+    <string name="shp_check_all">Marcar todo</string>
+    <string name="shp_uncheck_all">Desmarcar todo</string>
+    <string name="shp_all_checked">Todo marcado como comprado</string>
+    <string name="shp_all_unchecked">Todo desmarcado</string>
 </resources>
