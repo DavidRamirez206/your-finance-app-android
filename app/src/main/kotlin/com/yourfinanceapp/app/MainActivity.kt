@@ -70,6 +70,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var lock: DeviceLock
     @Inject lateinit var identity: FirebaseIdentity
     @Inject lateinit var streakReporter: com.yourfinanceapp.app.streaks.domain.StreakReporter
+    @Inject lateinit var goals: com.yourfinanceapp.app.goals.domain.GoalUseCases
 
     private val entry: EntryViewModel by viewModels()
 
@@ -91,6 +92,8 @@ class MainActivity : FragmentActivity() {
                 com.yourfinanceapp.app.core.guarded("upload on change", Unit) { UploadWorker.schedule(this@MainActivity) }
             }
         }
+        // A debt closed or a goal reached sounds as a celebration (ADR-0034).
+        lifecycleScope.launch { com.yourfinanceapp.app.ui.feedback.Milestones(db, goals).watch().collect { feedback.play(it) } }
     }
 
     override fun onStart() {

@@ -25,8 +25,9 @@ import com.yourfinanceapp.app.ui.theme.pressBounce
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: String? = null, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
     val view = LocalView.current
+    val sound = com.yourfinanceapp.app.ui.feedback.LocalSound.current
     Button(
-        onClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); onClick() },
+        onClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK); sound(com.yourfinanceapp.app.ui.feedback.SoundEvent.TAP); onClick() },
         modifier = modifier.heightIn(min = 52.dp).pressBounce(interaction), enabled = enabled, interactionSource = interaction,
         shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     ) { ButtonContent(text, icon, MaterialTheme.colorScheme.onPrimary) }
@@ -36,8 +37,9 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: String? = null, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
+    val sound = com.yourfinanceapp.app.ui.feedback.LocalSound.current
     OutlinedButton(
-        onClick = onClick, modifier = modifier.heightIn(min = 52.dp).pressBounce(interaction), enabled = enabled, interactionSource = interaction,
+        onClick = { sound(com.yourfinanceapp.app.ui.feedback.SoundEvent.TAP); onClick() }, modifier = modifier.heightIn(min = 52.dp).pressBounce(interaction), enabled = enabled, interactionSource = interaction,
         shape = MaterialTheme.shapes.large, border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     ) { ButtonContent(text, icon, MaterialTheme.colorScheme.primary) }

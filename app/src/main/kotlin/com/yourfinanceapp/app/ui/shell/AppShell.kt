@@ -116,7 +116,9 @@ fun AppShell(
     var celebrating by remember { androidx.compose.runtime.mutableStateOf<com.yourfinanceapp.app.streaks.domain.StreakRise?>(null) }
     androidx.compose.runtime.LaunchedEffect(streakRises) { streakRises.collect { celebrating = it } }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.feedback.LocalSound provides onSound) {
     ShellContent(state, actions, backStack, screen, onError, onSound, screenHost)
+    }
     celebrating?.let { rise ->
         val cheer = rememberCoroutineScope()
         com.yourfinanceapp.app.ui.components.StreakCelebration(rise, onCheer = {

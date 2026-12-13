@@ -7,6 +7,9 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import com.yourfinanceapp.app.core.guarded
 
+/** Plays a sound from any screen; silent outside the app's shell (previews, tests). */
+val LocalSound = androidx.compose.runtime.staticCompositionLocalOf<(SoundEvent) -> Unit> { {} }
+
 /** The moments that sound (ADR-0034). */
 enum class SoundEvent(val file: String) {
     SAVE("sound_save"), DELETE("sound_delete"), ERROR("sound_error"), NOTICE("sound_notice"),
