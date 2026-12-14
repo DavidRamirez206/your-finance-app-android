@@ -106,9 +106,18 @@ class ChallengesViewModel @Inject constructor(private val db: AppDatabase, priva
     fun join(invitation: InvitationEntity, goalId: String, done: (Int, Boolean) -> Unit) = act(R.string.chl_joined, done) { challenges.join(invitation, goalId) }
     fun decline(invitation: InvitationEntity, done: (Int, Boolean) -> Unit) = act(R.string.chl_declined, done) { challenges.decline(invitation) }
 
-    private fun act(ok: Int, done: (Int, Boolean) -> Unit, call: suspend () -> SocialAnswer<*>) = viewModelScope.launch {
-        val answer = call()
-        done(challengeMessage(ok, answer), answer !is SocialAnswer.Done)
+    /** An action is on its way: a second touch sends nothing. */
+    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    private fun act(ok: Int, done: (Int, Boolean) -> Unit, call: suspend () -> SocialAnswer<*>) {
+        if (busy.value) return
+        busy.value = true
+        viewModelScope.launch {
+            try {
+                val answer = call()
+                done(challengeMessage(ok, answer), answer !is SocialAnswer.Done)
+            } finally { busy.value = false }
+        }
     }
 }
 
@@ -242,6 +251,8 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
     var form by remember { mutableStateOf<Triple<List<GoalChoice>, List<FriendEntity>, LocalDate>?>(null) }
     var creating by remember { mutableStateOf(false) }
     var accepting by remember { mutableStateOf<InvitationEntity?>(null) }
+    var needGoal by remember { mutableStateOf(false) }
+    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     var confirm by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
     var renaming by remember { mutableStateOf<ChallengeView?>(null) }
     LaunchedEffect(creating, accepting) { if (creating || accepting != null) model.load { g, f, t -> form = Triple(g, f, t) } }
@@ -254,6 +265,9 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
         onLeave = { v -> confirm = R.string.chl_confirm_leave to { model.leave(v.challenge.id, show) } },
     ))
     val loaded = form
+    // BR-GOL-007: taking part takes an own goal not reached and in no open challenge; without one, it is offered.
+    if (needGoal) NeedGoalDialog(onCreate = { needGoal = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditGoal()) }, onDismiss = { needGoal = false })
+    if (creating && loaded != null && loaded.first.isEmpty()) { creating = false; needGoal = true }
     if (creating && loaded != null) {
         NewChallengeSheet(loaded.first, loaded.second, loaded.third, onCreate = { name, ends, goal, friends ->
             confirm = R.string.chl_confirm_create to { model.create(name, ends, goal, friends) { text, error -> show(text, error); if (!error) creating = false } }
@@ -261,7 +275,7 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
     }
     accepting?.let { inv ->
         if (loaded != null) {
-            if (loaded.first.isEmpty()) { notice.show(R.string.chl_no_goal, true); accepting = null }
+            if (loaded.first.isEmpty()) { needGoal = true; accepting = null }
             else GoalPicker(loaded.first, null, onPick = { goal -> accepting = null; confirm = R.string.chl_confirm_join to { model.join(inv, goal, show) } }, onDismiss = { accepting = null })
         }
     }
@@ -304,3 +318,9 @@ fun ChallengesEntry(open: Int, invited: Int, onOpen: () -> Unit) {
         }
     }
 }
+
+/** BR-GOL-007: without a goal of the user's own not reached, joining or creating offers to create one. */
+@Composable
+fun NeedGoalDialog(onCreate: () -> Unit, onDismiss: () -> Unit) =
+    ConfirmDialog(stringResource(R.string.chl_need_goal_title), stringResource(R.string.chl_need_goal_body), stringResource(R.string.gol_new_title), stringResource(R.string.action_cancel),
+        onConfirm = onCreate, onDismiss = onDismiss)

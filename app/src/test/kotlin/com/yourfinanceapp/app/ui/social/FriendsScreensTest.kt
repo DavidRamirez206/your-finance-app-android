@@ -3,6 +3,7 @@ package com.yourfinanceapp.app.ui.social
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -166,5 +167,37 @@ class FriendsScreensTest {
         compose.onNodeWithTag("report-text").performTextInput("Rude")
         tap("report-send")
         assertEquals("harassment" to "Rude", sent)
+    }
+
+    @Test
+    fun `AC-SOC-004-01 while an answer is on its way every button waits, so a second touch sends nothing`() {
+        val inv = InvitationEntity("i-1", "list", "l-1", "Party", true, "u-ana", "me", "u-ana", "ana", "Ana", "Pérez", "avatar_fox", null, "pending", 0)
+        val lists = FriendsLists(
+            friends = emptyList(), received = listOf(request("r-1", true, "u-luis", "Luis")), sent = listOf(request("r-2", false, "u-pedro", "Pedro")),
+            invitations = listOf(inv), busy = true,
+        )
+        content { FriendsScreen(SearchState(), lists, actions) }
+        compose.onNodeWithTag("friends-busy", useUnmergedTree = true).assertExists()
+        listOf("request-accept-r-1", "request-decline-r-1", "invitation-accept-i-1", "invitation-decline-i-1").forEach {
+            compose.onNodeWithTag(it, useUnmergedTree = true).assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun `AC-SOC-002-01 a friend's profile says since when, what they share and that money stays private`() {
+        val since = java.time.LocalDate.of(2026, 3, 5).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        content("es") { UserProfileScreen(profile("friend"), null, profileActions(), together = Together(since, challenges = 2, things = 3)) }
+        compose.onNodeWithTag("profile-relation", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Amigos desde", substring = true).assertExists()
+        compose.onNodeWithText("Retos de ahorro juntos: 2").assertExists()
+        compose.onNodeWithText("Cosas compartidas: 3").assertExists()
+        compose.onNodeWithText("Los saldos y movimientos de otras personas nunca se muestran").assertExists()
+    }
+
+    @Test
+    fun `AC-SOC-003-01 while an action is on its way the profile buttons wait`() {
+        content { UserProfileScreen(profile("none"), null, profileActions(), busy = true) }
+        compose.onNodeWithTag("profile-busy", useUnmergedTree = true).assertExists()
+        listOf("profile-add", "profile-block", "profile-report").forEach { compose.onNodeWithTag(it, useUnmergedTree = true).assertIsNotEnabled() }
     }
 }

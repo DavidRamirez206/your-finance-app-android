@@ -1460,7 +1460,7 @@
     <string name="share_accepted">Parte aceptada</string>
     <string name="share_declined">Parte rechazada</string>
     <string name="share_accept_title">Aceptar parte</string>
-    <string name="share_accept_hint">Crea una deuda con el amigo que pagó, con vencimiento en la fecha elegida</string>
+    <string name="share_accept_hint">Crea una deuda con el amigo que pagó, con vencimiento en la fecha elegida. La cuenta es desde la que pagarás; ahora no se mueve dinero</string>
     <string name="share_due">Vencimiento</string>
     <string name="msg_grp_split_too_many">Hasta 9 amigos</string>
     <string name="trx_split">Dividir con amigos</string>
@@ -1565,4 +1565,18 @@
     <string name="not_clear_confirm">¿Vaciar el historial de notificaciones?</string>
     <string name="not_clear_body">Se quitan todas las notificaciones recibidas hasta ahora en todos tus dispositivos</string>
     <string name="not_cleared">Historial vaciado</string>
+    <string name="chl_need_goal_title">Necesitas una meta</string>
+    <string name="chl_need_goal_body">Únete con una meta tuya que aún no hayas alcanzado. Créala y vuelve al reto</string>
+    <string name="soc_together">Lo que comparten</string>
+    <string name="soc_together_challenges">Retos de ahorro juntos: %1$d</string>
+    <string name="soc_together_things">Cosas compartidas: %1$d</string>
+    <string name="soc_profile_private">Los saldos y movimientos de otras personas nunca se muestran</string>
+    <string name="soc_friends_since">Amigos desde el %1$s</string>
+    <string name="soc_relation_friend">Amigos</string>
+    <string name="soc_relation_sent">Solicitud enviada</string>
+    <string name="soc_relation_received">Te envió una solicitud de amistad</string>
+    <string name="soc_relation_self">Eres tú</string>
+    <string name="split_search_friends">Buscar amigos</string>
+    <string name="share_need_account_title">Necesitas una cuenta</string>
+    <string name="share_need_account_body">La deuda queda en la cuenta con la que la pagarás. Créala y vuelve a aceptar</string>
 </resources>

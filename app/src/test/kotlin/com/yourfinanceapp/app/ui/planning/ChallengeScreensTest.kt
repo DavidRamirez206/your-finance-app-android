@@ -131,4 +131,15 @@ class ChallengeScreensTest {
         tap("challenges-entry")
         assertEquals(listOf("open"), calls)
     }
+
+    @Test
+    fun `BR-GOL-007 without a free goal, joining explains why and offers to create one`() {
+        val calls = mutableListOf<String>()
+        content("es") { NeedGoalDialog(onCreate = { calls += "create" }, onDismiss = { calls += "dismiss" }) }
+        compose.onNodeWithText("Necesitas una meta").assertExists()
+        compose.onNodeWithText("Únete con una meta tuya que aún no hayas alcanzado. Créala y vuelve al reto").assertExists()
+        compose.onNodeWithText("Nueva meta").assertExists()
+        tap("confirm-yes")
+        assertEquals(listOf("create"), calls)
+    }
 }

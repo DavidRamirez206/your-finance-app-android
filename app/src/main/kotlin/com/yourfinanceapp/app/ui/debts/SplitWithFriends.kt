@@ -1,5 +1,14 @@
 package com.yourfinanceapp.app.ui.debts
 
+import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.AppIcon
+import androidx.compose.ui.unit.dp
+
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -62,7 +71,7 @@ fun SplitDraft.shares(me: String, format: NumberFormat): List<ShareInput>? {
 
 /** DEC-209: splits one of the user's expenses with friends, without a group. */
 @HiltViewModel
-class SplitWithFriendsViewModel @Inject constructor(private val db: AppDatabase, private val groups: GroupUseCases) : ViewModel() {
+class SplitWithFriendsViewModel @Inject constructor(private val db: AppDatabase, private val groups: GroupUseCases, val api: com.yourfinanceapp.app.core.net.ApiClient) : ViewModel() {
     fun load(done: (String, List<FriendEntity>) -> Unit) = viewModelScope.launch { done(db.profile().myId(), db.social().friends()) }
 
     fun check(transactionId: String, shares: List<ShareInput>, mode: SplitMode, done: (Int?) -> Unit) = viewModelScope.launch {
@@ -70,9 +79,18 @@ class SplitWithFriendsViewModel @Inject constructor(private val db: AppDatabase,
         done(if (answer is SocialAnswer.Done) null else shareMessage(R.string.split_sent, answer))
     }
 
-    fun send(transactionId: String, shares: List<ShareInput>, mode: SplitMode, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val answer = groups.proposeSplit(null, transactionId, mode, shares)
-        done(shareMessage(R.string.split_sent, answer), answer !is SocialAnswer.Done)
+    /** Sending is on its way: a second touch sends nothing. */
+    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    fun send(transactionId: String, shares: List<ShareInput>, mode: SplitMode, done: (Int, Boolean) -> Unit) {
+        if (busy.value) return
+        busy.value = true
+        viewModelScope.launch {
+            try {
+                val answer = groups.proposeSplit(null, transactionId, mode, shares)
+                done(shareMessage(R.string.split_sent, answer), answer !is SocialAnswer.Done)
+            } finally { busy.value = false }
+        }
     }
 }
 
@@ -90,7 +108,7 @@ fun SplitWithFriends(transactionId: String, amountMinor: Long, currency: String,
         val shares = draft.shares(me.orEmpty(), format)
         if (shares == null) notice.show(R.string.split_missing_value, true)
         else model.check(transactionId, shares, draft.mode) { refused -> if (refused != null) notice.show(refused, true) else confirming = draft.mode to shares }
-    }, onDismiss = onDone)
+    }, onDismiss = onDone, api = model.api)
     confirming?.let { (mode, shares) ->
         ConfirmDialog(stringResource(R.string.split_confirm), stringResource(R.string.split_confirm_body), stringResource(R.string.split_action), stringResource(R.string.action_cancel),
             onConfirm = { confirming = null; model.send(transactionId, shares, mode) { text, error -> notice.show(text, error); if (!error) onDone() } },
@@ -99,7 +117,7 @@ fun SplitWithFriends(transactionId: String, amountMinor: Long, currency: String,
 }
 
 @Composable
-fun SplitWithFriendsSheet(friends: List<FriendEntity>, amountMinor: Long, currency: String, onSplit: (SplitDraft) -> Unit, onDismiss: () -> Unit) {
+fun SplitWithFriendsSheet(friends: List<FriendEntity>, amountMinor: Long, currency: String, onSplit: (SplitDraft) -> Unit, onDismiss: () -> Unit, api: com.yourfinanceapp.app.core.net.ApiClient? = null) {
     val keep = keepLanguage()
     val display = LocalDisplay.current
     val chosen = remember { mutableStateOf(listOf<String>()) }
@@ -117,16 +135,36 @@ fun SplitWithFriendsSheet(friends: List<FriendEntity>, amountMinor: Long, curren
                 }
                 Text(stringResource(R.string.split_hint), style = MaterialTheme.typography.bodySmall,
                     color = if (chosen.value.size >= Groups.MAX_FRIENDS_IN_SPLIT) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    friends.forEach { f ->
+                // The friends, searched like any list (BR-XCT-003); the chosen ones first, each with a check.
+                var query by remember { mutableStateOf("") }
+                if (friends.size > 5) AppTextField(query, { query = it }, stringResource(R.string.split_search_friends), Modifier.fillMaxWidth().testTag("split-search"),
+                    icon = "act_search", hint = stringResource(R.string.soc_search_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.query())
+                val shown = friends.filter { com.yourfinanceapp.rules.text.Search.matches(query, listOf(it.firstName, it.lastName, it.username)) }
+                    .sortedByDescending { it.userId in chosen.value }
+                if (shown.isEmpty()) Text(stringResource(R.string.soc_search_none), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("split-search-none"))
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    shown.forEach { f ->
                         val on = f.userId in chosen.value
-                        AppChip("${f.firstName} ${f.lastName}".trim().ifEmpty { f.username }, on, {
+                        val toggle = {
                             chosen.value = when {
                                 on -> chosen.value - f.userId
                                 chosen.value.size < Groups.MAX_FRIENDS_IN_SPLIT -> chosen.value + f.userId
                                 else -> chosen.value
                             }
-                        }, Modifier.testTag("split-friend-${f.userId}"))
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                                .background(if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                .clickable(onClick = toggle).padding(horizontal = Spacing.m, vertical = Spacing.s).testTag("split-friend-${f.userId}"),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                        ) {
+                            com.yourfinanceapp.app.ui.social.PersonPhoto(api, com.yourfinanceapp.app.ui.social.Person(f.userId, f.username, f.firstName, f.lastName, f.profileIcon, f.photoVersion))
+                            Column(Modifier.weight(1f)) {
+                                Text("${f.firstName} ${f.lastName}".trim().ifEmpty { f.username }, style = MaterialTheme.typography.titleMedium)
+                                Text("@${f.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (on) AppIcon("act_check", null, size = 22.dp, tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
                 Text(stringResource(R.string.split_mode), style = MaterialTheme.typography.labelLarge)

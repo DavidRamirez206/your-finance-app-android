@@ -6,6 +6,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performSemanticsAction
 import com.yourfinanceapp.app.core.db.FriendEntity
 import com.yourfinanceapp.app.core.db.PendingShareRow
@@ -123,5 +126,43 @@ class SplitScreensTest {
     fun `UI-SOC-001 no pending shares shows nothing`() {
         content { PendingSharesCard(emptyList(), {}, {}) }
         compose.onNodeWithTag("pending-shares").assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-GRP-006-08 the friends are searched by name or username and show who is chosen`() {
+        val drafts = mutableListOf<SplitDraft>()
+        val friends = listOf(friend("u-ana", "Ana"), friend("u-luis", "Luis"), friend("u-maria", "María"), friend("u-jose", "José"), friend("u-eva", "Eva"), friend("u-teo", "Teo"))
+        content { SplitWithFriendsSheet(friends, 100_000_00, "COP", onSplit = { drafts += it }, onDismiss = {}) }
+        compose.onNodeWithTag("split-search").performTextInput("mari")
+        compose.waitForIdle()
+        compose.onNodeWithTag("split-friend-u-maria", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("split-friend-u-ana", useUnmergedTree = true).assertDoesNotExist()
+        tap("split-friend-u-maria")
+        compose.onNodeWithTag("split-search").performTextClearance()
+        compose.onNodeWithTag("split-search").performTextInput("zzz")
+        compose.waitForIdle()
+        compose.onNodeWithTag("split-search-none", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("split-search").performTextClearance()
+        compose.waitForIdle()
+        tap("split-save")
+        assertEquals(listOf("u-maria"), drafts.single().friends)
+    }
+
+    @Test
+    fun `DEC-209 without accounts, accepting a share explains why and offers to create one`() {
+        val calls = mutableListOf<String>()
+        content("es") { NeedAccountDialog(onCreate = { calls += "create" }, onDismiss = { calls += "dismiss" }) }
+        compose.onNodeWithText("Necesitas una cuenta").assertExists()
+        compose.onNodeWithText("La deuda queda en la cuenta con la que la pagarás. Créala y vuelve a aceptar").assertExists()
+        tap("confirm-yes")
+        assertEquals(listOf("create"), calls)
+    }
+
+    @Test
+    fun `AC-GRP-006-10 while an answer is on its way the share buttons wait`() {
+        val calls = mutableListOf<String>()
+        content { PendingSharesCard(listOf(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis G")), onAccept = { calls += "accept" }, onDecline = { calls += "decline" }, enabled = false) }
+        compose.onNodeWithTag("share-accept-sh-1", useUnmergedTree = true).assertIsNotEnabled()
+        compose.onNodeWithTag("share-decline-sh-1", useUnmergedTree = true).assertIsNotEnabled()
     }
 }

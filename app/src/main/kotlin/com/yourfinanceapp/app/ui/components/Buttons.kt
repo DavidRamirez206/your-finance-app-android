@@ -45,9 +45,9 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 
 /** A quiet action, such as "Cancel". */
 @Composable
-fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
-    TextButton(onClick = onClick, modifier = modifier.pressBounce(interaction), interactionSource = interaction, shape = MaterialTheme.shapes.large) {
+    TextButton(onClick = onClick, modifier = modifier.pressBounce(interaction), enabled = enabled, interactionSource = interaction, shape = MaterialTheme.shapes.large) {
         Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }

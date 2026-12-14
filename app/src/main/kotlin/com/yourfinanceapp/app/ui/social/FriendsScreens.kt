@@ -1,6 +1,11 @@
 package com.yourfinanceapp.app.ui.social
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -158,16 +163,23 @@ class FriendsViewModel @Inject constructor(private val social: SocialUseCases, p
     fun cancel(id: String, done: (Int, Boolean) -> Unit) = act(SocialAction.CANCEL, done) { social.cancel(id) }
     fun unblock(userId: String, done: (Int, Boolean) -> Unit) = act(SocialAction.UNBLOCK, done) { social.unblock(userId) }
 
-    fun acceptInvitation(id: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val answer = sharing.accept(id); done(answerText(R.string.inv_accepted, answer), answer !is SocialAnswer.Done)
-    }
-    fun declineInvitation(id: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val answer = sharing.decline(id); done(answerText(R.string.inv_declined, answer), answer !is SocialAnswer.Done)
-    }
+    fun acceptInvitation(id: String, done: (Int, Boolean) -> Unit) = run(id, { a -> answerText(R.string.inv_accepted, a) }, done) { sharing.accept(id) }
+    fun declineInvitation(id: String, done: (Int, Boolean) -> Unit) = run(id, { a -> answerText(R.string.inv_declined, a) }, done) { sharing.decline(id) }
 
-    private fun act(action: SocialAction, done: (Int, Boolean) -> Unit, call: suspend () -> SocialAnswer<*>) = viewModelScope.launch {
-        val answer = call()
-        done(SocialMessages.of(action, answer), answer !is SocialAnswer.Done)
+    /** The id of the request, invitation or person whose action is on its way; another one waits for it. */
+    val busy = MutableStateFlow<String?>(null)
+
+    private fun act(action: SocialAction, done: (Int, Boolean) -> Unit, call: suspend () -> SocialAnswer<*>) = run(action.name, { a -> SocialMessages.of(action, a) }, done, call)
+
+    private fun run(key: String, text: (SocialAnswer<*>) -> Int, done: (Int, Boolean) -> Unit, call: suspend () -> SocialAnswer<*>) {
+        if (busy.value != null) return
+        busy.value = key
+        viewModelScope.launch {
+            try {
+                val answer = call()
+                done(text(answer), answer !is SocialAnswer.Done)
+            } finally { busy.value = null }
+        }
     }
 }
 
@@ -210,6 +222,8 @@ data class FriendsLists(
     val sent: List<FriendRequestEntity> = emptyList(),
     val invitations: List<InvitationEntity> = emptyList(),
     val blocked: List<BlockedUserEntity> = emptyList(),
+    /** An action is on its way: every action waits, so a second touch sends nothing (no double request). */
+    val busy: Boolean = false,
 )
 
 /**
@@ -219,6 +233,7 @@ data class FriendsLists(
 @Composable
 fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActions, api: ApiClient? = null) {
     LazyColumn(Modifier.fillMaxSize().imePadding().testTag("friends"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = Spacing.xl)) {
+        if (lists.busy) item(key = "busy") { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = Spacing.s).testTag("friends-busy")) }
         item(key = "search") {
             AppTextField(search.query, actions.onType, stringResource(R.string.soc_search), Modifier.fillMaxWidth().testTag("friends-search"),
                 icon = "act_search", hint = stringResource(R.string.soc_search_hint), text = TextSpec.query())
@@ -239,8 +254,8 @@ fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActi
                 AppCard(Modifier.fillMaxWidth().padding(bottom = Spacing.s).testTag("invitation-${inv.id}")) {
                     Text(stringResource(R.string.inv_from, inv.person().name, kindName(inv.kind), inv.thingName.orEmpty()), style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        SecondaryButton(stringResource(R.string.share_decline), { actions.onDeclineInvitation(inv) }, Modifier.weight(1f).testTag("invitation-decline-${inv.id}"))
-                        PrimaryButton(stringResource(R.string.share_accept), { actions.onAcceptInvitation(inv) }, Modifier.weight(1f).testTag("invitation-accept-${inv.id}"))
+                        SecondaryButton(stringResource(R.string.share_decline), { actions.onDeclineInvitation(inv) }, Modifier.weight(1f).testTag("invitation-decline-${inv.id}"), enabled = !lists.busy)
+                        PrimaryButton(stringResource(R.string.share_accept), { actions.onAcceptInvitation(inv) }, Modifier.weight(1f).testTag("invitation-accept-${inv.id}"), enabled = !lists.busy)
                     }
                 }
             }
@@ -251,8 +266,8 @@ fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActi
                 AppCard(Modifier.fillMaxWidth().padding(bottom = Spacing.s).testTag("received-${r.id}")) {
                     PersonRow(api, r.person(), onClick = { actions.onOpen(r.person()) })
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        SecondaryButton(stringResource(R.string.share_decline), { actions.onDecline(r) }, Modifier.weight(1f).testTag("request-decline-${r.id}"))
-                        PrimaryButton(stringResource(R.string.share_accept), { actions.onAccept(r) }, Modifier.weight(1f).testTag("request-accept-${r.id}"))
+                        SecondaryButton(stringResource(R.string.share_decline), { actions.onDecline(r) }, Modifier.weight(1f).testTag("request-decline-${r.id}"), enabled = !lists.busy)
+                        PrimaryButton(stringResource(R.string.share_accept), { actions.onAccept(r) }, Modifier.weight(1f).testTag("request-accept-${r.id}"), enabled = !lists.busy)
                     }
                 }
             }
@@ -267,7 +282,7 @@ fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActi
             item(key = "sent-title") { SectionTitle(stringResource(R.string.soc_sent)) }
             items(lists.sent, key = { "o-" + it.id }) { r ->
                 PersonRow(api, r.person(), Modifier.testTag("sent-${r.id}"), onClick = { actions.onOpen(r.person()) }) {
-                    QuietButton(stringResource(R.string.soc_cancel_request), { actions.onCancel(r) }, Modifier.testTag("request-cancel-${r.id}"))
+                    QuietButton(stringResource(R.string.soc_cancel_request), { actions.onCancel(r) }, Modifier.testTag("request-cancel-${r.id}"), enabled = !lists.busy)
                 }
             }
         }
@@ -275,7 +290,7 @@ fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActi
             item(key = "blocked-title") { SectionTitle(stringResource(R.string.soc_blocked)) }
             items(lists.blocked, key = { "b-" + it.blockId }) { b ->
                 PersonRow(api, b.person(), Modifier.testTag("blocked-${b.userId}")) {
-                    QuietButton(stringResource(R.string.soc_unblock), { actions.onUnblock(b) }, Modifier.testTag("unblock-${b.userId}"))
+                    QuietButton(stringResource(R.string.soc_unblock), { actions.onUnblock(b) }, Modifier.testTag("unblock-${b.userId}"), enabled = !lists.busy)
                 }
             }
         }
@@ -296,7 +311,7 @@ fun FriendsRoute(model: FriendsViewModel = viewModel()) {
     val search by model.search.collectAsState()
     val lists = FriendsLists(
         model.friends.collectAsState().value, model.received.collectAsState().value, model.sent.collectAsState().value,
-        model.invitations.collectAsState().value, model.blocked.collectAsState().value,
+        model.invitations.collectAsState().value, model.blocked.collectAsState().value, model.busy.collectAsState().value != null,
     )
     var confirm by remember { mutableStateOf<Pending?>(null) }
     val shown: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
@@ -324,37 +339,59 @@ private class Pending(val title: Int, val button: Int, val destructive: Boolean,
 
 // ---------------------------------------------------------------- public profile
 
+/** What the user and another person share, from the device's own data (FR-SOC-002). */
+data class Together(val since: Long? = null, val challenges: Int = 0, val things: Int = 0)
+
 @HiltViewModel
-class UserProfileViewModel @Inject constructor(private val social: SocialUseCases, val api: ApiClient) : ViewModel() {
+class UserProfileViewModel @Inject constructor(private val social: SocialUseCases, private val db: com.yourfinanceapp.app.core.db.AppDatabase, val api: ApiClient) : ViewModel() {
     val view = MutableStateFlow<ProfileView?>(null)
     val problem = MutableStateFlow<Int?>(null)
+    val together = MutableStateFlow(Together())
+    /** An action is on its way; the buttons wait for it, so a second touch sends nothing. */
+    val busy = MutableStateFlow(false)
 
     fun load(userId: String) = viewModelScope.launch {
         when (val answer = social.profile(userId)) {
             is SocialAnswer.Done -> { view.value = answer.value; problem.value = null }
             else -> problem.value = SocialMessages.problem(answer)
         }
-    }
-
-    fun act(action: SocialAction, userId: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val requestId = view.value?.requestId
-        val answer: SocialAnswer<*> = when (action) {
-            SocialAction.SEND_REQUEST -> social.sendRequest(userId)
-            SocialAction.ACCEPT -> social.accept(requestId ?: return@launch)
-            SocialAction.DECLINE -> social.decline(requestId ?: return@launch)
-            SocialAction.CANCEL -> social.cancel(requestId ?: return@launch)
-            SocialAction.UNFRIEND -> social.unfriend(userId)
-            SocialAction.BLOCK -> social.block(userId)
-            SocialAction.UNBLOCK -> social.unblock(userId)
-            else -> return@launch
+        together.value = com.yourfinanceapp.app.core.guardedSuspend("profile.together", Together()) {
+            val shared = db.sharing().sharedWith(userId)
+            Together(db.social().friend(userId)?.since, shared.filter { it.kind == "challenge" }.sumOf { it.count }, shared.filter { it.kind != "challenge" }.sumOf { it.count })
         }
-        done(SocialMessages.of(action, answer), answer !is SocialAnswer.Done)
-        if (answer is SocialAnswer.Done) load(userId)
     }
 
-    fun report(userId: String, reason: String?, text: String?, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val answer = social.report(userId, reason, text)
-        done(SocialMessages.of(SocialAction.REPORT, answer), answer !is SocialAnswer.Done)
+    fun act(action: SocialAction, userId: String, done: (Int, Boolean) -> Unit) {
+        if (busy.value) return
+        val requestId = view.value?.requestId
+        busy.value = true
+        viewModelScope.launch {
+            try {
+                val answer: SocialAnswer<*> = when (action) {
+                    SocialAction.SEND_REQUEST -> social.sendRequest(userId)
+                    SocialAction.ACCEPT -> social.accept(requestId ?: return@launch)
+                    SocialAction.DECLINE -> social.decline(requestId ?: return@launch)
+                    SocialAction.CANCEL -> social.cancel(requestId ?: return@launch)
+                    SocialAction.UNFRIEND -> social.unfriend(userId)
+                    SocialAction.BLOCK -> social.block(userId)
+                    SocialAction.UNBLOCK -> social.unblock(userId)
+                    else -> return@launch
+                }
+                done(SocialMessages.of(action, answer), answer !is SocialAnswer.Done)
+                if (answer is SocialAnswer.Done) load(userId).join()
+            } finally { busy.value = false }
+        }
+    }
+
+    fun report(userId: String, reason: String?, text: String?, done: (Int, Boolean) -> Unit) {
+        if (busy.value) return
+        busy.value = true
+        viewModelScope.launch {
+            try {
+                val answer = social.report(userId, reason, text)
+                done(SocialMessages.of(SocialAction.REPORT, answer), answer !is SocialAnswer.Done)
+            } finally { busy.value = false }
+        }
     }
 }
 
@@ -364,14 +401,18 @@ class ProfileActions(
     val onRetry: () -> Unit = {},
 )
 
-/** FR-SOC-002: photo, names, username and personal streak, with what the relation allows (FR-SOC-003 to FR-SOC-007). */
+/**
+ * FR-SOC-002: photo, names, username, how the user stands with the person, both personal streaks and what they
+ * share; then what the relation allows (FR-SOC-003 to FR-SOC-007). Nothing about the person's money.
+ */
 @Composable
-fun UserProfileScreen(view: ProfileView?, problem: Int?, actions: ProfileActions, api: ApiClient? = null) {
+fun UserProfileScreen(view: ProfileView?, problem: Int?, actions: ProfileActions, api: ApiClient? = null, together: Together = Together(), busy: Boolean = false) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.l).navigationBarsPadding().testTag("user-profile"),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.xl).navigationBarsPadding().testTag("user-profile"),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
         if (view == null) {
+            Spacer(Modifier.height(Spacing.xl))
             if (problem != null) {
                 Text(stringResource(problem), Modifier.testTag("profile-problem"), textAlign = TextAlign.Center)
                 SecondaryButton(stringResource(R.string.soc_retry), actions.onRetry, Modifier.testTag("profile-retry"))
@@ -379,32 +420,85 @@ fun UserProfileScreen(view: ProfileView?, problem: Int?, actions: ProfileActions
             return@Column
         }
         val p = view.profile.person()
-        PersonPhoto(api, p, 96.dp)
-        Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("@${p.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Stat(stringResource(R.string.soc_streak_current), view.currentStreak, Modifier.weight(1f).testTag("streak-current"))
-            Stat(stringResource(R.string.soc_streak_best), view.bestStreak, Modifier.weight(1f).testTag("streak-best"))
+        // The header: the photo inside a ring of the theme's color, over a soft band.
+        Box(Modifier.fillMaxWidth().padding(top = Spacing.s), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxWidth().height(72.dp).clip(MaterialTheme.shapes.extraLarge).background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer)),
+            ))
+            Box(Modifier.padding(top = 20.dp).size(120.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(4.dp)
+                .clip(CircleShape).background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+                PersonPhoto(api, p, 112.dp)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text("@${p.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            RelationChip(view.relation, together.since)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Stat(stringResource(R.string.soc_streak_current), view.currentStreak, Modifier.weight(1f).testTag("streak-current")) {
+                com.yourfinanceapp.app.ui.components.StreakFlame(view.currentStreak, size = 28.dp)
+            }
+            Stat(stringResource(R.string.soc_streak_best), view.bestStreak, Modifier.weight(1f).testTag("streak-best")) { AppIcon("nav_goals", null, size = 24.dp) }
+        }
+        if (view.relation == "friend" && (together.challenges > 0 || together.things > 0)) {
+            AppCard(Modifier.fillMaxWidth().testTag("profile-together")) {
+                Text(stringResource(R.string.soc_together), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (together.challenges > 0) TogetherRow("nav_goals", stringResource(R.string.soc_together_challenges, together.challenges))
+                if (together.things > 0) TogetherRow("nav_group_sharing", stringResource(R.string.soc_together_things, together.things))
+            }
         }
         if (view.relation == "self") return@Column
+        if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().testTag("profile-busy"))
         when (view.relation) {
-            "friend" -> SecondaryButton(stringResource(R.string.soc_unfriend), { actions.onAction(SocialAction.UNFRIEND) }, Modifier.fillMaxWidth().testTag("profile-unfriend"))
-            "request_sent" -> SecondaryButton(stringResource(R.string.soc_cancel_request), { actions.onAction(SocialAction.CANCEL) }, Modifier.fillMaxWidth().testTag("profile-cancel"))
+            "friend" -> SecondaryButton(stringResource(R.string.soc_unfriend), { actions.onAction(SocialAction.UNFRIEND) }, Modifier.fillMaxWidth().testTag("profile-unfriend"), enabled = !busy)
+            "request_sent" -> SecondaryButton(stringResource(R.string.soc_cancel_request), { actions.onAction(SocialAction.CANCEL) }, Modifier.fillMaxWidth().testTag("profile-cancel"), enabled = !busy)
             "request_received" -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                SecondaryButton(stringResource(R.string.share_decline), { actions.onAction(SocialAction.DECLINE) }, Modifier.weight(1f).testTag("profile-decline"))
-                PrimaryButton(stringResource(R.string.share_accept), { actions.onAction(SocialAction.ACCEPT) }, Modifier.weight(1f).testTag("profile-accept"))
+                SecondaryButton(stringResource(R.string.share_decline), { actions.onAction(SocialAction.DECLINE) }, Modifier.weight(1f).testTag("profile-decline"), enabled = !busy)
+                PrimaryButton(stringResource(R.string.share_accept), { actions.onAction(SocialAction.ACCEPT) }, Modifier.weight(1f).testTag("profile-accept"), icon = "act_check", enabled = !busy)
             }
-            else -> PrimaryButton(stringResource(R.string.soc_add_friend), { actions.onAction(SocialAction.SEND_REQUEST) }, Modifier.fillMaxWidth().testTag("profile-add"), icon = "act_add")
+            else -> PrimaryButton(stringResource(R.string.soc_add_friend), { actions.onAction(SocialAction.SEND_REQUEST) }, Modifier.fillMaxWidth().testTag("profile-add"), icon = "act_invite", enabled = !busy)
         }
-        QuietButton(stringResource(R.string.soc_block), { actions.onAction(SocialAction.BLOCK) }, Modifier.fillMaxWidth().testTag("profile-block"))
-        QuietButton(stringResource(R.string.soc_report), actions.onReport, Modifier.fillMaxWidth().testTag("profile-report"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            SecondaryButton(stringResource(R.string.soc_block), { actions.onAction(SocialAction.BLOCK) }, Modifier.weight(1f).testTag("profile-block"), icon = "act_lock", enabled = !busy)
+            SecondaryButton(stringResource(R.string.soc_report), actions.onReport, Modifier.weight(1f).testTag("profile-report"), icon = "act_info", enabled = !busy)
+        }
+        Text(stringResource(R.string.soc_profile_private), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun Stat(label: String, value: Int, modifier: Modifier) {
+private fun RelationChip(relation: String, since: Long?) {
+    val text = when (relation) {
+        "friend" -> since?.let { stringResource(R.string.soc_friends_since, com.yourfinanceapp.app.ui.home.longDate(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString())) }
+            ?: stringResource(R.string.soc_relation_friend)
+        "request_sent" -> stringResource(R.string.soc_relation_sent)
+        "request_received" -> stringResource(R.string.soc_relation_received)
+        "self" -> stringResource(R.string.soc_relation_self)
+        else -> return
+    }
+    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = Spacing.m, vertical = Spacing.xs).testTag("profile-relation"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        AppIcon("nav_group_sharing", null, size = 16.dp, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+}
+
+@Composable
+private fun TogetherRow(icon: String, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        AppIcon(icon, null, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: Int, modifier: Modifier, icon: @Composable () -> Unit) {
     AppCard(modifier) {
-        Text("$value", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            icon()
+            Text("$value", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -449,7 +543,9 @@ fun UserProfileRoute(userId: String, model: UserProfileViewModel = viewModel(key
     var confirming by remember { mutableStateOf<SocialAction?>(null) }
     var reporting by remember { mutableStateOf(false) }
     var offerBlock by remember { mutableStateOf(false) }
-    UserProfileScreen(view, problem, ProfileActions(onAction = { confirming = it }, onReport = { reporting = true }, onRetry = { model.load(userId) }), model.api)
+    val together by model.together.collectAsState()
+    val busy by model.busy.collectAsState()
+    UserProfileScreen(view, problem, ProfileActions(onAction = { confirming = it }, onReport = { reporting = true }, onRetry = { model.load(userId) }), model.api, together, busy)
     confirming?.let { action ->
         val (title, button, destructive) = when (action) {
             SocialAction.SEND_REQUEST -> Triple(R.string.soc_confirm_send, R.string.soc_add_friend, false)

@@ -1458,7 +1458,7 @@
     <string name="share_accepted">Share accepted</string>
     <string name="share_declined">Share declined</string>
     <string name="share_accept_title">Accept share</string>
-    <string name="share_accept_hint">Creates a debt with the friend who paid, due on the chosen date</string>
+    <string name="share_accept_hint">Creates a debt with the friend who paid, due on the chosen date. The account is the one you will pay from; no money moves now</string>
     <string name="share_due">Due date</string>
     <string name="msg_grp_split_too_many">Up to 9 friends</string>
     <string name="trx_split">Split with friends</string>
@@ -1563,4 +1563,18 @@
     <string name="not_clear_confirm">Clear the notification history?</string>
     <string name="not_clear_body">Every notification received until now is removed from all your devices</string>
     <string name="not_cleared">History cleared</string>
+    <string name="chl_need_goal_title">You need a goal</string>
+    <string name="chl_need_goal_body">Join with a goal of your own that is not reached yet. Create one and come back to the challenge</string>
+    <string name="soc_together">Together</string>
+    <string name="soc_together_challenges">Savings challenges together: %1$d</string>
+    <string name="soc_together_things">Shared items: %1$d</string>
+    <string name="soc_profile_private">Balances and transactions of other people are never shown</string>
+    <string name="soc_friends_since">Friends since %1$s</string>
+    <string name="soc_relation_friend">Friends</string>
+    <string name="soc_relation_sent">Request sent</string>
+    <string name="soc_relation_received">Sent you a friend request</string>
+    <string name="soc_relation_self">This is you</string>
+    <string name="split_search_friends">Search friends</string>
+    <string name="share_need_account_title">You need an account</string>
+    <string name="share_need_account_body">The debt stays on the account you will pay it from. Create one and come back to accept</string>
 </resources>

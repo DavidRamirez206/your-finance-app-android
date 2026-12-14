@@ -69,14 +69,22 @@ class SplitSharesViewModel @Inject constructor(private val db: AppDatabase, priv
     val pending: StateFlow<List<PendingShareRow>> = flow { emitAll(db.groups().observePendingShares(db.profile().myId())) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val accounts: StateFlow<List<AccountEntity>> = db.ledger().observeAccounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun accept(shareId: String, accountId: String, due: LocalDate, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val answer = groups.acceptShare(shareId, accountId, due)
-        done(shareMessage(R.string.share_accepted, answer), answer !is SocialAnswer.Done)
-    }
+    /** An answer is on its way: the buttons wait, so a second touch sends nothing. */
+    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
 
-    fun decline(shareId: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val answer = groups.declineShare(shareId)
-        done(shareMessage(R.string.share_declined, answer), answer !is SocialAnswer.Done)
+    fun accept(shareId: String, accountId: String, due: LocalDate, done: (Int, Boolean) -> Unit) = answer(R.string.share_accepted, done) { groups.acceptShare(shareId, accountId, due) }
+
+    fun decline(shareId: String, done: (Int, Boolean) -> Unit) = answer(R.string.share_declined, done) { groups.declineShare(shareId) }
+
+    private fun answer(ok: Int, done: (Int, Boolean) -> Unit, call: suspend () -> SocialAnswer<*>) {
+        if (busy.value) return
+        busy.value = true
+        viewModelScope.launch {
+            try {
+                val answer = call()
+                done(shareMessage(ok, answer), answer !is SocialAnswer.Done)
+            } finally { busy.value = false }
+        }
     }
 }
 
@@ -88,7 +96,12 @@ fun PendingShares(model: SplitSharesViewModel = viewModel()) {
     val notice = LocalNotice.current
     var accepting by remember { mutableStateOf<PendingShareRow?>(null) }
     var declining by remember { mutableStateOf<PendingShareRow?>(null) }
-    PendingSharesCard(pending, onAccept = { accepting = it }, onDecline = { declining = it })
+    var needAccount by remember { mutableStateOf(false) }
+    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
+    val busy by model.busy.collectAsState()
+    // DEC-209: the debt of a share is paid from one of the user's accounts; without one, creating it is offered.
+    PendingSharesCard(pending, onAccept = { if (accounts.isEmpty()) needAccount = true else accepting = it }, onDecline = { declining = it }, enabled = !busy)
+    if (needAccount) NeedAccountDialog(onCreate = { needAccount = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) }, onDismiss = { needAccount = false })
     accepting?.let { share ->
         AcceptShareSheet(share, accounts, onAccept = { account, due ->
             accepting = null
@@ -102,7 +115,7 @@ fun PendingShares(model: SplitSharesViewModel = viewModel()) {
 }
 
 @Composable
-fun PendingSharesCard(shares: List<PendingShareRow>, onAccept: (PendingShareRow) -> Unit, onDecline: (PendingShareRow) -> Unit) {
+fun PendingSharesCard(shares: List<PendingShareRow>, onAccept: (PendingShareRow) -> Unit, onDecline: (PendingShareRow) -> Unit, enabled: Boolean = true) {
     if (shares.isEmpty()) return
     val display = LocalDisplay.current
     AppCard(Modifier.fillMaxWidth().testTag("pending-shares")) {
@@ -112,8 +125,8 @@ fun PendingSharesCard(shares: List<PendingShareRow>, onAccept: (PendingShareRow)
                 val who = s.payerName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.a_friend)
                 Text(stringResource(R.string.share_from, who, display.shown(s.amountMinor, s.currency ?: display.localCurrency)), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                    SecondaryButton(stringResource(R.string.share_decline), { onDecline(s) }, Modifier.weight(1f).testTag("share-decline-${s.shareId}"))
-                    PrimaryButton(stringResource(R.string.share_accept), { onAccept(s) }, Modifier.weight(1f).testTag("share-accept-${s.shareId}"))
+                    SecondaryButton(stringResource(R.string.share_decline), { onDecline(s) }, Modifier.weight(1f).testTag("share-decline-${s.shareId}"), enabled = enabled)
+                    PrimaryButton(stringResource(R.string.share_accept), { onAccept(s) }, Modifier.weight(1f).testTag("share-accept-${s.shareId}"), enabled = enabled)
                 }
             }
         }
@@ -145,3 +158,9 @@ fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountEntity>, onAc
         "due" -> DueDateDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
     }
 }
+
+/** DEC-209: the debt of a share is paid from one of the user's accounts; without one, creating it is offered. */
+@Composable
+fun NeedAccountDialog(onCreate: () -> Unit, onDismiss: () -> Unit) =
+    ConfirmDialog(stringResource(R.string.share_need_account_title), stringResource(R.string.share_need_account_body), stringResource(R.string.acc_new_title),
+        stringResource(R.string.action_cancel), onConfirm = onCreate, onDismiss = onDismiss)
