@@ -58,10 +58,35 @@ class ChatSocketTest {
         }
     }
 
+    private val changes = LinkedBlockingQueue<Boolean>()
+
     private fun socket(token: String? = "token", pingMs: Long = 60_000) = ChatSocket(
         OkHttpClient(), ApiEndpoint(server.url("").toString().trimEnd('/')), { token }, scope,
-        { received += it }, { reconnections++ }, Random(1), pingMs,
+        { received += it }, { reconnections++ }, Random(1), pingMs, changed = { changes += true },
     )
+
+    @Test
+    fun `ADR-0039 open while the app is in the foreground, a change notice starts a download`() {
+        val side = ServerSide()
+        server.enqueue(MockResponse().withWebSocketUpgrade(side))
+        val socket = socket()
+        socket.start()
+        assertTrue(side.opened.poll(5, TimeUnit.SECONDS) == true)
+        side.socket!!.send("""{"type":"changes"}""")
+        assertEquals(true, changes.poll(5, TimeUnit.SECONDS))
+        // A chat shown and left keeps the same connection while the app is open.
+        socket.show("c-1")
+        assertEquals("""{"type":"show","conversationId":"c-1"}""", fromServer.poll(5, TimeUnit.SECONDS))
+        socket.hide()
+        assertEquals("""{"type":"hide"}""", fromServer.poll(5, TimeUnit.SECONDS))
+        side.socket!!.send("""{"type":"changes"}""")
+        assertEquals(true, changes.poll(5, TimeUnit.SECONDS))
+        // The background closes it, and it does not come back.
+        socket.stop()
+        assertEquals("""{"type":"hide"}""", fromServer.poll(5, TimeUnit.SECONDS))
+        Thread.sleep(1_500)
+        assertEquals(1, server.requestCount)
+    }
 
     @Test
     fun `AC-CHT-006-03 one connection shows each chat and brings its messages`() {

@@ -129,19 +129,12 @@ fun NewTransactionScreen(
             onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "person",
             footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = Choosing.NEW_PERSON }, Modifier.fillMaxWidth().testTag("person-new"), icon = "act_add") },
         )
-        // UI-TAG-001: the tags not chosen yet, with a search and a way to create one.
-        Choosing.TAG -> SearchSheet(
-            stringResource(R.string.trx_add_tag),
-            // The sheet stays open: each touch adds or removes a tag, up to three.
-            options.tags.map { SheetRow(it.id, it.name, color = it.color?.let { c -> colorOf(c, MaterialTheme.colorScheme.secondaryContainer) }, selected = it.id in form.tagIds) },
-            onPick = { id -> if (id in form.tagIds) form.tagIds.remove(id) else if (form.tagIds.size < MAX_TAGS) form.tagIds.add(id) }, onDismiss = { choosing = null }, tag = "tags",
-            footer = { SecondaryButton(stringResource(R.string.tag_new_title), { choosing = Choosing.NEW_TAG }, Modifier.fillMaxWidth().testTag("tags-new"), icon = "act_add") },
-        )
-        Choosing.NEW_TAG -> TagSheet(TagDraft(null, "", "#1565c0"), onSave = { choosing = null; onCreateTag(it) }, onDelete = null, onDismiss = { choosing = null })
+        // Tags are chosen over the details, which stay open (TagPicker).
+        Choosing.TAG, Choosing.NEW_TAG -> Unit
         Choosing.NEW_PERSON -> PersonSheet(PersonDraft(null, "", ""), onSave = { choosing = null; onCreatePerson(it) }, onDelete = null, onDismiss = { choosing = null })
         null -> Unit
     }
-    if (details) DetailsSheet(form, options, onPerson = { details = false; choosing = Choosing.PERSON }, onTags = { details = false; choosing = Choosing.TAG }) { details = false }
+    if (details) DetailsSheet(form, options, onPerson = { details = false; choosing = Choosing.PERSON }, onCreateTag = onCreateTag) { details = false }
 }
 
 @Composable
@@ -362,8 +355,10 @@ private fun DetailsTab(modifier: Modifier, onClick: () -> Unit) {
 /** UI-TRX-005: note, tags, payer or payee, payment method, warranty, and installments on a credit card. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onPerson: () -> Unit, onTags: () -> Unit, onDismiss: () -> Unit) {
+private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onPerson: () -> Unit, onCreateTag: (TagDraft) -> Unit, onDismiss: () -> Unit) {
     var removing by remember { mutableStateOf<String?>(null) }
+    // UI-TAG-001: like the warranty, the tags open over the details, which stay open behind them.
+    var tags by rememberSaveable { mutableStateOf<Choosing?>(null) }
     val keep = keepLanguage()
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         keep {
@@ -378,7 +373,7 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     form.tagIds.mapNotNull { id -> options.tags.firstOrNull { it.id == id } }.forEach { t -> ChosenTag(t) { removing = t.id } }
                 }
-                if (form.tagIds.size < MAX_TAGS) ChoiceRow(stringResource(R.string.trx_add_tag), null, "act_tag", "add-tag", onClick = onTags)
+                if (form.tagIds.size < MAX_TAGS) ChoiceRow(stringResource(R.string.trx_add_tag), null, "act_tag", "add-tag", onClick = { tags = Choosing.TAG })
                 if (form.type != TransactionType.TRANSFER) {
                     ChoiceRow(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
                         options.names[form.personId], "nav_profile", "choose-person", onClick = onPerson)
@@ -413,6 +408,18 @@ private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onP
                 }
             }
         }
+    }
+    when (tags) {
+        // The tags with a search and a way to create one; each touch adds or removes a tag, up to three.
+        Choosing.TAG -> SearchSheet(
+            stringResource(R.string.trx_add_tag),
+            options.tags.map { SheetRow(it.id, it.name, color = it.color?.let { c -> colorOf(c, MaterialTheme.colorScheme.secondaryContainer) }, selected = it.id in form.tagIds) },
+            onPick = { id -> if (id in form.tagIds) form.tagIds.remove(id) else if (form.tagIds.size < MAX_TAGS) form.tagIds.add(id) }, onDismiss = { tags = null }, tag = "tags",
+            footer = { SecondaryButton(stringResource(R.string.tag_new_title), { tags = Choosing.NEW_TAG }, Modifier.fillMaxWidth().testTag("tags-new"), icon = "act_add") },
+        )
+        // A new tag goes back to the details once saved; the confirmation and the creation happen outside.
+        Choosing.NEW_TAG -> TagSheet(TagDraft(null, "", "#1565c0"), onSave = { tags = null; onCreateTag(it) }, onDelete = null, onDismiss = { tags = Choosing.TAG })
+        else -> Unit
     }
     removing?.let { id ->
         ConfirmDialog(stringResource(R.string.trx_remove_tag), stringResource(R.string.trx_remove_tag_body), stringResource(R.string.action_remove), stringResource(R.string.action_cancel),

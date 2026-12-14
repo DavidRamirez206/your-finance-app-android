@@ -306,9 +306,14 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                     }
                     "notification" -> {
                         val id = row.text("id")!!
+                        // DEC-212: a cleared entry leaves the inbox; so does one older than a clearing still to upload.
+                        val clearedHere = db.outbox().ofType(com.yourfinanceapp.app.notifications.domain.NotificationUseCases.CLEAR).maxOfOrNull { c ->
+                            runCatching { java.time.Instant.parse(Json.parseToJsonElement(c.payload).jsonObject["until"]!!.jsonPrimitive.content).toEpochMilli() }.getOrDefault(0L)
+                        }
                         // Read never turns unread again: a mark-read still waiting in the outbox is kept (BR-NOT-004).
                         val readHere = db.notifications().notification(id)?.read == true
-                        db.notifications().upsert(
+                        if (row.flag("cleared") || (clearedHere != null && row.instant("created_at") <= clearedHere)) db.notifications().delete(id)
+                        else db.notifications().upsert(
                             NotificationEntity(
                                 id = id, type = row.text("type")!!, title = row.text("title")!!, body = row.text("body")!!,
                                 targetType = row.text("target_type"), targetId = row.text("target_id"), read = row.flag("read") || readHere,
@@ -466,6 +471,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             // The user left a shared thing, or it was deleted: its members and sent invitations go too (ADR-0030).
             "shopping_list" -> leftThing("list", gone.id)
             "grp" -> leftThing("group", gone.id)
+            "challenge" -> leftThing("challenge", gone.id)
         }
     }
 

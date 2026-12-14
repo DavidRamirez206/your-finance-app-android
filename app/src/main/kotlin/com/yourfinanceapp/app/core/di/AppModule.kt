@@ -258,7 +258,8 @@ object AppModule {
     @Provides
     @Singleton
     fun social(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SocialUseCases =
-        SocialUseCases(db, HttpSocialApi(api), { NetworkState.online(context) }) { downloader.download() }
+        // The answer comes once the server confirms; the download of its outcome goes on behind.
+        SocialUseCases(db, HttpSocialApi(api), { NetworkState.online(context) }) { background.launch { guardedSuspend("refresh after social action", Unit) { downloader.download() } } }
 
     @Provides
     @Singleton
@@ -269,12 +270,13 @@ object AppModule {
     @Provides
     @Singleton
     fun chatSocket(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint, tokens: TokenSource, chat: ChatUseCases): ChatSocket =
-        ChatSocket(client, endpoint, tokens, CoroutineScope(SupervisorJob() + Dispatchers.IO), chat::receivedLive, { UploadWorker.schedule(context) })
+        ChatSocket(client, endpoint, tokens, CoroutineScope(SupervisorJob() + Dispatchers.IO), chat::receivedLive, { UploadWorker.schedule(context) },
+            changed = { UploadWorker.schedule(context) })
 
     @Provides
     @Singleton
     fun sharing(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): SharingUseCases =
-        SharingUseCases(db, HttpSharingApi(api), { NetworkState.online(context) }) { downloader.download() }
+        SharingUseCases(db, HttpSharingApi(api), { NetworkState.online(context) }) { background.launch { guardedSuspend("refresh after social action", Unit) { downloader.download() } } }
 
     @Provides
     @Singleton
@@ -325,6 +327,11 @@ object AppModule {
     @Provides
     @Singleton
     fun groups(db: AppDatabase, online: OnlineCommands, rates: DeviceRates, clock: ServerClock): GroupUseCases = GroupUseCases(db, online, rates, clock)
+
+    @Provides
+    @Singleton
+    fun challenges(db: AppDatabase, online: OnlineCommands, sharing: com.yourfinanceapp.app.sharing.domain.SharingUseCases, clock: ServerClock): com.yourfinanceapp.app.goals.domain.ChallengeUseCases =
+        com.yourfinanceapp.app.goals.domain.ChallengeUseCases(db, online, sharing, clock)
 
     @Provides
     @Singleton
@@ -417,4 +424,8 @@ object AppModule {
     @Singleton
     fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases, outbox: Outbox, clock: ServerClock): SharedPlanUseCases =
         SharedPlanUseCases(db, online, planned)
+
+    /** Work that outlives the screen that started it, such as the download after a social action. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 }

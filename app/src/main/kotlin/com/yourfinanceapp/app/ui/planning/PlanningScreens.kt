@@ -80,9 +80,13 @@ import java.math.RoundingMode
 import java.time.LocalDate
 
 @Composable
-private fun <T> ListWithNew(tag: String, items: List<T>?, key: (T) -> String, empty: Triple<String, Int, Int>, newLabel: Int, onNew: () -> Unit, row: @Composable (T, Modifier) -> Unit) {
+private fun <T> ListWithNew(
+    tag: String, items: List<T>?, key: (T) -> String, empty: Triple<String, Int, Int>, newLabel: Int, onNew: () -> Unit,
+    header: (@Composable () -> Unit)? = null, row: @Composable (T, Modifier) -> Unit,
+) {
     Box(Modifier.fillMaxSize().testTag(tag)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            header?.let { item(key = "header") { it() } }
             if (items != null && items.isEmpty()) item(key = "empty") {
                 EmptyState(empty.first, stringResource(empty.second), stringResource(empty.third)) { PrimaryButton(stringResource(newLabel), onNew, Modifier.testTag("$tag-empty-new"), icon = "act_add") }
             }
@@ -103,7 +107,7 @@ fun periodLabel(p: BudgetPeriod): Int = when (p) {
 
 /** FR-BUD-002, FR-BUD-003: each budget with spent, left and percentage; exceeded first (UI-BUD-002). */
 @Composable
-fun BudgetsScreen(rows: List<BudgetStatus>?, today: LocalDate, onOpen: (String) -> Unit, onNew: () -> Unit) {
+fun BudgetsScreen(rows: List<BudgetStatus>?, today: LocalDate, onOpen: (String) -> Unit, onNew: () -> Unit, onAchievement: (BudgetStatus) -> Unit = {}) {
     val display = LocalDisplay.current
     ListWithNew("budgets", rows, { it.budget.id }, Triple("nav_budgets", R.string.bud_empty_title, R.string.bud_empty_body), R.string.bud_new_title, onNew) { s, modifier ->
         val b = s.budget
@@ -126,6 +130,14 @@ fun BudgetsScreen(rows: List<BudgetStatus>?, today: LocalDate, onOpen: (String) 
                     style = MaterialTheme.typography.bodySmall, color = if (p.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (s.projection.atRisk && !p.exceeded) Text(stringResource(R.string.bud_at_risk), style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.testTag("budget-risk-${b.id}"))
+            // DEC-211: the period just ended was kept.
+            s.kept?.let { k ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.ach_budget_kept_in, "${longDate(k.start.toString())} – ${longDate(k.end.toString())}"), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    androidx.compose.material3.TextButton({ onAchievement(s) }, Modifier.testTag("budget-share-${b.id}")) { Text(stringResource(R.string.ach_share)) }
+                }
+            }
         }
     }
 }
@@ -199,9 +211,9 @@ private fun Section(title: Int, content: @Composable () -> Unit) {
 
 /** FR-GOL-002, FR-GOL-003: each goal in its color and icon with saved, target, percentage and date. */
 @Composable
-fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Unit) {
+fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Unit, onAchievement: (GoalRow) -> Unit = {}, header: (@Composable () -> Unit)? = null) {
     val display = LocalDisplay.current
-    ListWithNew("goals", rows, { it.goal.id }, Triple("nav_goals", R.string.gol_empty_title, R.string.gol_empty_body), R.string.gol_new_title, onNew) { row, modifier ->
+    ListWithNew("goals", rows, { it.goal.id }, Triple("nav_goals", R.string.gol_empty_title, R.string.gol_empty_body), R.string.gol_new_title, onNew, header) { row, modifier ->
         val g = row.goal
         val color = colorOf(g.color, MaterialTheme.colorScheme.primary)
         AppCard(modifier.fillMaxWidth().testTag("goal-${g.id}"), onClick = { onOpen(g.id) }) {
@@ -220,6 +232,8 @@ fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Uni
             row.progress?.let { p ->
                 LinearProgressIndicator({ (p.savedMinor.toFloat() / p.targetMinor.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = color)
                 Text(stringResource(R.string.gol_of, display.shown(p.savedMinor, g.currency), display.shown(p.targetMinor, g.currency)), style = MaterialTheme.typography.bodySmall)
+                // DEC-211: a reached goal can be shared.
+                if (p.reached) androidx.compose.material3.TextButton({ onAchievement(row) }, Modifier.testTag("goal-share-${g.id}")) { Text(stringResource(R.string.ach_share)) }
             }
         }
     }
@@ -270,13 +284,36 @@ fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: Li
     }
 }
 
+/** DEC-211: the achievement of a budget whose period just ended within it; no amount when amounts are hidden. */
+@Composable
+fun budgetAchievement(s: BudgetStatus): com.yourfinanceapp.app.ui.common.Achievement? {
+    val k = s.kept ?: return null
+    val display = LocalDisplay.current
+    val amount = if (display.hideAmounts) null
+        else stringResource(R.string.gol_of, display.shown(k.spentMinor, s.budget.currency), display.shown(s.budget.amountMinor, s.budget.currency))
+    return com.yourfinanceapp.app.ui.common.Achievement(R.string.ach_budget_title, s.budget.name, "nav_budgets", null,
+        "${longDate(k.start.toString())} – ${longDate(k.end.toString())}", amount)
+}
+
+/** DEC-211: the achievement of a reached goal; no amount when amounts are hidden. */
+@Composable
+fun goalAchievement(row: GoalRow, today: LocalDate): com.yourfinanceapp.app.ui.common.Achievement {
+    val display = LocalDisplay.current
+    val g = row.goal
+    val amount = row.progress?.takeUnless { display.hideAmounts }?.let { display.shown(it.targetMinor, g.currency) }
+    return com.yourfinanceapp.app.ui.common.Achievement(R.string.ach_goal_title, g.name, g.icon, g.color, longDate(today.toString()), amount)
+}
+
 // ---------------------------------------------------------------- routes
 
 @Composable
 fun BudgetsRoute(model: BudgetsViewModel = viewModel()) {
     val rows by model.rows.collectAsState()
     val navigator = LocalNavigator.current
-    BudgetsScreen(rows, LocalDate.now(), onOpen = { navigator.open(Route.EditBudget(it)) }, onNew = { navigator.open(Route.EditBudget()) })
+    val display = LocalDisplay.current
+    var chosen by remember { mutableStateOf<BudgetStatus?>(null) }
+    BudgetsScreen(rows, LocalDate.now(), onOpen = { navigator.open(Route.EditBudget(it)) }, onNew = { navigator.open(Route.EditBudget()) }, onAchievement = { chosen = it })
+    chosen?.let { s -> budgetAchievement(s)?.let { com.yourfinanceapp.app.ui.common.AchievementSheet(it, onDismiss = { chosen = null }) } }
 }
 
 @Composable
@@ -308,10 +345,16 @@ fun EditBudgetRoute(budgetId: String?, model: EditBudgetViewModel = viewModel())
 }
 
 @Composable
-fun GoalsRoute(model: GoalsViewModel = viewModel()) {
+fun GoalsRoute(model: GoalsViewModel = viewModel(), challenges: ChallengesViewModel = viewModel()) {
     val rows by model.rows.collectAsState()
+    val views by challenges.views.collectAsState()
+    val invitations by challenges.invitations.collectAsState()
     val navigator = LocalNavigator.current
-    GoalsScreen(rows, onOpen = { navigator.open(Route.EditGoal(it)) }, onNew = { navigator.open(Route.EditGoal()) })
+    val display = LocalDisplay.current
+    var chosen by remember { mutableStateOf<GoalRow?>(null) }
+    GoalsScreen(rows, onOpen = { navigator.open(Route.EditGoal(it)) }, onNew = { navigator.open(Route.EditGoal()) }, onAchievement = { chosen = it },
+        header = { if (com.yourfinanceapp.app.core.Features.social) ChallengesEntry(views.orEmpty().count { !it.closed }, invitations.size) { navigator.open(Route.Challenges) } })
+    chosen?.let { row -> com.yourfinanceapp.app.ui.common.AchievementSheet(goalAchievement(row, LocalDate.now()), onDismiss = { chosen = null }) }
 }
 
 @Composable

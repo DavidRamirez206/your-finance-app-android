@@ -44,7 +44,11 @@ data class BudgetInput(
 )
 
 /** A budget with where it stands in its current period (FR-BUD-003, BR-BUD-006). */
-class BudgetStatus(val budget: BudgetEntity, val progress: BudgetProgress, val projection: BudgetProjection)
+/** [kept]: the last period that ended without being exceeded, to share as an achievement (DEC-211); null otherwise. */
+class BudgetStatus(val budget: BudgetEntity, val progress: BudgetProgress, val projection: BudgetProjection, val kept: KeptPeriod? = null)
+
+/** DEC-211: a budget period that ended without being exceeded. */
+data class KeptPeriod(val start: LocalDate, val end: LocalDate, val spentMinor: Long)
 
 /**
  * Budgets on the device (FR-BUD-001 to FR-BUD-005), offline: each change is written here and queued; the
@@ -98,7 +102,13 @@ class BudgetUseCases(
             )
         }
         val spent = Budgets.spentMinor(scope, period, counted)
-        BudgetStatus(budget, Budgets.progress(budget.amountMinor, spent), Budgets.projection(budget.amountMinor, spent, period, today))
+        // DEC-211: the period just ended (the previous one, or a one-time budget already finished), when it was kept;
+        // a period without any spending in the scope is not an achievement.
+        val ended = if (period.end.isBefore(today)) period
+            else if (BudgetPeriod.fromCode(budget.period) == BudgetPeriod.ONE_TIME) null
+            else Budgets.currentPeriod(BudgetPeriod.fromCode(budget.period), period.start.minusDays(1), source.monthStartDay())
+        val kept = ended?.let { p -> Budgets.spentMinor(scope, p, counted).takeIf { it in 1..budget.amountMinor }?.let { KeptPeriod(p.start, p.end, it) } }
+        BudgetStatus(budget, Budgets.progress(budget.amountMinor, spent), Budgets.projection(budget.amountMinor, spent, period, today), kept)
     }
 
     /** BR-BUD-003: the categories, accounts and tags a budget counts, to fill its form again. */

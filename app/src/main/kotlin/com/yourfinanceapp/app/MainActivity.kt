@@ -73,6 +73,10 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var goals: com.yourfinanceapp.app.goals.domain.GoalUseCases
     @Inject lateinit var api: com.yourfinanceapp.app.core.net.ApiClient
     @Inject lateinit var rateRefresher: com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+    @Inject lateinit var notifications: com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+
+    /** FR-NOT-004: the inbox entry of the notification the app was opened from, until it is opened. */
+    private val opening = mutableStateOf<String?>(null)
 
     private val entry: EntryViewModel by viewModels()
 
@@ -87,6 +91,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         feedback.preload()
+        opening.value = intent?.getStringExtra(com.yourfinanceapp.app.notifications.push.SystemNotifications.EXTRA_NOTIFICATION)
         setContent { App() }
         // A change saved on this phone goes up at once when there is a connection: each new command in the
         // queue starts the upload (the counting is after the commit, so the upload always finds it).
@@ -105,6 +110,11 @@ class MainActivity : FragmentActivity() {
         })
         // BR-CAT-007: default category names in the stored language from the first screen on.
         lifecycleScope.launch { settings.followLanguage() }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(com.yourfinanceapp.app.notifications.push.SystemNotifications.EXTRA_NOTIFICATION)?.let { opening.value = it }
     }
 
     override fun onStart() {
@@ -154,6 +164,16 @@ class MainActivity : FragmentActivity() {
         // 5.2: the screens the user was on survive the lock (it only covers them); signing out starts again at home.
         val backStack = rememberNavBackStack(Route.Home)
         val signedIn = profile != null
+        // FR-NOT-004: a touched notification opens what it is about, once the app is unlocked and signed in.
+        val pendingOpen = opening.value
+        androidx.compose.runtime.LaunchedEffect(pendingOpen, signedIn, locked.value) {
+            if (pendingOpen == null || !signedIn || locked.value) return@LaunchedEffect
+            opening.value = null
+            val opened = notifications.open(pendingOpen) ?: return@LaunchedEffect
+            val target = com.yourfinanceapp.app.ui.notifications.NotificationTargets.of(db, opened.targetType, opened.targetId)
+            val route = (target as? com.yourfinanceapp.app.ui.notifications.Target.Open)?.route ?: com.yourfinanceapp.app.ui.shell.Route.Notifications
+            if (backStack.lastOrNull() != route) backStack.add(route)
+        }
         androidx.compose.runtime.LaunchedEffect(signedIn) {
             if (!signedIn && (backStack.size != 1 || backStack.firstOrNull() != Route.Home)) { backStack.clear(); backStack.add(Route.Home) }
         }

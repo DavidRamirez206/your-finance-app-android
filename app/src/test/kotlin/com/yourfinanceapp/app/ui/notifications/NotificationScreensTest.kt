@@ -57,6 +57,17 @@ class NotificationScreensTest {
     }
 
     @Test
+    fun `AC-NOT-007-02 clearing asks first, declining keeps the entries`() {
+        content { NotificationsScreen(inbox, "UTC", onOpen = {}, onMarkAll = {}, onSettings = {}, onClear = { calls += "clear" }) }
+        tap("not-clear")
+        tap("confirm-no")
+        assertEquals(emptyList<String>(), calls)
+        tap("not-clear")
+        tap("confirm-yes")
+        assertEquals(listOf("clear"), calls)
+    }
+
+    @Test
     fun `FR-NOT-001 without notifications a short note, and nothing to mark`() {
         content("es") { NotificationsScreen(emptyList(), "UTC", onOpen = {}, onMarkAll = {}, onSettings = {}) }
         compose.onNodeWithText("Sin notificaciones").assertExists()

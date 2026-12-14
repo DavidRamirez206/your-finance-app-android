@@ -2,6 +2,8 @@ package com.yourfinanceapp.app.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -132,6 +134,17 @@ class OtherSettingsTest {
     }
 
     @Test
+    fun `AC-SET-011-01 about says who made it, that it is free and where its code and license are`() {
+        content("es") { AboutScreen("0.1.0", "") }
+        compose.onNodeWithText("Desarrollada por Ismael Barrionuevo · 2026").assertExists()
+        compose.onNodeWithText("Gratis y de código público").assertExists()
+        compose.onNodeWithText("github.com/DavidRamirez206/your-finance-app-android").assertExists()
+        compose.onNodeWithText("github.com/DavidRamirez206/your-finance-app").assertExists()
+        compose.onNodeWithText("Licencia: PolyForm Noncommercial 1.0.0").assertExists()
+        tap("about-link-0")
+    }
+
+    @Test
     fun `FR-SET-007 both documents are bundled in English and Spanish and read as plain text`() {
         val assets = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().assets
         listOf("terms", "privacy").forEach { doc ->
@@ -141,12 +154,17 @@ class OtherSettingsTest {
                 assertTrue(blocks.first().first)
                 assertTrue(blocks.none { it.second.contains("**") || it.second.startsWith("|") })
                 assertTrue(text.contains("baradails2627@gmail.com"))
+                // Who makes it, where its code is and that it is free (DEC-214); nothing about friends in the first release.
+                assertTrue(text.contains("Ismael Barrionuevo") && text.contains("2026"))
+                assertTrue(text.contains("https://github.com/DavidRamirez206/your-finance-app-android") && text.contains("https://github.com/DavidRamirez206/your-finance-app\n"))
+                if (doc == "terms") assertTrue(text.contains("PolyForm Noncommercial"))
+                assertTrue(!Regex("(?i)chat|amig|friend").containsMatchIn(text))
                 // Nothing left for the owner to fill in.
                 assertTrue(!Regex("\\[[A-ZÁÉÍÓÚ]").containsMatchIn(text))
             }
         }
         content { LegalScreen("# Title\n\nA line wrapped\nin the file.\n\n- An item\n  that goes on\n1. Numbered\n\n| A | B |\n|---|---|\n| x | **y** |") }
-        compose.onNodeWithTag("legal-draft").assertExists()
+        compose.onNodeWithTag("legal-draft").assertDoesNotExist()
         compose.onNodeWithText("A line wrapped in the file.").assertExists()
         compose.onNodeWithText("• An item that goes on").assertExists()
         compose.onNodeWithText("1. Numbered").assertExists()
@@ -167,5 +185,34 @@ class OtherSettingsTest {
     fun `DEC-170 without the lock there is no time to choose`() {
         content { SecuritySettingsScreen(false, false, onTurnOn = { _, _, _ -> }, onTurnOff = {}, onInvalidPin = {}) }
         compose.onNodeWithTag("lock-after-immediately").assertDoesNotExist()
+    }
+
+    @Test
+    fun `DEC-181 the feminine variants are listed one per row with the chosen one selected`() {
+        val rosa = com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY; val lila = com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN; val orq = com.yourfinanceapp.rules.settings.DarkIconColors.ORCHID_LAVENDER
+        content {
+            AppearanceSettingsScreen(com.yourfinanceapp.rules.settings.AppearanceMode.DARK, feminine = true, dark = true, variant = lila, whiteText = false, sounds = true,
+                onMode = {}, onFeminine = {}, onVariant = { calls += it.code }, onWhiteText = {}, onSounds = {})
+        }
+        compose.onNodeWithTag("variant-${lila.code}").assertIsSelected()
+        compose.onNodeWithTag("variant-${rosa.code}").assertIsNotSelected()
+        val rose = compose.onNodeWithTag("variant-${rosa.code}").fetchSemanticsNode().boundsInRoot
+        val lilac = compose.onNodeWithTag("variant-${lila.code}").fetchSemanticsNode().boundsInRoot
+        assertTrue(lilac.top >= rose.bottom)
+        assertEquals(rose.width, lilac.width)
+        tap("variant-${orq.code}")
+        assertEquals(listOf(orq.code), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp")
+    fun `AC-XCT-009-01 a fresh installation opens in English on a phone set to Spanish`() {
+        // No stored preferences yet: the app uses the defaults, whose language is English (SRC L267).
+        val fresh = com.yourfinanceapp.app.core.db.PreferencesEntity()
+        assertEquals("en", fresh.language)
+        assertEquals("en", com.yourfinanceapp.app.settings.domain.AppLanguage().current)
+        compose.setContent { Localized(fresh.language) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.action_save)) } }
+        compose.onNodeWithText("Save").assertExists()
+        compose.onNodeWithText("Guardar").assertDoesNotExist()
     }
 }

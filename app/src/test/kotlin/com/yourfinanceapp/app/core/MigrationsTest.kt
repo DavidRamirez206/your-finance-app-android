@@ -159,4 +159,26 @@ class MigrationsTest {
         v34.prepare("select count(*) from pragma_table_info('planned_payment') where name = 'reminders'").use { it.step(); assertEquals(1L, it.getLong(0)) }
         v34.close()
     }
+
+    @Test
+    fun `DEC-209 34 to 35 keeps the splits and lets one have no group`() {
+        helper.createDatabase(34).apply {
+            execSQL("INSERT INTO split (id, userId, groupId, transactionId, mode, version) VALUES ('sp-1', 'me', 'g-1', 't-1', 'equal', 3)")
+            close()
+        }
+        val v35 = helper.runMigrationsAndValidate(35, Migrations.ALL.toList())
+        v35.execSQL("INSERT INTO split (id, userId, groupId, transactionId, mode, version) VALUES ('sp-2', 'me', NULL, 't-2', 'equal', 0)")
+        v35.prepare("select groupId from split where id = 'sp-1'").use { it.step(); assertEquals("g-1", it.getText(0)) }
+        v35.close()
+    }
+
+    @Test
+    fun `DEC-210 35 to 36 adds the savings challenges`() {
+        helper.createDatabase(35).close()
+        val v36 = helper.runMigrationsAndValidate(36, Migrations.ALL.toList())
+        v36.execSQL("INSERT INTO challenge (id, ownerId, name, endsOn, closedAt, version) VALUES ('c-1', 'me', 'Trip', '2027-01-10', NULL, 0)")
+        v36.execSQL("INSERT INTO challenge_entry (id, challengeId, userId, goalId, percent, place, version) VALUES ('e-1', 'c-1', 'me', 'g-1', 40, NULL, 0)")
+        v36.prepare("select percent from challenge_entry where challengeId = 'c-1'").use { it.step(); assertEquals(40L, it.getLong(0)) }
+        v36.close()
+    }
 }

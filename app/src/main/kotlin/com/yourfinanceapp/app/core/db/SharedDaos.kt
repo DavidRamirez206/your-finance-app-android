@@ -73,6 +73,15 @@ interface GroupDao {
     @Query("select * from split_share where splitId = :splitId order by id") suspend fun shares(splitId: String): List<SplitShareEntity>
     @Query("select * from split_share where id = :id") suspend fun share(id: String): SplitShareEntity?
 
+    /** FR-GRP-006, DEC-209: the user's shares of other people's splits that wait for an answer, newest split first. */
+    @Query(
+        "select sh.id as shareId, sh.amountMinor as amountMinor, sp.currency as currency, sp.userId as payerId, " +
+            "nullif(trim(coalesce(f.firstName, '') || ' ' || coalesce(f.lastName, '')), '') as payerName " +
+            "from split_share sh join split sp on sp.id = sh.splitId left join friend f on f.userId = sp.userId " +
+            "where sh.userId = :me and sp.userId <> :me and sh.state = 'pending' order by sp.version desc, sh.id",
+    )
+    fun observePendingShares(me: String): Flow<List<PendingShareRow>>
+
     /** FR-GRP-007: newest first. */
     @Query("select * from grp_activity where groupId = :groupId order by createdAt desc, version desc") fun observeActivity(groupId: String): Flow<List<GroupActivityEntity>>
 

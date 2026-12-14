@@ -194,6 +194,7 @@ interface OutboxDao {
     @Query("select * from outbox where position = :position") suspend fun byPosition(position: Long): OutboxEntity?
     @Query("delete from outbox where position = :position") suspend fun delete(position: Long)
     @Query("select count(*) from outbox where entityId = :entityId") suspend fun pendingFor(entityId: String): Int
+    @Query("select * from outbox where type = :type order by position") suspend fun ofType(type: String): List<OutboxEntity>
     @Query("select count(*) from outbox") fun observeCount(): Flow<Int>
     @Query("select count(*) from outbox") suspend fun count(): Int
     /** BR-SET-008: a deletion discards every change still waiting. */
@@ -234,6 +235,9 @@ interface NotificationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(notification: NotificationEntity)
     @Query("select * from notification where id = :id") suspend fun notification(id: String): NotificationEntity?
     @Query("delete from notification where id = :id") suspend fun delete(id: String)
+
+    /** DEC-212: the entries created until [until] (UTC milliseconds) leave the inbox. */
+    @Query("delete from notification where createdAt <= :until") suspend fun clear(until: Long): Int
     @Query("select * from notification order by createdAt desc, id desc") fun observeInbox(): Flow<List<NotificationEntity>>
     @Query("select * from notification order by createdAt desc, id desc") suspend fun inbox(): List<NotificationEntity>
     @Query("select count(*) from notification where not read") fun observeUnreadCount(): Flow<Int>
@@ -315,6 +319,7 @@ interface SocialDao {
     @Query("select * from friend order by firstName collate nocase, lastName collate nocase, username") fun observeFriends(): Flow<List<FriendEntity>>
     @Query("select * from friend order by firstName collate nocase, lastName collate nocase, username") suspend fun friends(): List<FriendEntity>
     @Query("select exists (select 1 from friend where userId = :userId)") suspend fun isFriend(userId: String): Boolean
+    @Query("select * from friend where userId = :userId") suspend fun friend(userId: String): FriendEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertFriend(friend: FriendEntity)
     @Query("delete from friend where friendshipId = :friendshipId") suspend fun deleteFriend(friendshipId: String)
 
@@ -335,6 +340,10 @@ interface SocialDao {
 /** Members and invitations of shared things (ADR-0030); written only from the change feed. */
 @Dao
 interface SharingDao {
+    /** The shared things, by kind, that [userId] is in with the user: the device holds only the user's own. */
+    @Query("select kind, count(distinct thingId) as count from membership where userId = :userId group by kind")
+    suspend fun sharedWith(userId: String): List<KindCount>
+
     @Query("select * from membership where kind = :kind and thingId = :thingId order by joinedAt, userId")
     fun observeMembers(kind: String, thingId: String): Flow<List<MembershipEntity>>
 
@@ -370,3 +379,6 @@ interface SharingDao {
     @Query("delete from membership where kind = :kind and thingId = :thingId") suspend fun deleteMembersOf(kind: String, thingId: String)
     @Query("delete from invitation where kind = :kind and thingId = :thingId and incoming = 0") suspend fun deleteSentInvitationsOf(kind: String, thingId: String)
 }
+
+/** How many shared things of a kind (FR-SOC-002). */
+data class KindCount(val kind: String, val count: Int)

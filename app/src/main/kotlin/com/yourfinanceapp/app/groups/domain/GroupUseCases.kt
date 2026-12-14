@@ -210,26 +210,33 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
 
     // ---- splits ----
 
-    suspend fun checkProposeSplit(groupId: String, transactionId: String, mode: SplitMode, shares: List<ShareInput>): SocialAnswer<Unit> =
+    suspend fun checkProposeSplit(groupId: String?, transactionId: String, mode: SplitMode, shares: List<ShareInput>): SocialAnswer<Unit> =
         checked { proposed(groupId, transactionId, mode, shares, "") }
 
-    /** FR-GRP-006, BR-GRP-003: the payer splits one of their expenses among members of the group. */
-    suspend fun proposeSplit(groupId: String, transactionId: String, mode: SplitMode, shares: List<ShareInput>, id: String = UUID.randomUUID().toString()): SocialAnswer<String> =
+    /** FR-GRP-006, BR-GRP-003: the payer splits one of their expenses among members of the group, or among friends without one (DEC-209). */
+    suspend fun proposeSplit(groupId: String?, transactionId: String, mode: SplitMode, shares: List<ShareInput>, id: String = UUID.randomUUID().toString()): SocialAnswer<String> =
         sent(id) { proposed(groupId, transactionId, mode, shares, id) }
 
-    private suspend fun proposed(groupId: String, transactionId: String, mode: SplitMode, shares: List<ShareInput>, id: String): Command {
-        Groups.checkMember(role(groupId)).orRefuse()
+    private suspend fun proposed(groupId: String?, transactionId: String, mode: SplitMode, shares: List<ShareInput>, id: String): Command {
+        groupId?.let { Groups.checkMember(role(it)).orRefuse() }
         val me = db.profile().myId()
         val expense = db.groups().ownTransaction(transactionId) ?: throw refusal("BR-XCT-008", "not_found")
         if (expense.type != TransactionType.EXPENSE.code) throw refusal(Groups.SPLIT_RULE, "not_expense")
         if (db.groups().isSplit(transactionId)) throw refusal(Groups.SPLIT_RULE, "already_split")
-        val members = db.sharing().members(GROUP, groupId).map { it.userId }.toSet()
-        if (shares.any { it.userId !in members }) throw refusal(Groups.SPLIT_RULE, "not_member")
+        if (groupId != null) {
+            val members = db.sharing().members(GROUP, groupId).map { it.userId }.toSet()
+            if (shares.any { it.userId !in members }) throw refusal(Groups.SPLIT_RULE, "not_member")
+        } else {
+            // DEC-209: without a group, 1 to 9 friends of the payer.
+            val others = shares.map { it.userId }.filter { it != me }.distinct()
+            if (others.size > Groups.MAX_FRIENDS_IN_SPLIT) throw refusal(Groups.SPLIT_RULE, "too_many")
+            if (others.any { !db.social().isFriend(it) }) throw refusal("BR-SHR-003", "not_friend")
+        }
         Groups.split(mode, expense.amountMinor, me, shares.map { ShareRequest(it.userId, it.amountMinor, it.percent) }).orRefuse()
         return Command(
             "ProposeSplit", id,
             buildJsonObject {
-                put("id", id); put("groupId", groupId); put("transactionId", transactionId); put("mode", mode.code)
+                put("id", id); groupId?.let { put("groupId", it) }; put("transactionId", transactionId); put("mode", mode.code)
                 putJsonArray("shares") {
                     shares.forEach { addJsonObject { put("userId", it.userId); put("amountMinor", it.amountMinor); put("percent", it.percent?.toPlainString()) } }
                 }

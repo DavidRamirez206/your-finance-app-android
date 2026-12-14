@@ -57,6 +57,18 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         }
     }
 
+    /**
+     * FR-NOT-007 (DEC-212): clears the inbox here at once and uploads the moment of clearing; the server marks the
+     * same entries cleared on every device. A notification created after that moment stays.
+     */
+    suspend fun clear() = guardedSuspend("notifications.clear", Unit) {
+        val time = clock.now()
+        db.withTransaction {
+            db.notifications().clear(time.instant.toEpochMilli())
+            outbox.enqueue(CLEAR, ALL, buildJsonObject { put("until", time.instant.toString()) }, time)
+        }
+    }
+
     /** FR-NOT-003: every type with its state and, for reminder types, its time. */
     fun preferences(): Flow<List<NotificationPreferenceEntity>> = db.notifications().observePreferences()
 
@@ -104,19 +116,15 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         return RuleResult.ok(Unit)
     }
 
-    private suspend fun targetExists(entry: NotificationEntity): Boolean {
-        val id = entry.targetId ?: return false
-        return when (entry.targetType) {
-            "account" -> db.ledger().account(id) != null
-            "occurrence" -> db.plans().occurrence(id) != null
-            UnsyncedNotifier.TARGET -> db.outbox().all().any { it.commandId == id }
-            else -> false
-        }
+    private suspend fun targetExists(entry: NotificationEntity): Boolean = when (entry.targetType) {
+        UnsyncedNotifier.TARGET -> db.outbox().all().any { it.commandId == entry.targetId }
+        else -> com.yourfinanceapp.app.ui.notifications.NotificationTargets.of(db, entry.targetType, entry.targetId) is com.yourfinanceapp.app.ui.notifications.Target.Open
     }
 
     companion object {
         /** Outbox entity ids of the changes that are not about one entry. */
         const val ALL = "notifications"
         const val PREFERENCES = "notification-preferences"
+        const val CLEAR = "ClearNotifications"
     }
 }

@@ -57,6 +57,21 @@ class BudgetsTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-BUD-008-01 AC-BUD-008-02 a month that ended within the budget is an achievement, an exceeded one is not`() = runBlocking {
+        me()
+        val wallet = account("Wallet", balance = 900_000_000)
+        val food = ok(budgets.create(input("Food", 40_000_000, groceries)))
+        val fun_ = ok(budgets.create(input("Fun", 10_000_000, restaurant)))
+        spend(wallet, 38_000_000)
+        spend(wallet, 12_000_000, restaurant)
+        assertNull(budgets.status(food)!!.kept)
+        later(35L * 24 * 3600)
+        val kept = budgets.status(food)!!.kept!!
+        assertEquals(38_000_000L, kept.spentMinor)
+        assertNull(budgets.status(fun_)!!.kept)
+    }
+
+    @Test
     fun `AC-BUD-001-03 a one-time budget ends on or after its start, and the data are checked`() = runBlocking {
         me()
         val once = input().copy(period = BudgetPeriod.ONE_TIME, startDate = LocalDate.parse("2026-06-10"), endDate = LocalDate.parse("2026-06-01"))

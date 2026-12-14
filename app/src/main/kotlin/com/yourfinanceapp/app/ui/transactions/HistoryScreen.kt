@@ -377,7 +377,7 @@ private const val ALL = "__all__"
 
 /** The transaction's information with "Close" and "Edit"; only note, category and tags when it is not the latest (BR-TRX-011). */
 @Composable
-fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}) {
+fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onSplit: (() -> Unit)? = null) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var costs by rememberSaveable { mutableStateOf(false) }
@@ -413,6 +413,9 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
                         val tags = options.tags.filter { it.id in opened.tagIds }.joinToString { it.name }
                         if (tags.isNotEmpty()) Detail(R.string.trx_tags, tags)
                         Detail(R.string.trx_detail_sync, stringResource(if (f.pending) R.string.trx_detail_pending else R.string.trx_detail_uploaded))
+                        if (opened.facts.splittable && onSplit != null) {
+                            SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")
+                        }
                         if (opened.actions.delete) {
                             SecondaryButton(stringResource(R.string.history_delete), { deleting = true }, Modifier.fillMaxWidth().testTag("transaction-delete"), icon = "act_delete")
                         }

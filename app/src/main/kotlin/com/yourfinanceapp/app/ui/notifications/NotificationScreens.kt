@@ -89,7 +89,7 @@ class NotificationsViewModel @Inject constructor(
     /** Every type in its order (BR-NOT-001); a type the device has not downloaded yet shows its default. */
     val preferences: StateFlow<List<PreferenceRow>> = notifications.preferences().map { stored ->
         val byType = stored.associateBy { it.type }
-        NotificationType.entries.map { type ->
+        NotificationType.entries.filter { com.yourfinanceapp.app.core.Features.social || it !in SOCIAL_TYPES }.map { type ->
             val row = byType[type.code]
             PreferenceRow(
                 type, row?.enabled ?: type.enabledByDefault, if (type.scheduled) row?.reminderTime?.let(LocalTime::parse) ?: type.defaultTime else null,
@@ -101,15 +101,12 @@ class NotificationsViewModel @Inject constructor(
     /** BR-NOT-004: opening marks it read; the route of what it is about, or null when that no longer exists. */
     fun open(id: String, done: (Route?, Boolean) -> Unit) = viewModelScope.launch {
         val opened = notifications.open(id) ?: return@launch done(null, false)
-        val id2 = opened.targetId
-        val route = when {
-            opened.targetType == null || id2 == null -> null
-            !opened.targetExists -> return@launch done(null, true)
-            opened.targetType == "account" -> Route.AccountDetail(id2)
-            opened.targetType == "occurrence" -> db.plans().occurrence(id2)?.let { Route.PlannedDetail(it.plannedPaymentId) }
-            // The change that did not upload is explained in a dialog, not by opening the records.
-            opened.targetType == UnsyncedNotifier.TARGET -> { stuck.value = stuckOf(id2); return@launch done(null, false) }
-            else -> null
+        // The change that did not upload is explained in a dialog, not by opening the records.
+        if (opened.targetType == UnsyncedNotifier.TARGET && opened.targetId != null) { stuck.value = stuckOf(opened.targetId); return@launch done(null, false) }
+        val route = when (val target = NotificationTargets.of(db, opened.targetType, opened.targetId)) {
+            is Target.Open -> target.route
+            Target.Gone -> return@launch done(null, true)
+            Target.Nowhere -> null
         }
         done(route, false)
     }
@@ -130,6 +127,9 @@ class NotificationsViewModel @Inject constructor(
 
     fun markAllRead() = viewModelScope.launch { notifications.markAllRead() }
 
+    /** FR-NOT-007: clears the inbox; it never fails here (the clearing is uploaded later). */
+    fun clear(done: () -> Unit) = viewModelScope.launch { notifications.clear(); done() }
+
     fun setEnabled(type: NotificationType, on: Boolean, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setEnabled(type.code, on)) }
 
     fun setTime(type: NotificationType, time: LocalTime, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setReminderTime(type.code, time)) }
@@ -139,11 +139,18 @@ class NotificationsViewModel @Inject constructor(
 
 /** UI-NOT-001: newest first, unread marked, "Mark all as read", and the settings at the top right. */
 @Composable
-fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: (String) -> Unit, onMarkAll: () -> Unit, onSettings: () -> Unit) {
+fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: (String) -> Unit, onMarkAll: () -> Unit, onSettings: () -> Unit, onClear: () -> Unit = {}) {
+    // FR-NOT-007: clearing asks first; declining keeps every entry (AC-NOT-007-02).
+    var clearing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (clearing) com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.not_clear_confirm), stringResource(R.string.not_clear_body),
+        stringResource(R.string.not_clear), stringResource(R.string.action_cancel),
+        onConfirm = { clearing = false; onClear() }, onDismiss = { clearing = false }, destructive = true)
     Column(Modifier.fillMaxSize().testTag("notifications")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
             if (items.orEmpty().any { !it.read }) QuietButton(stringResource(R.string.not_mark_all), onMarkAll, Modifier.testTag("not-mark-all"))
             Spacer(Modifier.weight(1f))
+            // FR-NOT-007: clearing the history, while there is something to clear.
+            if (items.orEmpty().isNotEmpty()) QuietButton(stringResource(R.string.not_clear), { clearing = true }, Modifier.testTag("not-clear"))
             IconButton(onSettings, Modifier.testTag("not-settings")) { AppIcon("nav_settings", stringResource(R.string.not_settings_title)) }
         }
         if (items != null && items.isEmpty()) {
@@ -168,6 +175,9 @@ fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: 
         }
     }
 }
+
+/** DEC-214: the types about friends and shared things, left out of a build without social features. */
+val SOCIAL_TYPES = setOf(NotificationType.SHARING, NotificationType.JOINT_ACCOUNT_ACTIVITY, NotificationType.FRIENDS, NotificationType.CHAT)
 
 fun typeLabel(type: NotificationType): Int = when (type) {
     NotificationType.USAGE_REMINDER -> R.string.nt_usage_reminder
@@ -225,7 +235,7 @@ fun NotificationsRoute(model: NotificationsViewModel = viewModel()) {
     val context = androidx.compose.ui.platform.LocalContext.current
     NotificationsScreen(items, ZoneId.systemDefault().id, onOpen = { id ->
         model.open(id) { route, gone -> if (gone) notice.show(R.string.msg_rule_xct_008_not_found, true) else route?.let(navigator::open) }
-    }, onMarkAll = model::markAllRead, onSettings = { navigator.open(Route.NotificationSettings) })
+    }, onMarkAll = model::markAllRead, onSettings = { navigator.open(Route.NotificationSettings) }, onClear = { model.clear { notice.show(R.string.not_cleared, false) } })
     stuck?.let { s ->
         StuckUploadDialog(s, ZoneId.systemDefault().id,
             onRetry = { p -> model.retry(p) { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context) } },

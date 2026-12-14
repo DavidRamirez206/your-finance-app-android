@@ -161,6 +161,26 @@ class HistoryScreenTest {
     }
 
     @Test
+    fun `DEC-209 an own expense not split yet offers splitting it with friends`() {
+        var split = false
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true), TransactionFacts(splittable = true)), options,
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onSplit = { split = true })
+        }
+        tap("transaction-split")
+        assertTrue(split)
+    }
+
+    @Test
+    fun `DEC-209 a transaction that cannot be split does not offer it`() {
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options,
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onSplit = {})
+        }
+        compose.onNodeWithTag("transaction-split").assertDoesNotExist()
+    }
+
+    @Test
     fun `FR-TRX-025 the latest transaction is edited in every field, in the full form`() {
         var full = false
         content {

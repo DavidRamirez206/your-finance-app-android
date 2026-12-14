@@ -135,23 +135,34 @@ fun TagSheet(draft: TagDraft, onSave: (TagDraft) -> Unit, onDelete: (() -> Unit)
     }
 }
 
+/**
+ * BR-XCT-010, AC-XCT-002-01: the tag sheet stays open, with what was typed, while the user confirms; declining
+ * goes back to it and nothing is created.
+ */
+@Composable
+fun TagEditor(draft: TagDraft, check: (TagDraft, () -> Unit) -> Unit, save: (TagDraft) -> Unit, onDelete: (() -> Unit)?, onClose: () -> Unit) {
+    var confirming by remember { mutableStateOf<TagDraft?>(null) }
+    TagSheet(draft, onSave = { changed -> check(changed) { confirming = changed } }, onDelete = onDelete, onDismiss = onClose)
+    confirming?.let { d ->
+        ConfirmDialog(stringResource(if (d.id == null) R.string.tag_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.tag_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; save(d) }, onDismiss = { confirming = null })
+    }
+}
+
 @Composable
 fun TagsRoute(model: TagsViewModel = viewModel()) {
     val tags by model.items.collectAsState()
     val query by model.query.collectAsState()
     val notice = LocalNotice.current
     var editing by remember { mutableStateOf<TagDraft?>(null) }
-    var confirming by remember { mutableStateOf<TagDraft?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
     TagsScreen(tags, query, { model.query.value = it }, onEdit = { editing = it })
     editing?.let { d ->
-        TagSheet(d, onSave = { changed -> model.check(changed.id, changed.name, changed.color) { refused -> if (refused != null) notice.show(refused.text, true) else { editing = null; confirming = changed } } },
+        TagEditor(d,
+            check = { changed, ok -> model.check(changed.id, changed.name, changed.color) { refused -> if (refused != null) notice.show(refused.text, true) else ok() } },
+            save = { changed -> editing = null; model.save(changed.id, changed.name, changed.color) { notice.show(it.text, it.error) } },
             onDelete = d.id?.let { id -> { model.checkDelete(id) { refused -> if (refused != null) notice.show(refused.text, true) else { editing = null; deleting = id } } } },
-            onDismiss = { editing = null })
-    }
-    confirming?.let { d ->
-        ConfirmDialog(stringResource(if (d.id == null) R.string.tag_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.tag_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.save(d.id, d.name, d.color) { notice.show(it.text, it.error) } }, onDismiss = { confirming = null })
+            onClose = { editing = null })
     }
     deleting?.let { id ->
         ConfirmDialog(stringResource(R.string.tag_confirm_delete), stringResource(R.string.tag_confirm_delete_body), stringResource(R.string.action_delete), stringResource(R.string.action_cancel),

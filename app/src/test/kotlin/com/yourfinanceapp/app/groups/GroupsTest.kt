@@ -26,6 +26,7 @@ import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -302,6 +303,31 @@ class GroupsTest : SharedThingsTest() {
         assertEquals(listOf("ProposeSplit"), groupTypes())
         assertEquals(2, api.payload().getValue("shares").jsonArray.size)
         done(groups.proposeSplit("g-home", dinner, SplitMode.PERCENTAGES, listOf(ShareInput("me", percent = BigDecimal("40")), ShareInput("u-luis", percent = BigDecimal("60")))))
+        Unit
+    }
+
+    @Test
+    fun `AC-GRP-006-08 AC-GRP-006-09 an expense is split with friends without a group`() = runBlocking {
+        me()
+        db.social().upsertFriend(com.yourfinanceapp.app.core.db.FriendEntity("f-1", "u-luis", "luis.x", "Luis", "G", "avatar_fox", null, 0))
+        val checking = account("Checking", balance = 1_000_000)
+        val dinner = spend(checking, 10_000)
+        assertEquals("BR-SHR-003 not_friend", refused(groups.proposeSplit(null, dinner, SplitMode.EQUAL, listOf(ShareInput("me"), ShareInput("u-pedro")))))
+        val many = (1..10).map { "u-$it" }.onEach { db.social().upsertFriend(com.yourfinanceapp.app.core.db.FriendEntity("f-$it", it, "$it.x", it, "G", "avatar_fox", null, 0)) }
+        assertEquals("BR-GRP-003 too_many", refused(groups.proposeSplit(null, dinner, SplitMode.EQUAL, many.map { ShareInput(it) })))
+        assertEquals(emptyList(), groupTypes())
+        done(groups.proposeSplit(null, dinner, SplitMode.EQUAL, listOf(ShareInput("me"), ShareInput("u-luis"))))
+        assertEquals(listOf("ProposeSplit"), groupTypes())
+        assertFalse("groupId" in api.payload())
+        // A split without a group arrives from the change feed and is answered without one.
+        feed.row("split", """{"id":"sp-f","user_id":"u-luis","group_id":null,"transaction_id":"t-9","mode":"equal"}""")
+        feed.row("split_share", """{"id":"sh-f","split_id":"sp-f","user_id":"me","amount_minor":5000,"state":"pending"}""")
+        download()
+        assertNull(db.groups().split("sp-f")!!.groupId)
+        // The share waits for the user's answer, with who paid; the user's own splits are not listed.
+        val pending = db.groups().observePendingShares("me").first()
+        assertEquals(listOf(com.yourfinanceapp.app.core.db.PendingShareRow("sh-f", 5000, null, "u-luis", "Luis G")), pending)
+        done(groups.declineShare("sh-f"))
         Unit
     }
 

@@ -283,7 +283,7 @@ private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, o
                 Text(state.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             HorizontalDivider(Modifier.padding(vertical = Spacing.m))
-            MENU.forEach { entry ->
+            menu().forEach { entry ->
                 if (entry.children.isEmpty()) {
                     MenuRow(entry, selected = entry.route == current) { onOpen(entry.route) }
                 } else {
