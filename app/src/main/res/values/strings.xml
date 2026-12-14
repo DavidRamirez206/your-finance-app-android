@@ -1417,7 +1417,6 @@
         <item quantity="other">Remind %1$s days before</item>
     </plurals>
     <string name="legal_title">Legal</string>
-    <string name="legal_draft">Draft under legal review</string>
     <string name="legal_terms">Terms of use</string>
     <string name="legal_privacy">Privacy policy</string>
     <string name="legal_contact">Contact · touch to copy</string>
@@ -1577,4 +1576,10 @@
     <string name="split_search_friends">Search friends</string>
     <string name="share_need_account_title">You need an account</string>
     <string name="share_need_account_body">The debt stays on the account you will pay it from. Create one and come back to accept</string>
+    <string name="about_author">Developed by Ismael Barrionuevo · 2026</string>
+    <string name="about_code_title">Free and public code</string>
+    <string name="about_code_body">Anyone can use it, study it and change it for free, for noncommercial purposes. It is not for sale</string>
+    <string name="about_repo_app">Android app code</string>
+    <string name="about_repo_server">Server code</string>
+    <string name="about_license">License: PolyForm Noncommercial 1.0.0</string>
 </resources>

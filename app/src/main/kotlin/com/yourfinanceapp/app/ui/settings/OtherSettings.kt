@@ -227,6 +227,13 @@ fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Un
 
 // ---------------------------------------------------------------- about
 
+/** The public repositories and the license of the code. */
+val ABOUT_LINKS = listOf(
+    R.string.about_repo_app to "https://github.com/DavidRamirez206/your-finance-app-android",
+    R.string.about_repo_server to "https://github.com/DavidRamirez206/your-finance-app",
+    R.string.about_license to "https://polyformproject.org/licenses/noncommercial/1.0.0",
+)
+
 /** FR-SET-011: what the app is, its version, and the credits of what it bundles. */
 @Composable
 fun AboutScreen(version: String, credits: String, onLegal: (String) -> Unit = {}, onContact: (String) -> Unit = {}) {
@@ -236,11 +243,21 @@ fun AboutScreen(version: String, credits: String, onLegal: (String) -> Unit = {}
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.set_version, version), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("about-version"))
             Text(stringResource(R.string.set_about_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.about_author), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("about-author"))
+        }
+        // The app is free and its code is public (PolyForm Noncommercial 1.0.0): anyone can review it.
+        AppCard(Modifier.fillMaxWidth().testTag("about-code")) {
+            val links = androidx.compose.ui.platform.LocalUriHandler.current
+            Text(stringResource(R.string.about_code_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.about_code_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ABOUT_LINKS.forEachIndexed { i, (label, url) ->
+                com.yourfinanceapp.app.ui.components.ListRow(stringResource(label), Modifier.testTag("about-link-$i"), subtitle = url.removePrefix("https://"),
+                    onClick = { runCatching { links.openUri(url) } })
+            }
         }
         // FR-SET-007, FR-SET-011: the legal documents and the contact.
         AppCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.legal_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.legal_draft), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.legal_terms), Modifier.testTag("about-terms"), onClick = { onLegal("terms") })
             com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.legal_privacy), Modifier.testTag("about-privacy"), onClick = { onLegal("privacy") })
             val contact = stringResource(R.string.legal_contact_pending)
@@ -319,7 +336,6 @@ fun LegalRoute(document: String) {
 @Composable
 fun LegalScreen(markdown: String) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("legal"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        Text(stringResource(R.string.legal_draft), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("legal-draft"))
         legalBlocks(markdown).forEach { (heading, line) ->
             if (heading) Text(line, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Spacing.s))
             else Text(line, style = MaterialTheme.typography.bodyMedium)

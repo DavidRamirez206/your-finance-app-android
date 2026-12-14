@@ -134,6 +134,17 @@ class OtherSettingsTest {
     }
 
     @Test
+    fun `AC-SET-011-01 about says who made it, that it is free and where its code and license are`() {
+        content("es") { AboutScreen("0.1.0", "") }
+        compose.onNodeWithText("Desarrollada por Ismael Barrionuevo · 2026").assertExists()
+        compose.onNodeWithText("Gratis y de código público").assertExists()
+        compose.onNodeWithText("github.com/DavidRamirez206/your-finance-app-android").assertExists()
+        compose.onNodeWithText("github.com/DavidRamirez206/your-finance-app").assertExists()
+        compose.onNodeWithText("Licencia: PolyForm Noncommercial 1.0.0").assertExists()
+        tap("about-link-0")
+    }
+
+    @Test
     fun `FR-SET-007 both documents are bundled in English and Spanish and read as plain text`() {
         val assets = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().assets
         listOf("terms", "privacy").forEach { doc ->
@@ -143,12 +154,17 @@ class OtherSettingsTest {
                 assertTrue(blocks.first().first)
                 assertTrue(blocks.none { it.second.contains("**") || it.second.startsWith("|") })
                 assertTrue(text.contains("baradails2627@gmail.com"))
+                // Who makes it, where its code is and that it is free (DEC-214); nothing about friends in the first release.
+                assertTrue(text.contains("Ismael Barrionuevo") && text.contains("2026"))
+                assertTrue(text.contains("https://github.com/DavidRamirez206/your-finance-app-android") && text.contains("https://github.com/DavidRamirez206/your-finance-app\n"))
+                if (doc == "terms") assertTrue(text.contains("PolyForm Noncommercial"))
+                assertTrue(!Regex("(?i)chat|amig|friend").containsMatchIn(text))
                 // Nothing left for the owner to fill in.
                 assertTrue(!Regex("\\[[A-ZÁÉÍÓÚ]").containsMatchIn(text))
             }
         }
         content { LegalScreen("# Title\n\nA line wrapped\nin the file.\n\n- An item\n  that goes on\n1. Numbered\n\n| A | B |\n|---|---|\n| x | **y** |") }
-        compose.onNodeWithTag("legal-draft").assertExists()
+        compose.onNodeWithTag("legal-draft").assertDoesNotExist()
         compose.onNodeWithText("A line wrapped in the file.").assertExists()
         compose.onNodeWithText("• An item that goes on").assertExists()
         compose.onNodeWithText("1. Numbered").assertExists()

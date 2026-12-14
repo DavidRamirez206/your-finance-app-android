@@ -1419,7 +1419,6 @@
         <item quantity="other">Avisar %1$s días antes</item>
     </plurals>
     <string name="legal_title">Avisos legales</string>
-    <string name="legal_draft">Borrador en revisión legal</string>
     <string name="legal_terms">Términos de uso</string>
     <string name="legal_privacy">Política de privacidad</string>
     <string name="legal_contact">Contacto · toca para copiar</string>
@@ -1579,4 +1578,10 @@
     <string name="split_search_friends">Buscar amigos</string>
     <string name="share_need_account_title">Necesitas una cuenta</string>
     <string name="share_need_account_body">La deuda queda en la cuenta con la que la pagarás. Créala y vuelve a aceptar</string>
+    <string name="about_author">Desarrollada por Ismael Barrionuevo · 2026</string>
+    <string name="about_code_title">Gratis y de código público</string>
+    <string name="about_code_body">Cualquiera puede usarla, estudiarla y modificarla gratis, con fines no comerciales. No está a la venta</string>
+    <string name="about_repo_app">Código de la app Android</string>
+    <string name="about_repo_server">Código del servidor</string>
+    <string name="about_license">Licencia: PolyForm Noncommercial 1.0.0</string>
 </resources>

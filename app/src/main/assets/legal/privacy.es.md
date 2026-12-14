@@ -1,11 +1,17 @@
 # Política de tratamiento de datos personales de YourFinanceApp
 
-Versión 1 · Vigente desde su publicación en Google Play
+Versión 2 · Vigente desde su publicación en Google Play
 
 ## 1. Responsable del tratamiento
 
-Las personas que hacen YourFinanceApp, un proyecto personal y sin ánimo de lucro hecho en Colombia.
+YourFinanceApp es una aplicación gratuita de finanzas personales, sin ánimo de lucro, desarrollada en
+Colombia por Ismael Barrionuevo en 2026. Él es el responsable del tratamiento de tus datos.
 Correo para temas de datos personales: baradails2627@gmail.com.
+
+El código de la Aplicación es público y cualquiera puede revisarlo:
+
+- Aplicación Android: https://github.com/DavidRamirez206/your-finance-app-android
+- Servidor y reglas: https://github.com/DavidRamirez206/your-finance-app
 
 ## 2. Qué datos tratamos
 
@@ -13,25 +19,23 @@ Correo para temas de datos personales: baradails2627@gmail.com.
 |---|---|
 | Cuenta | correo electrónico, nombres, apellidos, país, nombre de usuario, foto o ícono de perfil, idioma, forma de inicio de sesión (correo y contraseña, o Google) |
 | Finanzas personales | cuentas, saldos, movimientos, categorías, etiquetas, pagadores y beneficiarios, deudas, pagos planificados, presupuestos, metas, listas de compras, garantías y sus fotos |
-| Social | amigos, solicitudes de amistad, bloqueos, reportes, mensajes de chat, días de racha |
+| Uso | días en que abres la Aplicación, para tu racha personal |
 | Técnicos | identificador del dispositivo para notificaciones, zona horaria, fecha y hora de las conexiones |
 
 La contraseña no la guardamos nosotros: la gestiona Firebase Authentication (Google). No tratamos datos
-sensibles en el sentido del artículo 5 de la Ley 1581, y te pedimos no escribirlos en notas ni mensajes.
+sensibles en el sentido del artículo 5 de la Ley 1581 de 2012, y te pedimos no escribirlos en notas.
+La Aplicación no pide números de tarjetas ni de cuentas bancarias y no se conecta a tu banco.
 
 ## 3. Para qué los usamos
 
 1. Crear y mantener tu cuenta e iniciar sesión.
 2. Guardar y sincronizar tus finanzas entre tus dispositivos, y calcular saldos, cuotas, estadísticas y
    conversiones de moneda.
-3. Mostrar a las personas con quienes compartes algo lo que registras en ello.
-4. Permitir que otros usuarios te encuentren y vean tu perfil visible: foto, nombres, nombre de usuario y
-   racha. Nunca mostramos tus datos financieros, tu correo ni tu país.
-5. Enviar el chat y las notificaciones que tengas activadas.
-6. Revisar reportes, prevenir abusos y cumplir los Términos de uso.
-7. Atender tus consultas y reclamos, y cumplir obligaciones legales.
+3. Calcular tu racha personal.
+4. Enviarte las notificaciones que tengas activadas.
+5. Atender tus consultas y reclamos, y cumplir obligaciones legales.
 
-No vendemos tus datos ni los usamos para publicidad.
+No vendemos tus datos, no los usamos para publicidad y la Aplicación no tiene anuncios.
 
 ## 4. Autorización
 
@@ -40,8 +44,8 @@ anteriores. Guardamos prueba de esa autorización.
 
 ## 5. Con quién los compartimos y dónde se guardan
 
-Usamos proveedores que tratan los datos por encargo nuestro (encargados del tratamiento), con servidores
-que pueden estar fuera de Colombia:
+Nadie más ve tus datos financieros. Usamos proveedores que tratan los datos por encargo nuestro
+(encargados del tratamiento), con servidores que pueden estar fuera de Colombia:
 
 | Proveedor | Para qué | Ubicación |
 |---|---|---|
@@ -49,8 +53,8 @@ que pueden estar fuera de Colombia:
 | Render | servidor de la Aplicación | fuera de Colombia |
 | Supabase | base de datos y fotos de perfil | fuera de Colombia |
 
-Cuando la Aplicación se cierra por un error, envía un reporte de fallo a Firebase Crashlytics para que
-podamos corregirlo. El reporte lleva el tipo de error y en qué parte del código ocurrió, la versión de la
+Cuando la Aplicación se cierra por un error, envía un reporte de fallo a Firebase Crashlytics para
+corregirlo. El reporte lleva el tipo de error y en qué parte del código ocurrió, la versión de la
 Aplicación, el modelo y la versión de Android del teléfono y un identificador aleatorio de la instalación.
 No lleva tu nombre, tu correo, tu nombre de usuario, tus montos ni nada que hayas escrito: los mensajes de
 los errores se borran antes de enviarse. Los reportes se conservan 90 días.
@@ -82,16 +86,9 @@ Escribe a baradails2627@gmail.com indicando tu nombre, tu correo registrado y tu
 ## 8. Cuánto tiempo los conservamos y qué pasa al borrar
 
 - Mientras tengas tu cuenta.
-- **Borrar todos tus datos** elimina tus finanzas personales y mantiene tu cuenta, tus amigos y tus chats.
-- **Borrar tu perfil** elimina además tu cuenta, tu foto, tus amigos, solicitudes, bloqueos y rachas.
-- En ambos casos, lo que aportaste a cosas compartidas (por ejemplo, movimientos en una cuenta conjunta o
-  artículos en una lista) se conserva para los demás miembros sin tu nombre, como "Usuario eliminado",
-  porque forma parte de su información. Tus mensajes de chat se conservan para quienes los recibieron, con
-  el autor "Usuario eliminado".
-- Cuando borras un mensaje de chat, los demás ven "Mensaje eliminado" y su texto queda oculto durante
-  30 días por si alguien lo reporta. Pasado ese plazo se elimina, salvo que tenga un reporte abierto: en
-  ese caso se conserva hasta resolverlo.
-- Los reportes se conservan 1 año para atender posibles abusos.
+- **Borrar todos tus datos** elimina tus finanzas personales y mantiene tu cuenta.
+- **Borrar tu perfil** elimina además tu cuenta, tu foto y tu racha.
+- Los reportes de fallos se borran solos a los 90 días.
 
 ## 9. Seguridad
 
@@ -106,6 +103,7 @@ sus padres o representantes legales, solo para los fines de esta política y res
 
 ## 11. Cambios a esta política
 
-Te avisaremos en la Aplicación de cualquier cambio importante antes de que entre en vigor.
+Si la Aplicación incorpora funciones nuevas que traten otros datos, o si cambia algo importante de esta
+política, te avisaremos en la Aplicación antes de que entre en vigor.
 
 Vigente desde su publicación en Google Play.
