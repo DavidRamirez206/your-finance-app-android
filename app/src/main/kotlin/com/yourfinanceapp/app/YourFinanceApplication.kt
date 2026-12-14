@@ -24,6 +24,7 @@ class YourFinanceApplication : Application(), Configuration.Provider {
     // Made on the first signal, so the start-up never opens the database or the keystore for it.
     @Inject lateinit var streaks: dagger.Lazy<StreakReporter>
     @Inject lateinit var liveSocket: dagger.Lazy<com.yourfinanceapp.app.chat.data.ChatSocket>
+    @Inject lateinit var database: dagger.Lazy<com.yourfinanceapp.app.core.db.AppDatabase>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -46,5 +47,9 @@ class YourFinanceApplication : Application(), Configuration.Provider {
         guarded("streak openings", Unit) { StreakOpenings.watch(this) { streaks.get() } }
         // ADR-0039: while the app is in the foreground, changes made by other people arrive at once.
         guarded("live socket", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(LiveSocketKeeper { liveSocket.get() }) }
+        // ADR-0035: the launcher icon of the theme in use, changed while the app is in the background.
+        guarded("launcher icon", Unit) {
+            ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.ui.theme.LauncherIconKeeper(this) { database.get().preferences().get()?.theme })
+        }
     }
 }
