@@ -1561,4 +1561,8 @@
     <string name="inv_kind_shared_plan">el gasto fijo compartido</string>
     <string name="inv_kind_challenge">el reto de ahorro</string>
     <string name="inv_kind_other">algo compartido</string>
+    <string name="not_clear">Vaciar historial</string>
+    <string name="not_clear_confirm">¿Vaciar el historial de notificaciones?</string>
+    <string name="not_clear_body">Se quitan todas las notificaciones recibidas hasta ahora en todos tus dispositivos</string>
+    <string name="not_cleared">Historial vaciado</string>
 </resources>

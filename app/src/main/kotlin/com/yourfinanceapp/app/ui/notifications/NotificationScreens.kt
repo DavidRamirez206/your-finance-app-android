@@ -130,6 +130,9 @@ class NotificationsViewModel @Inject constructor(
 
     fun markAllRead() = viewModelScope.launch { notifications.markAllRead() }
 
+    /** FR-NOT-007: clears the inbox; it never fails here (the clearing is uploaded later). */
+    fun clear(done: () -> Unit) = viewModelScope.launch { notifications.clear(); done() }
+
     fun setEnabled(type: NotificationType, on: Boolean, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setEnabled(type.code, on)) }
 
     fun setTime(type: NotificationType, time: LocalTime, done: (RuleResult<Unit>) -> Unit) = viewModelScope.launch { done(notifications.setReminderTime(type.code, time)) }
@@ -139,11 +142,18 @@ class NotificationsViewModel @Inject constructor(
 
 /** UI-NOT-001: newest first, unread marked, "Mark all as read", and the settings at the top right. */
 @Composable
-fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: (String) -> Unit, onMarkAll: () -> Unit, onSettings: () -> Unit) {
+fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: (String) -> Unit, onMarkAll: () -> Unit, onSettings: () -> Unit, onClear: () -> Unit = {}) {
+    // FR-NOT-007: clearing asks first; declining keeps every entry (AC-NOT-007-02).
+    var clearing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (clearing) com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.not_clear_confirm), stringResource(R.string.not_clear_body),
+        stringResource(R.string.not_clear), stringResource(R.string.action_cancel),
+        onConfirm = { clearing = false; onClear() }, onDismiss = { clearing = false }, destructive = true)
     Column(Modifier.fillMaxSize().testTag("notifications")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
             if (items.orEmpty().any { !it.read }) QuietButton(stringResource(R.string.not_mark_all), onMarkAll, Modifier.testTag("not-mark-all"))
             Spacer(Modifier.weight(1f))
+            // FR-NOT-007: clearing the history, while there is something to clear.
+            if (items.orEmpty().isNotEmpty()) QuietButton(stringResource(R.string.not_clear), { clearing = true }, Modifier.testTag("not-clear"))
             IconButton(onSettings, Modifier.testTag("not-settings")) { AppIcon("nav_settings", stringResource(R.string.not_settings_title)) }
         }
         if (items != null && items.isEmpty()) {
@@ -225,7 +235,7 @@ fun NotificationsRoute(model: NotificationsViewModel = viewModel()) {
     val context = androidx.compose.ui.platform.LocalContext.current
     NotificationsScreen(items, ZoneId.systemDefault().id, onOpen = { id ->
         model.open(id) { route, gone -> if (gone) notice.show(R.string.msg_rule_xct_008_not_found, true) else route?.let(navigator::open) }
-    }, onMarkAll = model::markAllRead, onSettings = { navigator.open(Route.NotificationSettings) })
+    }, onMarkAll = model::markAllRead, onSettings = { navigator.open(Route.NotificationSettings) }, onClear = { model.clear { notice.show(R.string.not_cleared, false) } })
     stuck?.let { s ->
         StuckUploadDialog(s, ZoneId.systemDefault().id,
             onRetry = { p -> model.retry(p) { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context) } },

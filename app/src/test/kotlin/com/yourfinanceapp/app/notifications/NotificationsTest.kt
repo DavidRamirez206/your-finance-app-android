@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -122,6 +123,31 @@ class NotificationsTest : DatabaseTest() {
         served = ChangePage(emptyList(), listOf(RemoteTombstone("notification", "n2", 8)), 8, false)
         ChangeDownloader(db, feed).download()
         assertEquals(listOf("n1"), notifications.inbox().first().map { it.id })
+    }
+
+    @Test
+    fun `AC-NOT-007-01 clearing empties the inbox at once and downloads keep it empty`() = runBlocking {
+        entries("n1", "n2", "n3")
+        notifications.clear()
+        assertEquals(emptyList<String>(), notifications.inbox().first().map { it.id })
+        assertEquals(0, notifications.unreadCount().first())
+        val clear = outbox().last()
+        assertEquals("ClearNotifications", clear.type)
+        val until = java.time.Instant.parse(Json.parseToJsonElement(clear.payload).jsonObject["until"]!!.jsonPrimitive.content)
+        var served: ChangePage? = null
+        val feed = com.yourfinanceapp.app.core.sync.ChangeFeedApi { since -> served?.takeIf { since < it.cursor } ?: ChangePage(emptyList(), emptyList(), since, false) }
+        fun row(id: String, created: java.time.Instant, cleared: Boolean) = Json.parseToJsonElement(
+            """{"id":"$id","type":"accounts","title":"T","body":"B","target_type":null,"target_id":null,"read":false,"cleared":$cleared,"created_at":"$created","version":7}""",
+        ).jsonObject
+        // Before the clearing is uploaded, an older entry from the server stays out; a newer one comes in.
+        served = ChangePage(listOf(RemoteChange("notification", 7, row("old", until.minusSeconds(60), false)), RemoteChange("notification", 8, row("new", until.plusSeconds(60), false))), emptyList(), 8, false)
+        ChangeDownloader(db, feed).download()
+        assertEquals(listOf("new"), notifications.inbox().first().map { it.id })
+        // Once cleared on the server (another device), the entry leaves this one too.
+        db.outbox().deleteAll()
+        served = ChangePage(listOf(RemoteChange("notification", 9, row("new", until.plusSeconds(60), true))), emptyList(), 9, false)
+        ChangeDownloader(db, feed).download()
+        assertEquals(emptyList<String>(), notifications.inbox().first().map { it.id })
     }
 
     @Test

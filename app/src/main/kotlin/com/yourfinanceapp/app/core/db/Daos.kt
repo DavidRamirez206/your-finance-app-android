@@ -194,6 +194,7 @@ interface OutboxDao {
     @Query("select * from outbox where position = :position") suspend fun byPosition(position: Long): OutboxEntity?
     @Query("delete from outbox where position = :position") suspend fun delete(position: Long)
     @Query("select count(*) from outbox where entityId = :entityId") suspend fun pendingFor(entityId: String): Int
+    @Query("select * from outbox where type = :type order by position") suspend fun ofType(type: String): List<OutboxEntity>
     @Query("select count(*) from outbox") fun observeCount(): Flow<Int>
     @Query("select count(*) from outbox") suspend fun count(): Int
     /** BR-SET-008: a deletion discards every change still waiting. */
@@ -234,6 +235,9 @@ interface NotificationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(notification: NotificationEntity)
     @Query("select * from notification where id = :id") suspend fun notification(id: String): NotificationEntity?
     @Query("delete from notification where id = :id") suspend fun delete(id: String)
+
+    /** DEC-212: the entries created until [until] (UTC milliseconds) leave the inbox. */
+    @Query("delete from notification where createdAt <= :until") suspend fun clear(until: Long): Int
     @Query("select * from notification order by createdAt desc, id desc") fun observeInbox(): Flow<List<NotificationEntity>>
     @Query("select * from notification order by createdAt desc, id desc") suspend fun inbox(): List<NotificationEntity>
     @Query("select count(*) from notification where not read") fun observeUnreadCount(): Flow<Int>

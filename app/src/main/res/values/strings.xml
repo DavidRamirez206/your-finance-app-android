@@ -1559,4 +1559,8 @@
     <string name="inv_kind_shared_plan">shared fixed expense</string>
     <string name="inv_kind_challenge">savings challenge</string>
     <string name="inv_kind_other">shared item</string>
+    <string name="not_clear">Clear history</string>
+    <string name="not_clear_confirm">Clear the notification history?</string>
+    <string name="not_clear_body">Every notification received until now is removed from all your devices</string>
+    <string name="not_cleared">History cleared</string>
 </resources>
