@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.planning
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -190,7 +192,7 @@ fun NewChallengeSheet(goals: List<GoalChoice>, friends: List<FriendEntity>, toda
     var choosing by remember { mutableStateOf<String?>(null) }
     FormSheet(onDismiss, dirty = name.isNotEmpty() || chosen.isNotEmpty()) {
         keep {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.testTag("new-challenge")) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("new-challenge")) {
                 Text(stringResource(R.string.chl_new), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 when {
                     // UI-SOC-001: without friends there is nobody to challenge.
@@ -267,7 +269,7 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
         var name by remember(v) { mutableStateOf(v.challenge.name) }
         FormSheet({ renaming = null }, dirty = name != v.challenge.name) {
             keepLanguage()({
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     AppTextField(name, { name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("challenge-rename-name"),
                         hint = stringResource(R.string.chl_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
                     PrimaryButton(stringResource(R.string.action_save), { renaming = null; model.rename(v.challenge.id, name, show) }, Modifier.fillMaxWidth().testTag("challenge-rename-save"))

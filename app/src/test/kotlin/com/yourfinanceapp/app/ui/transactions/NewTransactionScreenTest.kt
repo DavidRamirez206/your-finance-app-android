@@ -210,7 +210,23 @@ tap("warranty-quick-24")
         tap("add-tag")
         tap("tags-new")
         compose.onNodeWithTag("tag-name").performTextInput("Gifts")
+        // The details stay open behind the tag sheets, and come back once it is saved.
+        compose.onNodeWithTag("details").assertExists()
         tap("tag-sheet-save")
         assertEquals("Gifts", (created.single() as com.yourfinanceapp.app.ui.catalog.TagDraft).name)
+        compose.onNodeWithTag("details").assertExists()
+    }
+
+    @Test
+    fun `UI-TAG-001 a tag is chosen over the details, which stay open`() {
+        show(options.copy(tags = listOf(NamedOption("t1", "Trip", "#e91e63"))))
+        tap("details-tab")
+        tap("add-tag")
+        compose.onNodeWithTag("details").assertExists()
+        compose.onNodeWithText("Trip").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("t1"), form.tagIds.toList())
+        compose.onNodeWithTag("details").assertExists()
+        compose.onNodeWithTag("chosen-tag-t1").assertExists()
     }
 }

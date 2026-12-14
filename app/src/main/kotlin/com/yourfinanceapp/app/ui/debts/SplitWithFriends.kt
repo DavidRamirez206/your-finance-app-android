@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.ui.debts
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -103,7 +107,7 @@ fun SplitWithFriendsSheet(friends: List<FriendEntity>, amountMinor: Long, curren
     val values = remember { mutableStateMapOf<String, String>() }
     FormSheet(onDismiss, dirty = chosen.value.isNotEmpty()) {
         keep {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.testTag("split-friends")) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("split-friends")) {
                 Text(stringResource(R.string.split_with_friends), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(display.shown(amountMinor, currency), style = MaterialTheme.typography.titleMedium)
                 if (friends.isEmpty()) {

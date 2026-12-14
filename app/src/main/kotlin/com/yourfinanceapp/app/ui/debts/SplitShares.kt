@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.ui.debts
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.verticalScroll
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -126,7 +129,7 @@ fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountEntity>, onAc
     var choosing by remember { mutableStateOf<String?>(null) }
     FormSheet(onDismiss, dirty = false) {
         keep {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.share_accept_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.share_accept_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SecondaryButton("${stringResource(R.string.trx_account)}: ${accounts.firstOrNull { it.id == account }?.name ?: "–"}", { choosing = "account" },
