@@ -84,6 +84,9 @@ sealed interface Route : NavKey {
 
     /** FR-GOL-009 to FR-GOL-011, DEC-210: savings challenges between friends. */
     @Serializable data object Challenges : Route
+
+    /** FR-SOC-002: another user's public profile. */
+    @Serializable data class UserProfile(val userId: String) : Route
 }
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */

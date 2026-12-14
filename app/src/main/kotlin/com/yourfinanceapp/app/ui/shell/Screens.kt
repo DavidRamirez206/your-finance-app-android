@@ -43,6 +43,8 @@ fun AppScreen(route: Route) {
         Route.Goals -> com.yourfinanceapp.app.ui.planning.GoalsRoute()
         is Route.EditGoal -> com.yourfinanceapp.app.ui.planning.EditGoalRoute(route.goalId)
         Route.Challenges -> com.yourfinanceapp.app.ui.planning.ChallengesRoute()
+        Route.GroupSharing -> com.yourfinanceapp.app.ui.social.FriendsRoute()
+        is Route.UserProfile -> com.yourfinanceapp.app.ui.social.UserProfileRoute(route.userId)
         Route.Records -> com.yourfinanceapp.app.ui.transactions.HistoryRoute()
         is Route.AccountHistory -> com.yourfinanceapp.app.ui.transactions.HistoryRoute(route.accountId)
         Route.Accounts -> com.yourfinanceapp.app.ui.accounts.AccountsRoute()
