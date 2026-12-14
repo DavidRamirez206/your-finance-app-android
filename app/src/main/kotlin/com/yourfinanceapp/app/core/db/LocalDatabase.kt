@@ -39,6 +39,8 @@ class LocalDatabase(
     private fun build(passphrase: ByteArray): AppDatabase {
         val builder = Room.databaseBuilder(context, AppDatabase::class.java, name)
             .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
+            // Every build migrates from the beta on; nothing is deleted on a version change.
+            .addMigrations(*Migrations.ALL)
         configure(builder, passphrase.copyOf())
         return builder.build()
     }

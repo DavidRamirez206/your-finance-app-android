@@ -170,11 +170,15 @@ class SharingTest : DatabaseTest() {
     }
 
     @Test
-    fun `BR-XCT-009 offline, sharing actions are refused and nothing is sent`() = runBlocking {
+    fun `AC-XCT-005-02 BR-XCT-009 offline, sharing actions are refused with the reason and nothing is sent`() = runBlocking {
         meOwningParty()
         friend("u-luis")
         online = false
-        assertEquals(SocialAnswer.Offline, sharing.invite("list", "l-party", listOf("u-luis")))
+        val invited = sharing.invite("list", "l-party", listOf("u-luis"))
+        assertEquals(SocialAnswer.Offline, invited)
+        // The reason is told, short: no connection.
+        val reason = org.robolectric.RuntimeEnvironment.getApplication().getString(com.yourfinanceapp.app.social.domain.SocialMessages.of(com.yourfinanceapp.app.social.domain.SocialAction.SEND_REQUEST, invited))
+        assertEquals("No connection", reason)
         assertEquals(SocialAnswer.Offline, sharing.accept("i-1"))
         assertEquals(SocialAnswer.Offline, sharing.decline("i-1"))
         assertEquals(SocialAnswer.Offline, sharing.cancel("i-1"))

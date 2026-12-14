@@ -1,5 +1,12 @@
 package com.yourfinanceapp.app.statistics.domain
 
+import com.yourfinanceapp.rules.statistics.CardDay
+import com.yourfinanceapp.rules.currency.Conversion
+import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.statistics.DebtHistory
+import com.yourfinanceapp.rules.statistics.DebtDelta
+import com.yourfinanceapp.rules.statistics.CreditLimits
+import com.yourfinanceapp.rules.statistics.LimitChange
 import com.yourfinanceapp.rules.statistics.DebtPayment
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CategoryEntity
@@ -115,6 +122,23 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         }
     }
 
+    /**
+     * FR-STA-004: the same accounts as [accounts] as they stood at the end of [day]: today's balance less
+     * what was recorded after that day, at that day's rate (BR-CUR-006). An account created after that
+     * day is not there yet.
+     */
+    suspend fun accountsAt(day: LocalDate): List<StatAccount> {
+        val local = localCurrency() ?: return emptyList()
+        val zone = zone()
+        fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        return db.planning().accounts().mapNotNull { account ->
+            if (account.createdAt?.let(::dayOf)?.isAfter(day) == true) return@mapNotNull null
+            val rate = rates.rate(account.currency, local, day)?.rate ?: return@mapNotNull null
+            val later = db.ledger().entries(account.id).filter { !it.deleted && dayOf(it.recordedAt).isAfter(day) }.sumOf { it.deltaMinor }
+            StatAccount(account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor - later, rate, account.excludedFromStatistics, account.creditLimitMinor)
+        }
+    }
+
     /** The occurrences of the user's planned payments and installments, in the local currency. */
     suspend fun occurrences(): List<PlannedOccurrence> {
         val local = localCurrency() ?: return emptyList()
@@ -152,6 +176,53 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val converted = rates.propose(amount, payment.currency, local, today) ?: return@mapNotNull null
             DebtPayment(payment.installmentPlanId ?: payment.id, LocalDate.parse(occurrence.dueDate), converted, recurring = true)
         }
+    }
+
+    /** The name of each group of [debtPayments]: the planned payment, or the installment plan's first one. */
+    suspend fun debtPaymentNames(): Map<String, String> =
+        db.planning().plannedPayments().flatMap { listOfNotNull(it.id to it.name, it.installmentPlanId?.let { plan -> plan to it.name }) }.toMap()
+
+    /**
+     * BR-STA-009, DEC-164: what each credit card owed at the end of each day of [days], with the limit in
+     * force at the end of that day; days before the card's first recorded limit use its current limit.
+     */
+    suspend fun cardDays(days: List<LocalDate>): Map<String, Pair<String, List<CardDay>>> {
+        val zone = zone()
+        fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        return db.planning().accounts().filter { it.type == AccountType.CREDIT_CARD.code && !it.excludedFromStatistics && (it.creditLimitMinor ?: 0) > 0 }.associate { card ->
+            val entries = db.ledger().entries(card.id).filter { !it.deleted }.map { dayOf(it.recordedAt) to it.deltaMinor }
+            val limits = db.creditLimits().of(card.id).map { LimitChange(java.time.Instant.ofEpochMilli(it.effectiveAt), it.limitMinor) }
+            val created = card.createdAt?.let(::dayOf)
+            card.id to (card.name to days.filter { created == null || !it.isBefore(created) }.map { day ->
+                CardDay(-(card.balanceMinor - entries.filter { it.first.isAfter(day) }.sumOf { it.second }), CreditLimits.limitOn(day, zone, limits, card.creditLimitMinor!!))
+            })
+        }
+    }
+
+    /**
+     * BR-STA-015, DEC-165: the debts with people, linked ones included, as they stood at the end of [day], in
+     * the local currency at that day's rate (BR-CUR-006); a debt without that rate is left out.
+     */
+    suspend fun debtsAt(day: LocalDate): DebtTotals {
+        val local = localCurrency() ?: return DebtTotals(0, 0, 0)
+        val zone = zone()
+        var lent = 0L
+        var borrowed = 0L
+        for (debt in db.planning().debts()) {
+            val deltas = db.debts().records(debt.id).map { record ->
+                // A movement counts from the time of its transaction, the one the user saw it happen.
+                val at = db.ledger().transaction(record.transactionId)?.recordedAt ?: record.createdAt
+                DebtDelta(java.time.Instant.ofEpochMilli(at), if (record.action == DebtAction.REPAY.code) -record.amountMinor else record.amountMinor)
+            } + db.links().linkOf(debt.id)?.let { link ->
+                db.links().acceptedAdjustments(link.id).mapNotNull { e -> e.amountMinor?.let { DebtDelta(java.time.Instant.ofEpochMilli(e.decidedAt ?: e.createdAt), it) } }
+            }.orEmpty()
+            val outstanding = DebtHistory.outstandingAt(day, zone, java.time.Instant.ofEpochMilli(debt.createdAt), debt.outstandingMinor, deltas)
+            if (outstanding == 0L) continue
+            val rate = rates.rate(debt.currency, local, day)?.rate ?: continue
+            val amount = Conversion.convert(outstanding, rate)
+            if (debt.kind == "lent") lent += amount else borrowed += amount
+        }
+        return DebtTotals(lent, 0, borrowed)
     }
 
     /** Debts with people still outstanding (BR-STA-007); a lent debt past its due date is overdue. */

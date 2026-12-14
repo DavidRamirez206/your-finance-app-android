@@ -64,6 +64,11 @@ data class DebtInput(
     val tagIds: List<String> = emptyList(),
     /** FR-DBT-010: offered to the friend the counterparty is linked to; sent online by [LinkedDebtUseCases]. */
     val linked: Boolean = false,
+    /** DEC-172: a bank loan, owed to a saved bank, with its terms; its due date is that of its last installment. */
+    val source: DebtSource = DebtSource.PERSON,
+    val interestRate: java.math.BigDecimal? = null,
+    val rateType: com.yourfinanceapp.rules.interest.RateType? = null,
+    val termMonths: Int? = null,
 )
 
 /** A repayment or an increase (FR-DBT-004); [amountMinor] is in the debt's currency. */
@@ -147,8 +152,15 @@ class DebtUseCases(
 
     private suspend fun create(input: DebtInput, now: RecordedTime): String {
         val account = account(input.accountId)
-        val hasCounterparty = input.counterpartyId != null && db.counterparties().counterparty(input.counterpartyId) != null
-        Debts.checkDefinition(input.kind, DebtSource.PERSON, input.amountMinor, input.dueDate, today(now), hasCounterparty, hasAccount = true).orStop()
+        val bankLoan = input.source == DebtSource.BANK_LOAN
+        if (input.source == DebtSource.CREDIT_CARD) throw RuleStop("BR-DBT-009", "source")
+        val party = input.counterpartyId?.let { db.counterparties().counterparty(it) }
+        val hasCounterparty = party != null && (party.kind == "bank") == bankLoan
+        // BR-DBT-015: a bank loan's installments start one month after today; its due date is the last one.
+        val schedule = if (bankLoan) Debts.bankLoanPlan(input.amountMinor, input.interestRate, input.rateType, input.termMonths, today(now)).orStop() else null
+        val dueDate = schedule?.last()?.dueDate ?: input.dueDate
+        Debts.checkDefinition(input.kind, input.source, input.amountMinor, dueDate, today(now), hasCounterparty, hasAccount = true).orStop()
+        if (bankLoan && input.currency != null && input.currency.uppercase() != account.currency) throw RuleStop("BR-DBT-003", "a bank loan is in its account's currency")
         // Lending from a credit card is a cash advance, recorded as such and then lent from the receiving account.
         if (input.kind == DebtKind.LENT && account.type == AccountType.CREDIT_CARD.code) throw RuleStop("BR-DBT-009", "credit_card")
         val currency = input.currency?.trim()?.uppercase() ?: account.currency
@@ -159,23 +171,35 @@ class DebtUseCases(
         db.debts().upsert(
             DebtEntity(
                 id = input.id, kind = input.kind.code, counterpartyId = input.counterpartyId!!, accountId = account.id, currency = currency,
-                principalMinor = input.amountMinor, outstandingMinor = opened.outstandingMinor, dueDate = input.dueDate.toString(),
+                principalMinor = input.amountMinor, outstandingMinor = opened.outstandingMinor, dueDate = dueDate.toString(),
                 status = opened.status.code, originTransactionId = input.transactionId, createdAt = time.instant.toEpochMilli(),
+                source = input.source.code, interestRate = input.interestRate?.toPlainString().takeIf { bankLoan }, rateType = input.rateType?.code.takeIf { bankLoan },
+                termMonths = input.termMonths.takeIf { bankLoan },
             ),
         )
+        // DEC-172: the installments of a bank loan, under the ids the server gives them too.
+        if (schedule != null) {
+            com.yourfinanceapp.app.planned.domain.InstallmentSchedules(db, com.yourfinanceapp.app.categories.domain.DefaultCategoryNames { null })
+                .writeForDebt(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(input.transactionId), account, party!!.firstName, schedule)
+        }
         outbox.enqueue(
             "CreateDebt", input.transactionId,
             buildJsonObject {
                 put("id", input.id)
                 put("transactionId", input.transactionId)
                 put("kind", input.kind.code)
-                put("source", DebtSource.PERSON.code)
+                put("source", input.source.code)
                 put("counterpartyId", input.counterpartyId)
                 put("accountId", account.id)
                 put("currency", currency)
                 put("amountMinor", input.amountMinor)
                 put("accountAmountMinor", accountAmount.takeIf { currency != account.currency })
-                put("dueDate", input.dueDate.toString())
+                put("dueDate", dueDate.toString())
+                if (bankLoan) {
+                    put("interestRate", input.interestRate!!.toPlainString())
+                    put("rateType", input.rateType!!.code)
+                    put("termMonths", input.termMonths!!)
+                }
                 put("note", input.note)
                 put("linked", input.linked)
                 putJsonArray("tagIds") { input.tagIds.forEach { add(JsonPrimitive(it)) } }

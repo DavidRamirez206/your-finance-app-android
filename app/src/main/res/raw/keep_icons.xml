@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icons are looked up by their key (ADR-0021, BR-XCT-015): resource shrinking must keep them all. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/cat_*,@drawable/acc_type_*,@drawable/trx_*,@drawable/nav_*,@drawable/ntf_*,@drawable/act_*,@drawable/sts_*,@drawable/avatar_*" />

@@ -36,7 +36,12 @@ class UploadWorker @AssistedInject constructor(
     // An unexpected exception (a row the app cannot read, a full disk) is tried again with back-off instead of
     // ending the sync for good.
     // FR-CHT-007: chat messages written without a connection go first, each on its own.
-    override suspend fun doWork(): Result = guarded("sync", Result.retry()) { guardedSuspend("chat messages", Unit) { chat.flush() }.let { sync() } }
+    override suspend fun doWork(): Result = guarded("sync", Result.retry()) {
+        // DEC-187: a fresh start (the app opened, a new change, the connection back), not a back-off retry,
+        // gives a change stopped by technical failures another round of attempts.
+        if (runAttemptCount == 0) guardedSuspend("resume stopped uploads", Unit) { uploader.resumeTechnical() }
+        guardedSuspend("chat messages", Unit) { chat.flush() }.let { sync() }
+    }
 
     private suspend fun sync(): Result = when (uploader.upload()) {
         UploadOutcome.RETRY -> Result.retry()

@@ -42,7 +42,7 @@ sealed interface ProfileResult {
 class ProfileApi(private val api: ApiClient, private val language: () -> String? = { null }) {
     suspend fun get(): ProfileResult = read(api.get("/v1/profile"))
 
-    suspend fun create(firstName: String, lastName: String, country: String, localCurrency: String): ProfileResult =
+    suspend fun create(firstName: String, lastName: String, country: String, localCurrency: String, numberFormat: String? = null): ProfileResult =
         read(
             api.post(
                 "/v1/profile",
@@ -51,6 +51,8 @@ class ProfileApi(private val api: ApiClient, private val language: () -> String?
                     put("lastName", lastName)
                     put("country", country)
                     put("localCurrency", localCurrency)
+                    // DEC-207: chosen at registration; the server keeps its default otherwise.
+                    numberFormat?.let { put("numberFormat", it) }
                     language()?.let { put("language", it) }
                 }.toString(),
             ),
@@ -63,7 +65,7 @@ class ProfileApi(private val api: ApiClient, private val language: () -> String?
             422 -> Json.parseToJsonElement(answer.body).jsonObject.let {
                 ProfileResult.Rejected(it.getValue("ruleId").jsonPrimitive.content, it["field"]?.jsonPrimitive?.content)
             }
-            else -> ProfileResult.Unavailable
+            else -> ProfileResult.Unavailable.also { android.util.Log.w("YourFinanceApp", "profile: HTTP ${answer.code}") }
         }
     } catch (e: RuntimeException) {
         ProfileResult.Unavailable
@@ -91,7 +93,10 @@ sealed interface SignInState {
     data object Cancelled : SignInState
     data object NotConfigured : SignInState
 
-    /** Signing in needs the server (BR-XCT-009). */
+    /** Google or the identity provider refused or failed; [reason] is logged, never shown. */
+    data class GoogleFailed(val reason: String) : SignInState
+
+    /** Signing in needs the server (BR-XCT-009): it did not answer. */
     data object Unavailable : SignInState
 }
 
@@ -107,7 +112,10 @@ class GoogleSignInFlow(private val profiles: ProfileApi, private val store: Auth
         when (val result = chooseAccount()) {
             GoogleSignInResult.Cancelled -> SignInState.Cancelled
             GoogleSignInResult.NotConfigured -> SignInState.NotConfigured
-            is GoogleSignInResult.Failed -> SignInState.Unavailable
+            is GoogleSignInResult.Failed -> {
+                android.util.Log.w("YourFinanceApp", "Google sign-in failed: ${result.reason}")
+                SignInState.GoogleFailed(result.reason)
+            }
             is GoogleSignInResult.SignedIn -> when (val profile = profiles.get()) {
                 is ProfileResult.Found -> SignInState.SignedIn(profile.profile)
                 ProfileResult.Missing -> {

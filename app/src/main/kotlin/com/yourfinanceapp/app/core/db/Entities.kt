@@ -32,6 +32,10 @@ data class AccountEntity(
     val interestRate: String? = null,
     val rateType: String? = null,
     val termMonths: Int? = null,
+    /** DEC-173: a credit card's cash advance rate, decimal text. */
+    val cashAdvanceRate: String? = null,
+    /** DEC-177: a disabled account is not offered for new movements; it keeps its history. */
+    val disabled: Boolean = false,
     /** Highest sequence used by this account's entries. */
     val lastSequence: Long = 0,
     val version: Long = 0,
@@ -40,7 +44,14 @@ data class AccountEntity(
     val ownerId: String? = null,
     /** When the account was created, epoch milliseconds; its chart has no balance before it (FR-ACC-008). */
     val createdAt: Long? = null,
-)
+) {
+    /** DEC-195: a disabled account shows in the gray of an inactive streak and keeps its own color for later. */
+    val shownColor: String get() = if (disabled) DISABLED_GRAY else color
+
+    companion object {
+        const val DISABLED_GRAY = "#8A8A8A"
+    }
+}
 
 @Entity(tableName = "category")
 data class CategoryEntity(
@@ -68,6 +79,10 @@ data class CounterpartyEntity(
     /** Search keys (BR-XCT-012); kept by the DAO writes. */
     val firstNameKey: String = "",
     val lastNameKey: String = "",
+    /** person or bank (DEC-172); a bank has only [firstName], its name. */
+    val kind: String = "person",
+    /** DEC-182: false for one used only while recording, kept out of the lists. */
+    val saved: Boolean = true,
 )
 
 /**
@@ -88,6 +103,11 @@ data class DebtEntity(
     val originTransactionId: String?,
     val createdAt: Long,
     val version: Long = 0,
+    /** person or bank_loan (DEC-172); a bank loan has its rate, rate type and term. */
+    val source: String = "person",
+    val interestRate: String? = null,
+    val rateType: String? = null,
+    val termMonths: Int? = null,
 )
 
 /** A repayment or an increase of a debt (FR-DBT-004); [transactionId] is its movement. */
@@ -173,6 +193,10 @@ data class TransactionEntity(
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
 data class TransactionTagEntity(val transactionId: String, val tagId: String)
 
+/** DEC-190: one operating cost of an income with a gross amount, in the order typed (1 to 20). */
+@Entity(tableName = "transaction_operating_cost", primaryKeys = ["transactionId", "position"])
+data class TransactionOperatingCostEntity(val transactionId: String, val position: Int, val concept: String, val amountMinor: Long)
+
 /**
  * A planned payment. For now only those an installment plan produces (BR-PLN-011): one per plan, with one
  * occurrence per installment. A row with version 0 exists only on this device.
@@ -196,6 +220,8 @@ data class PlannedPaymentEntity(
     val description: String? = null,
     val counterpartyId: String? = null,
     val reminder: String = "none",
+    /** DEC-206: every reminder, earliest first, comma separated; null keeps the single [reminder]. */
+    val reminders: String? = null,
     /** The recurrence, as the columns of the server (`RecurrenceSpec`); null for a one-time planned payment. */
     val recUnit: String? = null,
     val recEvery: Int? = null,
@@ -302,6 +328,8 @@ data class ExchangeRateEntity(
     /** Decimal text, never a binary floating-point number. */
     val unitsPerUsd: String,
     val source: String,
+    /** When the server fetched it from the provider, epoch milliseconds (DEC-200); null for rates kept before. */
+    val fetchedAt: Long? = null,
 )
 
 /** An inbox entry (FR-NOT-001), written by the server in the user's language. */
@@ -325,6 +353,8 @@ data class NotificationPreferenceEntity(
     val enabled: Boolean,
     val reminderTime: String? = null,
     val position: Int,
+    /** DEC-204: for warranties, the days before expiry of each reminder, comma separated; null is 30. */
+    val reminderDays: String? = null,
 )
 
 /** A category used by a transaction at [recordedAt] (BR-CAT-005). */
@@ -345,6 +375,12 @@ data class PreferencesEntity(
     val monthStartDay: Int = 1,
     val emailOptOut: Boolean = false,
     val version: Long = 0,
+    /** DEC-160: white text on the feminine theme's colors. */
+    val whiteText: Boolean = false,
+    /** ADR-0034: the app's sounds, on by default. */
+    val soundsEnabled: Boolean = true,
+    /** DEC-161: the colors of the feminine icons in dark mode. */
+    val darkIconColors: String = "orchid_lavender",
 )
 
 /** The signed-in user's profile (FR-AUT-008 to FR-AUT-014); one row, from the change feed. */

@@ -69,6 +69,20 @@ class DebtsTest : DatabaseTest() {
     }
 
     @Test
+    fun `DEC-175 a debt's movement is the latest of its account, and can be deleted like any latest movement`() = runBlocking {
+        val wallet = account("Wallet", balance = 50_000_000)
+        val id = lend(wallet, 10_000_000, person("Luis", "Mora"))
+        val movement = db.debts().debt(id)!!.originTransactionId!!
+        assertEquals(movement, db.ledger().latestEntry(wallet)!!.transactionId)
+        val actions = transactions.actions(movement)
+        assertEquals(true, actions.delete)
+        assertEquals(false, actions.fullEdit)
+        ok(debts.deleteMovement(movement))
+        assertEquals(null, db.debts().debt(id))
+        assertEquals(50_000_000L, balance(wallet))
+    }
+
+    @Test
     fun `AC-DBT-001-03 insufficient balance`() = runBlocking {
         val wallet = account("Wallet", balance = 5_000_000)
         val result = debts.create(DebtInput(kind = DebtKind.LENT, counterpartyId = person("Luis", "Gómez"), accountId = wallet, amountMinor = 6_000_000, dueDate = due))

@@ -1,0 +1,31 @@
+package com.yourfinanceapp.app.ui.feedback
+
+import com.yourfinanceapp.app.core.db.DebtEntity
+import com.yourfinanceapp.app.support.DatabaseTest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import kotlin.test.assertEquals
+
+class MilestonesTest : DatabaseTest() {
+    private fun debt(id: String, status: String) = DebtEntity(id, "lent", "p1", "a1", "COP", 100_000_00, 0, "2027-02-01", status, "t-$id", 0)
+
+    @Test
+    fun `ADR-0034 a debt that becomes closed sounds once, one already closed never does`() = runBlocking {
+        db.debts().upsert(debt("d1", "closed"))
+        db.debts().upsert(debt("d2", "active"))
+        val heard = java.util.Collections.synchronizedList(mutableListOf<SoundEvent>())
+        val scope = CoroutineScope(Dispatchers.IO)
+        scope.launch { Milestones(db) { null }.watch().collect { heard += it } }
+        Thread.sleep(500)
+        db.debts().upsert(debt("d2", "closed"))
+        val until = System.currentTimeMillis() + 5_000
+        while (heard.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(50)
+        Thread.sleep(300)
+        assertEquals(listOf(SoundEvent.DEBT_CLOSED), heard.toList())
+        scope.cancel()
+    }
+}

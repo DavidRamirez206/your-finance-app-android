@@ -13,6 +13,10 @@ import com.yourfinanceapp.rules.RuleResult
 
 /** The actions of the domains that end with a message to the user, with the text of their success. */
 enum class Action(@StringRes val done: Int) {
+    HOME_CARD_ADDED(R.string.msg_done_hom_card_added),
+    HOME_CARD_REMOVED(R.string.msg_done_hom_card_removed),
+    HOME_CARD_PERIOD(R.string.msg_done_hom_card_period),
+    HOME_CARDS_CHANGED(R.string.msg_done_hom_changed),
     ACCOUNT_CREATED(R.string.msg_done_acc_created),
     ACCOUNT_UPDATED(R.string.msg_done_acc_updated),
     ACCOUNT_DELETED(R.string.msg_done_acc_deleted),
@@ -52,7 +56,14 @@ enum class Action(@StringRes val done: Int) {
     PHOTO_REMOVED(R.string.msg_done_aut_photo_removed),
     DATA_DELETED(R.string.msg_done_set_data_deleted),
     PROFILE_DELETED(R.string.msg_done_set_profile_deleted),
+    PROFILE_SAVED(R.string.msg_done_aut_profile_saved),
     SIGNED_OUT(R.string.msg_done_aut_signed_out),
+    BUDGET_CREATED(R.string.msg_done_bud_created),
+    BUDGET_UPDATED(R.string.msg_done_bud_updated),
+    BUDGET_DELETED(R.string.msg_done_bud_deleted),
+    GOAL_CREATED(R.string.msg_done_gol_created),
+    GOAL_UPDATED(R.string.msg_done_gol_updated),
+    GOAL_DELETED(R.string.msg_done_gol_deleted),
 }
 
 /**
@@ -116,6 +127,7 @@ object ActionMessages {
         PasswordAuthState.WrongCredentials -> UserMessages.refusal("BR-AUT-006", null)
         PasswordAuthState.EmailUnavailable -> R.string.msg_aut_email_unavailable
         is PasswordAuthState.TryLater -> R.string.msg_aut_try_later
+        PasswordAuthState.Offline -> R.string.msg_offline
         PasswordAuthState.Unavailable -> R.string.msg_aut_unavailable
     }
 
@@ -127,6 +139,7 @@ object ActionMessages {
         is SignInState.Rejected -> UserMessages.refusal(state.ruleId, state.field)
         SignInState.Cancelled -> null
         SignInState.NotConfigured -> R.string.msg_aut_google_unavailable
+        is SignInState.GoogleFailed -> R.string.msg_aut_google_failed
         SignInState.Unavailable -> R.string.msg_aut_unavailable
     }
 }

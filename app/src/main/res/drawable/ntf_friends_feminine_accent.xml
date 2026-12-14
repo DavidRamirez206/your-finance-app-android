@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Decoration (heart) of the feminine icon "ntf_friends"; tinted with the theme's accent (ADR-0035). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:pathData="M18.60 8.17C14.31 5.20 14.97 1.57 17.12 2.23C18.11 2.56 18.60 3.55 18.60 4.04C18.60 3.55 19.10 2.56 20.09 2.23C22.23 1.57 22.89 5.20 18.60 8.17z" />
+</vector>

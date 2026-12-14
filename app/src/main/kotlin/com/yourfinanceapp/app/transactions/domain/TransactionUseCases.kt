@@ -1,5 +1,11 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import com.yourfinanceapp.rules.interest.PlanIds
+import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtStatus
+import com.yourfinanceapp.rules.debt.DebtState
+import com.yourfinanceapp.rules.debt.Debts
+import com.yourfinanceapp.rules.debt.DebtSource
 import com.yourfinanceapp.app.core.db.insertTransaction
 import com.yourfinanceapp.app.core.db.updateTransaction
 import com.yourfinanceapp.app.core.safely
@@ -16,6 +22,7 @@ import com.yourfinanceapp.app.planned.domain.PlannedSchedules
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.TransactionOperatingCostEntity
 import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.SyncState
@@ -64,6 +71,8 @@ data class TransactionInput(
     val warrantyProduct: String? = null,
     val grossAmountMinor: Long? = null,
     val installments: Int = 1,
+    /** DEC-190: the operating costs between the gross and the net amount. */
+    val operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList(),
 )
 
 /**
@@ -138,6 +147,7 @@ class TransactionUseCases(
                 warrantyMonths = input.warrantyMonths,
                 grossAmountMinor = input.grossAmountMinor,
                 installments = input.installments,
+                operatingCosts = input.operatingCosts,
             ),
         ).orStop()
         // FR-WAR-005: the product is named only on an expense with a warranty.
@@ -172,6 +182,11 @@ class TransactionUseCases(
         }
     }
 
+    private suspend fun replaceOperatingCosts(transactionId: String, costs: List<com.yourfinanceapp.rules.ledger.OperatingCost>) {
+        db.ledger().deleteOperatingCosts(transactionId)
+        if (costs.isNotEmpty()) db.ledger().insertOperatingCosts(costs.mapIndexed { i, c -> TransactionOperatingCostEntity(transactionId, i + 1, c.concept.trim(), c.amountMinor) })
+    }
+
     private suspend fun replaceTags(transactionId: String, tagIds: List<String>) {
         db.ledger().deleteTags(transactionId)
         if (tagIds.isNotEmpty()) db.ledger().insertTags(tagIds.map { TransactionTagEntity(transactionId, it) })
@@ -195,7 +210,7 @@ class TransactionUseCases(
     }
 
     /** The payload of `RecordTransaction` and `EditTransaction`: the whole transaction, as stored. */
-    private fun payload(t: TransactionEntity, tagIds: List<String>): JsonObject = buildJsonObject {
+    private fun payload(t: TransactionEntity, tagIds: List<String>, costs: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()): JsonObject = buildJsonObject {
         put("id", t.id)
         put("type", t.type)
         put("amountMinor", t.amountMinor)
@@ -212,6 +227,7 @@ class TransactionUseCases(
         put("warrantyProduct", t.warrantyProduct)
         put("grossAmountMinor", t.grossAmountMinor)
         put("installments", t.installments)
+        putJsonArray("operatingCosts") { costs.forEach { c -> add(buildJsonObject { put("concept", c.concept.trim()); put("amountMinor", c.amountMinor) }) } }
     }
 
     // ---- checks before asking to confirm (BR-XCT-010): every check, nothing written ----
@@ -236,7 +252,8 @@ class TransactionUseCases(
         val latest = accounts.isNotEmpty() && accounts.all { db.ledger().latestEntry(it)?.transactionId == id }
         val allowed = History.actions(latest, transaction.deleted)
         val manual = transaction.origin == TransactionOrigin.MANUAL.code || transaction.origin == TransactionOrigin.PLANNED_PAYMENT.code
-        allowed.copy(fullEdit = allowed.fullEdit && manual, delete = allowed.delete && transaction.origin != TransactionOrigin.DEBT.code)
+        // DEC-175: the movement of a debt is deleted like any latest movement, through its debt (DebtUseCases).
+        allowed.copy(fullEdit = allowed.fullEdit && manual)
     }
 
     /** Records an income, an expense, a transfer or a cash advance. */
@@ -250,8 +267,9 @@ class TransactionUseCases(
         db.ledger().insertTransaction(entity)
         writer.replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
         replaceTags(input.id, prepared.draft.tagIds)
+        replaceOperatingCosts(input.id, prepared.draft.operatingCosts)
         schedules.replaceForTransaction(entity)
-        outbox.enqueue("RecordTransaction", input.id, payload(entity, prepared.draft.tagIds), time)
+        outbox.enqueue("RecordTransaction", input.id, payload(entity, prepared.draft.tagIds, prepared.draft.operatingCosts), time)
         input.id
     }
 
@@ -271,9 +289,10 @@ class TransactionUseCases(
             .copy(localRate = current.localRate, origin = current.origin, originRef = current.originRef)
         db.ledger().updateTransaction(entity)
         replaceTags(input.id, prepared.draft.tagIds)
+        replaceOperatingCosts(input.id, prepared.draft.operatingCosts)
         schedules.replaceForTransaction(entity)
         // BR-XCT-005: a recording the server rejected is corrected where it waits, ready to be retried.
-        val payload = payload(entity, prepared.draft.tagIds)
+        val payload = payload(entity, prepared.draft.tagIds, prepared.draft.operatingCosts)
         if (!outbox.amendRejected("RecordTransaction", input.id, payload)) outbox.enqueue("EditTransaction", input.id, payload, now)
         input.id
     }
@@ -324,6 +343,53 @@ class TransactionUseCases(
     }
 
     /**
+     * DEC-172, BR-DBT-015: the principal repays the bank loan from the paying account (a debt record, its
+     * movement of origin debt) and the interest is an expense in "Loans, interest"; both or none.
+     */
+    private suspend fun confirmLoanInstallment(
+        now: com.yourfinanceapp.app.core.time.RecordedTime, occurrenceId: String, interestMinor: Long, principal: Long,
+        loan: com.yourfinanceapp.app.core.db.DebtEntity, paying: com.yourfinanceapp.app.core.db.AccountEntity, categoryId: String?,
+    ): String {
+        if (paying.currency != loan.currency) stop("BR-DBT-003", "currency")
+        val next = Debts.applyRecord(DebtState(loan.outstandingMinor, DebtStatus.fromCode(loan.status)), DebtAction.REPAY, principal).orStop()
+        val time = writer.notBeforeLatest(now, listOf(paying.id))
+        val recordedAt = time.instant.toEpochMilli()
+        val recordId = java.util.UUID.randomUUID().toString()
+        val interestId = java.util.UUID.randomUUID().toString()
+        db.ledger().insertTransaction(
+            TransactionEntity(
+                id = recordId, type = "expense", amountMinor = principal, currency = paying.currency, accountId = paying.id, counterpartyId = loan.counterpartyId,
+                paymentMethod = null, origin = TransactionOrigin.DEBT.code, originRef = loan.id, recordedAt = recordedAt, recordedZone = time.zone,
+            ),
+        )
+        writer.replaceEffects(recordId, recordedAt, emptyMap(), mapOf(paying.id to -principal))
+        db.debts().upsertRecord(com.yourfinanceapp.app.core.db.DebtRecordEntity(recordId, loan.id, DebtAction.REPAY.code, paying.id, principal, null, recordId, recordedAt))
+        db.debts().upsert(loan.copy(outstandingMinor = next.outstandingMinor, status = next.status.code))
+        if (interestMinor > 0) {
+            val interest = TransactionInput(
+                id = interestId, type = TransactionType.EXPENSE, amountMinor = interestMinor, accountId = paying.id,
+                categoryId = categoryId ?: db.ledger().categoryIdByKey(InstallmentSchedules.INTEREST_CATEGORY),
+                paymentMethod = Transactions.paymentMethods(TransactionType.EXPENSE, AccountType.fromCode(paying.type)).let { m -> m.firstOrNull { it == PaymentMethod.BANK_TRANSFER } ?: m.first() },
+            )
+            val prepared = prepare(interest)
+            db.ledger().insertTransaction(entity(interest, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.INSTALLMENT.code, originRef = occurrenceId))
+            writer.replaceEffects(interestId, recordedAt, emptyMap(), prepared.deltas)
+        }
+        db.plans().occurrence(occurrenceId)?.let { db.plans().upsertOccurrence(it.copy(state = "confirmed", transactionId = recordId)) }
+        outbox.enqueue(
+            "ConfirmOccurrence", occurrenceId,
+            buildJsonObject {
+                put("occurrenceId", occurrenceId)
+                put("payingAccountId", paying.id)
+                put("transferId", recordId)
+                put("interestId", interestId)
+            },
+            time,
+        )
+        return occurrenceId
+    }
+
+    /**
      * FR-PLN-005 for an installment (BR-ACC-016): the principal is a transfer from the paying account to
      * the debt account and the interest an expense of the paying account in "Loans, interest". Both are
      * checked as any transaction (BR-PLN-007) and written together, or nothing is.
@@ -339,6 +405,9 @@ class TransactionUseCases(
         val principal = occurrence.principalMinor
         if (occurrence.state != "pending" || principal == null || payment.installmentPlanId == null) stop("FR-PLN-005", "the occurrence is not pending")
         val paying = db.ledger().account(payingAccountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        // DEC-172: an installment of a bank loan repays the loan and pays its interest.
+        val loan = db.planning().debts().firstOrNull { it.source == DebtSource.BANK_LOAN.code && it.originTransactionId != null && PlanIds.forTransaction(it.originTransactionId) == payment.installmentPlanId }
+        if (loan != null) return@change confirmLoanInstallment(now, occurrenceId, occurrence.interestMinor ?: 0, principal, loan, paying, payment.categoryId)
         // BR-PLN-010: in another currency the caller gives the converted amounts, proposed with the current rate.
         val sameCurrency = paying.currency == payment.currency
         val paid = InstallmentPayment.amounts(sameCurrency, principal, occurrence.interestMinor ?: 0, paidPrincipalMinor, paidInterestMinor).orStop()

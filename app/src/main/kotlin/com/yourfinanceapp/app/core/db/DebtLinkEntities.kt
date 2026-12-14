@@ -39,6 +39,8 @@ data class DebtLinkEventEntity(
     val state: String,
     val createdAt: Long,
     val version: Long,
+    /** When the other person accepted or declined it (DEC-165); null while pending. */
+    val decidedAt: Long? = null,
 )
 
 /** Linked debts (FR-DBT-010 to FR-DBT-013). */
@@ -49,6 +51,8 @@ interface DebtLinkDao {
     @Query("select * from debt_link where :debtId in (lenderDebtId, borrowerDebtId)") suspend fun linkOf(debtId: String): DebtLinkEntity?
     @Query("select * from debt_link_event where linkId = :linkId order by createdAt, id") fun observeEvents(linkId: String): Flow<List<DebtLinkEventEntity>>
     @Query("select * from debt_link_event where id = :id") suspend fun event(id: String): DebtLinkEventEntity?
+    /** DEC-165: the adjustments both people accepted, which changed the outstanding amount of both debts. */
+    @Query("select * from debt_link_event where linkId = :linkId and kind = 'adjustment' and state = 'accepted'") suspend fun acceptedAdjustments(linkId: String): List<DebtLinkEventEntity>
     /** A link the given user borrows in. */
     @Query("select * from debt_link where id = :id and borrowerId = :userId") suspend fun borrowed(id: String, userId: String): DebtLinkEntity?
     /** A link the given user lends in. */

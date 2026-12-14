@@ -15,6 +15,8 @@ data class ShoppingListEntity(
     val description: String?,
     val currency: String,
     val version: Long = 0,
+    /** DEC-203: an icon of the app's catalog, or none. */
+    val icon: String? = null,
 )
 
 /** An item of a list; the price is in the list's currency, 0 when unknown (BR-SHP-005). */

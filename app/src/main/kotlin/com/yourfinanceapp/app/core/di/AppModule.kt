@@ -39,6 +39,7 @@ import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.categories.domain.ResourceCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.Migrations
 import com.yourfinanceapp.app.core.db.SchemaReset
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
@@ -110,12 +111,12 @@ object AppModule {
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase {
         val opened = LocalDatabase(context, configure = { builder, passphrase ->
-            // Only a debug build may start again from an empty database when the schema changes; every version
-            // that reaches users migrates (see README).
+            // Only a debug build, and only from a schema older than the beta, may start again from an empty
+            // database; from the beta on every version migrates (Migrations), in every build (see README).
             if (BuildConfig.DEBUG) {
                 SchemaReset.warnIfChangesWillBeLost(context, passphrase)
                 // Only the tables of the schema: dropping every table trips on the table named `transaction`.
-                builder.fallbackToDestructiveMigration(dropAllTables = false)
+                builder.fallbackToDestructiveMigrationFrom(false, *Migrations.BEFORE_BETA)
             }
         }).open()
         if (opened.startedAgain) {
@@ -136,7 +137,7 @@ object AppModule {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         // The local test server behind an ngrok tunnel (README); never in a release build.
-        .apply { if (BuildConfig.DEBUG) addInterceptor(TunnelHeader()) }
+        .apply { if (BuildConfig.LOCAL_BACKEND) addInterceptor(TunnelHeader()) }
         .build()
 
     @Provides
@@ -151,13 +152,13 @@ object AppModule {
     @Singleton
     fun tokenSource(identity: FirebaseIdentity): TokenSource = identity
 
-    /** Only a debug build can point the app at another backend at run time. */
+    /** Only a debug or preview build can point the app at another backend at run time. */
     @Provides
     @Singleton
     fun endpoint(@ApplicationContext context: Context): ApiEndpoint = ApiEndpoint(
         BuildConfig.API_URL,
-        if (BuildConfig.DEBUG) context.getSharedPreferences(ApiEndpoint.PREFERENCES, Context.MODE_PRIVATE) else null,
-        httpsOnly = !BuildConfig.DEBUG,
+        if (BuildConfig.LOCAL_BACKEND) context.getSharedPreferences(ApiEndpoint.PREFERENCES, Context.MODE_PRIVATE) else null,
+        httpsOnly = !BuildConfig.LOCAL_BACKEND,
     )
 
     @Provides
@@ -200,11 +201,12 @@ object AppModule {
         store: AuthDeviceStore,
         filters: HistoryFilterState,
         socket: ChatSocket,
+        streaks: StreakReporter,
     ): SignOut {
         // DEC-159: nothing of the account stays on the device for the next one.
         val traces = DeviceAccountTraces(
             api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
-            listOf(filters::reset, socket::hide),
+            listOf(filters::reset, socket::hide, { streaks.forget() }), context,
         )
         return SignOut(db, traces) { identity.signOut() }
     }
@@ -335,7 +337,8 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun uploader(db: AppDatabase, api: CommandApi, notifier: SyncNotifier): OutboxUploader = OutboxUploader(db, api, notifier)
+    fun uploader(@ApplicationContext context: Context, db: AppDatabase, api: CommandApi, notifier: SyncNotifier): OutboxUploader =
+        OutboxUploader(db, api, notifier) { com.yourfinanceapp.app.core.net.NetworkState.online(context) }
 
     @Provides
     @Singleton
@@ -367,7 +370,7 @@ object AppModule {
     @Provides
     @Singleton
     fun streakReporter(@ApplicationContext context: Context, api: ApiClient, identity: FirebaseIdentity, lock: DeviceLock): StreakReporter =
-        StreakReporter(HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }).also { reporter ->
+        StreakReporter(HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }, com.yourfinanceapp.app.streaks.data.SharedStreakMemory(context)).also { reporter ->
             // Unlocking with the PIN or the fingerprint tells the reporter (DEC-158).
             lock.onUnlocked = { CoroutineScope(Dispatchers.IO).launch { guardedSuspend("streak unlock", Unit) { reporter.unlocked() } } }
         }

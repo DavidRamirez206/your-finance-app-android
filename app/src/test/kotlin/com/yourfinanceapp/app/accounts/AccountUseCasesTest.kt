@@ -100,6 +100,33 @@ class AccountUseCasesTest : DatabaseTest() {
     }
 
     @Test
+    fun `DEC-177 a linked goal locks the type and the initial balance`() = runBlocking {
+        val id = ok(accounts.create(input()))
+        db.planning().linkAccounts(listOf(com.yourfinanceapp.app.core.db.GoalAccountEntity("g1", id)))
+        assertEquals("BR-ACC-008", rule(accounts.update(input(id, type = AccountType.CHECKING))))
+        assertEquals("BR-ACC-008", rule(accounts.update(input(id, initial = 5))))
+        ok(accounts.update(input(id, name = "Rainy day")))
+        Unit
+    }
+
+    @Test
+    fun `DEC-177 DEC-194 an account is disabled only at zero balance, and enabled again`() = runBlocking {
+        val full = ok(accounts.create(input()))
+        income(full)
+        assertEquals("BR-ACC-026", rule(accounts.disable(full)))
+        val empty = ok(accounts.create(input(name = "Old bank", initial = 0)))
+        ok(accounts.disable(empty))
+        assertEquals(true, db.ledger().account(empty)!!.disabled)
+        assertTrue(db.outbox().all().any { it.type == "DisableAccount" && it.entityId == empty })
+        // DEC-195: while disabled only the name and the description change.
+        assertEquals("BR-ACC-026", rule(accounts.update(input(empty, name = "Old bank").copy(color = "#000000"))))
+        ok(accounts.update(input(empty, name = "Closed bank")))
+        ok(accounts.enable(empty))
+        assertEquals(false, db.ledger().account(empty)!!.disabled)
+        Unit
+    }
+
+    @Test
     fun `AC-ACC-009-03 initial balance editable before transactions`() = runBlocking {
         val id = ok(accounts.create(input()))
         ok(accounts.update(input(id, initial = 25_000_000)))
@@ -107,10 +134,10 @@ class AccountUseCasesTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-ACC-009-05 description still required`() = runBlocking {
+    fun `AC-ACC-009-05 description can be emptied`() = runBlocking {
         val id = ok(accounts.create(input()))
-        assertEquals("BR-ACC-002", rule(accounts.update(input(id, description = " "))))
-        assertEquals("Emergency fund", db.ledger().account(id)!!.description)
+        ok(accounts.update(input(id, description = " ")))
+        assertEquals("", db.ledger().account(id)!!.description)
     }
 
     @Test
@@ -128,5 +155,16 @@ class AccountUseCasesTest : DatabaseTest() {
         ok(transactions.delete(transaction))
         assertEquals("BR-ACC-009", rule(accounts.delete(id)))
         assertEquals(0L, balance(id))
+    }
+
+    @Test
+    fun `AC-ACC-010-03 an account linked to a goal or a budget is kept, here and on the server`() = runBlocking {
+        val goalAccount = ok(accounts.create(input(name = "Goal")))
+        db.planning().linkAccounts(listOf(com.yourfinanceapp.app.core.db.GoalAccountEntity("g1", goalAccount)))
+        assertEquals("BR-ACC-009", rule(accounts.delete(goalAccount)))
+        val budgetAccount = ok(accounts.create(input(name = "Budget")))
+        db.planning().addScope(listOf(com.yourfinanceapp.app.core.db.BudgetScopeEntity("b1", "account", budgetAccount)))
+        assertEquals("BR-ACC-009", rule(accounts.delete(budgetAccount)))
+        assertEquals(listOf("CreateAccount", "CreateAccount"), outbox().map { it.type })
     }
 }

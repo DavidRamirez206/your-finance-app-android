@@ -1,0 +1,224 @@
+package com.yourfinanceapp.app
+
+import android.os.Bundle
+import com.yourfinanceapp.app.core.sync.UploadWorker
+import androidx.lifecycle.lifecycleScope
+import androidx.compose.runtime.CompositionLocalProvider
+import com.yourfinanceapp.app.ui.common.Display
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.shell.AppScreen
+import com.yourfinanceapp.rules.money.NumberFormat
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import com.yourfinanceapp.app.auth.FirebaseIdentity
+import com.yourfinanceapp.app.ui.entry.EntryScreen
+import com.yourfinanceapp.app.ui.entry.EntryViewModel
+import com.yourfinanceapp.app.ui.feedback.Feedback
+import com.yourfinanceapp.app.ui.feedback.SoundEvent
+import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.navigation3.runtime.rememberNavBackStack
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.settings.domain.DeviceLock
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
+import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.shell.AppShell
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.shell.LockScreen
+import com.yourfinanceapp.app.ui.shell.LockState
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.shell.ShellActions
+import com.yourfinanceapp.app.ui.shell.ShellState
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.app.ui.theme.systemReducesMotion
+import com.yourfinanceapp.rules.settings.AppearanceMode
+import com.yourfinanceapp.rules.auth.ProfileIcons
+import com.yourfinanceapp.rules.settings.Theme
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/** The app's only activity: theme and language from the preferences, the app lock, and the shell (phase 6). */
+@AndroidEntryPoint
+class MainActivity : FragmentActivity() {
+    @Inject lateinit var db: AppDatabase
+    @Inject lateinit var settings: SettingsUseCases
+    @Inject lateinit var lock: DeviceLock
+    @Inject lateinit var identity: FirebaseIdentity
+    @Inject lateinit var streakReporter: com.yourfinanceapp.app.streaks.domain.StreakReporter
+    @Inject lateinit var goals: com.yourfinanceapp.app.goals.domain.GoalUseCases
+    @Inject lateinit var api: com.yourfinanceapp.app.core.net.ApiClient
+    @Inject lateinit var rateRefresher: com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+
+    private val entry: EntryViewModel by viewModels()
+
+    /** Sounds follow the user's setting (ADR-0034); read when each one plays. */
+    @Volatile private var soundsOn = true
+    private val feedback by lazy { Feedback(applicationContext) { soundsOn } }
+
+    /** Recomputed when the app comes back and after each unlock: the lock is not observable by itself. */
+    private val locked = mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        feedback.preload()
+        setContent { App() }
+        // A change saved on this phone goes up at once when there is a connection: each new command in the
+        // queue starts the upload (the counting is after the commit, so the upload always finds it).
+        lifecycleScope.launch {
+            com.yourfinanceapp.app.core.sync.UploadOnChange.watch(db.outbox().observeCount()) {
+                com.yourfinanceapp.app.core.guarded("upload on change", Unit) { UploadWorker.schedule(this@MainActivity) }
+            }
+        }
+        // A debt closed or a goal reached sounds as a celebration (ADR-0034).
+        lifecycleScope.launch { com.yourfinanceapp.app.ui.feedback.Milestones(db, goals).watch().collect { feedback.play(it) } }
+        // DEC-179: each opening brings the latest rates the server stored, so a new currency has its rate at once.
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                lifecycleScope.launch { rateRefresher.refresh() }
+            }
+        })
+        // BR-CAT-007: default category names in the stored language from the first screen on.
+        lifecycleScope.launch { settings.followLanguage() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lock.onForeground()
+        locked.value = lock.locked
+    }
+
+    override fun onStop() {
+        lock.onBackground()
+        super.onStop()
+    }
+
+    @Composable
+    private fun App() {
+        val data by remember(db) {
+            combine(db.preferences().observe(), db.profile().observe(), db.notifications().observeUnreadCount()) { p, profile, unread ->
+                Triple(p ?: PreferencesEntity(), profile, unread)
+            }
+        }.collectAsState(Triple(PreferencesEntity(), null, 0))
+        val (prefs, profile, unread) = data
+        // A sign-out shows the entry from its first step, never the step it was left on (such as "Preparing").
+        var hadProfile by remember { mutableStateOf(false) }
+        // FR-NOT-004: since Android 13 nothing is shown without this permission, pushes included; asked once signed in.
+        val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+        LaunchedEffect(profile == null) {
+            if (profile != null) {
+                hadProfile = true
+                if (com.yourfinanceapp.app.notifications.push.NotifyPermission.needed(this@MainActivity)) {
+                    com.yourfinanceapp.app.core.guarded("notify permission", Unit) { askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                }
+                // DEC-158: signing in in the foreground is an opening of the day.
+                com.yourfinanceapp.app.core.guardedSuspend("streak sign-in", Unit) { streakReporter.signedIn() }
+            }
+            else if (hadProfile) { hadProfile = false; entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn) }
+        }
+        val local by remember(db) { db.currencies().observeOwned() }.collectAsState(emptyList())
+        val display = Display(
+            format = runCatching { NumberFormat.fromCode(prefs.numberFormat) }.getOrDefault(NumberFormat.COMMA_DOT),
+            hideAmounts = prefs.hideAmounts,
+            localCurrency = local.firstOrNull { it.isLocal }?.code ?: "USD",
+            language = prefs.language,
+        )
+        soundsOn = prefs.soundsEnabled
+        val choice = ThemeChoice.from(prefs.theme, prefs.appearanceMode, prefs.whiteText, prefs.darkIconColors, isSystemInDarkTheme(), systemReducesMotion())
+        val scope = rememberCoroutineScope()
+        // 5.2: the screens the user was on survive the lock (it only covers them); signing out starts again at home.
+        val backStack = rememberNavBackStack(Route.Home)
+        val signedIn = profile != null
+        androidx.compose.runtime.LaunchedEffect(signedIn) {
+            if (!signedIn && (backStack.size != 1 || backStack.firstOrNull() != Route.Home)) { backStack.clear(); backStack.add(Route.Home) }
+        }
+        // The language layer replaces the context: the screens find the activity's result registry (camera,
+        // gallery, files) here, not through that context.
+        CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides this@MainActivity) {
+        Localized(prefs.language) {
+            AppTheme(choice) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    when {
+                        locked.value -> LockScreen(
+                            LockState(fingerprint = lock.fingerprintAllowed, needsSignIn = lock.needsSignIn),
+                            onPin = { pin -> lock.unlock(pin).also { if (it) locked.value = false } },
+                            onFingerprint = ::askFingerprint,
+                        )
+                        profile == null -> EntryScreen(
+                            entry.model, prefs.language,
+                            chooseGoogleAccount = { identity.signInWithGoogle(this@MainActivity) },
+                            onError = { feedback.play(SoundEvent.ERROR) },
+                        )
+                        else -> AppShell(
+                            ShellState(
+                                name = listOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { profile.username },
+                                profileIcon = profile.profileIcon.ifBlank { ProfileIcons.DEFAULT },
+                                unreadNotifications = unread,
+                                dark = choice.dark,
+                                feminine = choice.feminine,
+                                hideAmounts = prefs.hideAmounts,
+                                userId = profile.userId,
+                                photoVersion = profile.photoVersion,
+                                api = api,
+                            ),
+                            ShellActions(
+                                // The menu's switch picks light or dark; "automatic" is offered again in Settings.
+                                onDark = { on -> scope.launch { settings.setAppearanceMode(if (on) AppearanceMode.DARK else AppearanceMode.LIGHT) } },
+                                onFeminine = { on -> scope.launch { settings.setTheme(if (on) Theme.FEMININE else Theme.NEUTRAL) } },
+                                onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
+                            ),
+                            backStack,
+                            screen = { route -> CompositionLocalProvider(LocalDisplay provides display) { AppScreen(route) } },
+                            onError = { feedback.play(SoundEvent.ERROR) },
+                            onSound = feedback::play,
+                            streakRises = streakReporter.rises,
+                            screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
+                        )
+                    }
+                }
+            }
+        }
+        }
+    }
+
+    /** BR-SET-005: the system's fingerprint prompt; cancelling it leaves the PIN. */
+    private fun askFingerprint() {
+        if (!lock.fingerprintAllowed) return
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                lock.unlockedWithFingerprint()
+                locked.value = lock.locked
+            }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(getString(R.string.lock_fingerprint_title))
+            .setNegativeButtonText(getString(R.string.lock_use_pin))
+            .build()
+        runCatching { prompt.authenticate(info) }
+    }
+}

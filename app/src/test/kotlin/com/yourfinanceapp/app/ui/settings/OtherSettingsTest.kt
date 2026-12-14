@@ -1,0 +1,171 @@
+package com.yourfinanceapp.app.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.money.NumberFormat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class OtherSettingsTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+
+    private fun content(language: String = "en", body: @Composable () -> Unit) = compose.setContent {
+        Localized(language) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() } }
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `UI-SET-001 the settings list the general catalogs and the other settings`() {
+        val opened = mutableListOf<Route>()
+        content { SettingsScreen(onOpen = { opened += it }) }
+        compose.onNodeWithText("Other settings").assertExists()
+        tap("settings-notifications")
+        tap("settings-security")
+        tap("settings-advanced")
+        tap("settings-about")
+        assertEquals(listOf(Route.NotificationSettings, Route.SecuritySettings, Route.AdvancedSettings, Route.About), opened)
+    }
+
+    @Test
+    fun `FR-SET-004 FR-SET-005 UI-SET-002 AC-XCT-002-03 the number format applies at once, the month start day is offered`() {
+        content { AdvancedSettingsScreen(NumberFormat.COMMA_DOT, 1, onFormat = { calls += it.code }, onDay = { calls += "day:$it" }) }
+        compose.onNodeWithText("123.456,78").assertExists()
+        tap("set-format-dot_comma")
+        tap("set-format-comma_dot")
+        compose.onNodeWithTag("set-days").performScrollToNode(hasTestTag("set-day-15"))
+        tap("set-day-15")
+        assertEquals(listOf("dot_comma", "day:15"), calls)
+    }
+
+    @Test
+    fun `FR-SET-006 AC-XCT-002-04 the lock is turned on with a valid PIN only after confirming`() {
+        content { SecuritySettingsScreen(false, false, onTurnOn = { p, a, f -> calls += "on:$p:$a:$f" }, onTurnOff = { calls += "off" }, onInvalidPin = { calls += "invalid" }) }
+        tap("set-lock")
+        compose.onNodeWithTag("pin").performTextInput("12")
+        compose.onNodeWithTag("pin-again").performTextInput("12")
+        tap("pin-save")
+        assertEquals(listOf("invalid"), calls)
+        compose.onNodeWithTag("pin").performTextInput("34")
+        compose.onNodeWithTag("pin-again").performTextInput("34")
+        tap("pin-save")
+        tap("confirm-no")
+        assertEquals(listOf("invalid"), calls)
+        tap("set-lock")
+        compose.onNodeWithTag("pin").performTextInput("5678")
+        compose.onNodeWithTag("pin-again").performTextInput("5678")
+        tap("pin-save")
+        tap("confirm-yes")
+        assertEquals(listOf("invalid", "on:5678:5678:false"), calls)
+    }
+
+    @Test
+    fun `FR-SET-006 turning the lock off is confirmed`() {
+        content { SecuritySettingsScreen(true, false, onTurnOn = { _, _, _ -> }, onTurnOff = { calls += "off" }, onInvalidPin = {}) }
+        tap("set-lock")
+        tap("confirm-no")
+        assertEquals(emptyList<String>(), calls)
+        tap("set-lock")
+        tap("confirm-yes")
+        assertEquals(listOf("off"), calls)
+    }
+
+    @Test
+    fun `FR-SET-006 the PIN sheet takes only digits and the fingerprint only where offered`() {
+        var saved: Triple<String, String, Boolean>? = null
+        content { PinSheet(offersFingerprint = false, onSave = { a, b, f -> saved = Triple(a, b, f) }, onDismiss = {}) }
+        compose.onNodeWithTag("pin-fingerprint", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("pin").performTextInput("12a")
+        compose.onNodeWithTag("pin").performTextInput("1234")
+        compose.onNodeWithTag("pin-again").performTextInput("1234")
+        tap("pin-save")
+        assertEquals(Triple("1234", "1234", false), saved)
+    }
+
+    @Test
+    fun `FR-SET-011 about shows the version and the credits as plain text`() {
+        val text = plainCredits("# Credits\n\n| Asset | Source | License |\n|---|---|---|\n| Font | `x` | **OFL** |")
+        content("es") { AboutScreen("0.1.0", text) }
+        compose.onNodeWithText("Versión 0.1.0").assertExists()
+        tap("about-credits")
+        compose.onNodeWithTag("about-credits-text").assertExists()
+        assertEquals("Credits\n\nFont · x · OFL", text)
+        assertFalse(text.contains("|"))
+    }
+
+    @Test
+    fun `AC-SET-011-01 AC-SET-007-01 about shows the version, the contact and the legal documents`() {
+        val opened = mutableListOf<String>()
+        content("es") { AboutScreen("0.1.0", "", onLegal = { opened += it }, onContact = { opened += it }) }
+        compose.onNodeWithText("Versión 0.1.0").assertExists()
+        compose.onNodeWithText("baradails2627@gmail.com").assertExists()
+        tap("about-terms")
+        tap("about-privacy")
+        tap("about-contact")
+        assertEquals(listOf("terms", "privacy", "baradails2627@gmail.com"), opened)
+    }
+
+    @Test
+    fun `FR-SET-007 both documents are bundled in English and Spanish and read as plain text`() {
+        val assets = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().assets
+        listOf("terms", "privacy").forEach { doc ->
+            listOf("en", "es").forEach { lang ->
+                val text = assets.open("legal/$doc.$lang.md").bufferedReader().use { it.readText() }
+                val blocks = legalBlocks(text)
+                assertTrue(blocks.first().first)
+                assertTrue(blocks.none { it.second.contains("**") || it.second.startsWith("|") })
+                assertTrue(text.contains("baradails2627@gmail.com"))
+                // Nothing left for the owner to fill in.
+                assertTrue(!Regex("\\[[A-ZÁÉÍÓÚ]").containsMatchIn(text))
+            }
+        }
+        content { LegalScreen("# Title\n\nA line wrapped\nin the file.\n\n- An item\n  that goes on\n1. Numbered\n\n| A | B |\n|---|---|\n| x | **y** |") }
+        compose.onNodeWithTag("legal-draft").assertExists()
+        compose.onNodeWithText("A line wrapped in the file.").assertExists()
+        compose.onNodeWithText("• An item that goes on").assertExists()
+        compose.onNodeWithText("1. Numbered").assertExists()
+        compose.onNodeWithText("x · y").assertExists()
+    }
+
+    @Test
+    fun `AC-SET-006-05 the time the lock asks again is chosen after confirming`() {
+        content { SecuritySettingsScreen(true, false, onTurnOn = { _, _, _ -> }, onTurnOff = {}, onInvalidPin = {}, lockAfter = com.yourfinanceapp.rules.settings.LockAfter.ONE_MINUTE, onLockAfter = { calls += it.code }) }
+        tap("lock-after-immediately")
+        tap("confirm-no")
+        tap("lock-after-five_minutes")
+        tap("confirm-yes")
+        assertEquals(listOf("five_minutes"), calls)
+    }
+
+    @Test
+    fun `DEC-170 without the lock there is no time to choose`() {
+        content { SecuritySettingsScreen(false, false, onTurnOn = { _, _, _ -> }, onTurnOff = {}, onInvalidPin = {}) }
+        compose.onNodeWithTag("lock-after-immediately").assertDoesNotExist()
+    }
+}

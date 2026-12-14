@@ -115,8 +115,8 @@ class ProfileEditorTest : DatabaseTest() {
         assertEquals(OnlineChange.ConfirmFirst(AuthNotice.EMAIL_CHANGE_SIGNS_OUT), editor.changeEmail("ana.new@example.com", confirmed = false))
         assertEquals(emptyList<String>(), identity.emailChangeLinks)
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertEquals("When you confirm the new email, you will be signed out on all your devices.", context.getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
-        assertEquals("Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos.", spanish(context).getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
+        assertEquals("When you confirm the new email, you will be signed out on all your devices", context.getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
+        assertEquals("Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos", spanish(context).getString(AuthNotice.EMAIL_CHANGE_SIGNS_OUT.text))
         assertEquals(OnlineChange.Done, editor.changeEmail("ana.new@example.com", confirmed = true))
         assertEquals(listOf("ana.new@example.com"), identity.emailChangeLinks)
     }
@@ -317,6 +317,56 @@ class ProfileEditorTest : DatabaseTest() {
         server.shutdown()
         assertEquals(OnlineChange.Offline, editor.changeUsername("ana.otra"))
         assertEquals(OnlineChange.Offline, editor.removePhoto())
+    }
+
+    @Test
+    fun `DEC-159 the session ends before the data goes, and the Google account is forgotten`() = kotlinx.coroutines.runBlocking {
+        db.profile().upsert(com.yourfinanceapp.app.core.db.ProfileEntity(userId = "me", username = "ana", firstName = "Ana", lastName = "R", email = "a@x.co", country = "CO", profileIcon = "avatar_fox", photoVersion = null))
+        var profileWhenSignedOut: Boolean? = null
+        var forgotten = false
+        val traces = object : AccountTraces {
+            override suspend fun forgetCredentials() { forgotten = true }
+            override suspend fun forgetDevice() = Unit
+            override fun clearLocal() = Unit
+        }
+        val signOut = SignOut(db, traces, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { profileWhenSignedOut = kotlinx.coroutines.runBlocking { db.profile().get() != null } }
+        assertEquals(SignOutResult.SignedOut, signOut.request(confirmed = true))
+        // Signed out while the data was still there: no download can bring the profile back after the tables empty.
+        assertEquals(true, profileWhenSignedOut)
+        assertEquals(true, forgotten)
+        assertEquals(null, db.profile().get())
+    }
+
+    @Test
+    fun `DEC-159 signing out never hangs on a server or a Google account that does not answer`() = kotlinx.coroutines.runBlocking {
+        db.profile().upsert(com.yourfinanceapp.app.core.db.ProfileEntity(userId = "me", username = "ana", firstName = "Ana", lastName = "R", email = "a@x.co", country = "CO", profileIcon = "avatar_fox", photoVersion = null))
+        val traces = object : AccountTraces {
+            override suspend fun forgetCredentials() { kotlinx.coroutines.awaitCancellation() }
+            override suspend fun forgetDevice() { kotlinx.coroutines.awaitCancellation() }
+            override fun clearLocal() = Unit
+        }
+        var signedOut = false
+        val started = System.currentTimeMillis()
+        assertEquals(SignOutResult.SignedOut, SignOut(db, traces) { signedOut = true }.request(confirmed = true))
+        // Out after the server's short wait, not after the Google account (that goes on in the background).
+        assertTrue(System.currentTimeMillis() - started < SignOut.DEVICE_WAIT_MS + 2_000)
+        assertTrue(signedOut)
+        assertEquals(null, db.profile().get())
+    }
+
+    @Test
+    fun `DEC-159 signing out does not wait for a server call that ignores cancellation`() = kotlinx.coroutines.runBlocking {
+        db.profile().upsert(com.yourfinanceapp.app.core.db.ProfileEntity(userId = "me", username = "ana", firstName = "Ana", lastName = "R", email = "a@x.co", country = "CO", profileIcon = "avatar_fox", photoVersion = null))
+        val traces = object : AccountTraces {
+            override suspend fun forgetCredentials() = Unit
+            // A blocking call, as a stuck HTTP request is: cancellation does not stop it.
+            override suspend fun forgetDevice() { Thread.sleep(15_000) }
+            override fun clearLocal() = Unit
+        }
+        val started = System.currentTimeMillis()
+        assertEquals(SignOutResult.SignedOut, SignOut(db, traces) {}.request(confirmed = true))
+        assertTrue(System.currentTimeMillis() - started < SignOut.DEVICE_WAIT_MS + 2_000)
+        assertEquals(null, db.profile().get())
     }
 }
 

@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.settings.domain
 
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.settings.AppLock
+import com.yourfinanceapp.rules.settings.LockAfter
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
@@ -96,6 +97,7 @@ class DeviceLock(
         store.remove(HASH)
         store.remove(SALT)
         store.remove(FINGERPRINT)
+        store.remove(AFTER)
         unlocked = false
     }
 
@@ -106,8 +108,13 @@ class DeviceLock(
         backgroundSince = now()
     }
 
+    /** DEC-170: how long the app may stay in the background; kept on this device with the PIN. */
+    var lockAfter: LockAfter
+        get() = LockAfter.fromCode(readOrNull(AFTER)?.toString(Charsets.UTF_8))
+        set(value) = store.put(AFTER, value.code.toByteArray(Charsets.UTF_8))
+
     fun onForeground() {
-        if (unlocked && AppLock.isRequired(enabled, backgroundSince, now())) unlocked = false
+        if (unlocked && AppLock.isRequired(enabled, backgroundSince, now(), lockAfter)) unlocked = false
         backgroundSince = null
     }
 
@@ -146,6 +153,7 @@ class DeviceLock(
         const val HASH = "lock.pin_hash"
         const val SALT = "lock.pin_salt"
         const val FINGERPRINT = "lock.fingerprint"
+        const val AFTER = "lock.after"
         const val SALT_BYTES = 16
         const val ITERATIONS = 120_000
         const val HASH_BITS = 256

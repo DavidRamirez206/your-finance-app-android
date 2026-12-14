@@ -1,0 +1,100 @@
+package com.yourfinanceapp.app.ui.shell
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+/** Every screen the app can show (ADR-0036); saved with the back stack. */
+@Serializable
+sealed interface Route : NavKey {
+    @Serializable data object Home : Route
+    @Serializable data object Accounts : Route
+    @Serializable data object Debts : Route
+    @Serializable data object Records : Route
+    @Serializable data class Statistics(val section: StatisticsSection) : Route
+    @Serializable data object PlannedPayments : Route
+    @Serializable data object Budgets : Route
+    @Serializable data object Goals : Route
+    @Serializable data object ShoppingLists : Route
+    @Serializable data object Warranties : Route
+    @Serializable data object GroupSharing : Route
+    @Serializable data object Settings : Route
+    @Serializable data object Notifications : Route
+
+    /** BR-XCT-005: the changes still to upload, a stopped one to send again or give up. */
+    @Serializable data object PendingChanges : Route
+
+    /** FR-NOT-003: the switches and reminder times of the notifications. */
+    @Serializable data object NotificationSettings : Route
+
+    /** FR-SET-004 to FR-SET-006, FR-SET-011: the other settings. */
+    @Serializable data object SecuritySettings : Route
+    @Serializable data object AdvancedSettings : Route
+    @Serializable data object AppearanceSettings : Route
+    @Serializable data object Rates : Route
+    @Serializable data object About : Route
+    /** FR-SET-007: a legal document, "terms" or "privacy". */
+    @Serializable data class Legal(val document: String) : Route
+
+    /** FR-AUT-008 to FR-AUT-011, FR-SET-008 to FR-SET-010: the profile, and personal data and privacy. */
+    @Serializable data object Profile : Route
+    @Serializable data object Privacy : Route
+
+    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account. */
+    @Serializable data class NewTransaction(val accountId: String? = null, val type: String? = null) : Route
+
+    /** FR-TRX-025: the latest transaction of its accounts, edited in every field. */
+    @Serializable data class EditTransaction(val transactionId: String) : Route
+
+    /** FR-ACC-001: a new account, or the edition of [accountId]. */
+    @Serializable data class EditAccount(val accountId: String? = null) : Route
+
+    /** FR-ACC-010: an account, its balance and its transactions. */
+    @Serializable data class AccountDetail(val accountId: String) : Route
+    @Serializable data class ShoppingListDetail(val listId: String) : Route
+
+    /** BR-TRX-016: the history opened from an account detail, filtered by that account until it returns. */
+    @Serializable data class AccountHistory(val accountId: String) : Route
+
+    /** FR-CAT-002 to FR-CAT-006: the categories, one category, and its form. */
+    @Serializable data object Categories : Route
+    @Serializable data class CategoryDetail(val categoryId: String) : Route
+    @Serializable data class EditCategory(val categoryId: String? = null, val parentId: String? = null, val type: String? = null) : Route
+
+    /** FR-TAG-001 to FR-TAG-004. */
+    @Serializable data object Tags : Route
+
+    /** FR-CPT-001 to FR-CPT-004. */
+    @Serializable data object People : Route
+
+    /** FR-PLN-003 to FR-PLN-008: one planned payment, and its form. */
+    @Serializable data class PlannedDetail(val planId: String) : Route
+    @Serializable data class EditPlanned(val planId: String? = null) : Route
+
+    /** FR-DBT-001 to FR-DBT-007: one debt, a new one of [kind], and the choice of where a borrowing comes from. */
+    @Serializable data class DebtDetail(val debtId: String) : Route
+    @Serializable data class NewDebt(val kind: String) : Route
+    @Serializable data object BorrowChoice : Route
+
+    /** DEC-172: a loan from a bank, owed to it and repaid by installments. */
+    @Serializable data object NewBankLoan : Route
+
+    /** FR-BUD-001 to FR-BUD-005, FR-GOL-001 to FR-GOL-005: the form of a new or existing budget or goal. */
+    @Serializable data class EditBudget(val budgetId: String? = null) : Route
+    @Serializable data class EditGoal(val goalId: String? = null) : Route
+}
+
+/** The sections of the statistics screen, in the order of the side menu (SRC L195). */
+@Serializable
+enum class StatisticsSection { GAUGES, BALANCE, OUTLOOK, CASH_FLOW, SPENDING, CREDIT, REPORTS, ASSETS }
+
+/** How the back stack changes; Home is always at the bottom (SRC L64: every other screen goes back). */
+object Navigation {
+    /** A destination of the side menu: Home alone, or Home with the destination on top. */
+    fun fromMenu(route: Route): List<Route> = if (route == Route.Home) listOf(Route.Home) else listOf(Route.Home, route)
+
+    /** A screen opened from another one (the notifications bell, a detail): on top of the current stack. */
+    fun push(stack: List<Route>, route: Route): List<Route> = if (stack.lastOrNull() == route) stack else stack + route
+
+    /** Back: the top screen leaves; Home stays. */
+    fun back(stack: List<Route>): List<Route> = if (stack.size > 1) stack.dropLast(1) else stack
+}
