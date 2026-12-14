@@ -1,3 +1,4 @@
+import java.util.zip.GZIPOutputStream
 import java.util.Properties
 
 plugins {
@@ -55,8 +56,9 @@ android {
     defaultConfig {
         applicationId = "com.yourfinanceapp"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
+        // Google Play requires the newest API level for new apps and updates.
+        targetSdk = 36
+        versionCode = 2
         versionName = "0.1.0"
         // ADR-0017: instrumented tests, on a phone or an emulator (see README).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -100,6 +102,8 @@ android {
             // before it is built (task checkReleaseApiUrl).
             buildConfigField("String", "API_URL", "\"${setting("YFA_RELEASE_API_URL", "").trimEnd('/')}\"")
             buildConfigField("boolean", "SOCIAL", setting("YFA_RELEASE_SOCIAL", "false"))
+            // The native code of the libraries (SQLCipher and others) ships its symbol tables, so crashes and ANRs read as functions.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             // R8: shrinks and obfuscates; the mapping file of each build is kept in app/mappings (README).
             isMinifyEnabled = true
             isShrinkResources = true
@@ -327,5 +331,14 @@ val archiveReleaseMapping by tasks.registering(Copy::class) {
     val name = "${android.defaultConfig.versionName}-${android.defaultConfig.versionCode}"
     from(layout.buildDirectory.file("outputs/mapping/release/mapping.txt"))
     into(layout.projectDirectory.dir("mappings/$name"))
+    // Compose merges its own mapping into the same file: the copy waits for every writer of it.
+    dependsOn(tasks.matching { it.name == "minifyReleaseWithR8" || it.name == "mergeReleaseComposeMapping" })
+    // Kept compressed (the plain file is tens of megabytes); `gunzip -k mapping.txt.gz` restores it.
+    doLast {
+        val dir = layout.projectDirectory.dir("mappings/$name").asFile
+        val plain = dir.resolve("mapping.txt")
+        GZIPOutputStream(dir.resolve("mapping.txt.gz").outputStream()).use { out -> plain.inputStream().use { it.copyTo(out) } }
+        plain.delete()
+    }
 }
 tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach { finalizedBy(archiveReleaseMapping) }
