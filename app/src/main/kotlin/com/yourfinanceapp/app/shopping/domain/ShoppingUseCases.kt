@@ -66,7 +66,7 @@ class ShoppingUseCases(
     }
 
     /** FR-SHP-001: the user owns the new list; items may come with it. */
-    suspend fun create(name: String, description: String?, currency: String?, items: List<ItemInput> = emptyList(), id: String = UUID.randomUUID().toString()): RuleResult<String> =
+    suspend fun create(name: String, description: String?, currency: String?, items: List<ItemInput> = emptyList(), id: String = UUID.randomUUID().toString(), icon: String? = null): RuleResult<String> =
         safely("shopping.create") {
             val time = clock.now()
             db.withTransaction {
@@ -75,18 +75,19 @@ class ShoppingUseCases(
                     is RuleResult.Rejected -> return@withTransaction checked
                     is RuleResult.Ok -> checked.value
                 }
+                (ShoppingLists.checkRoomFor(0, items.size) as? RuleResult.Rejected)?.let { return@withTransaction it }
                 val stored = items.mapIndexed { index, item ->
                     when (val checked = ShoppingLists.checkItem(item.name, item.priceMinor)) {
                         is RuleResult.Rejected -> return@withTransaction checked
                         is RuleResult.Ok -> ShoppingItemEntity(UUID.randomUUID().toString(), id, checked.value.name, checked.value.priceMinor, item.bought, me, time.instant.toEpochMilli() + index)
                     }
                 }
-                db.shopping().upsertList(ShoppingListEntity(id, me, list.name, TextKey.of(list.name), list.description, list.currency))
+                db.shopping().upsertList(ShoppingListEntity(id, me, list.name, TextKey.of(list.name), list.description, list.currency, icon = icon))
                 stored.forEach { db.shopping().upsertItem(it) }
                 outbox.enqueue(
                     "CreateShoppingList", id,
                     buildJsonObject {
-                        put("id", id); put("name", list.name); put("description", list.description); put("currency", list.currency)
+                        put("id", id); put("name", list.name); put("description", list.description); put("currency", list.currency); put("icon", icon)
                         putJsonArray("items") {
                             stored.forEach { addJsonObject { put("id", it.id); put("name", it.name); put("priceMinor", it.priceMinor); put("bought", it.bought) } }
                         }
@@ -98,9 +99,9 @@ class ShoppingUseCases(
         }
 
     /** FR-SHP-003, BR-SHP-002: only the owner; prices are not converted when the currency changes. */
-    suspend fun update(id: String, name: String, description: String?, currency: String?): RuleResult<String> = onList(id) { updateLocal(id, name, description, currency) }
+    suspend fun update(id: String, name: String, description: String?, currency: String?, icon: String? = null): RuleResult<String> = onList(id) { updateLocal(id, name, description, currency, icon) }
 
-    private suspend fun updateLocal(id: String, name: String, description: String?, currency: String?): RuleResult<String> = safely("shopping.update") {
+    private suspend fun updateLocal(id: String, name: String, description: String?, currency: String?, icon: String? = null): RuleResult<String> = safely("shopping.update") {
         val time = clock.now()
         db.withTransaction {
             val current = when (val found = writable(id, owner = true)) {
@@ -111,10 +112,10 @@ class ShoppingUseCases(
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> checked.value
             }
-            db.shopping().upsertList(current.copy(name = list.name, nameKey = TextKey.of(list.name), description = list.description, currency = list.currency))
+            db.shopping().upsertList(current.copy(name = list.name, nameKey = TextKey.of(list.name), description = list.description, currency = list.currency, icon = icon))
             outbox.enqueue(
                 "UpdateShoppingList", id,
-                buildJsonObject { put("id", id); put("name", list.name); put("description", list.description); put("currency", list.currency) }, time,
+                buildJsonObject { put("id", id); put("name", list.name); put("description", list.description); put("currency", list.currency); put("icon", icon) }, time,
             )
             RuleResult.ok(id)
         }
@@ -141,6 +142,7 @@ class ShoppingUseCases(
         val time = clock.now()
         db.withTransaction {
             (writable(listId, owner = false) as? RuleResult.Rejected)?.let { return@withTransaction it }
+            (ShoppingLists.checkRoomFor(db.shopping().items(listId).count { it.id != id }) as? RuleResult.Rejected)?.let { return@withTransaction it }
             val fields = when (val checked = ShoppingLists.checkItem(item.name, item.priceMinor)) {
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> checked.value
@@ -190,6 +192,20 @@ class ShoppingUseCases(
     }
 
     /** FR-SHP-002: removes an item. */
+    /**
+     * DEC-199: marks every item of the list bought, or none, so a list can be used again. Each item that changes
+     * is one check, like checking it by hand; it stops at the first refusal and says how many changed.
+     */
+    suspend fun checkAll(listId: String, bought: Boolean): RuleResult<Int> {
+        var changed = 0
+        for (item in db.shopping().items(listId).filter { it.bought != bought }) {
+            val result = check(item.id, bought)
+            if (result is RuleResult.Rejected) return result
+            changed++
+        }
+        return RuleResult.ok(changed)
+    }
+
     suspend fun removeItem(itemId: String): RuleResult<String> = onItem(itemId) { removeItemLocal(itemId) }
 
     private suspend fun removeItemLocal(itemId: String): RuleResult<String> = safely("shopping.removeItem") {
@@ -205,10 +221,10 @@ class ShoppingUseCases(
 
     // ---- checks before asking to confirm (BR-XCT-010): every check, nothing written ----
 
-    suspend fun checkCreate(name: String, description: String?, currency: String?, items: List<ItemInput> = emptyList()): RuleResult<String> =
-        db.dryRun { create(name, description, currency, items) }
+    suspend fun checkCreate(name: String, description: String?, currency: String?, items: List<ItemInput> = emptyList(), icon: String? = null): RuleResult<String> =
+        db.dryRun { create(name, description, currency, items, icon = icon) }
 
-    suspend fun checkUpdate(id: String, name: String, description: String?, currency: String?): RuleResult<String> = db.dryRun { updateLocal(id, name, description, currency) }
+    suspend fun checkUpdate(id: String, name: String, description: String?, currency: String?, icon: String? = null): RuleResult<String> = db.dryRun { updateLocal(id, name, description, currency, icon) }
 
     suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { deleteLocal(id) }
 

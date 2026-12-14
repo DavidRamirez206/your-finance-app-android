@@ -9,7 +9,7 @@ import androidx.room.RoomDatabase
  */
 @Database(
     entities = [
-        AccountEntity::class, CategoryEntity::class, TagEntity::class, CounterpartyEntity::class, TransactionEntity::class, TransactionTagEntity::class,
+        AccountEntity::class, CategoryEntity::class, TagEntity::class, CounterpartyEntity::class, TransactionEntity::class, TransactionTagEntity::class, TransactionOperatingCostEntity::class,
         AccountEntryEntity::class, PlannedPaymentEntity::class, PlannedPaymentTagEntity::class, OccurrenceEntity::class, OutboxEntity::class, SyncStateEntity::class,
         CurrencyEntity::class, ExchangeRateEntity::class, NotificationEntity::class, NotificationPreferenceEntity::class,
         DebtEntity::class, DebtRecordEntity::class, DebtDueDateChangeEntity::class, PreferencesEntity::class, ProfileEntity::class,
@@ -19,7 +19,7 @@ import androidx.room.RoomDatabase
         GroupActivityEntity::class, ConversationEntity::class, ChatMessageEntity::class, AccountMemberSettingEntity::class,
         GoalEntity::class, GoalAccountEntity::class, BudgetEntity::class, BudgetScopeEntity::class, DebtLinkEntity::class, DebtLinkEventEntity::class,
         PlanMemberEntity::class, SharePaymentEntity::class, HomeLayoutEntity::class,
-        ConversationMemberEntity::class, PendingChatEntity::class, ChatUnreadEntity::class,
+        ConversationMemberEntity::class, PendingChatEntity::class, ChatUnreadEntity::class, CreditLimitChangeEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -45,9 +45,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun planning(): PlanningDao
     abstract fun links(): DebtLinkDao
     abstract fun sharedPlans(): SharedPlanDao
+    abstract fun creditLimits(): CreditLimitDao
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 22
+        const val VERSION = 34
     }
 }

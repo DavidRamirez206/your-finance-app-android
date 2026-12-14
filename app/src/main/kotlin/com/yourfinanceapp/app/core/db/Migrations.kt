@@ -1,0 +1,72 @@
+package com.yourfinanceapp.app.core.db
+
+import androidx.room.migration.Migration
+import androidx.sqlite.execSQL
+
+/**
+ * Migrations of the local database (ADR-0011). Version [BETA] is the first that reaches testers: from it on,
+ * every new version keeps the user's data and comes with its migration here and its test
+ * (`MigrationsTest`). A version change without its migration fails that test, never on a phone.
+ */
+object Migrations {
+    /** The schema of the beta; older versions only ever existed on developers' debug builds. */
+    const val BETA = 22
+
+    /** From [BETA] to [AppDatabase.VERSION], one step each. */
+    val ALL: Array<Migration> = arrayOf(
+        // DEC-160, ADR-0034: two preferences of the profile.
+        migration(
+            22, 23,
+            "ALTER TABLE `preferences` ADD COLUMN `whiteText` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `preferences` ADD COLUMN `soundsEnabled` INTEGER NOT NULL DEFAULT 1",
+        ),
+        // DEC-161: the colors of the feminine icons in dark mode.
+        migration(23, 24, "ALTER TABLE `preferences` ADD COLUMN `darkIconColors` TEXT NOT NULL DEFAULT 'orchid_lavender'"),
+        // DEC-164: the limits of each credit card; DEC-165: when an adjustment of a linked debt was accepted.
+        migration(
+            24, 25,
+            "CREATE TABLE IF NOT EXISTS `credit_limit_change` (`id` TEXT NOT NULL, `accountId` TEXT NOT NULL, `limitMinor` INTEGER NOT NULL, " +
+                "`effectiveAt` INTEGER NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_credit_limit_change_accountId` ON `credit_limit_change` (`accountId`)",
+            "ALTER TABLE `debt_link_event` ADD COLUMN `decidedAt` INTEGER",
+        ),
+        // DEC-172: banks saved like people, and bank loans with their terms.
+        migration(
+            25, 26,
+            "ALTER TABLE `counterparty` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'person'",
+            "ALTER TABLE `debt` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'person'",
+            "ALTER TABLE `debt` ADD COLUMN `interestRate` TEXT",
+            "ALTER TABLE `debt` ADD COLUMN `rateType` TEXT",
+            "ALTER TABLE `debt` ADD COLUMN `termMonths` INTEGER",
+        ),
+        // DEC-173: a credit card's cash advance rate.
+        migration(26, 27, "ALTER TABLE `account` ADD COLUMN `cashAdvanceRate` TEXT"),
+        // DEC-182: people and banks used only once.
+        migration(27, 28, "ALTER TABLE `counterparty` ADD COLUMN `saved` INTEGER NOT NULL DEFAULT 1"),
+        // DEC-190: the itemized operating costs of an income with a gross amount.
+        migration(
+            28, 29,
+            "CREATE TABLE IF NOT EXISTS `transaction_operating_cost` (`transactionId` TEXT NOT NULL, `position` INTEGER NOT NULL, `concept` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, PRIMARY KEY(`transactionId`, `position`))",
+        ),
+        // DEC-177: disabled accounts.
+        migration(29, 30, "ALTER TABLE `account` ADD COLUMN `disabled` INTEGER NOT NULL DEFAULT 0"),
+        // DEC-200: when each rate was fetched.
+        migration(30, 31, "ALTER TABLE `exchange_rate` ADD COLUMN `fetchedAt` INTEGER"),
+        // DEC-203: the icon of a shopping list.
+        migration(31, 32, "ALTER TABLE `shopping_list` ADD COLUMN `icon` TEXT"),
+        // DEC-204: the warranty reminders chosen by the user.
+        migration(32, 33, "ALTER TABLE `notification_preference` ADD COLUMN `reminderDays` TEXT"),
+        // DEC-206: up to three reminders of a planned payment.
+        migration(33, 34, "ALTER TABLE `planned_payment` ADD COLUMN `reminders` TEXT"),
+    )
+
+    /** A migration made of SQL statements, the same on the app's database and on the test driver. */
+    private fun migration(from: Int, to: Int, vararg statements: String) = object : Migration(from, to) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+        override fun migrate(connection: androidx.sqlite.SQLiteConnection) = statements.forEach { connection.execSQL(it) }
+    }
+
+    /** Debug builds only: a database from before the beta starts again empty (its data is on the server). */
+    val BEFORE_BETA: IntArray = (1 until BETA).toList().toIntArray()
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Feminine icon "cat_finance_chattels" (ADR-0035): the silhouette; tinted with the theme or the user's color. Its decoration is "cat_finance_chattels_feminine_accent". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="1" android:pivotY="23">
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7 16.5l-5 -3l5 -3l5 3v5.5l-5 3l0 -5.5" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M2 13.5v5.5l5 3" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7 16.545l5 -3.03" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17 16.5l-5 -3l5 -3l5 3v5.5l-5 3l0 -5.5" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12 19l5 3" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17 16.5l5 -3" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12 13.5v-5.5l-5 -3l5 -3l5 3v5.5" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7 5.03v5.455" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12 8l5 -3" />
+    </group>
+</vector>

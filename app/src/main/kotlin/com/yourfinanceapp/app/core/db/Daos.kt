@@ -29,6 +29,18 @@ interface LedgerDao {
     /** Any transaction, even a deleted one (BR-ACC-008, BR-ACC-009). */
     @Query("select count(*) from account_entry where accountId = :accountId") suspend fun entryCount(accountId: String): Int
 
+    /** DEC-177: goals linked to the account, which lock its type and initial balance. */
+    @Query("select count(*) from goal_account where accountId = :accountId") suspend fun goalLinks(accountId: String): Int
+
+    /** BR-ACC-009: budgets, goals, planned payments and debts that use the account (its own installment plan aside). */
+    @Query(
+        """select (select count(*) from budget_scope where kind = 'account' and refId = :accountId)
+        + (select count(*) from goal_account where accountId = :accountId)
+        + (select count(*) from planned_payment where accountId = :accountId and installmentPlanId is null)
+        + (select count(*) from debt where accountId = :accountId)""",
+    )
+    suspend fun accountUses(accountId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAccount(account: AccountEntity)
     @Query("select max(sequence) from account_entry where accountId = :accountId") suspend fun maxSequence(accountId: String): Long?
     @Query("delete from account where version = 0") suspend fun deleteUnsyncedAccounts()
@@ -40,6 +52,7 @@ interface LedgerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertCategoryRow(category: CategoryEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTag(tag: TagEntity)
     @Query("select * from tag where id = :id") suspend fun tag(id: String): TagEntity?
+    @Query("select * from tag order by nameKey") suspend fun tags(): List<TagEntity>
     @Query("select nameKey from tag where id != :exceptId") suspend fun tagKeys(exceptId: String): List<String>
     @RawQuery(observedEntities = [TagEntity::class]) fun observeTagQuery(query: SupportSQLiteQuery): Flow<List<TagEntity>>
     /** BR-TAG-002 (DEC-096): deleted transactions do not count. */
@@ -50,6 +63,7 @@ interface LedgerDao {
 
     @Query("select * from category where id = :id") suspend fun category(id: String): CategoryEntity?
     @Query("select * from category") suspend fun categories(): List<CategoryEntity>
+    @Query("select * from category") fun observeCategories(): Flow<List<CategoryEntity>>
     @Query("update category set visible = :visible where id = :id") suspend fun setCategoryVisible(id: String, visible: Boolean)
     @Query("update category set visible = 0 where parentId = :parentId") suspend fun hideSubcategories(parentId: String)
     @Query("select count(*) from category where parentId = :id") suspend fun subcategoryCount(id: String): Long
@@ -74,6 +88,9 @@ interface LedgerDao {
     @Query("select * from `transaction` where warrantyMonths is not null and not deleted and recordedBy is null") suspend fun warranties(): List<TransactionEntity>
     @Query("select tagId from transaction_tag where transactionId = :transactionId order by tagId") suspend fun tagIds(transactionId: String): List<String>
     @Query("delete from transaction_tag where transactionId = :transactionId") suspend fun deleteTags(transactionId: String)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertOperatingCosts(costs: List<TransactionOperatingCostEntity>)
+    @Query("delete from transaction_operating_cost where transactionId = :transactionId") suspend fun deleteOperatingCosts(transactionId: String)
+    @Query("select * from transaction_operating_cost where transactionId = :transactionId order by position") suspend fun operatingCosts(transactionId: String): List<TransactionOperatingCostEntity>
     @Query("update `transaction` set syncState = :state where id = :id") suspend fun setTransactionSync(id: String, state: SyncState)
 
     /** History order: newest first, ties by recording order (BR-TRX-025). */
@@ -128,6 +145,8 @@ interface PlanDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertOccurrence(occurrence: OccurrenceEntity)
     @Query("select * from planned_payment where id = :id") suspend fun payment(id: String): PlannedPaymentEntity?
     @Query("select * from planned_payment") suspend fun payments(): List<PlannedPaymentEntity>
+    @Query("select * from planned_payment") fun observePayments(): Flow<List<PlannedPaymentEntity>>
+    @Query("select * from occurrence order by dueDate") fun observeOccurrences(): Flow<List<OccurrenceEntity>>
     @Query("select * from occurrence where state = 'pending' order by dueDate") suspend fun pending(): List<OccurrenceEntity>
     @Query("select * from planned_payment where accountId = :accountId order by name") suspend fun paymentsOfAccount(accountId: String): List<PlannedPaymentEntity>
     @Query("select * from occurrence where id = :id") suspend fun occurrence(id: String): OccurrenceEntity?
@@ -138,6 +157,13 @@ interface PlanDao {
     @Query("delete from planned_payment where id = :id") suspend fun deletePayment(id: String)
     @Query("delete from occurrence where plannedPaymentId = :paymentId") suspend fun deleteOccurrencesOf(paymentId: String)
     @Query("delete from occurrence where id = :id") suspend fun deleteOccurrence(id: String)
+    /** DEC-194: whether any occurrence of the payment became a transaction. */
+    @Query("select count(*) from occurrence where plannedPaymentId = :paymentId and state = 'confirmed'") suspend fun confirmedCount(paymentId: String): Int
+    @Query(
+        "delete from occurrence where plannedPaymentId = :paymentId and state = 'pending' " +
+            "and not exists (select 1 from share_payment s where s.occurrenceId = occurrence.id)",
+    )
+    suspend fun deletePending(paymentId: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertOccurrenceIfMissing(occurrence: OccurrenceEntity): Long
     @Query("select dueDate from occurrence where plannedPaymentId = :paymentId") suspend fun occurrenceDates(paymentId: String): List<String>
     /** A member's confirmed share keeps its occurrence (BR-PLN-017). */
@@ -164,6 +190,7 @@ interface OutboxDao {
     /** The oldest command: the only one that may be uploaded (BR-XCT-005). */
     @Query("select * from outbox order by position limit 1") suspend fun head(): OutboxEntity?
     @Query("select * from outbox order by position") suspend fun all(): List<OutboxEntity>
+    @Query("select * from outbox order by position") fun observeAll(): Flow<List<OutboxEntity>>
     @Query("select * from outbox where position = :position") suspend fun byPosition(position: Long): OutboxEntity?
     @Query("delete from outbox where position = :position") suspend fun delete(position: Long)
     @Query("select count(*) from outbox where entityId = :entityId") suspend fun pendingFor(entityId: String): Int
@@ -186,12 +213,16 @@ interface CurrencyDao {
     @Query("delete from currency where code not in (:codes)") suspend fun keepOnly(codes: List<String>)
     @Query("select * from currency where owned order by code") suspend fun owned(): List<CurrencyEntity>
     @Query("select * from currency where owned order by code") fun observeOwned(): Flow<List<CurrencyEntity>>
+    /** Every currency the app offers: the local one, then the user's, then the rest, each group by code. */
+    @Query("select * from currency order by isLocal desc, owned desc, code") fun observeAll(): Flow<List<CurrencyEntity>>
     @Query("select * from currency where isLocal limit 1") suspend fun local(): CurrencyEntity?
     @Query("select * from currency where code = :code") suspend fun currency(code: String): CurrencyEntity?
     @Query("update currency set owned = :owned where code = :code") suspend fun setOwned(code: String, owned: Boolean)
     @Query("select name from account where currency = :code order by name limit 1") suspend fun accountUsing(code: String): String?
     @Query("select name from planned_payment where currency = :code order by name limit 1") suspend fun plannedPaymentUsing(code: String): String?
     @Query("select max(rateDate) from exchange_rate") suspend fun latestRateDate(): String?
+    /** DEC-200: the last time any stored rate was fetched; it changes with each download of rates. */
+    @Query("select max(fetchedAt) from exchange_rate") fun observeLastFetch(): kotlinx.coroutines.flow.Flow<Long?>
 
     /** The rate of [currency] in force on [date]: that day's, or the latest earlier one (FR-CUR-004). */
     @Query("select * from exchange_rate where currency = :currency and rateDate <= :date order by rateDate desc limit 1")
@@ -215,6 +246,7 @@ interface NotificationDao {
     @Query("select * from notification_preference where type = :type") suspend fun preference(type: String): NotificationPreferenceEntity?
     @Query("update notification_preference set enabled = :enabled where type = :type") suspend fun setEnabled(type: String, enabled: Boolean)
     @Query("update notification_preference set reminderTime = :time where type = :type") suspend fun setReminderTime(type: String, time: String)
+    @Query("update notification_preference set reminderDays = :days where type = :type") suspend fun setReminderDays(type: String, days: String)
 }
 
 @Dao

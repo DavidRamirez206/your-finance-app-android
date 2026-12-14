@@ -60,9 +60,9 @@ class HistoryTest : DatabaseTest() {
         ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = amount, sourceAccountId = source, destinationAccountId = destination, paymentMethod = PaymentMethod.BANK_TRANSFER)))
     }
 
-    private fun listed(filters: HistoryFilters = HistoryFilters()): List<HistoryItem> = runBlocking { history.observe(filters).first() }
+    private fun listed(filters: HistoryFilters = HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All)): List<HistoryItem> = runBlocking { history.observe(filters).first() }
 
-    private fun ids(filters: HistoryFilters = HistoryFilters()): List<String> = listed(filters).map {
+    private fun ids(filters: HistoryFilters = HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All)): List<String> = listed(filters).map {
         when (it) {
             is HistoryItem.Recorded -> it.transaction.id
             is HistoryItem.Planned -> it.payment.name
@@ -107,8 +107,8 @@ class HistoryTest : DatabaseTest() {
         val first = expense(wallet, note = "taxi", tags = listOf(airport))
         expense(wallet, note = "taxi")
         expense(wallet, note = "coffee")
-        assertEquals(listOf(first), ids(HistoryFilters(query = "air taxi")))
-        assertEquals(listOf(first), ids(HistoryFilters(query = "taxi  AIR")))
+        assertEquals(listOf(first), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, query = "air taxi")))
+        assertEquals(listOf(first), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, query = "taxi  AIR")))
     }
 
     @Test
@@ -116,7 +116,7 @@ class HistoryTest : DatabaseTest() {
         val wallet = account("Wallet", balance = 50_000_000)
         val older = expense(wallet, note = "taxi airport")
         val newer = expense(wallet, note = "taxi")
-        assertEquals(listOf(newer, older), ids(HistoryFilters(query = "taxi")))
+        assertEquals(listOf(newer, older), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, query = "taxi")))
     }
 
     @Test
@@ -125,9 +125,9 @@ class HistoryTest : DatabaseTest() {
         val wallet = account("Wallet", balance = 50_000_000)
         db.counterparties().upsert(CounterpartyEntity("cp-ana", "Ana", "Pérez"))
         val expense = expense(wallet, counterparty = "cp-ana", tags = listOf(tag("Family")))
-        for (query in listOf("family", "groceries", "ana", "wallet", "pérez fam")) assertEquals(listOf(expense), ids(HistoryFilters(query = query)), query)
+        for (query in listOf("family", "groceries", "ana", "wallet", "pérez fam")) assertEquals(listOf(expense), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, query = query)), query)
         // A fragment found nowhere: nothing.
-        assertEquals(emptyList(), ids(HistoryFilters(query = "ana zz")))
+        assertEquals(emptyList(), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, query = "ana zz")))
     }
 
     @Test
@@ -136,7 +136,7 @@ class HistoryTest : DatabaseTest() {
         db.counterparties().upsert(CounterpartyEntity("cp-ana", "Ana", "Pérez"))
         val expense = expense(wallet, counterparty = "cp-ana")
         expense(wallet)
-        assertEquals(listOf(expense), ids(HistoryFilters(query = "Ana")))
+        assertEquals(listOf(expense), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, query = "Ana")))
     }
 
     @Test
@@ -146,7 +146,7 @@ class HistoryTest : DatabaseTest() {
         val inWallet = expense(wallet, note = "taxi")
         expense(checking, note = "taxi")
         expense(wallet, note = "lunch")
-        assertEquals(listOf(inWallet), ids(HistoryFilters(accountIds = setOf(wallet), query = "taxi")))
+        assertEquals(listOf(inWallet), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, accountIds = setOf(wallet), query = "taxi")))
     }
 
     @Test
@@ -154,7 +154,7 @@ class HistoryTest : DatabaseTest() {
         val wallet = account("Wallet", balance = 10_000_000)
         expense(wallet, amount = 3_000_000)
         income(wallet, 5_000_000)
-        val balances = listed(HistoryFilters(showRunningBalance = true)).filterIsInstance<HistoryItem.Recorded>().map { it.runningBalanceMinor }
+        val balances = listed(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, showRunningBalance = true)).filterIsInstance<HistoryItem.Recorded>().map { it.runningBalanceMinor }
         assertEquals(listOf<Long?>(12_000_000, 7_000_000), balances)
         // Off: no balance.
         assertEquals(listOf<Long?>(null, null), listed().filterIsInstance<HistoryItem.Recorded>().map { it.runningBalanceMinor })
@@ -165,7 +165,7 @@ class HistoryTest : DatabaseTest() {
         val checking = account("Checking", type = AccountType.CHECKING, balance = 50_000_000)
         val savings = account("Savings", type = AccountType.SAVINGS)
         transfer(checking, savings, 20_000_000)
-        assertEquals(30_000_000L, assertIs<HistoryItem.Recorded>(listed(HistoryFilters(showRunningBalance = true)).first()).runningBalanceMinor)
+        assertEquals(30_000_000L, assertIs<HistoryItem.Recorded>(listed(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, showRunningBalance = true)).first()).runningBalanceMinor)
     }
 
     @Test
@@ -173,7 +173,7 @@ class HistoryTest : DatabaseTest() {
         val checking = account("Checking", type = AccountType.CHECKING, balance = 50_000_000)
         val savings = account("Savings", type = AccountType.SAVINGS)
         transfer(checking, savings, 20_000_000)
-        val item = assertIs<HistoryItem.Recorded>(listed(HistoryFilters(accountIds = setOf(savings), showRunningBalance = true)).first())
+        val item = assertIs<HistoryItem.Recorded>(listed(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, accountIds = setOf(savings), showRunningBalance = true)).first())
         assertEquals(20_000_000L, item.runningBalanceMinor)
     }
 
@@ -184,7 +184,7 @@ class HistoryTest : DatabaseTest() {
         db.plans().upsertOccurrence(OccurrenceEntity(id = "oc-rent", plannedPaymentId = "pp-rent", dueDate = "2026-03-15"))
         val expense = expense(wallet)
         assertEquals(listOf(expense), ids())
-        assertEquals(listOf("Rent", expense), ids(HistoryFilters(showPlannedPayments = true)))
+        assertEquals(listOf("Rent", expense), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, showPlannedPayments = true)))
         assertEquals(49_000_000L, balance(wallet))
     }
 
@@ -221,7 +221,7 @@ class HistoryTest : DatabaseTest() {
         val a = expense(wallet)
         expense(checking)
         val c = expense(savings)
-        assertEquals(listOf(c, a), ids(HistoryFilters(accountIds = setOf(wallet, savings))))
+        assertEquals(listOf(c, a), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, accountIds = setOf(wallet, savings))))
     }
 
     @Test
@@ -229,7 +229,7 @@ class HistoryTest : DatabaseTest() {
         val checking = account("Checking", type = AccountType.CHECKING, balance = 50_000_000)
         val savings = account("Savings", type = AccountType.SAVINGS)
         val moved = transfer(checking, savings, 20_000_000)
-        assertEquals(listOf(moved), ids(HistoryFilters(accountIds = setOf(savings))))
+        assertEquals(listOf(moved), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, accountIds = setOf(savings))))
     }
 
     @Test
@@ -261,7 +261,7 @@ class HistoryTest : DatabaseTest() {
         val earned = income(checking, 1_000_000)
         val spent = expense(checking)
         transfer(checking, savings, 1_000_000)
-        assertEquals(listOf(spent, earned), ids(HistoryFilters(kind = KindFilter.NO_TRANSFERS)))
+        assertEquals(listOf(spent, earned), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, kind = KindFilter.NO_TRANSFERS)))
     }
 
     @Test
@@ -271,7 +271,7 @@ class HistoryTest : DatabaseTest() {
         later()
         val rent = TransactionEntity(id = "trx-rent", type = "expense", amountMinor = 1, currency = "COP", accountId = wallet, categoryId = groceries, paymentMethod = "cash", origin = "planned_payment", recordedAt = deviceNow.toEpochMilli(), recordedZone = "America/Bogota")
         db.ledger().insertTransaction(rent)
-        assertEquals(listOf("trx-rent"), ids(HistoryFilters(kind = KindFilter.FROM_PLANNED_PAYMENTS)))
+        assertEquals(listOf("trx-rent"), ids(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, kind = KindFilter.FROM_PLANNED_PAYMENTS)))
     }
 
     @Test
@@ -314,11 +314,12 @@ class HistoryTest : DatabaseTest() {
     fun `AC-TRX-023-02 reset on app start`() {
         HistoryFilterState().update { it.copy(period = HistoryPeriod.Rolling(RollingPreset.DAYS_30)) }
         // A new process creates a new state.
+        // A new process creates a new state, on the current month (DEC-196).
         assertEquals(HistoryFilters(), HistoryFilterState().filters.value)
     }
 
     @Test
-    fun `AC-TRX-023-03 account detail filter cleared`() {
+    fun `AC-TRX-023-03 AC-ACC-008-03 account detail filter cleared`() {
         val state = HistoryFilterState()
         state.update { it.copy(kind = KindFilter.NO_TRANSFERS) }
         state.openFromAccountDetail("wallet")

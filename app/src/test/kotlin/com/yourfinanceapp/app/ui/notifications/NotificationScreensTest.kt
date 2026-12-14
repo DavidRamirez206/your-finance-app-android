@@ -1,0 +1,121 @@
+package com.yourfinanceapp.app.ui.notifications
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
+import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.notification.NotificationType
+import java.time.LocalTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class NotificationScreensTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+
+    private fun content(language: String = "en", body: @Composable () -> Unit) = compose.setContent {
+        Localized(language) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() } }
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private val inbox = listOf(
+        NotificationEntity("n1", "budgets", "Food budget exceeded", "You spent 120 %", createdAt = 1_773_000_000_000),
+        NotificationEntity("n2", "accounts", "Wallet is low", "Below 50.000,00", read = true, createdAt = 1_772_000_000_000),
+    )
+
+    @Test
+    fun `FR-NOT-001 BR-NOT-004 unread entries are marked, opened one by one or all at once`() {
+        content { NotificationsScreen(inbox, "UTC", onOpen = { calls += it }, onMarkAll = { calls += "all" }, onSettings = { calls += "settings" }) }
+        compose.onNodeWithTag("not-unread-n1", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("not-unread-n2", useUnmergedTree = true).assertDoesNotExist()
+        tap("not-n1")
+        tap("not-mark-all")
+        tap("not-settings")
+        assertEquals(listOf("n1", "all", "settings"), calls)
+    }
+
+    @Test
+    fun `FR-NOT-001 without notifications a short note, and nothing to mark`() {
+        content("es") { NotificationsScreen(emptyList(), "UTC", onOpen = {}, onMarkAll = {}, onSettings = {}) }
+        compose.onNodeWithText("Sin notificaciones").assertExists()
+        compose.onNodeWithTag("not-mark-all", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `FR-NOT-003 UI-NOT-002 AC-XCT-002-03 a switch applies at once, a reminder time is confirmed`() {
+        val rows = listOf(
+            PreferenceRow(NotificationType.USAGE_REMINDER, true, LocalTime.of(20, 0)),
+            PreferenceRow(NotificationType.BUDGETS, true, null),
+        )
+        content { NotificationSettingsScreen(rows, onToggle = { t, on -> calls += "${t.code}:$on" }, onTime = { t, time -> calls += "${t.code}@$time" }) }
+        compose.onNodeWithText("Time 20:00").assertExists()
+        compose.onNodeWithTag("nt-time-budgets", useUnmergedTree = true).assertDoesNotExist()
+        tap("nt-budgets")
+        tap("nt-time-usage_reminder")
+        compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).let { runCatching { it.performScrollToNode(hasTestTag("nt-hours-07:00")) } }
+        tap("nt-hours-07:00")
+        // AC-XCT-002-04: the time asks first; declined, nothing is saved.
+        assertEquals(listOf("budgets:false"), calls)
+        tap("confirm-no")
+        tap("nt-time-usage_reminder")
+        compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).let { runCatching { it.performScrollToNode(hasTestTag("nt-hours-07:00")) } }
+        tap("nt-hours-07:00")
+        tap("confirm-yes")
+        assertEquals(listOf("budgets:false", "usage_reminder@07:00"), calls)
+    }
+
+    @Test
+    fun `DEC-204 warranty reminders are chosen, added and removed, then confirmed`() {
+        val rows = listOf(PreferenceRow(NotificationType.WARRANTIES, true, LocalTime.of(9, 0), listOf(30)))
+        val saved = mutableListOf<List<Int>>()
+        content { NotificationSettingsScreen(rows, onToggle = { _, _ -> }, onTime = { _, _ -> }, onDays = { saved += it }) }
+        compose.onNodeWithText("Remind 30 days before").assertExists()
+        tap("nt-days-warranties")
+        tap("war-reminder-add")
+        tap("war-reminder-add")
+        compose.onNodeWithTag("war-reminder-add", useUnmergedTree = true).assertDoesNotExist()
+        tap("war-reminder-remove-1")
+        tap("war-reminders-save")
+        tap("confirm-yes")
+        assertEquals(listOf(listOf(30, 15)), saved)
+    }
+
+    @Test
+    fun `FR-XCT-007 the unsynced notice explains what failed, what holds the others and lets the stopped change go again`() {
+        fun change(p: Long, state: com.yourfinanceapp.app.core.db.OutboxState, rule: String? = null) =
+            com.yourfinanceapp.app.core.db.OutboxEntity(p, "c$p", "CreateTransaction", "e$p", "{}", 0, "UTC", state = state, failureRuleId = rule)
+        val stopped = change(1, com.yourfinanceapp.app.core.db.OutboxState.FAILED, "BR-ACC-004")
+        val retried = mutableListOf<Long>()
+        var all = false
+        content { StuckUploadDialog(StuckUpload(stopped, stopped, 2), "UTC", onRetry = { retried += it }, onDiscard = {}, onAll = { all = true }, onClose = {}) }
+        compose.onNodeWithText("This change").assertExists()
+        compose.onNodeWithTag("stuck-behind", useUnmergedTree = true).assertExists()
+        tap("stuck-retry")
+        assertEquals(listOf(1L), retried)
+        tap("stuck-all")
+        assertTrue(all)
+    }
+
+}

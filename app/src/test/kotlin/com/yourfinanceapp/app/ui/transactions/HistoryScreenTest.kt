@@ -1,0 +1,217 @@
+package com.yourfinanceapp.app.ui.transactions
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.transactions.domain.HistoryFilters
+import com.yourfinanceapp.app.ui.common.Display
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.home.TransactionRow
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.HistoryPeriod
+import com.yourfinanceapp.rules.ledger.KindFilter
+import com.yourfinanceapp.rules.ledger.RollingPreset
+import com.yourfinanceapp.rules.ledger.TransactionActions
+import com.yourfinanceapp.rules.money.NumberFormat
+import com.yourfinanceapp.rules.time.CalendarUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class HistoryScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val options = TransactionOptions(
+        accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#1565c0", 0), AccountOption("a2", "Bank", AccountType.CHECKING, "COP", "#2e7d32", 0)),
+        tags = listOf(NamedOption("g1", "Trip")),
+    )
+    private val salary = TransactionRow("t1", "income", "Salary", "cat_salary", "Wallet", null, 1_000_00, "COP", "November", 0, "UTC")
+    private val move = TransactionRow("t2", "transfer", null, null, "Wallet", "Bank", 200_00, "COP", null, 0, "UTC")
+    private val lines = listOf(HistoryLine.Recorded(salary, 1_500_00), HistoryLine.Recorded(move, null), HistoryLine.Planned("o1", "Rent", "expense", "2026-12-15", 700_00, "COP", null))
+
+    private var filters by mutableStateOf(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All))
+    private val opened = mutableListOf<String>()
+
+    private var hidden = false
+
+    private fun content(language: String = "en", body: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
+        Localized(language) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hidden, "COP", language)) {
+                AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() }
+            }
+        }
+    }
+
+    private fun history() = content {
+        HistoryScreen(lines, filters, options, HistoryActions(onFilters = { filters = it(filters) }, onOpen = { opened += it }))
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `UI-TRX-002 each line shows its category, accounts, amount, running balance and date`() {
+        history()
+        compose.onNodeWithText("Salary").assertExists()
+        compose.onNodeWithText("November").assertExists()
+        compose.onNodeWithText("1.500,00 COP").assertExists()
+        compose.onNodeWithText("Wallet → Bank").assertExists()
+        compose.onNodeWithText("Rent").assertExists()
+        compose.onNodeWithText("Planned payment").assertExists()
+        tap("history-t1")
+        assertEquals(listOf("t1"), opened)
+    }
+
+    @Test
+    fun `AC-SET-003-01 with hidden amounts the history shows none`() {
+        hidden = true
+        history()
+        compose.onNodeWithText("Salary").assertExists()
+        compose.onNodeWithText("1.500,00 COP").assertDoesNotExist()
+    }
+
+    @Test
+    fun `FR-TRX-021 the search updates the filters while typing`() {
+        history()
+        tap("history-search-toggle")
+        compose.onNodeWithTag("history-search").performTextInput("sal")
+        assertEquals("sal", filters.query)
+        tap("history-search-toggle")
+        assertEquals("", filters.query)
+    }
+
+    @Test
+    fun `FR-TRX-017 a rolling preset applies at once and a second tap removes it`() {
+        history()
+        tap("rolling-days_30")
+        assertEquals(HistoryPeriod.Rolling(RollingPreset.DAYS_30), filters.period)
+        tap("rolling-days_30")
+        assertEquals(HistoryPeriod.All, filters.period)
+    }
+
+    @Test
+    fun `FR-TRX-020 the expanded panel filters by accounts and by kind`() {
+        history()
+        tap("filter-handle")
+        tap("kind-no_transfers")
+        assertEquals(KindFilter.NO_TRANSFERS, filters.kind)
+        tap("calendar-previous")
+        assertEquals(HistoryPeriod.Calendar(CalendarUnit.MONTH, -1), filters.period)
+        tap("filter-accounts")
+        tap("filter-account-a2")
+        assertEquals(setOf("a2"), filters.accountIds)
+        tap("filter-account-__all__")
+        assertTrue(filters.accountIds.isEmpty())
+    }
+
+    @Test
+    fun `UI-TRX-001 the options turn on the running balance and the planned payments`() {
+        history()
+        tap("history-menu")
+        tap("history-balance")
+        tap("history-planned")
+        assertTrue(filters.showRunningBalance)
+        assertTrue(filters.showPlannedPayments)
+    }
+
+    @Test
+    fun `BR-TRX-011 an older transaction offers editing note, category and tags but not deleting`() {
+        val saved = mutableListOf<Triple<String?, String?, List<String>>>()
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false)), options,
+                onReclassify = { n, c, t -> saved += Triple(n, c, t) }, onDelete = {}, onClose = {})
+        }
+        compose.onNodeWithTag("transaction-delete").assertDoesNotExist()
+        tap("transaction-edit")
+        tap("reclassify-tag-g1")
+        tap("reclassify-save")
+        tap("confirm-yes")
+        assertEquals(listOf(Triple<String?, String?, List<String>>("November", null, listOf("g1"))), saved)
+    }
+
+    @Test
+    fun `BR-TRX-010 the latest transaction can be deleted after confirming`() {
+        var deleted = false
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options,
+                onReclassify = { _, _, _ -> }, onDelete = { deleted = true }, onClose = {})
+        }
+        tap("transaction-delete")
+        tap("confirm-yes")
+        assertTrue(deleted)
+    }
+
+    @Test
+    fun `FR-TRX-025 the latest transaction is edited in every field, in the full form`() {
+        var full = false
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options,
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onFullEdit = { full = true })
+        }
+        tap("transaction-edit")
+        assertTrue(full)
+        compose.onNodeWithTag("reclassify-sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun `DEC-190 an income with operating costs shows its gross amount and opens its costs one by one`() {
+        val facts = TransactionFacts(grossMinor = 1_200_00, operatingCosts = listOf("Fuel" to 150_00L, "Fees" to 50_00L))
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options,
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
+        }
+        tap("transaction-costs")
+        compose.onNodeWithTag("costs-dialog").assertExists()
+        compose.onNodeWithText("Fuel").assertExists()
+        compose.onNodeWithText("Fees").assertExists()
+        tap("costs-close")
+        compose.onNodeWithTag("transaction-dialog").assertExists()
+    }
+
+    @Test
+    fun `FR-TRX-024 the detail shows who, how, where it came from and whether it is uploaded`() {
+        val facts = TransactionFacts(person = "Luis Prueba", method = "cash", installments = 3, warrantyMonths = 12, warrantyProduct = "Phone", origin = "planned_payment", pending = true)
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options,
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
+        }
+        listOf("Luis Prueba", "Cash", "3", "Phone · 12 months", "Planned payment", "Pending synchronization").forEach { compose.onNodeWithText(it).assertExists() }
+    }
+
+    @Test
+    fun `FR-TRX-024 a line inside the detail host opens the detail of its transaction`() {
+        val opened = mutableListOf<String>()
+        content {
+            androidx.compose.runtime.CompositionLocalProvider(LocalOpenTransaction provides { id: String -> opened += id }) {
+                com.yourfinanceapp.app.ui.home.TransactionLine(salary)
+            }
+        }
+        tap("trx-${salary.id}")
+        assertEquals(listOf(salary.id), opened)
+    }
+
+    @Test
+    fun `ADR-0013 the history keeps the app language`() {
+        content("es") { HistoryScreen(emptyList(), HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All), options, HistoryActions()) }
+        compose.onNodeWithText("Sin movimientos").assertExists()
+    }
+}

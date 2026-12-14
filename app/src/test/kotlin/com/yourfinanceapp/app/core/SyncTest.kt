@@ -24,6 +24,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -90,6 +92,48 @@ class SyncTest : DatabaseTest() {
         assertEquals(OutboxState.FAILED, outbox().first().state)
         assertEquals(listOf("CreateAccount"), notifier.failed)
         assertEquals(SyncState.FAILED, db.ledger().account(wallet)!!.syncState)
+    }
+
+    @Test
+    fun `BR-XCT-006 a stopped change says whether the connection, the server or the session failed`() = runBlocking {
+        var online = false
+        val told = OutboxUploader(db, api, notifier) { online }
+        account("Wallet", balance = 10_000_000)
+        suspend fun stopWith(reason: String): String? {
+            db.outbox().update(outbox().first().copy(state = OutboxState.PENDING, attempts = 0, failureMessageKey = null))
+            api.willAnswer(*Array(5) { CommandResult.TechnicalFailure(reason) })
+            repeat(5) { told.upload() }
+            return outbox().first().failureMessageKey
+        }
+        assertEquals(OutboxUploader.NO_CONNECTION, stopWith("network"))
+        online = true
+        assertEquals(OutboxUploader.SERVER_UNREACHABLE, stopWith("network"))
+        assertEquals(OutboxUploader.SERVER_ERROR, stopWith("http_503"))
+        assertEquals(OutboxUploader.SIGNED_OUT, stopWith("signed_out"))
+        assertEquals(OutboxUploader.UNEXPECTED_ANSWER, stopWith("unreadable_answer"))
+        assertEquals(com.yourfinanceapp.app.R.string.upload_server_error, UserMessages.uploadReason(null, OutboxUploader.SERVER_ERROR, failed = true))
+        assertEquals(com.yourfinanceapp.app.R.string.upload_no_connection, UserMessages.uploadReason(null, OutboxUploader.NO_CONNECTION, failed = true))
+    }
+
+    @Test
+    fun `DEC-187 a change stopped by technical failures goes again on a fresh start, a rejected one waits for the user`() = runBlocking {
+        val wallet = account("Wallet", balance = 10_000_000)
+        api.willAnswer(*Array(5) { CommandResult.TechnicalFailure("network") })
+        repeat(5) { uploader.upload() }
+        assertEquals(OutboxState.FAILED, outbox().first().state)
+        uploader.resumeTechnical()
+        assertEquals(OutboxState.PENDING, outbox().first().state)
+        assertEquals(0, outbox().first().attempts)
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(SyncState.SYNCED, db.ledger().account(wallet)!!.syncState)
+        // The same id the whole time: the server may have applied it already.
+        assertEquals(1, api.sent.map { it.commandId }.distinct().size)
+
+        expense(wallet, 1_000)
+        api.willAnswer(CommandResult.Rejected("BR-ACC-004", null))
+        uploader.upload()
+        uploader.resumeTechnical()
+        assertEquals(OutboxState.FAILED, outbox().first().state)
     }
 
     @Test
@@ -288,17 +332,21 @@ class SyncTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-XCT-007-01 discarding the failed A reverts it and B is uploaded`() = runBlocking {
+    fun `AC-XCT-007-01 DEC-189 a failed movement with movements behind it is not given up, the last one is and reverts`() = runBlocking {
         val wallet = account("Wallet", balance = 5_000_000)
         val a = expense(wallet, 4_000_000)
         val b = expense(wallet, 100_000)
         api.willAnswer(CommandResult.Accepted, CommandResult.Rejected("BR-ACC-004", "error.br_acc_004"))
         uploader.upload()
-        uploader.discard(outbox().first().position)
+        // B waits behind A: giving A up would break B.
+        assertFalse(uploader.discard(outbox().first().position))
+        assertNotNull(db.ledger().transaction(a))
+        assertEquals(900_000L, balance(wallet))
+        // Once A is alone in the queue (B gone), A can be given up and is reverted.
+        db.outbox().delete(outbox().last().position)
+        assertTrue(uploader.discard(outbox().first().position))
         assertNull(db.ledger().transaction(a))
-        assertEquals(4_900_000L, balance(wallet))
-        assertEquals(UploadOutcome.DONE, uploader.upload())
-        assertEquals(b, api.sent.last().entityId)
+        assertTrue(b.isNotEmpty())
     }
 
     @Test

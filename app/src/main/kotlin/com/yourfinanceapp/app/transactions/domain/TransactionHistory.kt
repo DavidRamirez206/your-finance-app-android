@@ -24,7 +24,8 @@ import kotlinx.coroutines.flow.map
 
 /** Every filter of the history, combined with "and" (FR-TRX-022). */
 data class HistoryFilters(
-    val period: HistoryPeriod = HistoryPeriod.All,
+    /** DEC-196: the history opens on the current month. */
+    val period: HistoryPeriod = HistoryPeriod.Calendar(com.yourfinanceapp.rules.time.CalendarUnit.MONTH, 0),
     /** Empty: every account (FR-TRX-020). */
     val accountIds: Set<String> = emptySet(),
     val kind: KindFilter = KindFilter.NONE,

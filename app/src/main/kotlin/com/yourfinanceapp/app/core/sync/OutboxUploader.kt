@@ -25,7 +25,13 @@ enum class UploadOutcome {
  * business rejection stops at once; a technical failure is retried up to [MAX_ATTEMPTS] times
  * (BR-XCT-006). Either way the following commands wait.
  */
-class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, private val notifier: SyncNotifier) {
+class OutboxUploader(
+    private val db: AppDatabase,
+    private val api: CommandApi,
+    private val notifier: SyncNotifier,
+    /** Whether the device has internet now: tells "no connection" from "the server does not answer". */
+    private val isOnline: () -> Boolean = { true },
+) {
 
     suspend fun upload(): UploadOutcome {
         while (true) {
@@ -44,11 +50,24 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
                         db.outbox().update(head.copy(attempts = attempts))
                         return UploadOutcome.RETRY
                     }
-                    failed(head.copy(attempts = attempts, failureRuleId = null, failureMessageKey = UPLOAD_FAILED))
+                    failed(head.copy(attempts = attempts, failureRuleId = null, failureMessageKey = technicalKey(result.reason)))
                     notifier.uploadFailed(head)
                     return UploadOutcome.BLOCKED
                 }
             }
+        }
+    }
+
+    /**
+     * DEC-187: a command stopped by technical failures only (the server unreachable, never a rule) goes back
+     * to the queue with its attempts reset and its id kept; a rejected one stays for the user.
+     */
+    suspend fun resumeTechnical() {
+        db.withTransaction {
+            val head = db.outbox().head() ?: return@withTransaction
+            if (head.state != OutboxState.FAILED || head.failureRuleId != null) return@withTransaction
+            db.outbox().update(head.copy(state = OutboxState.PENDING, attempts = 0, failureMessageKey = null))
+            mark(head.entityId, SyncState.PENDING)
         }
     }
 
@@ -72,10 +91,12 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
      * is removed at once; anything else returns to what the server has when the device reloads its data,
      * as soon as nothing is left waiting.
      */
-    suspend fun discard(position: Long) {
-        db.withTransaction {
-            val command = db.outbox().byPosition(position) ?: return@withTransaction
-            if (command.state != OutboxState.FAILED) return@withTransaction
+    suspend fun discard(position: Long): Boolean = db.withTransaction {
+        run {
+            val command = db.outbox().byPosition(position) ?: return@withTransaction false
+            if (command.state != OutboxState.FAILED) return@withTransaction false
+            // DEC-189: movements are chained; giving one up would break the ones recorded after it.
+            if (!discardable(command, db.outbox().all())) return@withTransaction false
             db.outbox().delete(position)
             when (command.type) {
                 // Debt movements: the movement goes like a transaction; the debt or record returns when the device reloads.
@@ -119,7 +140,9 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
             val state = db.sync().get() ?: SyncStateEntity()
             db.sync().save(state.copy(resyncNeeded = true))
         }
+        true
     }
+
 
     private suspend fun accepted(command: OutboxEntity) {
         db.withTransaction {
@@ -127,6 +150,14 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
             // The row is in step with the server once none of its changes is waiting.
             if (db.outbox().pendingFor(command.entityId) == 0) mark(command.entityId, SyncState.SYNCED)
         }
+    }
+
+    /** The cause of a technical failure, as the user is told it: connection, server, session or answer. */
+    private fun technicalKey(reason: String): String = when {
+        reason == "network" -> if (isOnline()) SERVER_UNREACHABLE else NO_CONNECTION
+        reason == "signed_out" -> SIGNED_OUT
+        reason.startsWith("http_5") -> SERVER_ERROR
+        else -> UNEXPECTED_ANSWER
     }
 
     private suspend fun failed(command: OutboxEntity) {
@@ -145,8 +176,24 @@ class OutboxUploader(private val db: AppDatabase, private val api: CommandApi, p
     }
 
     companion object {
+        private val MOVEMENT = Regex("Transaction|Debt|Occurrence")
+
+        /** A movement or something created that waits ahead of a movement. */
+        private fun chains(type: String) = MOVEMENT.containsMatchIn(type) || type.startsWith("Create")
+
+        /**
+         * DEC-189: a stopped change can be given up only when no movement recorded after it waits behind it:
+         * movements are chained (balances, latest transaction), so the first one that does not upload holds the rest.
+         */
+        fun discardable(command: OutboxEntity, queue: List<OutboxEntity>): Boolean =
+            !chains(command.type) || queue.none { it.position > command.position && MOVEMENT.containsMatchIn(it.type) }
         /** BR-XCT-006. */
         const val MAX_ATTEMPTS = 5
         const val UPLOAD_FAILED = "error.upload_failed"
+        const val NO_CONNECTION = "error.upload_failed.no_connection"
+        const val SERVER_UNREACHABLE = "error.upload_failed.server_unreachable"
+        const val SERVER_ERROR = "error.upload_failed.server_error"
+        const val SIGNED_OUT = "error.upload_failed.signed_out"
+        const val UNEXPECTED_ANSWER = "error.upload_failed.unexpected_answer"
     }
 }

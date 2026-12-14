@@ -1,0 +1,50 @@
+# ADR-0018: unit tests on every pull request and on every push to master.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # The shared rules module is built from the backend repository (ADR-0016, settings.gradle.kts).
+      # RULES_REPO_TOKEN: a read-only token for that repository, set in Settings → Secrets → Actions.
+      # The branch of the same name when it exists there, master otherwise.
+      - name: Check out the rules
+        env:
+          TOKEN: ${{ secrets.RULES_REPO_TOKEN }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          url="https://x-access-token:${TOKEN}@github.com/DavidRamirez206/your-finance-app.git"
+          if git ls-remote --exit-code --heads "$url" "$BRANCH" > /dev/null; then ref="$BRANCH"; else ref=master; fi
+          echo "rules from $ref"
+          git clone --quiet --depth 1 --branch "$ref" "$url" rules-source
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # 17 for the app's toolchain, 21 (the default) for Gradle and the included backend build.
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test
+        env:
+          YFA_RULES_BUILD: rules-source
+        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests/
+          retention-days: 7

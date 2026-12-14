@@ -1,0 +1,216 @@
+package com.yourfinanceapp.app.ui.accounts
+
+import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.ui.common.Display
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.home.TransactionRow
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.BalanceChart
+import com.yourfinanceapp.rules.account.ChartPoint
+import com.yourfinanceapp.rules.interest.RateType
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.money.NumberFormat
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
+class AccountScreensTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+    private fun account(id: String, name: String, currency: String, balance: Long, owner: String? = null) =
+        AccountEntity(id, name, name.lowercase(), "", "checking", currency, "#1565c0", 0, balance, ownerId = owner)
+
+    private val list = listOf(account("a1", "Wallet", "COP", 100_00), account("a2", "Bank", "COP", 50_00), account("a3", "Shared", "USD", 7_00, owner = "u2"))
+
+    private fun content(language: String = "en", body: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
+        Localized(language) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language)) {
+                AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() }
+            }
+        }
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `UI-ACC-004 the list searches, totals by currency and opens an account`() {
+        content { AccountsScreen(list, onOpen = { calls += "open $it" }, onNew = { calls += "new" }) }
+        compose.onNodeWithText("150,00 COP").assertExists()
+        compose.onAllNodesWithText("7,00 USD").assertCountEquals(2)
+        compose.onNodeWithText("Checking · Joint").assertExists()
+        compose.onNodeWithTag("accounts-search").performTextInput("wal")
+        compose.onNodeWithTag("account-row-a2").assertDoesNotExist()
+        tap("account-row-a1")
+        tap("accounts-new")
+        assertEquals(listOf("open a1", "new"), calls)
+    }
+
+    @Test
+    fun `DEC-201 the total in the local currency, and up to three chosen currencies searched among the user's`() {
+        val picked = mutableListOf<String>()
+        val totals = AccountTotals("COP", 3_000_000, listOf("EUR"), listOf("COP" to 150_00L, "USD" to 7_00L))
+        val currencies = listOf("COP", "EUR", "USD").map { com.yourfinanceapp.app.core.db.CurrencyEntity(it, it, "$it name", "$it nombre", true, true, it == "COP") }
+        content { AccountsScreen(list, onOpen = {}, onNew = {}, totals = totals, currencies = currencies, onToggleCurrency = { picked += it; true }) }
+        compose.onNodeWithTag("accounts-total-local").assertExists()
+        compose.onNodeWithTag("accounts-total-missing").assertExists()
+        compose.onNodeWithTag("accounts-total-USD").assertExists()
+        tap("accounts-choose-currencies")
+        compose.onNodeWithTag("pick-currency-search", useUnmergedTree = true).performTextInput("eur")
+        compose.onNodeWithTag("pick-currency-USD", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("pick-currency-EUR", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("EUR"), picked)
+    }
+
+    @Test
+    fun `FR-ACC-007 without accounts the list offers to create the first one`() {
+        content { AccountsScreen(emptyList(), onOpen = {}, onNew = { calls += "new" }) }
+        tap("accounts-empty-new")
+        assertEquals(listOf("new"), calls)
+    }
+
+    @Test
+    fun `UI-ACC-001 the detail shows the account, its chart and its latest transactions`() {
+        val chart = BalanceChart((0..30).map { ChartPoint(LocalDate.of(2026, 11, 1).plusDays(it.toLong()), if (it < 3) null else it * 100L) }, emptyList())
+        val row = TransactionRow("t1", "income", "Salary", "cat_salary", "Wallet", null, 1_000_00, "COP", null, 0, "UTC")
+        content { AccountDetailScreen(AccountDetail(list[0], chart, listOf(row)), onEdit = { calls += "edit" }, onNewTransaction = { calls += "trx" }, onShowMore = { calls += "more" }) }
+        compose.onNodeWithText("Wallet").assertExists()
+        compose.onNodeWithTag("account-chart").assertExists()
+        compose.onNodeWithTag("trx-t1").assertExists()
+        tap("account-edit")
+        tap("account-new-transaction")
+        tap("account-show-more")
+        assertEquals(listOf("edit", "trx", "more"), calls)
+    }
+
+    @Test
+    fun `FR-ACC-010 a joint account is not edited from its detail`() {
+        content { AccountDetailScreen(AccountDetail(list[2], null, emptyList()), onEdit = {}, onNewTransaction = {}, onShowMore = {}) }
+        compose.onNodeWithTag("account-edit").assertDoesNotExist()
+    }
+
+    @Test
+    fun `UI-ACC-002 the form shows credit fields only for the types that have them, and a locked account keeps its type`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        content { EditAccountScreen(form, listOf(com.yourfinanceapp.app.core.db.CurrencyEntity("COP", "$", "Colombian peso", "Peso colombiano", true, true, true), com.yourfinanceapp.app.core.db.CurrencyEntity("USD", "US$", "US dollar", "Dólar", true, true, false)), onSave = { calls += "save" }, onDelete = null) }
+        compose.onNodeWithTag("acc-limit").assertDoesNotExist()
+        tap("acc-type-credit_card")
+        compose.onNodeWithTag("acc-limit").assertExists()
+        compose.onNodeWithTag("acc-advance-rate").assertExists()
+        // DEC-172: loans and mortgages are debts with a bank, not new accounts.
+        compose.onNodeWithTag("acc-type-loan").assertDoesNotExist()
+        compose.onNodeWithTag("acc-type-mortgage").assertDoesNotExist()
+        tap("acc-currency")
+        tap("currency-USD")
+        assertEquals("USD", form.currency)
+        form.locked = true
+        compose.waitForIdle()
+        // BR-ACC-008: with transactions only its own type is shown and the initial balance cannot be typed.
+        compose.onNodeWithTag("acc-type-cash").assertDoesNotExist()
+        compose.onNodeWithTag("acc-initial").assertIsNotEnabled()
+        assertEquals(AccountType.CREDIT_CARD, form.type)
+        compose.onNodeWithTag("acc-delete").assertDoesNotExist()
+        tap("acc-save")
+        assertEquals(listOf("save"), calls)
+    }
+
+    @Test
+    fun `AC-ACC-002-01 AC-ACC-011-04 AC-XCT-008-01 eight types offered, the card rate asks to check it with the bank, and leaving out of statistics is explained`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        val cop = com.yourfinanceapp.app.core.db.CurrencyEntity("COP", "$", "Colombian peso", "Peso colombiano", true, true, true)
+        content { EditAccountScreen(form, listOf(cop), onSave = {}, onDelete = null) }
+        val offered = listOf("general", "cash", "checking", "credit_card", "savings", "bonus", "insurance", "investment")
+        offered.forEach { compose.onNodeWithTag("acc-type-$it").assertExists() }
+        // DEC-172: a loan or a mortgage is money borrowed from a bank.
+        AccountType.entries.map { it.code }.filter { it !in offered }.forEach { compose.onNodeWithTag("acc-type-$it").assertDoesNotExist() }
+        tap("acc-type-credit_card")
+        compose.onNodeWithText("Confirm the rate and its type with your bank", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Its transactions do not count in statistics", substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `BR-ACC-003 amounts are read in the user's format and a wrong one is refused before saving`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        form.name = "Visa"; form.type = AccountType.CREDIT_CARD; form.currency = "COP"
+        form.initial = "1.250,5"; form.creditLimit = "3000000"; form.rate = "2,5"; form.rateType = RateType.MV
+        // DEC-173: a card asks its cash advance rate.
+        assertEquals("BR-ACC-010", (form.input() as RuleResult.Rejected).violation.ruleId)
+        form.advanceRate = "3,1"
+        form.minAlert = false; form.minThreshold = "10"
+        val input = (form.input() as RuleResult.Ok).value
+        assertEquals(125_050L, input.initialBalanceMinor)
+        assertEquals(300_000_000L, input.creditLimitMinor)
+        assertEquals("2.5", input.interestRate!!.toPlainString())
+        assertEquals("3.1", input.cashAdvanceRate!!.toPlainString())
+        assertNull(input.minAlertThresholdMinor)
+        assertNull(input.termMonths)
+        form.initial = "12,345"
+        assertEquals("BR-ACC-003", (form.input() as RuleResult.Rejected).violation.ruleId)
+        form.initial = "abc"
+        assertTrue(form.input() is RuleResult.Rejected)
+    }
+
+    @Test
+    fun `BR-ACC-008 an account is filled back for editing with its lock`() {
+        val form = AccountForm(NumberFormat.COMMA_DOT)
+        form.fill(AccountEntity("a9", "Car", "car", "loan", "loan", "COP", "#000000", 500_000, 400_000, interestRate = "1.25", rateType = "ea", termMonths = 24), locked = true)
+        assertEquals("5000.00", form.initial)
+        assertEquals("1.25", form.rate)
+        assertEquals(RateType.EA, form.rateType)
+        assertEquals("24", form.term)
+        assertTrue(form.locked)
+        assertFalse(form.hasCreditLimit)
+    }
+
+    @Test
+    fun `DEC-195 a disabled account shows gray, takes no new transaction and offers to be enabled`() {
+        var enabled = 0
+        val disabled = list[0].copy(disabled = true)
+        assertEquals(com.yourfinanceapp.app.core.db.AccountEntity.DISABLED_GRAY, disabled.shownColor)
+        assertEquals(list[0].color, disabled.copy(disabled = false).shownColor)
+        content { AccountDetailScreen(AccountDetail(disabled, null, emptyList()), onEdit = {}, onNewTransaction = {}, onShowMore = {}, onEnable = { enabled++ }) }
+        compose.onNodeWithTag("account-new-transaction").assertIsNotEnabled()
+        compose.onNodeWithTag("account-enable").performClick()
+        assertEquals(1, enabled)
+    }
+
+    @Test
+    fun `DEC-195 the form of a disabled account only edits its name and description`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        form.fill(list[0].copy(disabled = true), locked = false)
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
+        compose.onNodeWithTag("acc-name").assertExists()
+        compose.onNodeWithTag("acc-description").assertExists()
+        compose.onNodeWithTag("acc-initial").assertDoesNotExist()
+        compose.onNodeWithTag("acc-excluded").assertDoesNotExist()
+    }
+}
+

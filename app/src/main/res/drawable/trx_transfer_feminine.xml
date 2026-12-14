@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Feminine icon "trx_transfer" (ADR-0035): the silhouette; tinted with the theme or the user's color. Its decoration is "trx_transfer_feminine_accent". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="1" android:pivotY="23">
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M21 17l-18 0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6 10l-3 -3l3 -3" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3 7l18 0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M18 20l3 -3l-3 -3" />
+    </group>
+</vector>

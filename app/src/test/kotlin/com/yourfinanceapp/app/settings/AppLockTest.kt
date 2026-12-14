@@ -61,6 +61,28 @@ class AppLockTest {
     }
 
     @Test
+    fun `AC-SET-006-05 the chosen time is kept on the device and decides when it asks again`() {
+        val lock = lock()
+        lock.turnOn("1234", "1234", fingerprint = false)
+        assertEquals(com.yourfinanceapp.rules.settings.LockAfter.ONE_MINUTE, lock.lockAfter)
+        lock.lockAfter = com.yourfinanceapp.rules.settings.LockAfter.IMMEDIATELY
+        assertTrue(lock.unlock("1234"))
+        lock.onBackground()
+        now = now.plusSeconds(1)
+        lock.onForeground()
+        assertTrue(lock.locked)
+        lock.lockAfter = com.yourfinanceapp.rules.settings.LockAfter.FIVE_MINUTES
+        assertTrue(lock.unlock("1234"))
+        lock.onBackground()
+        now = now.plusSeconds(299)
+        lock.onForeground()
+        assertFalse(lock.locked)
+        // Turning the lock off forgets the choice.
+        lock.turnOff()
+        assertEquals(com.yourfinanceapp.rules.settings.LockAfter.ONE_MINUTE, lock.lockAfter)
+    }
+
+    @Test
     fun `AC-SET-006-03 no fingerprint hardware`() {
         val lock = lock(fingerprintHardware = false)
         assertFalse(lock.offersFingerprint)

@@ -1,0 +1,122 @@
+package com.yourfinanceapp.app.ui.planned
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
+import com.yourfinanceapp.app.ui.transactions.TransactionOptions
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.money.Money
+import com.yourfinanceapp.rules.money.NumberFormat
+import com.yourfinanceapp.rules.planned.RecurrenceSpec
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+/** The recurrence as the dialog of UI-PLN-001 fills it; [spec] is what the rules receive (BR-PLN-004, BR-PLN-005). */
+class RecurrenceDraft {
+    var unit by mutableStateOf("month")
+    var every by mutableStateOf(1)
+    val weekdays = mutableStateListOf<DayOfWeek>()
+    var monthlyMode by mutableStateOf("by_day")
+    var monthDay by mutableStateOf(1)
+    var ordinal by mutableStateOf(1)
+    var weekday by mutableStateOf(DayOfWeek.MONDAY)
+    var end by mutableStateOf("never")
+    var untilDate by mutableStateOf<LocalDate?>(null)
+    var count by mutableStateOf(12)
+
+    /** Some months have no day 29, 30 or 31: the user is told (BR-PLN-005). */
+    val warnsShortMonths: Boolean get() = unit == "month" && monthlyMode == "by_day" && monthDay > 28
+
+    fun spec(): RecurrenceSpec = RecurrenceSpec(
+        unit = unit, every = every,
+        weekdays = if (unit == "week") RecurrenceSpec.mask(weekdays) else null,
+        monthlyMode = if (unit == "month") monthlyMode else null,
+        monthDay = if (unit == "month" && monthlyMode == "by_day") monthDay else null,
+        ordinal = if (unit == "month" && monthlyMode == "by_ordinal_weekday") ordinal else null,
+        weekday = if (unit == "month" && monthlyMode == "by_ordinal_weekday") RecurrenceSpec.code(weekday) else null,
+        end = end, untilDate = if (end == "until_date") untilDate else null, count = if (end == "after_count") count else null,
+    )
+
+    fun fill(spec: RecurrenceSpec) {
+        unit = spec.unit; every = spec.every
+        weekdays.clear(); spec.weekdays?.let { weekdays.addAll(RecurrenceSpec.days(it).sortedBy { d -> RecurrenceSpec.code(d) }) }
+        monthlyMode = spec.monthlyMode ?: "by_day"; spec.monthDay?.let { monthDay = it }; spec.ordinal?.let { ordinal = it }
+        spec.weekday?.let { weekday = RecurrenceSpec.day(it) }
+        end = spec.end; untilDate = spec.untilDate; spec.count?.let { count = it }
+    }
+
+    /** A new monthly recurrence starts on the payment date's day, a weekly one on its weekday. */
+    fun startOn(date: LocalDate) {
+        monthDay = date.dayOfMonth; weekday = date.dayOfWeek
+        if (weekdays.isEmpty()) weekdays.add(date.dayOfWeek)
+    }
+}
+
+/** A planned payment as the form of UI-PLN-001 fills it; the amount is typed in the user's number format. */
+class PlannedForm(private val format: NumberFormat) {
+    var id by mutableStateOf<String?>(null)
+    var type by mutableStateOf(TransactionType.EXPENSE)
+    var name by mutableStateOf("")
+    var description by mutableStateOf("")
+    var amount by mutableStateOf("")
+    var accountId by mutableStateOf<String?>(null)
+    var categoryId by mutableStateOf<String?>(null)
+    var method by mutableStateOf<PaymentMethod?>(null)
+    var personId by mutableStateOf<String?>(null)
+    val tagIds = mutableStateListOf<String>()
+    var paymentDate by mutableStateOf(LocalDate.now())
+    var reminder by mutableStateOf("none")
+    /** DEC-206: the chosen reminders, up to three; empty is none. */
+    val reminders = mutableStateListOf<String>()
+
+    /** DEC-206: a reminder is added or removed; a fourth is not taken. Returns false when it was not taken. */
+    fun toggleReminder(code: String): Boolean {
+        if (code == "none") { reminders.clear(); return true }
+        if (code in reminders) { reminders.remove(code); return true }
+        if (reminders.size >= com.yourfinanceapp.rules.notification.PlannedReminders.MAX) return false
+        reminders.add(code)
+        return true
+    }
+    var recurring by mutableStateOf(false)
+    val recurrence = RecurrenceDraft()
+
+    /** Income or expense; a category of the other type no longer applies (BR-CAT-008). */
+    fun choose(next: TransactionType, options: TransactionOptions) {
+        if (next == type) return
+        type = next
+        if (options.categories.firstOrNull { it.id == categoryId }?.type != next) categoryId = null
+        if (method != null && !method!!.allowedFor(next)) method = null
+    }
+
+    fun fill(p: PlannedPaymentEntity, tags: List<String>) {
+        id = p.id; type = TransactionType.fromCode(p.type); name = p.name; description = p.description.orEmpty()
+        amount = format.format(p.amountMinor).replace(format.thousands.toString(), ""); accountId = p.accountId; categoryId = p.categoryId
+        method = PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }; personId = p.counterpartyId
+        tagIds.clear(); tagIds.addAll(tags); paymentDate = LocalDate.parse(p.paymentDate); reminder = p.reminder
+        reminders.clear(); reminders.addAll(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" })
+        recurring = p.recUnit != null
+        if (p.recUnit != null) recurrence.fill(RecurrenceSpec(p.recUnit, p.recEvery ?: 1, p.recWeekdays, p.recMonthlyMode, p.recMonthDay, p.recOrdinal, p.recWeekday,
+            p.recEnd ?: "never", p.recUntil?.let(LocalDate::parse), p.recCount))
+    }
+
+    /** The input, or the first thing that is missing or malformed; every rule is checked by the use case. */
+    fun input(options: TransactionOptions): RuleResult<PlannedPaymentInput> {
+        val value = format.parse(amount)
+        if (value == null || value.scale() > Money.DECIMALS) return RuleResult.rejected("BR-XCT-001", "malformed")
+        val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
+        val category = categoryId ?: return RuleResult.rejected("BR-TRX-002", "the category is required")
+        return RuleResult.ok(
+            PlannedPaymentInput(
+                id = id ?: java.util.UUID.randomUUID().toString(), type = type, name = name.trim(), description = description.trim().ifEmpty { null },
+                categoryId = category, accountId = account.id, amountMinor = Money.toMinor(value), currency = account.currency,
+                paymentMethod = method, counterpartyId = personId, tagIds = tagIds.toList(), paymentDate = paymentDate, reminder = reminder,
+                recurrence = if (recurring) recurrence.spec() else null, reminders = reminders.toList(),
+            ),
+        )
+    }
+}

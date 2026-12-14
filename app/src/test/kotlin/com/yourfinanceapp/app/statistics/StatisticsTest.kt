@@ -17,6 +17,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.statistics.Band
+import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.GaugeKind
 import com.yourfinanceapp.rules.statistics.Nature
 import com.yourfinanceapp.rules.time.PeriodOption
@@ -107,6 +108,18 @@ class StatisticsTest : SharedThingsTest() {
     }
 
     @Test
+    fun `FR-STA-004 the balance trend ends on today's overall balance and leaves out days to come`() = runBlocking {
+        march()
+        val trend = statistics.balanceTrend(PeriodOption.THIS_MONTH)
+        val today = source.today()
+        assertTrue(trend.all { !it.first.start.isAfter(today) })
+        assertEquals(statistics.overallBalance(), trend.last().second)
+        // Before the first transaction the wallet held only its initial balance.
+        val before = source.accountsAt(today.minusDays(40))
+        assertTrue(before.isEmpty() || before.none { it.id == wallet && it.balanceMinor != 50_000_000L })
+    }
+
+    @Test
     fun `FR-STA-013 spending by category, tag and nature`() = runBlocking {
         march()
         val byCategory = statistics.expensesByCategory(PeriodOption.THIS_MONTH).associate { it.key to it.amountMinor }
@@ -147,6 +160,32 @@ class StatisticsTest : SharedThingsTest() {
         assertEquals(Band.LOW, gauges.getValue(GaugeKind.RECEIVABLES).band)
         assertEquals(false, gauges.getValue(GaugeKind.BALANCE).available)
         assertEquals(true, gauges.getValue(GaugeKind.CREDIT).available)
+    }
+
+    @Test
+    fun `FR-STA-016 FR-STA-018 utilization by card and the recurring debt payments of the period`() = runBlocking {
+        march()
+        db.plans().upsertPayment(PlannedPaymentEntity(id = "p-inst", type = "expense", name = "Phone", categoryId = null, accountId = wallet, amountMinor = 1, currency = "COP", paymentMethod = "cash", paymentDate = "2026-03-28", installmentPlanId = "plan-1"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-inst", "p-inst", "2026-03-28", principalMinor = 100_000, interestMinor = 20_000))
+        // The card owes 500,000.00 of 2,000,000.00 at most: 25 %.
+        val card = statistics.utilizationByCard(PeriodOption.THIS_MONTH).single()
+        assertEquals("Visa", card.second)
+        assertEquals(0, BigDecimal("25").compareTo(card.third.maximum))
+        assertTrue(card.third.average <= card.third.maximum)
+        assertEquals(listOf("Phone" to 120_000L), statistics.recurringDebtPayments(PeriodOption.THIS_MONTH))
+    }
+
+    @Test
+    fun `FR-STA-012 FR-STA-021 comparison lines, net worth trend and assets`() = runBlocking {
+        march()
+        val lines = statistics.comparisonLines(PeriodOption.THIS_MONTH, ComparisonView.CASH_FLOW)
+        assertEquals(listOf(31, 28, 31), lines.map { it.size })
+        assertEquals(196_000_000L, lines[0].last())
+        assertEquals(statistics.netWorth().netMinor, statistics.netWorthTrend(PeriodOption.THIS_MONTH).last().second)
+        val assets = statistics.assetsByType()
+        assertEquals(assets.sortedByDescending { it.second }, assets)
+        assertTrue(assets.all { !it.first.isDebt })
+        assertTrue(statistics.liquidity()!! > BigDecimal.ZERO)
     }
 
     @Test

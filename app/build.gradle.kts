@@ -9,11 +9,16 @@ plugins {
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
     id("com.google.gms.google-services") apply false
+    id("com.google.firebase.crashlytics") apply false
 }
 
 // Firebase configuration of the app (see README): without the file the app builds, and signing in reports
 // that it is not configured.
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+    // ADR-0019: crash reports; the release build uploads its mapping file so reports read as source.
+    apply(plugin = "com.google.firebase.crashlytics")
+}
 
 // Configuration: .env of the repository root, overridden by environment variables (see .env.example).
 val env = Properties().apply {
@@ -31,9 +36,21 @@ fun setting(name: String, default: String): String =
         ?: env.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: default
 
+// Debug: YFA_LOCAL_API_URL (a test against this machine's server, over the deployed one), then yfa.apiBaseUrl of
+// local.properties, then YFA_API_URL, then the emulator's view of this machine.
+val debugApiUrl: String = providers.environmentVariable("YFA_LOCAL_API_URL").orNull?.takeIf { it.isNotBlank() }
+    ?: local.getProperty("yfa.apiBaseUrl")?.takeIf { it.isNotBlank() } ?: setting("YFA_API_URL", "http://10.0.2.2:8080")
+
+// The release key: keystore.properties of the developer's machine (storeFile, storePassword, keyAlias,
+// keyPassword), ignored by git. Without it the release build is left unsigned.
+val keystore = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 android {
     namespace = "com.yourfinanceapp.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.yourfinanceapp"
@@ -43,9 +60,28 @@ android {
         versionName = "0.1.0"
         // ADR-0017: instrumented tests, on a phone or an emulator (see README).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Debug: yfa.apiBaseUrl of local.properties, then YFA_API_URL, then the emulator's view of this machine.
-        val debugApiUrl = local.getProperty("yfa.apiBaseUrl")?.takeIf { it.isNotBlank() } ?: setting("YFA_API_URL", "http://10.0.2.2:8080")
+        // The smoke test's account, from local.properties only (never in the repository).
+        listOf("yfa.smoke.email", "yfa.smoke.password").forEach { key -> local.getProperty(key)?.let { testInstrumentationRunnerArguments[key] = it } }
+        // On the minified build only the smoke test runs: the device tests reach internal classes R8 renames.
+        if (providers.gradleProperty("yfa.testBuildType").orNull == "minified") {
+            testInstrumentationRunnerArguments["class"] = "com.yourfinanceapp.app.smoke.MinifiedSmokeTest"
+        }
         buildConfigField("String", "API_URL", "\"${debugApiUrl.trim().trimEnd('/')}\"")
+        // Whether the build may use the developer's local backend: plain HTTP to localhost (adb reverse), the
+        // tunnel header and a backend address chosen at run time. Only debug and preview; never a release.
+        buildConfigField("boolean", "LOCAL_BACKEND", "false")
+        // Developer screens (debug manifest) have a launcher icon in debug; preview goes to testers without them.
+        manifestPlaceholders["devToolsCategory"] = "android.intent.category.LAUNCHER"
+    }
+
+    // ./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified runs the instrumented tests on the R8 build.
+    testBuildType = providers.gradleProperty("yfa.testBuildType").getOrElse("debug")
+
+    val releaseSigning = if (keystore.getProperty("storeFile") == null) null else signingConfigs.create("release") {
+        storeFile = rootProject.file(keystore.getProperty("storeFile"))
+        storePassword = keystore.getProperty("storePassword")
+        keyAlias = keystore.getProperty("keyAlias")
+        keyPassword = keystore.getProperty("keyPassword")
     }
 
     buildTypes {
@@ -54,11 +90,41 @@ android {
             enableUnitTestCoverage = true
             // ADR-0031: and so do the instrumented tests, for the classes that need the device (Keystore).
             enableAndroidTestCoverage = true
+            buildConfigField("boolean", "LOCAL_BACKEND", "true")
         }
         getByName("release") {
             // NFR-SEC: a release build talks to the backend over HTTPS only; YFA_RELEASE_API_URL is checked
             // before it is built (task checkReleaseApiUrl).
             buildConfigField("String", "API_URL", "\"${setting("YFA_RELEASE_API_URL", "").trimEnd('/')}\"")
+            // R8: shrinks and obfuscates; the mapping file of each build is kept in app/mappings (README).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The release key comes from keystore.properties of the developer's machine, never the repository.
+            releaseSigning?.let { signingConfig = it }
+        }
+        // The debug build without the debugger: Compose runs at the speed a phone gets in production, to judge
+        // animations and transitions (phase 6). Same backend, components page and signing key as debug.
+        create("preview") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            enableUnitTestCoverage = false
+            enableAndroidTestCoverage = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug")
+            // Tested on a phone through the cable like the debug build (adb reverse to localhost).
+            buildConfigField("boolean", "LOCAL_BACKEND", "true")
+            manifestPlaceholders["devToolsCategory"] = "android.intent.category.DEFAULT"
+        }
+        // The release build as R8 makes it, signed with the debug key so the smoke test can run on a phone
+        // (./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified). Its backend is the debug one.
+        create("minified") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            buildConfigField("String", "API_URL", "\"${debugApiUrl.trim().trimEnd('/')}\"")
+            testProguardFiles("proguard-test-rules.pro")
+            proguardFile("proguard-minified-rules.pro")
         }
     }
 
@@ -75,8 +141,17 @@ android {
     sourceSets {
         getByName("main").java.srcDir("src/main/kotlin")
         getByName("test").java.srcDir("src/test/kotlin")
+        // The exported Room schemas, for the migration tests (MigrationTestHelper reads them as assets). Unit
+        // tests see the debug build's assets, so they go there; a release build never carries them.
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
         getByName("androidTest").java.srcDir("src/androidTest/kotlin")
         getByName("debug").java.srcDir("src/debug/kotlin")
+        getByName("preview") {
+            java.srcDir("src/debug/kotlin")
+            res.srcDir("src/debug/res")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
+        }
     }
 
     testOptions {
@@ -109,8 +184,12 @@ dependencies {
     implementation("com.yourfinanceapp:rules:0.2.0")
 
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.activity:activity-compose:1.13.0")
+    // ADR-0036: screen navigation.
+    implementation("androidx.navigation3:navigation3-runtime:1.2.2")
+    implementation("androidx.navigation3:navigation3-ui:1.2.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-navigation3:2.10.0")
+    implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.compose.material3:material3")
 
     implementation("androidx.room:room-runtime:2.7.2")
@@ -134,6 +213,7 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-crashlytics")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
@@ -152,6 +232,9 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("androidx.work:work-testing:2.9.1")
+    // Phase 6: Compose UI tests on the JVM (Robolectric), with the activity that hosts them in debug builds.
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(kotlin("test-junit"))
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
@@ -233,3 +316,12 @@ tasks.register<JacocoReport>("jacocoFullReport") {
     dependsOn("testDebugUnitTest", "connectedDebugAndroidTest")
     coverageOf(instrumented = true)
 }
+
+// R8: the mapping file of every release build is kept in app/mappings/<versionName>-<versionCode>/, committed,
+// to read the crash reports of that version (ADR-0019).
+val archiveReleaseMapping by tasks.registering(Copy::class) {
+    val name = "${android.defaultConfig.versionName}-${android.defaultConfig.versionCode}"
+    from(layout.buildDirectory.file("outputs/mapping/release/mapping.txt"))
+    into(layout.projectDirectory.dir("mappings/$name"))
+}
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach { finalizedBy(archiveReleaseMapping) }

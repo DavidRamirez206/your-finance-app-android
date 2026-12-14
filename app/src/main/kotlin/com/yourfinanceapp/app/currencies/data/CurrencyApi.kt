@@ -19,9 +19,18 @@ data class CurrencySnapshot(
 fun interface CurrencyApi {
     /** Rates from [ratesSince] on (`yyyy-MM-dd`), or the server's default period when null; null when it fails. */
     suspend fun currencies(ratesSince: String?): CurrencySnapshot?
+
+    /** DEC-200: asks the server for the latest rates; false when it could not get them. */
+    suspend fun refreshRates(): Boolean = false
 }
 
 class HttpCurrencyApi(private val api: ApiClient) : CurrencyApi {
+    override suspend fun refreshRates(): Boolean {
+        val answer = api.post("/v1/currencies/rates/refresh", "{}")
+        if (answer.code != 200) return false
+        return runCatching { Json.parseToJsonElement(answer.body).jsonObject["refreshed"]?.jsonPrimitive?.content == "true" }.getOrDefault(false)
+    }
+
     override suspend fun currencies(ratesSince: String?): CurrencySnapshot? {
         val answer = api.get("/v1/currencies" + (ratesSince?.let { "?ratesSince=$it" } ?: ""))
         if (answer.code != 200) return null
@@ -38,7 +47,8 @@ class HttpCurrencyApi(private val api: ApiClient) : CurrencyApi {
                     CurrencyEntity(code, text(it, "symbol"), text(it, "nameEn"), text(it, "nameEs"), text(it, "hasRates").toBoolean(), code in owned, code == local)
                 },
                 rates = body.getValue("rates").jsonArray.map { it.jsonObject }.map {
-                    ExchangeRateEntity(text(it, "date"), text(it, "currency"), text(it, "unitsPerUsd"), text(it, "source"))
+                    ExchangeRateEntity(text(it, "date"), text(it, "currency"), text(it, "unitsPerUsd"), text(it, "source"),
+                        it["fetchedAt"]?.takeIf { v -> v !is kotlinx.serialization.json.JsonNull }?.jsonPrimitive?.content?.let { v -> runCatching { java.time.Instant.parse(v).toEpochMilli() }.getOrNull() })
                 },
             )
         } catch (e: RuntimeException) {

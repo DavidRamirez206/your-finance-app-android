@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.settings.domain
 
+import com.yourfinanceapp.rules.settings.DarkIconColors
 import com.yourfinanceapp.app.core.guardedSuspend
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.categories.domain.CategoryLabels
@@ -40,6 +41,19 @@ class SettingsUseCases(
     fun observe(): Flow<PreferencesEntity> = db.preferences().observe().map { it ?: PreferencesEntity() }
 
     suspend fun current(): PreferencesEntity = guardedSuspend("settings.current", PreferencesEntity()) { db.preferences().get() ?: PreferencesEntity()
+    }
+
+    /**
+     * BR-CAT-007: the names the app writes (default categories, automatic names) follow the stored language
+     * from the moment the app opens and whenever it changes on another device; each change renames them.
+     */
+    suspend fun followLanguage() = observe().map { it.language }.distinctUntilChanged().collect { code ->
+        guardedSuspend("settings.followLanguage", Unit) {
+            if (code in AppLanguage.SUPPORTED && code != language.current) {
+                language.current = code
+                refreshNames()
+            }
+        }
     }
 
     /** After the app starts: texts written by the app use the stored language. */
@@ -91,6 +105,15 @@ class SettingsUseCases(
 
     /** FR-SET-002. */
     suspend fun setTheme(theme: Theme) = change({ copy(theme = theme.code) }) { put("theme", theme.code) }
+
+    /** DEC-160: white text on the feminine theme's colors (threshold 0.60 and a soft shadow). */
+    suspend fun setWhiteText(on: Boolean) = change({ copy(whiteText = on) }) { put("whiteText", on) }
+
+    /** DEC-161: the colors of the feminine icons in dark mode. */
+    suspend fun setDarkIconColors(colors: DarkIconColors) = change({ copy(darkIconColors = colors.code) }) { put("darkIconColors", colors.code) }
+
+    /** ADR-0034: the app's sounds; the phone's silent and vibrate modes always silence them. */
+    suspend fun setSounds(on: Boolean) = change({ copy(soundsEnabled = on) }) { put("soundsEnabled", on) }
 
     /** FR-SET-003, BR-SET-002. */
     suspend fun setHideAmounts(hide: Boolean) = change({ copy(hideAmounts = hide) }) { put("hideAmounts", hide) }

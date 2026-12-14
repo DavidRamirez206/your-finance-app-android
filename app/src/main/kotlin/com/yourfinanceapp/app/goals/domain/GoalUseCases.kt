@@ -80,7 +80,8 @@ class GoalUseCases(
 
     /** BR-GOL-002: the user's own savings accounts that no other goal holds, offered when linking to [goalId]. */
     suspend fun linkableAccounts(goalId: String?): List<AccountEntity> {
-        val own = db.planning().accounts().filter { it.ownerId == null }
+        // DEC-195: a disabled account cannot be linked.
+        val own = db.planning().accounts().filter { it.ownerId == null && !it.disabled }
         val offered = Goals.linkableAccounts(own.map { candidate(it) }, goalId.orEmpty()).map { it.id }.toSet()
         return own.filter { it.id in offered }.sortedBy { it.nameKey }
     }

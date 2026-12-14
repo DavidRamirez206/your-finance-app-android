@@ -191,21 +191,46 @@ plain HTTP and cannot change the address at run time.
 Every change is checked with the `rules` library and written, in one local transaction, together with
 the command that uploads it. Nothing reads the network to show data.
 
+## Components page and the preview build
+
+The debug build adds a launcher entry, "Components", with every piece of the design system in both themes,
+light, dark and automatic mode, the contrast report and every icon. A debuggable build runs Compose several
+times slower than a phone does in production, so animations and theme changes stutter there. To judge them,
+install the `preview` build: the same code, backend and components page as debug, without the debugger.
+
+```bash
+./gradlew :app:installPreview
+```
+
+## Release build and R8
+
+The release build is shrunk and obfuscated by R8 (`app/proguard-rules.pro`: SQLCipher, kotlinx.serialization,
+Room, Hilt workers, the push service). It is signed with the key of `keystore.properties` (`storeFile`,
+`storePassword`, `keyAlias`, `keyPassword`), a file of the developer's machine ignored by git; without it the
+build is unsigned.
+
+- Every release build copies its mapping file to `app/mappings/<versionName>-<versionCode>/mapping.txt`,
+  which is committed: crash reports of that version are read with it (`retrace`).
+- The `minified` build is the release build signed with the debug key. Its smoke test runs on a phone:
+  `./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified`. It always checks that the app
+  starts and opens its encrypted database; with `yfa.smoke.email` and `yfa.smoke.password` of an account
+  for tests in `local.properties`, and the backend of `yfa.apiBaseUrl` running, it also signs in, syncs,
+  writes a tag, removes it and signs out. It reaches the app only through `SmokeChecks`, kept by name.
+  `app/proguard-minified-rules.pro` keeps the few libraries the test runner takes from the app's process.
+
 ## Local database versions
 
 The Room schema of every version is exported to `app/schemas` and committed.
 
-- From the first version that reaches beta users, every change of `AppDatabase.VERSION` comes with its
-  migration and a test of it with `MigrationTestHelper`.
-- Only the debug variant may instead delete the local database and download it again
-  (`fallbackToDestructiveMigration`). Before that happens it writes to the log, tag `SchemaReset`,
-  whether changes that were never uploaded are being lost.
-- A release build without a migration for its version fails to open the database instead of deleting it.
-
-**Pending before the beta.** No version has been published yet, so the schema still changes without
-migrations (version 16 today). The version of the first build given to beta users becomes the baseline:
-from then on, every new version ships with a real migration from the previous one and its
-`MigrationTestHelper` test, and the debug-only reset stops being used to cover schema changes.
+- Version 22 (`Migrations.BETA`) is the baseline of the beta. From it on, every change of
+  `AppDatabase.VERSION` comes with its migration in `core/db/Migrations.kt` and keeps the user's data, in
+  every build. `MigrationsTest` fails when a version has no migration or no exported schema, and migrates a
+  database of the beta with rows to the current version with `MigrationTestHelper`; add a test with the
+  data each new migration moves.
+- A debug build may delete a database older than the beta and download it again
+  (`fallbackToDestructiveMigrationFrom`, versions 1 to 21 only); it writes to the log, tag `SchemaReset`,
+  whether changes that were never uploaded are being lost. A release build never deletes it.
+- The schemas are assets of the debug build only, so the migration tests can read them.
 
 ## Tests
 

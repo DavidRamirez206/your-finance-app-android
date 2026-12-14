@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app
 
+import com.yourfinanceapp.app.core.crash.CrashReporting
+import com.yourfinanceapp.app.core.crash.CrashlyticsSink
 import com.yourfinanceapp.app.streaks.data.StreakOpenings
 import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import android.app.Application
@@ -26,6 +28,8 @@ class YourFinanceApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // ADR-0019: first, so every later failure is reported, scrubbed.
+        guarded("crash reporting", Unit) { CrashReporting(CrashlyticsSink(this)).install(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.DEBUG) }
         // Each start-up step on its own: one that fails is logged and retried at the next start, never a crash.
         // ADR-0012: pushes arrive on this channel.
         guarded("push channel", Unit) { PushChannel.create(this) }

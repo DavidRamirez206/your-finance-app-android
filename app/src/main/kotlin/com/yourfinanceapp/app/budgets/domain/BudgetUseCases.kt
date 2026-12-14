@@ -101,6 +101,10 @@ class BudgetUseCases(
         BudgetStatus(budget, Budgets.progress(budget.amountMinor, spent), Budgets.projection(budget.amountMinor, spent, period, today))
     }
 
+    /** BR-BUD-003: the categories, accounts and tags a budget counts, to fill its form again. */
+    suspend fun scopeOf(budgetId: String): BudgetScope =
+        BudgetScope(db.planning().scope(budgetId, CATEGORY).toSet(), db.planning().scope(budgetId, ACCOUNT).toSet(), db.planning().scope(budgetId, TAG).toSet())
+
     suspend fun create(input: BudgetInput, id: String = UUID.randomUUID().toString()): RuleResult<String> = save("CreateBudget", id, input, exists = false)
 
     suspend fun update(id: String, input: BudgetInput): RuleResult<String> = save("UpdateBudget", id, input, exists = true)

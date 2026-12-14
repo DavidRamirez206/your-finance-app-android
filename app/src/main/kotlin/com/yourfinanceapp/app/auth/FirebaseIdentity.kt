@@ -180,7 +180,7 @@ class FirebaseIdentity(private val context: Context) : TokenSource, PasswordAcco
         } catch (e: GetCredentialException) {
             GoogleSignInResult.Failed(e.type)
         } catch (e: FirebaseException) {
-            GoogleSignInResult.Failed("firebase")
+            GoogleSignInResult.Failed("firebase ${(e as? com.google.firebase.auth.FirebaseAuthException)?.errorCode ?: e.javaClass.simpleName}")
         }
     }
 }

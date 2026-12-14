@@ -150,6 +150,16 @@ class NotificationsTest : DatabaseTest() {
         assertEquals("BR-NOT-006", (notifications.setReminderTime("accounts", LocalTime.of(7, 0)) as RuleResult.Rejected).violation.ruleId)
     }
 
+    @Test
+    fun `DEC-204 up to three warranty reminders, each equal to or fewer days than the one before, offline`() = runBlocking {
+        assertEquals(RuleResult.ok(Unit), notifications.setWarrantyReminders(listOf(30, 15, 3)))
+        assertEquals("30,15,3", db.notifications().preference("warranties")!!.reminderDays)
+        assertEquals("UpdateNotificationPreferences" to """{"reminderDays":{"warranties":[30,15,3]}}""", outbox().last().let { it.type to it.payload })
+        assertEquals("BR-WAR-003", (notifications.setWarrantyReminders(listOf(3, 15)) as RuleResult.Rejected).violation.ruleId)
+        assertEquals("BR-WAR-003", (notifications.setWarrantyReminders(listOf(30, 20, 10, 5)) as RuleResult.Rejected).violation.ruleId)
+        assertEquals("30,15,3", db.notifications().preference("warranties")!!.reminderDays)
+    }
+
     private class Shown : LocalPush {
         val titles = mutableListOf<String>()
         override fun show(id: String, title: String, body: String) {

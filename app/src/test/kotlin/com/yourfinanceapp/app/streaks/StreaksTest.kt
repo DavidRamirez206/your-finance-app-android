@@ -10,6 +10,7 @@ import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.streaks.domain.StreakUseCases
 import com.yourfinanceapp.app.support.DatabaseTest
 import java.io.File
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -53,6 +54,23 @@ class StreaksTest : DatabaseTest() {
         signedIn = false
         reporter.foreground()
         assertEquals(2, api.opened)
+    }
+
+    @Test
+    fun `AC-STK-001-06 signing in while open counts the day and the number reaches the home at once`() = runBlocking {
+        signedIn = false
+        reporter.foreground()
+        assertEquals(0, api.opened)
+        assertEquals(null, reporter.current.value)
+        signedIn = true
+        reporter.signedIn()
+        assertEquals(1, api.opened)
+        assertEquals(3, reporter.current.value)
+        // Reading again never counts another opening.
+        api.answer = SocialAnswer.Done(StreakNumbers(4, 5))
+        reporter.refresh()
+        assertEquals(1, api.opened)
+        assertEquals(4, reporter.current.value)
     }
 
     @Test
@@ -174,4 +192,51 @@ class StreaksTest : DatabaseTest() {
         reporter.connected()
         assertEquals(0, api.opened)
     }
+
+    @Test
+    fun `UI-STK-001 a streak that goes up is celebrated once, also on the first answer of a run, and not when it stays`() = runBlocking {
+        val memory = com.yourfinanceapp.app.streaks.domain.StreakMemory.InMemory().apply { remember(2) }
+        val reporter = StreakReporter(api, { true }, { "ana" }, { false }, memory)
+        val rises = mutableListOf<com.yourfinanceapp.app.streaks.domain.StreakRise>()
+        val watch = launch(kotlinx.coroutines.Dispatchers.Unconfined) { reporter.rises.collect { rises += it } }
+        reporter.foreground()
+        assertEquals(listOf(com.yourfinanceapp.app.streaks.domain.StreakRise(3)), rises)
+        // The same number again (another visit the same day) is not a rise.
+        reporter.background(); reporter.foreground()
+        assertEquals(1, rises.size)
+        reporter.chatRose("Luis", 7)
+        assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(7, "Luis"), rises.last())
+        // A touch on the streak plays the celebration again with the current number.
+        reporter.celebrate()
+        assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(3, replay = true), rises.last())
+        // Signing out forgets the number: the next account's first answer is its own rise.
+        reporter.forget()
+        assertEquals(null, reporter.current.value)
+        assertEquals(0, memory.last())
+        watch.cancel()
+    }
+
+
+    @Test
+    fun `AC-STK-001-06 without an answer yet the streak shows the last number this device knew`() {
+        val memory = com.yourfinanceapp.app.streaks.domain.StreakMemory.InMemory().apply { remember(5) }
+        val reporter = StreakReporter(api, { false }, { "ana" }, { false }, memory)
+        assertEquals(5, reporter.current.value)
+    }
+
+    @Test
+    fun `DEC-158 a new local day counts while the app stays open, once`() = runBlocking {
+        var day = java.time.LocalDate.of(2026, 12, 12)
+        val open = StreakReporter(api, { true }, { "ana" }, { false }, com.yourfinanceapp.app.streaks.domain.StreakMemory.InMemory()) { day }
+        open.foreground()
+        val first = api.opened
+        open.tick()
+        assertEquals(first, api.opened)
+        day = day.plusDays(1)
+        open.tick()
+        assertEquals(first + 1, api.opened)
+        open.tick()
+        assertEquals(first + 1, api.opened)
+    }
 }
+

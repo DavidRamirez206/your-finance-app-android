@@ -48,7 +48,7 @@ class SharedChanges(private val db: AppDatabase) {
         if (change.table in QUEUED && row.text("id") in busy) return true
         when (change.table) {
             "shopping_list" -> db.shopping().upsertList(
-                ShoppingListEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("description"), row.text("currency")!!.trim(), version),
+                ShoppingListEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("description"), row.text("currency")!!.trim(), version, row.text("icon")),
             )
             "shopping_item" -> db.shopping().upsertItem(
                 ShoppingItemEntity(
@@ -121,6 +121,7 @@ class SharedChanges(private val db: AppDatabase) {
                 DebtLinkEventEntity(
                     row.text("id")!!, row.text("link_id")!!, row.text("kind")!!, row.text("author_id"), row.number("amount_minor"), row.text("due_date"),
                     row.text("state")!!, row.instant("created_at"), version,
+                    decidedAt = row.text("decided_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
                 ),
             )
             "goal" -> {

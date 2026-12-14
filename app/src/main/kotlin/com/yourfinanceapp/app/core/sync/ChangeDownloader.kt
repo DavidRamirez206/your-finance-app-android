@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.rules.settings.DarkIconColors
 import com.yourfinanceapp.app.core.db.HomeLayoutEntity
+import com.yourfinanceapp.app.core.db.CreditLimitChangeEntity
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.core.db.upsertTransaction
 import com.yourfinanceapp.app.core.db.upsertCategory
@@ -154,7 +156,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         ),
                     )
                     "counterparty" -> db.counterparties().upsert(
-                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version),
+                        CounterpartyEntity(row.text("id")!!, row.text("first_name")!!, row.text("last_name")!!, row.text("linked_username"), change.version, kind = row.text("kind") ?: "person", saved = row.text("saved") != "false"),
                     )
                     "debt" -> {
                         val id = row.text("id")!!
@@ -167,6 +169,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 currency = row.text("currency")!!.trim(), principalMinor = row.number("principal_minor")!!,
                                 outstandingMinor = row.number("outstanding_minor")!!, dueDate = row.text("due_date")!!, status = row.text("status")!!,
                                 originTransactionId = row.text("origin_transaction_id"), createdAt = row.instant("created_at"), version = change.version,
+                                source = row.text("source") ?: "person", interestRate = row.text("interest_rate"), rateType = row.text("rate_type"),
+                                termMonths = row.number("term_months")?.toInt(),
                             ),
                         )
                     }
@@ -181,6 +185,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             ),
                         )
                     }
+                    "credit_limit_change" -> db.creditLimits().upsert(
+                        CreditLimitChangeEntity(row.text("id")!!, row.text("account_id")!!, row.number("limit_minor")!!, row.instant("effective_at"), change.version),
+                    )
                     "debt_due_date_change" -> db.debts().upsertDueDateChange(
                         DebtDueDateChangeEntity(row.text("id")!!, row.text("debt_id")!!, row.text("previous_due_date")!!, row.text("new_due_date")!!, change.version),
                     )
@@ -198,6 +205,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 minAlertThresholdMinor = row.number("min_alert_threshold_minor"), maxAlertEnabled = row.flag("max_alert_enabled"),
                                 maxAlertThresholdMinor = row.number("max_alert_threshold_minor"), creditLimitMinor = row.number("credit_limit_minor"),
                                 interestRate = row.text("interest_rate"), rateType = row.text("rate_type"), termMonths = row.number("term_months")?.toInt(),
+                                cashAdvanceRate = row.text("cash_advance_rate"), disabled = row.flag("disabled"),
                                 // Entries of changes still waiting on this device may be numbered above the server's.
                                 lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
                                 version = change.version, syncState = SyncState.SYNCED,
@@ -230,6 +238,15 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         ledger.deleteTags(id)
                         val tags = (row["tag_ids"] as? JsonArray).orEmpty().map { TransactionTagEntity(id, it.jsonPrimitive.content) }
                         if (tags.isNotEmpty()) ledger.insertTags(tags)
+                        // DEC-190: the operating costs travel with their transaction.
+                        ledger.deleteOperatingCosts(id)
+                        val costs = (row["operating_costs"] as? JsonArray).orEmpty().mapIndexedNotNull { i, item ->
+                            val o = item as? kotlinx.serialization.json.JsonObject ?: return@mapIndexedNotNull null
+                            val concept = (o["concept"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapIndexedNotNull null
+                            val amount = (o["amount_minor"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: return@mapIndexedNotNull null
+                            com.yourfinanceapp.app.core.db.TransactionOperatingCostEntity(id, i + 1, concept, amount)
+                        }
+                        if (costs.isNotEmpty()) ledger.insertOperatingCosts(costs)
                     }
                     "account_entry" -> {
                         val transactionId = row.text("transaction_id")!!
@@ -260,7 +277,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 paymentMethod = row.text("payment_method")!!, frequency = row.text("frequency") ?: "one_time",
                                 paymentDate = row.text("payment_date")!!, installmentPlanId = row.text("installment_plan_id"),
                                 nameAuto = row.flag("name_auto"), description = row.text("description"), counterpartyId = row.text("counterparty_id"),
-                                reminder = row.text("reminder") ?: "none", recUnit = row.text("rec_unit"), recEvery = row.number("rec_every")?.toInt(),
+                                reminder = row.text("reminder") ?: "none",
+                                reminders = (row["reminders"] as? kotlinx.serialization.json.JsonArray)?.joinToString(",") { it.jsonPrimitive.content },
+                                recUnit = row.text("rec_unit"), recEvery = row.number("rec_every")?.toInt(),
                                 recWeekdays = row.number("rec_weekdays")?.toInt(), recMonthlyMode = row.text("rec_monthly_mode"),
                                 recMonthDay = row.number("rec_month_day")?.toInt(), recOrdinal = row.number("rec_ordinal")?.toInt(),
                                 recWeekday = row.number("rec_weekday")?.toInt(), recEnd = row.text("rec_end"), recUntil = row.text("rec_until"),
@@ -322,6 +341,10 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 language = row.text("language")!!, theme = row.text("theme")!!, appearanceMode = row.text("appearance_mode")!!,
                                 hideAmounts = row.flag("hide_amounts"), numberFormat = row.text("number_format")!!,
                                 monthStartDay = row.number("month_start_day")!!.toInt(), emailOptOut = row.flag("email_opt_out"), version = change.version,
+                                // Servers before DEC-160 send neither: their defaults.
+                                whiteText = row.flag("white_text"), soundsEnabled = row.text("sounds_enabled")?.toBoolean() ?: true,
+                                // Servers before DEC-161 do not send it: the default pair.
+                                darkIconColors = DarkIconColors.fromCode(row.text("dark_icon_colors")).code,
                             ),
                         )
                         }
@@ -397,6 +420,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
         val ledger = db.ledger()
         when (gone.table) {
             "account" -> {
+                db.creditLimits().deleteOf(gone.id)
                 ledger.deleteEntriesOfAccount(gone.id)
                 ledger.deleteAccount(gone.id)
                 // A joint account the user left: what the others recorded in it goes too (BR-ACC-025).

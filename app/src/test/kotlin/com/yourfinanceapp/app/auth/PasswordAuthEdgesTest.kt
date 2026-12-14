@@ -59,10 +59,10 @@ class PasswordAuthEdgesTest : DatabaseTest() {
     @Test
     fun `FR-AUT-001 registering without a connection, with the provider down or without the email sent`() = runBlocking {
         online = false
-        assertEquals(PasswordAuthState.Unavailable, auth.register(ana))
+        assertEquals(PasswordAuthState.Offline, auth.register(ana))
         online = true
         identity.create = IdentityOutcome.OFFLINE
-        assertEquals(PasswordAuthState.Unavailable, auth.register(ana))
+        assertEquals(PasswordAuthState.Offline, auth.register(ana))
         identity.create = IdentityOutcome.FAILED
         assertEquals(PasswordAuthState.Unavailable, auth.register(ana))
         identity.create = IdentityOutcome.OK
@@ -71,16 +71,16 @@ class PasswordAuthEdgesTest : DatabaseTest() {
         assertEquals(true, auth.resendCheck().allowed)
         assertEquals(PasswordAuthState.Unavailable, auth.resendVerification())
         online = false
-        assertEquals(PasswordAuthState.Unavailable, auth.resendVerification())
+        assertEquals(PasswordAuthState.Offline, auth.resendVerification())
     }
 
     @Test
     fun `FR-AUT-004 signing in without a connection or with the provider failing`() = runBlocking {
         online = false
-        assertEquals(PasswordAuthState.Unavailable, auth.signIn("ana@example.com", "Secret123"))
+        assertEquals(PasswordAuthState.Offline, auth.signIn("ana@example.com", "Secret123"))
         online = true
         identity.signIn = IdentityOutcome.OFFLINE
-        assertEquals(PasswordAuthState.Unavailable, auth.signIn("ana@example.com", "Secret123"))
+        assertEquals(PasswordAuthState.Offline, auth.signIn("ana@example.com", "Secret123"))
         identity.signIn = IdentityOutcome.EMAIL_IN_USE
         assertEquals(PasswordAuthState.WrongCredentials, auth.signIn("ana@example.com", "Secret123"))
         identity.signIn = IdentityOutcome.OK

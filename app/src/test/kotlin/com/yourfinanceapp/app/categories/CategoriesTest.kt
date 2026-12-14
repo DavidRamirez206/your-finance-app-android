@@ -34,7 +34,9 @@ class CategoriesTest : DatabaseTest() {
 
     /** The default catalog of the database script: key, English name, Spanish name. */
     private fun catalog(): List<Triple<String, String, String>> {
-        val script = File("../../your-finance-app/src/backend/src/main/resources/db/data.sql").readText()
+        // The backend checkout next to this repository, or the one YFA_RULES_BUILD names (CI), relative to the repository root.
+        val backend = System.getenv("YFA_RULES_BUILD")?.takeIf { it.isNotBlank() }?.let { File(it).takeIf(File::isAbsolute) ?: File("..", it) } ?: File("../../your-finance-app")
+        val script = File(backend, "src/backend/src/main/resources/db/data.sql").readText()
         val start = script.indexOf("insert into app.default_category")
         val block = script.substring(start, script.indexOf(";", start))
         val row = Regex("""\('([a-z0-9_]+)', (?:null|'[a-z0-9_]+'), '(?:income|expense)', '[a-z]+', '[a-z0-9_]+', '((?:[^']|'')*)', '((?:[^']|'')*)', \d+\)""")
@@ -106,14 +108,12 @@ class CategoriesTest : DatabaseTest() {
     @Test
     fun `AC-CAT-004-05 name and nature of a default are fixed`() = runBlocking {
         transportation()
-        assertEquals("BR-CAT-007", rule(categories.update("cat-taxi", "Ride apps", "need", "cat_transport_taxi")))
-        assertEquals("BR-CAT-007", rule(categories.update("cat-taxi", null, "want", "cat_transport_taxi")))
+        assertEquals("BR-CAT-009", rule(categories.update("cat-taxi", "Ride apps", "need", "cat_transport_taxi")))
+        assertEquals("BR-CAT-009", rule(categories.update("cat-taxi", null, "want", "cat_transport_taxi")))
+        // AC-CAT-004-04, DEC-176: not even its icon changes, and a default is never deleted (AC-CAT-006-05).
+        assertEquals("BR-CAT-009", rule(categories.update("cat-taxi", null, "need", "cat_transport_bus")))
+        assertEquals("BR-CAT-009", rule(categories.delete("cat-taxi")))
         assertTrue(outbox().isEmpty())
-        // AC-CAT-004-04: its icon can change, and the command carries no name.
-        ok(categories.update("cat-taxi", null, "need", "cat_transport_bus"))
-        val saved = db.ledger().category("cat-taxi")!!
-        assertEquals(listOf(null, "need", "cat_transport_bus"), listOf(saved.name, saved.nature, saved.icon))
-        assertEquals(JsonNull, Json.parseToJsonElement(outbox().single().payload).jsonObject.getValue("name"))
     }
 
     @Test

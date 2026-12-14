@@ -49,6 +49,19 @@ class BitmapPhotoEncoder(
         }
     }
 
+    /** A reduced, upright copy to place the photo in the circle (DEC-100); null when it cannot be read. */
+    suspend fun preview(maxSide: Int = 1080): Bitmap? = withContext(Dispatchers.Default) {
+        safely {
+            val bounds = bounds()
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@safely null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB) }
+            val decoded = open()?.use { BitmapFactory.decodeStream(it, null, options) } ?: return@safely null
+            upright(decoded, orientation())
+        }
+    }
+
     override suspend fun encode(square: Square): EncodedPhoto = withContext(Dispatchers.Default) {
         safely { encodeNow(square) } ?: EncodedPhoto.Refused("format")
     }

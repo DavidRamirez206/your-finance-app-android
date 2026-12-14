@@ -152,7 +152,7 @@ class PasswordAuthTest : DatabaseTest() {
         identity.accounts["ana@example.com"] = FakePasswordAccounts.Account("Other123", verified = true)
         assertEquals(PasswordAuthState.EmailUnavailable, auth.register(ana))
         online = false
-        assertEquals(PasswordAuthState.Unavailable, auth.register(ana.copy(email = "luis@example.com")))
+        assertEquals(PasswordAuthState.Offline, auth.register(ana.copy(email = "luis@example.com")))
     }
 
     @Test
@@ -275,7 +275,7 @@ class PasswordAuthTest : DatabaseTest() {
         assertEquals("es", restarted.current)
         // The texts of the sign-in flows exist in Spanish.
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertEquals("Tu cuenta ahora entra con Google; la contraseña anterior ya no sirve.", spanish(context).getString(AuthNotice.PASSWORD_REPLACED.text))
+        assertEquals("Ahora entras con Google; tu contraseña anterior ya no funciona", spanish(context).getString(AuthNotice.PASSWORD_REPLACED.text))
         // Registering sends it as the language of the new profile.
         auth.register(ana)
         identity.accounts.getValue("ana@example.com").verified = true
@@ -294,7 +294,7 @@ class PasswordAuthTest : DatabaseTest() {
         val state = google.start { GoogleSignInResult.SignedIn(SignedInIdentity("ana@gmail.com", "Ana Pérez", isNewUser = false, hasPassword = false)) }
         assertEquals(SignInState.NeedsProfile("Ana", "Pérez", passwordReplaced = true), state)
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertEquals("Your account now signs in with Google; the previous password no longer works.", context.getString(AuthNotice.PASSWORD_REPLACED.text))
+        assertEquals("You now sign in with Google; your old password no longer works", context.getString(AuthNotice.PASSWORD_REPLACED.text))
         // A first Google sign-in, or a verified account that keeps its password, is not told anything.
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"profile_required"}"""))
         assertEquals(false, (google.start { GoogleSignInResult.SignedIn(SignedInIdentity("luis@gmail.com", "Luis", isNewUser = true)) } as SignInState.NeedsProfile).passwordReplaced)

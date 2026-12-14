@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.auth
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.guardedSuspend
 import androidx.room.withTransaction
@@ -221,6 +223,9 @@ sealed interface SignOutResult {
 
 /** What signing out removes besides the device's database (DEC-159). */
 interface AccountTraces {
+    /** The account chosen with Google is forgotten, so the next sign-in asks which account to use. */
+    suspend fun forgetCredentials() = Unit
+
     /** While still signed in: the server forgets this installation and its push token is dropped. */
     suspend fun forgetDevice()
 
@@ -240,22 +245,47 @@ interface AccountTraces {
  * on the device for the next one (DEC-159): the database is emptied and compacted, so its rows are not left
  * in free pages, and every other trace goes too. Changes still waiting are lost; with any, the user confirms first.
  */
-class SignOut(private val db: AppDatabase, private val traces: AccountTraces = AccountTraces.NONE, private val signOut: () -> Unit) {
+class SignOut(
+    private val db: AppDatabase,
+    private val traces: AccountTraces = AccountTraces.NONE,
+    /** Where the slow cleaning goes on after the session ended (compacting, forgetting the Google account). */
+    private val background: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
+    private val signOut: () -> Unit,
+) {
     suspend fun request(confirmed: Boolean): SignOutResult {
         // When the queue cannot be read, the user is asked as if changes were waiting: nothing is lost unasked.
         val pending = guardedSuspend("signOut.count", -1) { db.outbox().count() }
         if (pending != 0 && !confirmed) return SignOutResult.ConfirmLoss(maxOf(pending, 0))
-        // Each step on its own: signing out always ends the session, even if one of them fails now.
-        guardedSuspend("signOut.device", Unit) { traces.forgetDevice() }
-        guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
-        guarded("signOut.compact", Unit) {
-            val sqlite = db.openHelper.writableDatabase
-            sqlite.execSQL("VACUUM")
-            // The write-ahead log may still hold pages of the removed rows.
-            sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        // Each step on its own, and none may keep the user waiting: telling the server is given a few seconds
+        // (without a connection it is skipped; the server forgets the device when its token expires).
+        // It runs apart and is awaited a few seconds at most, so even a step that does not answer to
+        // cancellation cannot keep the user waiting; it finishes, or fails, in the background.
+        val telling = background.async { guardedSuspend("signOut.device", Unit) { traces.forgetDevice() } }
+        kotlinx.coroutines.withTimeoutOrNull(DEVICE_WAIT_MS) { telling.await() }
+        // The session ends before the data goes: a download still running can no longer bring the profile
+        // back once the tables are empty.
+        guarded("signOut", Unit) { signOut() }
+        // Room clears only off the main thread; doing it there failed and left the profile in place. The
+        // profile going away is what takes the app back to the entry, at once.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
         }
         guarded("signOut.local", Unit) { traces.clearLocal() }
-        guarded("signOut", Unit) { signOut() }
+        // What may take long goes on after the user is already out.
+        background.launch {
+            guardedSuspend("signOut.credentials", Unit) { kotlinx.coroutines.withTimeoutOrNull(CREDENTIALS_WAIT_MS) { traces.forgetCredentials() } }
+            guarded("signOut.compact", Unit) {
+                val sqlite = db.openHelper.writableDatabase
+                sqlite.execSQL("VACUUM")
+                // The write-ahead log may still hold pages of the removed rows.
+                sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+            }
+        }
         return SignOutResult.SignedOut
+    }
+
+    companion object {
+        const val DEVICE_WAIT_MS = 4_000L
+        const val CREDENTIALS_WAIT_MS = 5_000L
     }
 }

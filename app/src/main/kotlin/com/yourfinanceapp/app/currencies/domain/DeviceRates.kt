@@ -16,6 +16,7 @@ import java.time.LocalDate
 class CurrencyRefresher(private val db: AppDatabase, private val api: CurrencyApi) {
     /** False when the server could not be reached; the stored rates keep being used (BR-CUR-005). */
     suspend fun refresh(): Boolean = guardedSuspend("rates.refresh", false) {
+        // The latest stored day again, so its rates come back with the time they were fetched.
         val since = db.currencies().latestRateDate()
         val snapshot = api.currencies(since) ?: return@guardedSuspend false
         db.withTransaction {
@@ -25,7 +26,20 @@ class CurrencyRefresher(private val db: AppDatabase, private val api: CurrencyAp
         }
         return@guardedSuspend true
     }
+
+    /**
+     * DEC-200: the rates fetched again from the provider when they are old, then downloaded. [Fresh] when the
+     * server has current rates, [Stale] when it answered but the provider did not, [Offline] without an answer.
+     */
+    suspend fun refreshFromProvider(): RatesRefresh = guardedSuspend("rates.refreshFromProvider", RatesRefresh.OFFLINE) {
+        val fresh = api.refreshRates()
+        if (!refresh()) return@guardedSuspend RatesRefresh.OFFLINE
+        if (fresh) RatesRefresh.FRESH else RatesRefresh.STALE
+    }
 }
+
+/** What asking for the latest rates gave (DEC-200). */
+enum class RatesRefresh { FRESH, STALE, OFFLINE }
 
 /** A rate and the day it comes from, which may be earlier than the day asked for (FR-CUR-004 A1). */
 data class DatedRate(val rate: BigDecimal, val rateDate: LocalDate?)

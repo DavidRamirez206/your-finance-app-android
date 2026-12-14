@@ -1,0 +1,162 @@
+package com.yourfinanceapp.app.core
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.sqlite.execSQL
+import androidx.test.platform.app.InstrumentationRegistry
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.Migrations
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** From the beta on, every version of the local database migrates and keeps the user's data (ADR-0011). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MigrationsTest {
+    private val schemas = File("schemas/${AppDatabase::class.java.name}")
+    private val file = File.createTempFile("migration", ".db").apply { delete() }
+
+    @get:Rule
+    val helper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(), file, AndroidSQLiteDriver(), AppDatabase::class,
+    )
+
+    @Test
+    fun `ADR-0011 every version since the beta has its migration and its exported schema`() {
+        val steps = Migrations.ALL.map { it.startVersion to it.endVersion }
+        assertEquals((Migrations.BETA until AppDatabase.VERSION).map { it to it + 1 }, steps)
+        for (version in Migrations.BETA..AppDatabase.VERSION) assertTrue(File(schemas, "$version.json").exists(), "schema $version is exported")
+        // Debug builds start again only from before the beta.
+        assertEquals((1 until Migrations.BETA).toList(), Migrations.BEFORE_BETA.toList())
+    }
+
+    @Test
+    fun `ADR-0011 the beta's database migrates to the current version with its rows`() {
+        helper.createDatabase(Migrations.BETA).also { beta ->
+            beta.execSQL("insert into outbox (commandId, type, entityId, payload, recordedAt, recordedZone, state, attempts) values ('c-1', 'CreateTag', 't-1', '{}', 0, 'UTC', 'PENDING', 0)")
+            beta.close()
+        }
+        val current = helper.runMigrationsAndValidate(AppDatabase.VERSION, Migrations.ALL.toList())
+        current.prepare("select count(*) from outbox").use { it.step(); assertEquals(1, it.getLong(0)) }
+        current.close()
+    }
+
+    @Test
+    fun `DEC-160 22 to 23 keeps the preferences and adds white text off and sounds on`() {
+        helper.createDatabase(22).also { v22 ->
+            v22.execSQL("insert into preferences (id, language, theme, appearanceMode, hideAmounts, numberFormat, monthStartDay, emailOptOut, version) values (0, 'es', 'feminine', 'dark', 1, 'dot_comma', 25, 0, 7)")
+            v22.close()
+        }
+        val v23 = helper.runMigrationsAndValidate(23, Migrations.ALL.toList())
+        v23.prepare("select theme, monthStartDay, whiteText, soundsEnabled from preferences").use {
+            it.step()
+            assertEquals(listOf("feminine", "25", "0", "1"), (0..3).map { i -> it.getText(i) })
+        }
+        v23.close()
+    }
+
+    @Test
+    fun `DEC-161 23 to 24 starts the dark icon colors on orchid and lavender`() {
+        helper.createDatabase(23).also { v23 ->
+            v23.execSQL("insert into preferences (id, language, theme, appearanceMode, hideAmounts, numberFormat, monthStartDay, emailOptOut, version, whiteText, soundsEnabled) values (0, 'es', 'feminine', 'dark', 0, 'dot_comma', 1, 0, 3, 1, 1)")
+            v23.close()
+        }
+        val v24 = helper.runMigrationsAndValidate(24, Migrations.ALL.toList())
+        v24.prepare("select whiteText, darkIconColors from preferences").use {
+            it.step()
+            assertEquals(listOf("1", "orchid_lavender"), (0..1).map { i -> it.getText(i) })
+        }
+        v24.close()
+    }
+
+    @Test
+    fun `DEC-164 DEC-165 24 to 25 adds the limits of each card and keeps linked debt events, not decided yet`() {
+        helper.createDatabase(24).also { v24 ->
+            v24.execSQL("insert into debt_link_event (id, linkId, kind, authorId, amountMinor, dueDate, state, createdAt, version) values ('e1', 'l1', 'adjustment', 'me', 500, null, 'accepted', 10, 1)")
+            v24.close()
+        }
+        val v25 = helper.runMigrationsAndValidate(25, Migrations.ALL.toList())
+        v25.prepare("select state, decidedAt from debt_link_event").use {
+            it.step()
+            assertEquals("accepted", it.getText(0))
+            assertEquals(true, it.isNull(1))
+        }
+        v25.execSQL("insert into credit_limit_change (id, accountId, limitMinor, effectiveAt, version) values ('c1', 'a1', 100, 5, 0)")
+        v25.close()
+    }
+
+    @Test
+    fun `DEC-172 DEC-173 25 to 27 marks people, person debts and cards without a cash advance rate`() {
+        helper.createDatabase(25).also { v25 ->
+            v25.execSQL("insert into counterparty (id, firstName, lastName, linkedUsername, version, firstNameKey, lastNameKey) values ('c1', 'Luis', 'Mora', null, 0, 'luis', 'mora')")
+            v25.close()
+        }
+        val v27 = helper.runMigrationsAndValidate(27, Migrations.ALL.toList())
+        v27.prepare("select kind from counterparty").use { it.step(); assertEquals("person", it.getText(0)) }
+        v27.close()
+    }
+
+    @Test
+    fun `DEC-190 28 to 29 adds the operating costs of an income`() {
+        helper.createDatabase(28).close()
+        val v29 = helper.runMigrationsAndValidate(29, Migrations.ALL.toList())
+        v29.execSQL("insert into transaction_operating_cost (transactionId, position, concept, amountMinor) values ('t1', 1, 'Fuel', 15000)")
+        v29.prepare("select concept, amountMinor from transaction_operating_cost").use { it.step(); assertEquals("Fuel", it.getText(0)); assertEquals(15000L, it.getLong(1)) }
+        v29.close()
+    }
+
+    @Test
+    fun `DEC-177 29 to 30 adds disabled accounts, enabled by default`() {
+        helper.createDatabase(29).close()
+        val v30 = helper.runMigrationsAndValidate(30, Migrations.ALL.toList())
+        v30.prepare("select dflt_value from pragma_table_info('account') where name = 'disabled'").use { it.step(); assertEquals("0", it.getText(0)) }
+        v30.close()
+    }
+
+    @Test
+    fun `DEC-200 30 to 31 keeps the rates and adds when they were fetched`() {
+        helper.createDatabase(30).also { v30 ->
+            v30.execSQL("insert into exchange_rate (rateDate, currency, unitsPerUsd, source) values ('2026-12-12', 'EUR', '0.9', 'frankfurter')")
+            v30.close()
+        }
+        val v31 = helper.runMigrationsAndValidate(31, Migrations.ALL.toList())
+        v31.prepare("select unitsPerUsd, fetchedAt is null from exchange_rate").use { it.step(); assertEquals("0.9", it.getText(0)); assertEquals(1L, it.getLong(1)) }
+        v31.close()
+    }
+
+    @Test
+    fun `DEC-203 31 to 32 keeps the lists and adds their icon, none by default`() {
+        helper.createDatabase(31).also { v31 ->
+            v31.execSQL("insert into shopping_list (id, ownerId, name, nameKey, description, currency, version) values ('l1', 'me', 'Party', 'party', null, 'COP', 1)")
+            v31.close()
+        }
+        val v32 = helper.runMigrationsAndValidate(32, Migrations.ALL.toList())
+        v32.prepare("select name, icon is null from shopping_list").use { it.step(); assertEquals("Party", it.getText(0)); assertEquals(1L, it.getLong(1)) }
+        v32.close()
+    }
+
+    @Test
+    fun `DEC-204 32 to 33 keeps the preferences and adds the warranty reminders, none by default`() {
+        helper.createDatabase(32).also { v32 ->
+            v32.execSQL("insert into notification_preference (type, enabled, reminderTime, position) values ('warranties', 1, '09:00', 10)")
+            v32.close()
+        }
+        val v33 = helper.runMigrationsAndValidate(33, Migrations.ALL.toList())
+        v33.prepare("select reminderTime, reminderDays is null from notification_preference").use { it.step(); assertEquals("09:00", it.getText(0)); assertEquals(1L, it.getLong(1)) }
+        v33.close()
+    }
+
+    @Test
+    fun `DEC-206 33 to 34 adds the list of reminders, none kept by default`() {
+        helper.createDatabase(33).close()
+        val v34 = helper.runMigrationsAndValidate(34, Migrations.ALL.toList())
+        v34.prepare("select count(*) from pragma_table_info('planned_payment') where name = 'reminders'").use { it.step(); assertEquals(1L, it.getLong(0)) }
+        v34.close()
+    }
+}

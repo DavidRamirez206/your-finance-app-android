@@ -1,6 +1,9 @@
 package com.yourfinanceapp.app.accounts.domain
 
+import com.yourfinanceapp.app.core.db.CreditLimitChangeEntity
+import com.yourfinanceapp.rules.statistics.CreditLimits
 import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.SyncState
 import java.time.Instant
 import com.yourfinanceapp.rules.account.DayMovement
 import com.yourfinanceapp.rules.account.BalanceChart
@@ -45,6 +48,8 @@ data class AccountInput(
     val interestRate: BigDecimal? = null,
     val rateType: RateType? = null,
     val termMonths: Int? = null,
+    /** DEC-173: a credit card's cash advance rate. */
+    val cashAdvanceRate: BigDecimal? = null,
 )
 
 /**
@@ -74,6 +79,7 @@ class AccountUseCases(
             db.ledger().insertAccount(account)
             // FR-ACC-015: a loan or mortgage created with a debt has its plan from the start.
             schedules.replaceForAccount(account, time.date())
+            recordLimit(input.id, definition.creditLimitMinor, time)
             outbox.enqueue("CreateAccount", input.id, payload(input, definition), time)
             RuleResult.ok(input.id)
         }
@@ -88,6 +94,17 @@ class AccountUseCases(
             val lockedFieldChanged = input.type.code != current.type || input.currency != current.currency ||
                 input.initialBalanceMinor != current.initialBalanceMinor
             if (locked && lockedFieldChanged) return@withTransaction RuleResult.rejected("BR-ACC-008", "currency, type and initial balance are locked")
+            // DEC-195: while disabled only the name and the description change.
+            val onlyText = input.type.code == current.type && input.currency == current.currency && input.color.equals(current.color, ignoreCase = true) &&
+                input.initialBalanceMinor == current.initialBalanceMinor && input.excludedFromStatistics == current.excludedFromStatistics &&
+                input.minAlertEnabled == current.minAlertEnabled && input.maxAlertEnabled == current.maxAlertEnabled && input.creditLimitMinor == current.creditLimitMinor
+            if (current.disabled && !onlyText) {
+                return@withTransaction RuleResult.rejected("BR-ACC-026", "disabled")
+            }
+            // DEC-177: a linked goal locks the type and the initial balance too.
+            if (db.ledger().goalLinks(input.id) > 0 && (input.type.code != current.type || input.initialBalanceMinor != current.initialBalanceMinor)) {
+                return@withTransaction RuleResult.rejected("BR-ACC-008", "type and initial balance are locked while a goal is linked")
+            }
             // A locked initial balance is history: only the current balance is held against a new credit limit.
             val toCheck = if (locked) input.definition().copy(initialBalanceMinor = 0) else input.definition()
             val definition = when (val checked = Accounts.check(toCheck)) {
@@ -103,6 +120,7 @@ class AccountUseCases(
             db.ledger().updateAccount(account)
             // Until the account has transactions its debt, rate and term can change, and the plan with them.
             if (!locked) schedules.replaceForAccount(account, time.date())
+            if (definition.creditLimitMinor != current.creditLimitMinor) recordLimit(input.id, definition.creditLimitMinor, time)
             outbox.enqueue("UpdateAccount", input.id, payload(input, definition), time)
             RuleResult.ok(input.id)
         }
@@ -114,9 +132,43 @@ class AccountUseCases(
         return db.withTransaction {
             db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
             if (db.ledger().entryCount(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account has transactions")
+            // Nothing is deleted here that the server would refuse: a budget, goal, planned payment or debt keeps it.
+            if (db.ledger().accountUses(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account is in use")
             schedules.removeForAccount(id)
             db.ledger().deleteAccount(id)
             outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /**
+     * DEC-177, DEC-194: disables an account whose balance is exactly 0. Its planned payments that never became
+     * a transaction are deleted; the others lose their pending occurrences. History stays.
+     */
+    suspend fun disable(id: String): RuleResult<String> = safely("accounts.disable") {
+        val time = clock.now()
+        return db.withTransaction {
+            val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (account.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
+            if (account.balanceMinor != 0L) return@withTransaction RuleResult.rejected("BR-ACC-026", "balance_not_zero")
+            for (plan in db.plans().paymentsOfAccount(id)) {
+                if (plan.installmentPlanId == null && db.plans().confirmedCount(plan.id) == 0) {
+                    db.plans().deleteOccurrencesOf(plan.id); db.plans().deleteTags(plan.id); db.plans().deletePayment(plan.id)
+                } else db.plans().deletePending(plan.id)
+            }
+            db.ledger().updateAccount(account.copy(disabled = true, syncState = SyncState.PENDING))
+            outbox.enqueue("DisableAccount", id, buildJsonObject { put("id", id) }, time)
+            RuleResult.ok(id)
+        }
+    }
+
+    /** DEC-177: a disabled account is offered again. */
+    suspend fun enable(id: String): RuleResult<String> = safely("accounts.enable") {
+        val time = clock.now()
+        return db.withTransaction {
+            val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            db.ledger().updateAccount(account.copy(disabled = false, syncState = SyncState.PENDING))
+            outbox.enqueue("EnableAccount", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)
         }
     }
@@ -131,11 +183,17 @@ class AccountUseCases(
         return AccountChart.of(now.date(), account.createdAt?.let(::day), account.balanceMinor, movements)
     }
 
+    /** DEC-164: the limit from now on, under the id the server gives it too (CreditLimits.changeId). */
+    private suspend fun recordLimit(accountId: String, limitMinor: Long?, time: RecordedTime) {
+        if (limitMinor == null) return
+        db.creditLimits().upsert(CreditLimitChangeEntity(CreditLimits.changeId(accountId, time.instant), accountId, limitMinor, time.instant.toEpochMilli()))
+    }
+
     private fun duplicateName(): RuleResult<Nothing> = RuleResult.rejected("BR-ACC-001", "another account has this name")
 
     private fun AccountInput.definition() = AccountDefinition(
         name = name, description = description, type = type, color = color, initialBalanceMinor = initialBalanceMinor,
-        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths,
+        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate,
         minAlertEnabled = minAlertEnabled, minAlertThresholdMinor = minAlertThresholdMinor,
         maxAlertEnabled = maxAlertEnabled, maxAlertThresholdMinor = maxAlertThresholdMinor,
     )
@@ -146,7 +204,7 @@ class AccountUseCases(
         excludedFromStatistics = input.excludedFromStatistics, minAlertEnabled = d.minAlertEnabled,
         minAlertThresholdMinor = d.minAlertThresholdMinor, maxAlertEnabled = d.maxAlertEnabled,
         maxAlertThresholdMinor = d.maxAlertThresholdMinor, creditLimitMinor = d.creditLimitMinor,
-        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths,
+        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths, cashAdvanceRate = d.cashAdvanceRate?.toPlainString(),
         lastSequence = lastSequence, version = version,
     )
 
@@ -166,6 +224,7 @@ class AccountUseCases(
         put("maxAlertThresholdMinor", d.maxAlertThresholdMinor)
         put("creditLimitMinor", d.creditLimitMinor)
         put("interestRate", d.interestRate?.toPlainString())
+        put("cashAdvanceRate", d.cashAdvanceRate?.toPlainString())
         put("rateType", d.rateType?.code)
         put("termMonths", d.termMonths)
     }

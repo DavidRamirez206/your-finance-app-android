@@ -56,6 +56,18 @@ class PlannedPaymentsTest : DatabaseTest() {
     }
 
     @Test
+    fun `DEC-206 up to three reminders are stored earliest first and sent, the earliest also as the single one`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING)
+        val id = ok(planned.create(input(checking, "2026-03-20").copy(reminders = listOf("same_day", "one_week"))))
+        val stored = db.plans().payment(id)!!
+        assertEquals("one_week,same_day" to "one_week", stored.reminders to stored.reminder)
+        val payload = Json.parseToJsonElement(outbox().last().payload).jsonObject
+        assertEquals(listOf("one_week", "same_day"), payload.getValue("reminders").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals("BR-PLN-006", rule(planned.create(input(checking, "2026-03-20").copy(reminders = listOf("same_day", "one_day", "three_days", "one_week")))))
+    }
+
+    @Test
     fun `ADR-0024 device and server derive the same occurrence ids`() = runBlocking {
         setUpRent()
         val checking = account("Checking", AccountType.CHECKING)

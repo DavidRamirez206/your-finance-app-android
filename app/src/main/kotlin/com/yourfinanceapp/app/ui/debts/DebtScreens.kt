@@ -1,0 +1,616 @@
+package com.yourfinanceapp.app.ui.debts
+
+import androidx.compose.ui.draw.clip
+
+import androidx.compose.foundation.clickable
+
+import com.yourfinanceapp.app.ui.components.AmountField
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.UserMessages
+import com.yourfinanceapp.app.core.db.DebtEntity
+import com.yourfinanceapp.app.debts.domain.DebtInput
+import com.yourfinanceapp.app.debts.domain.DebtListEntry
+import com.yourfinanceapp.app.debts.domain.DebtRecordInput
+import com.yourfinanceapp.app.ui.catalog.Outcome
+import com.yourfinanceapp.app.ui.catalog.PersonDraft
+import com.yourfinanceapp.app.ui.catalog.PersonSheet
+import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.common.LocalNavigator
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.common.Money
+import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.ConfirmDialog
+import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.IconBadge
+import com.yourfinanceapp.app.ui.components.PrimaryButton
+import com.yourfinanceapp.app.ui.components.QuietButton
+import com.yourfinanceapp.app.ui.components.SearchSheet
+import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.shell.keepLanguage
+import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.TransactionOptions
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtKind
+import com.yourfinanceapp.rules.ledger.AccountType
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlinx.coroutines.launch
+
+// ---------------------------------------------------------------- list (UI-DBT-001)
+
+class DebtsActions(
+    val onFilters: (DebtFilters) -> Unit = {},
+    val onOpen: (String) -> Unit = {},
+    val onRecord: (DebtEntity) -> Unit = {},
+    val onLent: () -> Unit = {},
+    val onBorrowed: () -> Unit = {},
+)
+
+/** "Active" and "Closed" swiped sideways; search, "View all" with filters, and "I lent" / "I borrowed". */
+@Composable
+fun DebtsScreen(active: List<DebtListEntry>?, closed: List<DebtListEntry>?, filters: DebtFilters, today: LocalDate, actions: DebtsActions) {
+    val pager = rememberPagerState { 2 }
+    val scope = rememberCoroutineScope()
+    var searching by rememberSaveable { mutableStateOf(filters.query.isNotEmpty()) }
+    var menu by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().testTag("debts")) {
+        Column(Modifier.fillMaxSize()) {
+            TabRow(pager.currentPage) {
+                listOf(R.string.dbt_active, R.string.dbt_closed).forEachIndexed { i, label ->
+                    Tab(pager.currentPage == i, { scope.launch { pager.animateScrollToPage(i) } }, Modifier.testTag("debts-tab-$i"), text = { Text(stringResource(label)) })
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                listOf(null to R.string.dbt_all_kinds, DebtKind.LENT to R.string.dbt_lent, DebtKind.BORROWED to R.string.dbt_borrowed).forEach { (k, label) ->
+                    AppChip(stringResource(label), filters.kind == k, { actions.onFilters(filters.copy(kind = k)) }, Modifier.testTag("debts-kind-${k?.code ?: "all"}"))
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton({ searching = !searching; if (!searching) actions.onFilters(filters.copy(query = "")) }, Modifier.testTag("debts-search-toggle")) {
+                    AppIcon(if (searching) "act_close" else "act_search", stringResource(R.string.entry_search))
+                }
+            }
+            if (searching) AppTextField(filters.query, { actions.onFilters(filters.copy(query = it)) }, stringResource(R.string.entry_search),
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("debts-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
+                val list = if (page == 0) active else closed
+                LazyColumn(Modifier.fillMaxSize().testTag("debts-list-$page"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    if (list != null && list.isEmpty()) item(key = "empty") {
+                        EmptyState("nav_debts", stringResource(if (page == 0) R.string.dbt_empty_active else R.string.dbt_empty_closed), stringResource(R.string.dbt_empty_body))
+                    }
+                    items(list.orEmpty(), key = { it.debt.id }) { e -> DebtCard(e, today, Modifier.animateItem(), onOpen = { actions.onOpen(e.debt.id) }, onRecord = if (page == 0) ({ actions.onRecord(e.debt) }) else null) }
+                    if (page == 0 && !filters.showAll && (list?.size ?: 0) >= 10) item(key = "all") {
+                        QuietButton(stringResource(R.string.dbt_view_all), { actions.onFilters(filters.copy(showAll = true)) }, Modifier.fillMaxWidth().testTag("debts-view-all"))
+                    }
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l)) {
+            FloatingActionButton({ menu = true }, Modifier.testTag("debts-new"), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                AppIcon("act_add", stringResource(R.string.dbt_new), tint = MaterialTheme.colorScheme.onPrimary)
+            }
+            val keep = keepLanguage()
+            DropdownMenu(menu, { menu = false }) {
+                keep {
+                    Column {
+                        DropdownMenuItem({ Text(stringResource(R.string.dbt_i_lent)) }, { menu = false; actions.onLent() }, Modifier.testTag("debts-lent"))
+                        DropdownMenuItem({ Text(stringResource(R.string.dbt_i_borrowed)) }, { menu = false; actions.onBorrowed() }, Modifier.testTag("debts-borrowed"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DebtCard(e: DebtListEntry, today: LocalDate, modifier: Modifier, onOpen: () -> Unit, onRecord: (() -> Unit)?) {
+    val d = e.debt
+    val lent = d.kind == DebtKind.LENT.code
+    val overdue = d.status == "active" && LocalDate.parse(d.dueDate).isBefore(today)
+    AppCard(modifier.fillMaxWidth().testTag("debt-${d.id}"), onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge("nav_debts", if (lent) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.errorContainer,
+                if (lent) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onErrorContainer, Modifier.size(40.dp))
+            Spacer(Modifier.width(Spacing.m))
+            Column(Modifier.weight(1f)) {
+                Text(e.counterpartyName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(if (lent) R.string.dbt_owes_you else R.string.dbt_you_owe), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Money(d.outstandingMinor, d.currency, style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.dbt_due, longDate(d.dueDate)), style = MaterialTheme.typography.bodySmall,
+                    color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (d.status == "active") DueLabel(com.yourfinanceapp.rules.debt.DebtDue.state(LocalDate.parse(d.dueDate), today), d.id)
+            }
+        }
+        if (d.principalMinor > 0) LinearProgressIndicator({ (1f - d.outstandingMinor.toFloat() / d.principalMinor).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
+        if (onRecord != null) SecondaryButton(stringResource(R.string.dbt_add_record), onRecord, Modifier.fillMaxWidth().testTag("debt-record-${d.id}"), icon = "act_add")
+    }
+}
+
+/** FR-DBT-004: repay or increase, from or into an account, the amount in the debt's currency. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (DebtRecordInput) -> Unit, onDismiss: () -> Unit) {
+    val display = LocalDisplay.current
+    val notice = LocalNotice.current
+    var action by rememberSaveable { mutableStateOf(draft.action) }
+    var accountId by rememberSaveable { mutableStateOf(draft.debt.accountId.takeIf { id -> options.accounts.any { it.id == id } }) }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var accountAmount by rememberSaveable { mutableStateOf("") }
+    var choosing by remember { mutableStateOf(false) }
+    val keep = keepLanguage()
+    val account = options.accounts.firstOrNull { it.id == accountId }
+    val otherCurrency = account != null && account.currency != draft.debt.currency
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount.isNotBlank() || accountAmount.isNotBlank()) {
+        keep {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("debt-record-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(stringResource(R.string.dbt_add_record), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    AppChip(stringResource(R.string.dbt_repay), action == DebtAction.REPAY, { action = DebtAction.REPAY }, Modifier.testTag("record-repay"))
+                    AppChip(stringResource(R.string.dbt_increase), action == DebtAction.INCREASE, { action = DebtAction.INCREASE }, Modifier.testTag("record-increase"))
+                }
+                SecondaryButton("${stringResource(R.string.trx_account)}: ${account?.name ?: stringResource(R.string.entry_choose)}", { choosing = true }, Modifier.fillMaxWidth().testTag("record-account"), icon = "nav_accounts")
+                AccountBalance(account, "record-balance")
+                // Checked while typing (BR-DBT-004, BR-ACC-004): never more than what is owed, never more than the account holds.
+                val typed = parseMinor(display.format, amount)
+                val typedOther = if (otherCurrency) parseMinor(display.format, accountAmount) else typed
+                val leaves = (draft.debt.kind == "lent" && action == DebtAction.INCREASE) || (draft.debt.kind == "borrowed" && action == DebtAction.REPAY)
+                val owedProblem = if (action == DebtAction.REPAY && typed != null && typed > draft.debt.outstandingMinor)
+                    stringResource(R.string.dbt_more_than_owed, display.shown(draft.debt.outstandingMinor, draft.debt.currency)) else null
+                val balanceProblem = if (leaves && account != null && !account.type.isDebt && typedOther != null && typedOther > account.balanceMinor)
+                    stringResource(R.string.trx_more_than_balance, display.shown(account.balanceMinor, account.currency)) else null
+                val zero = if (typed == 0L) stringResource(R.string.msg_c_amount_positive) else null
+                AmountField(amount, { amount = it }, "${stringResource(R.string.pln_amount)} (${draft.debt.currency})", Modifier.fillMaxWidth().testTag("record-amount"),
+                    error = owedProblem ?: zero ?: if (!otherCurrency) balanceProblem else null)
+                if (otherCurrency) AmountField(accountAmount, { accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("record-account-amount"),
+                    error = balanceProblem)
+                PrimaryButton(stringResource(R.string.action_save), {
+                    val minor = parseMinor(display.format, amount)
+                    val other = if (otherCurrency) parseMinor(display.format, accountAmount) else null
+                    when {
+                        account == null -> notice.show(R.string.msg_c_account_missing, true)
+                        minor == null || (otherCurrency && other == null) -> notice.show(R.string.msg_c_amount_malformed, true)
+                        owedProblem != null -> notice.show(R.string.msg_rule_dbt_004, true)
+                        balanceProblem != null -> notice.show(R.string.msg_rule_acc_004, true)
+                        zero != null -> notice.show(R.string.msg_c_amount_positive, true)
+                        else -> onSave(DebtRecordInput(debtId = draft.debt.id, action = action, accountId = account.id, amountMinor = minor, accountAmountMinor = other))
+                    }
+                }, Modifier.fillMaxWidth().testTag("record-save"), icon = "act_save")
+                Spacer(Modifier.height(Spacing.l))
+            }
+        }
+    }
+    if (choosing) SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == accountId) },
+        onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "record-accounts")
+}
+
+// ---------------------------------------------------------------- detail
+
+private const val RECORDS_PAGE = 5
+
+/** The debt, its records, and its due date with the changes it had (FR-DBT-007). */
+@Composable
+fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit) {
+    if (detail == null) return
+    val d = detail.debt
+    val display = LocalDisplay.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("debt-detail"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        AppCard(Modifier.fillMaxWidth()) {
+            Text(detail.person, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(if (d.kind == DebtKind.LENT.code) R.string.dbt_owes_you else R.string.dbt_you_owe), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Money(d.outstandingMinor, d.currency, style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(R.string.dbt_of_total, display.shown(d.principalMinor, d.currency)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            detail.account?.let { Text("${stringResource(R.string.trx_account)}: $it", style = MaterialTheme.typography.bodyMedium) }
+            Text(stringResource(R.string.dbt_due, longDate(d.dueDate)), style = MaterialTheme.typography.bodyMedium)
+            if (d.status == "active") SecondaryButton(stringResource(R.string.dbt_extend), onExtend, Modifier.fillMaxWidth().testTag("debt-extend"), icon = "act_calendar")
+            else Text(stringResource(R.string.dbt_closed_label), color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
+        }
+        AppCard(Modifier.fillMaxWidth().testTag("debt-records")) {
+            Text(stringResource(R.string.dbt_records), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (detail.records.isEmpty()) Text(stringResource(R.string.dbt_no_records), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // 8.6: newest first unless the user turns it around; 5 at a time with "Show more". A record opens its movement.
+            var oldestFirst by rememberSaveable { mutableStateOf(false) }
+            var shown by rememberSaveable { mutableStateOf(RECORDS_PAGE) }
+            val open = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current
+            if (detail.records.size > 1) QuietButton(stringResource(if (oldestFirst) R.string.dbt_sort_oldest else R.string.dbt_sort_newest), { oldestFirst = !oldestFirst }, Modifier.testTag("records-order"))
+            val ordered = detail.records.sortedBy { it.createdAt }.let { if (oldestFirst) it else it.reversed() }
+            ordered.take(shown).forEach { r ->
+                Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).let { m -> if (open != null) m.clickable { open(r.transactionId) } else m }.padding(vertical = Spacing.xs).testTag("record-${r.id}")) {
+                    Text(stringResource(if (r.action == DebtAction.REPAY.code) R.string.dbt_repay else R.string.dbt_increase), Modifier.weight(1f))
+                    Text(Instant.ofEpochMilli(r.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { longDate(it.toString()) },
+                        Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    Money(r.amountMinor, d.currency, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (ordered.size > shown) QuietButton(stringResource(R.string.home_show_more), { shown += RECORDS_PAGE }, Modifier.testTag("records-more"))
+            d.originTransactionId?.let { id -> if (open != null) QuietButton(stringResource(R.string.dbt_open_movement), { open(id) }, Modifier.testTag("debt-open-movement")) }
+        }
+        if (detail.dueChanges.isNotEmpty()) AppCard(Modifier.fillMaxWidth().testTag("debt-due-changes")) {
+            Text(stringResource(R.string.dbt_due_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            detail.dueChanges.forEach { c -> Text("${longDate(c.previousDueDate)} → ${longDate(c.newDueDate)}", style = MaterialTheme.typography.bodyMedium) }
+        }
+        Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+// ---------------------------------------------------------------- new debt
+
+/** FR-DBT-001, FR-DBT-002: the person, the account, the amount and currency, and the due date. */
+@Composable
+fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<String>, onSave: () -> Unit, onCreatePerson: (PersonDraft) -> Unit = {}) {
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    val account = options.accounts.firstOrNull { it.id == form.accountId }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("new-debt"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        AppCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_lent_to else R.string.dbt_borrowed_from), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            SecondaryButton(options.names[form.personId] ?: stringResource(R.string.dbt_choose_person), { choosing = "person" }, Modifier.fillMaxWidth().testTag("debt-person"), icon = "nav_profile")
+            SecondaryButton("${stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_money_leaves else R.string.dbt_money_enters)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
+                { choosing = "account" }, Modifier.fillMaxWidth().testTag("debt-account"), icon = "nav_accounts")
+            AccountBalance(account, "debt-balance")
+            // BR-DBT-006: lending more than the account holds is said while typing.
+            val lendingFrom = options.accounts.firstOrNull { it.id == form.accountId }
+            val typed = parseMinor(LocalDisplay.current.format, form.amount)
+            val over = form.kind == DebtKind.LENT && lendingFrom != null && typed != null && !form.needsAccountAmount(options) && typed > lendingFrom.balanceMinor
+            AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("debt-amount"),
+                error = if (over) stringResource(R.string.trx_more_than_balance, LocalDisplay.current.shown(lendingFrom!!.balanceMinor, lendingFrom.currency)) else null)
+            SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency ?: account?.currency ?: stringResource(R.string.entry_choose)}", { choosing = "currency" },
+                Modifier.fillMaxWidth().testTag("debt-currency"), icon = "act_currency")
+            if (form.needsAccountAmount(options)) AmountField(form.accountAmount, { form.accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("debt-account-amount"))
+            SecondaryButton("${stringResource(R.string.dbt_due_date)}: ${form.dueDate?.let { longDate(it.toString()) } ?: stringResource(R.string.entry_choose)}",
+                { choosing = "date" }, Modifier.fillMaxWidth().testTag("debt-due"), icon = "act_calendar")
+            AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("debt-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
+        }
+        PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("debt-save"), icon = "act_save")
+        Spacer(Modifier.navigationBarsPadding())
+    }
+    when (choosing) {
+        "person" -> SearchSheet(stringResource(R.string.dbt_choose_person), options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
+            onPick = { form.personId = it; choosing = null }, onDismiss = { choosing = null }, tag = "debt-people",
+            footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = "new-person" }, Modifier.fillMaxWidth().testTag("debt-person-new"), icon = "act_add") })
+        "new-person" -> PersonSheet(PersonDraft(null, "", ""), onSave = { choosing = null; onCreatePerson(it) }, onDelete = null, onDismiss = { choosing = null })
+        "account" -> SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
+            onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "debt-accounts")
+        "currency" -> SearchSheet(stringResource(R.string.acc_currency), currencies.map { SheetRow(it, it, selected = it == (form.currency ?: account?.currency)) },
+            onPick = { form.currency = it; choosing = null }, onDismiss = { choosing = null }, tag = "debt-currencies")
+        "date" -> DueDateDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DueDateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    val keep = keepLanguage()
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { keep { QuietButton(stringResource(R.string.action_save), { state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } ?: onDismiss() }) } },
+        dismissButton = { keep { QuietButton(stringResource(R.string.action_cancel), onDismiss) } },
+    ) { keep { DatePicker(state) } }
+}
+
+/** "I borrowed from someone": a person, or a bank loan or credit card (FR-DBT-003). */
+/** DEC-172: what the user borrowed from: a person, a bank, or a credit card as a cash advance. */
+@Composable
+fun BorrowChoiceScreen(options: TransactionOptions, onPerson: () -> Unit, onBank: () -> Unit, onCard: (String) -> Unit, onNewAccount: () -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("borrow-choice"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        Text(stringResource(R.string.dbt_borrowed_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        ChoiceCard("nav_profile", R.string.dbt_from_person, R.string.dbt_from_person_hint, "borrow-person", onPerson)
+        ChoiceCard("acc_type_checking", R.string.dbt_from_bank_loan, R.string.dbt_from_bank_loan_hint, "borrow-bank", onBank)
+        ChoiceCard("acc_type_credit_card", R.string.dbt_from_card, R.string.dbt_from_card_hint, "borrow-card") { choosing = true }
+    }
+    if (choosing) {
+        // DEC-173: only the credit cards the user configured.
+        SearchSheet(stringResource(R.string.dbt_from_card),
+            options.accounts.filter { it.type == AccountType.CREDIT_CARD }.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code)) },
+            onPick = { choosing = false; onCard(it) }, onDismiss = { choosing = false }, tag = "borrow-cards",
+            footer = { SecondaryButton(stringResource(R.string.acc_new_title), { choosing = false; onNewAccount() }, Modifier.fillMaxWidth().testTag("borrow-new-account"), icon = "act_add") })
+    }
+}
+
+@Composable
+private fun ChoiceCard(icon: String, title: Int, hint: Int, tag: String, onClick: () -> Unit) {
+    AppCard(Modifier.fillMaxWidth().testTag(tag), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(icon, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(Spacing.m))
+            Column { Text(stringResource(title), style = MaterialTheme.typography.bodyLarge); Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+private enum class LoanChoosing { BANK, ACCOUNT }
+
+/** DEC-172, BR-DBT-015: a bank loan: the bank, where the money arrives, the amount, the rate and the term. */
+@Composable
+fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: List<com.yourfinanceapp.app.core.db.CounterpartyEntity>, onSave: () -> Unit, onCreateBank: (String) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf<LoanChoosing?>(null) }
+    var newBank by rememberSaveable { mutableStateOf<String?>(null) }
+    val account = options.accounts.firstOrNull { it.id == form.accountId }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("new-bank-loan"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        Text(stringResource(R.string.dbt_bank_loan_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SecondaryButton("${stringResource(R.string.dbt_bank)}: ${banks.firstOrNull { it.id == form.bankId }?.firstName ?: stringResource(R.string.entry_choose)}",
+            { choosing = LoanChoosing.BANK }, Modifier.fillMaxWidth().testTag("loan-bank"), icon = "acc_type_checking")
+        SecondaryButton("${stringResource(R.string.dbt_arrives_at)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
+            { choosing = LoanChoosing.ACCOUNT }, Modifier.fillMaxWidth().testTag("loan-account"), icon = "nav_accounts")
+        AccountBalance(account, "loan-balance")
+        AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""), Modifier.fillMaxWidth().testTag("loan-amount"),
+            hint = stringResource(R.string.dbt_loan_amount_hint))
+        val format = LocalDisplay.current.format
+        AppTextField(form.rate, { form.rate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.dbt_rate),
+            Modifier.fillMaxWidth().testTag("loan-rate"), keyboard = KeyboardType.Decimal, suffix = "%", hint = stringResource(R.string.dbt_rate_hint),
+            error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.rate, format)?.let { stringResource(it) })
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            com.yourfinanceapp.rules.interest.RateType.entries.forEach { t ->
+                AppChip(t.code.uppercase(), t == form.rateType, { form.rateType = t }, Modifier.testTag("loan-rate-type-${t.code}"))
+            }
+        }
+        AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.dbt_term), Modifier.fillMaxWidth().testTag("loan-term"),
+            keyboard = KeyboardType.Number, hint = stringResource(R.string.dbt_term_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
+        AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("loan-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
+        PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("loan-save"), icon = "act_save")
+        Spacer(Modifier.navigationBarsPadding())
+    }
+    when (choosing) {
+        LoanChoosing.BANK -> SearchSheet(stringResource(R.string.dbt_bank), banks.map { SheetRow(it.id, it.firstName, icon = "acc_type_checking", selected = it.id == form.bankId) },
+            onPick = { form.bankId = it; choosing = null }, onDismiss = { choosing = null }, tag = "loan-banks",
+            footer = { SecondaryButton(stringResource(R.string.dbt_new_bank), { choosing = null; newBank = "" }, Modifier.fillMaxWidth().testTag("loan-new-bank"), icon = "act_add") })
+        LoanChoosing.ACCOUNT -> SearchSheet(stringResource(R.string.dbt_arrives_at),
+            options.accounts.filter { it.type !in setOf(AccountType.CREDIT_CARD, AccountType.LOAN, AccountType.MORTGAGE) }.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
+            onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "loan-accounts")
+        null -> Unit
+    }
+    newBank?.let { name ->
+        BankNameSheet(name, onSave = { newBank = null; onCreateBank(it) }, onDismiss = { newBank = null })
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun BankNameSheet(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
+    var name by rememberSaveable { mutableStateOf(initial) }
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = name != initial) {
+        keep {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("bank-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(stringResource(R.string.dbt_new_bank), style = MaterialTheme.typography.titleLarge)
+                AppTextField(name, { name = it }, stringResource(R.string.dbt_bank_name), Modifier.fillMaxWidth().testTag("bank-name"), hint = stringResource(R.string.dbt_bank_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
+                PrimaryButton(stringResource(R.string.action_save), { onSave(name) }, Modifier.fillMaxWidth().testTag("bank-save"), enabled = name.isNotBlank())
+                Spacer(Modifier.height(Spacing.l))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- routes
+
+@Composable
+fun DebtsRoute(model: DebtsViewModel = viewModel()) {
+    val active by model.active.collectAsState()
+    val closed by model.closed.collectAsState()
+    val filters by model.filters.collectAsState()
+    val options by model.options.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    var recording by remember { mutableStateOf<RecordDraft?>(null) }
+    var confirming by remember { mutableStateOf<DebtRecordInput?>(null) }
+    DebtsScreen(active, closed, filters, LocalDate.now(), DebtsActions(
+        onFilters = { model.filters.value = it },
+        onOpen = { navigator.open(Route.DebtDetail(it)) },
+        onRecord = { recording = RecordDraft(it) },
+        onLent = { navigator.open(Route.NewDebt(DebtKind.LENT.code)) },
+        onBorrowed = { navigator.open(Route.BorrowChoice) },
+    ))
+    recording?.let { draft ->
+        DebtRecordSheet(draft, options, onSave = { input -> model.checkRecord(input) { refused -> if (refused != null) notice.show(refused.text, true) else { recording = null; confirming = input } } },
+            onDismiss = { recording = null })
+    }
+    confirming?.let { input ->
+        ConfirmDialog(stringResource(R.string.dbt_confirm_record), stringResource(R.string.dbt_confirm_record_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; model.addRecord(input) { notice.show(it.text, it.error) } }, onDismiss = { confirming = null })
+    }
+}
+
+@Composable
+fun DebtDetailRoute(debtId: String, model: DebtDetailViewModel = viewModel()) {
+    LaunchedEffect(debtId) { model.watch(debtId) }
+    val detail by model.detail.collectAsState()
+    val gone by model.gone.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    LaunchedEffect(gone) { if (gone) navigator.back() }
+    var picking by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf<LocalDate?>(null) }
+    val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
+    DebtDetailScreen(detail, onExtend = { picking = true })
+    if (picking) DueDateDialog(detail?.debt?.dueDate?.let(LocalDate::parse) ?: LocalDate.now(), onPick = { date ->
+        picking = false
+        model.checkExtend(debtId, date) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = date }
+    }, onDismiss = { picking = false })
+    confirming?.let { date ->
+        ConfirmDialog(stringResource(R.string.dbt_confirm_extend), longDate(date.toString()), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; model.extend(debtId, date, show) }, onDismiss = { confirming = null })
+    }
+}
+
+@Composable
+fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
+    val display = LocalDisplay.current
+    val form = remember { DebtForm(DebtKind.entries.first { it.code == kind }) }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
+    val options by model.options.collectAsState()
+    val currencies by model.currencies.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    var confirming by remember { mutableStateOf<DebtInput?>(null) }
+    var newPerson by remember { mutableStateOf<PersonDraft?>(null) }
+    // DEC-174: the note starts with the automatic description, the user's own note below it.
+    val lentTo = stringResource(R.string.dbt_note_lent)
+    val lentMe = stringResource(R.string.dbt_note_borrowed)
+    var tooLong by remember { mutableStateOf<Pair<DebtInput, String>?>(null) }
+    fun ask(input: DebtInput) = model.check(input) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input }
+    NewDebtScreen(form, options, currencies, onSave = {
+        when (val input = form.input(display.format, options)) {
+            is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
+            is RuleResult.Ok -> {
+                val person = options.names[form.personId].orEmpty()
+                val amount = "${display.format.format(input.value.amountMinor)} ${input.value.currency}"
+                val automatic = (if (form.kind == DebtKind.LENT) lentTo else lentMe).format(person, amount)
+                if (!form.automaticNote) ask(input.value)
+                else when (val note = com.yourfinanceapp.rules.debt.DebtNotes.combine(automatic, input.value.note)) {
+                    null -> tooLong = input.value to automatic
+                    else -> ask(input.value.copy(note = note))
+                }
+            }
+        }
+    }, onCreatePerson = { d -> val refused = model.checkPerson(d.first, d.last); if (refused != null) notice.show(refused.text, true) else newPerson = d })
+    tooLong?.let { (input, automatic) ->
+        // The description and the user's note do not fit together: use the description (to edit it) or keep the note.
+        ConfirmDialog(stringResource(R.string.dbt_note_too_long), stringResource(R.string.dbt_note_too_long_body, automatic),
+            stringResource(R.string.dbt_note_use_automatic), stringResource(R.string.dbt_note_keep_mine),
+            onConfirm = { tooLong = null; form.note = automatic; form.automaticNote = false; notice.show(R.string.dbt_note_edit_then_save, false) },
+            onDismiss = { tooLong = null; form.automaticNote = false; ask(input) })
+    }
+    confirming?.let { input ->
+        ConfirmDialog(stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_confirm_lent else R.string.dbt_confirm_borrowed), stringResource(R.string.dbt_confirm_body),
+            stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; model.create(input) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })
+    }
+    newPerson?.let { d ->
+        fun create(saved: Boolean) { newPerson = null; model.createPerson(d.first, d.last, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }
+        com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.contact_save_title, "${d.first} ${d.last}"), stringResource(R.string.contact_save_body),
+            onSave = { create(true) }, onOnlyOnce = { create(false) }, onCancel = { newPerson = null })
+    }
+}
+
+@Composable
+fun BorrowChoiceRoute(model: NewDebtViewModel = viewModel()) {
+    val options by model.options.collectAsState()
+    val navigator = LocalNavigator.current
+    BorrowChoiceScreen(options,
+        onPerson = { navigator.open(Route.NewDebt(DebtKind.BORROWED.code)) },
+        onBank = { navigator.open(Route.NewBankLoan) },
+        // FR-TRX-029: a cash advance is a transfer out of the card.
+        onCard = { navigator.open(Route.NewTransaction(it, type = "transfer")) },
+        onNewAccount = { navigator.open(Route.EditAccount()) })
+}
+
+@Composable
+fun NewBankLoanRoute(model: NewDebtViewModel = viewModel()) {
+    val display = LocalDisplay.current
+    val form = remember { BankLoanForm() }
+    com.yourfinanceapp.app.ui.shell.GuardBack(form)
+    val options by model.options.collectAsState()
+    val banks by model.banks.collectAsState()
+    val navigator = LocalNavigator.current
+    val notice = LocalNotice.current
+    val lentMe = stringResource(R.string.dbt_note_borrowed)
+    var confirming by remember { mutableStateOf<DebtInput?>(null) }
+    var savingBank by remember { mutableStateOf<String?>(null) }
+    NewBankLoanScreen(form, options, banks, onSave = {
+        when (val input = form.input(display.format, options)) {
+            is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
+            is RuleResult.Ok -> {
+                // DEC-174: "<bank> lent me <amount>" first, the user's note below.
+                val bank = banks.firstOrNull { it.id == form.bankId }?.firstName.orEmpty()
+                val automatic = lentMe.format(bank, "${display.format.format(input.value.amountMinor)} ${input.value.currency}")
+                val note = com.yourfinanceapp.rules.debt.DebtNotes.combine(automatic, input.value.note) ?: input.value.note
+                val value = input.value.copy(note = note)
+                model.check(value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = value }
+            }
+        }
+    }, onCreateBank = { name -> val refused = model.checkBank(name); if (refused != null) notice.show(refused.text, true) else savingBank = name })
+    savingBank?.let { name ->
+        fun create(saved: Boolean) { savingBank = null; model.createBank(name, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.bankId = id } }
+        com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.dbt_bank_confirm, name), stringResource(R.string.contact_save_body),
+            onSave = { create(true) }, onOnlyOnce = { create(false) }, onCancel = { savingBank = null })
+    }
+    confirming?.let { input ->
+        ConfirmDialog(stringResource(R.string.dbt_bank_loan_confirm), stringResource(R.string.dbt_bank_loan_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { confirming = null; model.create(input) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })
+    }
+}
+
+/** The account's balance right now, under the account chosen (empty until one is). */
+@Composable
+private fun AccountBalance(account: com.yourfinanceapp.app.ui.transactions.AccountOption?, tag: String) {
+    if (account == null) return
+    Text(stringResource(R.string.trx_balance_now, LocalDisplay.current.shown(account.balanceMinor, account.currency)), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag(tag))
+}
+
+/** DEC-188: overdue in red, due soon in amber, on time in green. */
+@Composable
+private fun DueLabel(state: com.yourfinanceapp.rules.debt.DueState, id: String) {
+    val (text, color) = when (state) {
+        com.yourfinanceapp.rules.debt.DueState.OVERDUE -> R.string.dbt_state_overdue to MaterialTheme.colorScheme.error
+        com.yourfinanceapp.rules.debt.DueState.DUE_SOON -> R.string.dbt_state_soon to androidx.compose.ui.graphics.Color(0xFFB7791F)
+        com.yourfinanceapp.rules.debt.DueState.ON_TIME -> R.string.dbt_state_on_time to androidx.compose.ui.graphics.Color(0xFF2E8B57)
+    }
+    androidx.compose.material3.Surface(shape = MaterialTheme.shapes.extraSmall, color = color.copy(alpha = 0.14f), contentColor = color, modifier = Modifier.padding(top = Spacing.xs).testTag("debt-state-$id")) {
+        Text(stringResource(text), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = Spacing.s, vertical = 2.dp))
+    }
+}

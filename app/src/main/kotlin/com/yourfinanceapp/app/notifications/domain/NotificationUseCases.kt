@@ -86,6 +86,24 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         return RuleResult.ok(Unit)
     }
 
+    /** DEC-204: one to three warranty reminders, each equal to or fewer days than the one before. */
+    suspend fun setWarrantyReminders(days: List<Int>): RuleResult<Unit> = safely("notifications.setWarrantyReminders") {
+        val chosen = when (val checked = com.yourfinanceapp.rules.warranty.Warranties.checkReminderDays(days)) {
+            is RuleResult.Rejected -> return checked
+            is RuleResult.Ok -> checked.value
+        }
+        val type = NotificationType.WARRANTIES.code
+        val time = clock.now()
+        db.withTransaction {
+            if (db.notifications().preference(type) == null) {
+                db.notifications().savePreferences(listOf(NotificationPreferenceEntity(type, true, NotificationType.WARRANTIES.defaultTime?.toString()?.take(5), NotificationType.WARRANTIES.ordinal)))
+            }
+            db.notifications().setReminderDays(type, chosen.joinToString(","))
+            outbox.enqueue("UpdateNotificationPreferences", PREFERENCES, buildJsonObject { putJsonObject("reminderDays") { putJsonArray(type) { chosen.forEach { add(it) } } } }, time)
+        }
+        return RuleResult.ok(Unit)
+    }
+
     private suspend fun targetExists(entry: NotificationEntity): Boolean {
         val id = entry.targetId ?: return false
         return when (entry.targetType) {

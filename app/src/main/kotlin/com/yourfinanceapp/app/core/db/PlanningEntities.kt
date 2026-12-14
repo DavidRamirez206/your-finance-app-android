@@ -55,6 +55,7 @@ data class BudgetScopeEntity(val budgetId: String, val kind: String, val refId: 
 @Dao
 interface PlanningDao {
     @Query("select * from goal order by desiredDate, id") fun observeGoals(): Flow<List<GoalEntity>>
+    @Query("select * from goal order by desiredDate, id") suspend fun goals(): List<GoalEntity>
     @Query("select * from goal where id = :id") suspend fun goal(id: String): GoalEntity?
     @Query("select accountId from goal_account where goalId = :goalId order by accountId") suspend fun goalAccounts(goalId: String): List<String>
     @Query("select goalId from goal_account where accountId = :accountId") suspend fun goalOf(accountId: String): String?
