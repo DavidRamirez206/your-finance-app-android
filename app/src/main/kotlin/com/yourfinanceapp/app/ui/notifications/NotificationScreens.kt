@@ -89,7 +89,7 @@ class NotificationsViewModel @Inject constructor(
     /** Every type in its order (BR-NOT-001); a type the device has not downloaded yet shows its default. */
     val preferences: StateFlow<List<PreferenceRow>> = notifications.preferences().map { stored ->
         val byType = stored.associateBy { it.type }
-        NotificationType.entries.map { type ->
+        NotificationType.entries.filter { com.yourfinanceapp.app.core.Features.social || it !in SOCIAL_TYPES }.map { type ->
             val row = byType[type.code]
             PreferenceRow(
                 type, row?.enabled ?: type.enabledByDefault, if (type.scheduled) row?.reminderTime?.let(LocalTime::parse) ?: type.defaultTime else null,
@@ -175,6 +175,9 @@ fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: 
         }
     }
 }
+
+/** DEC-214: the types about friends and shared things, left out of a build without social features. */
+val SOCIAL_TYPES = setOf(NotificationType.SHARING, NotificationType.JOINT_ACCOUNT_ACTIVITY, NotificationType.FRIENDS, NotificationType.CHAT)
 
 fun typeLabel(type: NotificationType): Int = when (type) {
     NotificationType.USAGE_REMINDER -> R.string.nt_usage_reminder

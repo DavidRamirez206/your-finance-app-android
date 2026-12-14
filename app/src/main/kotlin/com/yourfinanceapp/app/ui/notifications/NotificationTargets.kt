@@ -14,7 +14,7 @@ sealed interface Target {
 }
 
 object NotificationTargets {
-    suspend fun of(db: AppDatabase, type: String?, id: String?): Target {
+    suspend fun of(db: AppDatabase, type: String?, id: String?, social: Boolean = com.yourfinanceapp.app.core.Features.social): Target {
         if (type == null || id == null) return Target.Nowhere
         fun open(route: Route?) = route?.let { Target.Open(it) } ?: Target.Gone
         return when (type) {
@@ -27,7 +27,16 @@ object NotificationTargets {
             "list" -> open(db.shopping().list(id)?.let { Route.ShoppingListDetail(id) })
             "transaction" -> Target.Open(Route.Warranties)
             // The shares to answer and the debts a split made are in Debts; a linked debt too.
-            "split", "debt_link" -> Target.Open(Route.Debts)
+            // DEC-214: without social features their notifications open nothing.
+            "split", "challenge", "friend_request", "invitation" -> if (!social) Target.Nowhere else socialTarget(db, type, id)
+            "debt_link" -> Target.Open(Route.Debts)
+            else -> Target.Nowhere
+        }
+    }
+
+    private suspend fun socialTarget(db: AppDatabase, type: String, id: String): Target {
+        return when (type) {
+            "split" -> Target.Open(Route.Debts)
             "challenge" -> Target.Open(Route.Challenges)
             // A request answered or cancelled meanwhile still leads to the friends, where its outcome shows.
             "friend_request" -> Target.Open(Route.GroupSharing)

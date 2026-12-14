@@ -353,7 +353,7 @@ fun GoalsRoute(model: GoalsViewModel = viewModel(), challenges: ChallengesViewMo
     val display = LocalDisplay.current
     var chosen by remember { mutableStateOf<GoalRow?>(null) }
     GoalsScreen(rows, onOpen = { navigator.open(Route.EditGoal(it)) }, onNew = { navigator.open(Route.EditGoal()) }, onAchievement = { chosen = it },
-        header = { ChallengesEntry(views.orEmpty().count { !it.closed }, invitations.size) { navigator.open(Route.Challenges) } })
+        header = { if (com.yourfinanceapp.app.core.Features.social) ChallengesEntry(views.orEmpty().count { !it.closed }, invitations.size) { navigator.open(Route.Challenges) } })
     chosen?.let { row -> com.yourfinanceapp.app.ui.common.AchievementSheet(goalAchievement(row, LocalDate.now()), onDismiss = { chosen = null }) }
 }
 

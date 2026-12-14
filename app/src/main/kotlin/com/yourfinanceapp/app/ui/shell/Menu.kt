@@ -33,6 +33,9 @@ val MENU: List<MenuEntry> = listOf(
     MenuEntry(Route.GroupSharing, "nav_group_sharing", R.string.menu_group_sharing),
 )
 
+/** DEC-214: the menu of this build; without social features, no friends entry. */
+fun menu(social: Boolean = com.yourfinanceapp.app.core.Features.social): List<MenuEntry> = if (social) MENU else MENU.filter { it.route != Route.GroupSharing }
+
 /** The last option, after the switches. */
 val MENU_SETTINGS = MenuEntry(Route.Settings, "nav_settings", R.string.menu_settings)
 

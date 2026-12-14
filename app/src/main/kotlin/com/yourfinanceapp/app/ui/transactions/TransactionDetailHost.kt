@@ -36,7 +36,7 @@ fun TransactionDetailHost(content: @Composable () -> Unit) {
             onDelete = { opened = null; model.delete(o.row.id) { notice.show(it.text, it.error) } },
             onClose = { opened = null },
             onFullEdit = { opened = null; navigator.open(Route.EditTransaction(o.row.id)) },
-            onSplit = { opened = null; splitting = o })
+            onSplit = if (com.yourfinanceapp.app.core.Features.social) ({ opened = null; splitting = o }) else null)
     }
     splitting?.let { o -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(o.row.id, o.row.amountMinor, o.row.currency, onDone = { splitting = null }) }
 }
