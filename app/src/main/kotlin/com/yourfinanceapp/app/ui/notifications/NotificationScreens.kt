@@ -101,15 +101,12 @@ class NotificationsViewModel @Inject constructor(
     /** BR-NOT-004: opening marks it read; the route of what it is about, or null when that no longer exists. */
     fun open(id: String, done: (Route?, Boolean) -> Unit) = viewModelScope.launch {
         val opened = notifications.open(id) ?: return@launch done(null, false)
-        val id2 = opened.targetId
-        val route = when {
-            opened.targetType == null || id2 == null -> null
-            !opened.targetExists -> return@launch done(null, true)
-            opened.targetType == "account" -> Route.AccountDetail(id2)
-            opened.targetType == "occurrence" -> db.plans().occurrence(id2)?.let { Route.PlannedDetail(it.plannedPaymentId) }
-            // The change that did not upload is explained in a dialog, not by opening the records.
-            opened.targetType == UnsyncedNotifier.TARGET -> { stuck.value = stuckOf(id2); return@launch done(null, false) }
-            else -> null
+        // The change that did not upload is explained in a dialog, not by opening the records.
+        if (opened.targetType == UnsyncedNotifier.TARGET && opened.targetId != null) { stuck.value = stuckOf(opened.targetId); return@launch done(null, false) }
+        val route = when (val target = NotificationTargets.of(db, opened.targetType, opened.targetId)) {
+            is Target.Open -> target.route
+            Target.Gone -> return@launch done(null, true)
+            Target.Nowhere -> null
         }
         done(route, false)
     }

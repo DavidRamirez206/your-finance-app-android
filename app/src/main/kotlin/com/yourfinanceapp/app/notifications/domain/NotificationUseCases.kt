@@ -116,14 +116,9 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         return RuleResult.ok(Unit)
     }
 
-    private suspend fun targetExists(entry: NotificationEntity): Boolean {
-        val id = entry.targetId ?: return false
-        return when (entry.targetType) {
-            "account" -> db.ledger().account(id) != null
-            "occurrence" -> db.plans().occurrence(id) != null
-            UnsyncedNotifier.TARGET -> db.outbox().all().any { it.commandId == id }
-            else -> false
-        }
+    private suspend fun targetExists(entry: NotificationEntity): Boolean = when (entry.targetType) {
+        UnsyncedNotifier.TARGET -> db.outbox().all().any { it.commandId == entry.targetId }
+        else -> com.yourfinanceapp.app.ui.notifications.NotificationTargets.of(db, entry.targetType, entry.targetId) is com.yourfinanceapp.app.ui.notifications.Target.Open
     }
 
     companion object {

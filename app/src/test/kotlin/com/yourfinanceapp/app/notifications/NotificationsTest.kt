@@ -151,6 +151,22 @@ class NotificationsTest : DatabaseTest() {
     }
 
     @Test
+    fun `FR-NOT-001 friend requests, invitations, splits and challenges open their screens`() = runBlocking {
+        val targets = com.yourfinanceapp.app.ui.notifications.NotificationTargets
+        val open = com.yourfinanceapp.app.ui.notifications.Target::Open
+
+        assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.GroupSharing), targets.of(db, "friend_request", "r-1"))
+        assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.GroupSharing), targets.of(db, "invitation", "i-1"))
+        assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.Debts), targets.of(db, "split", "s-1"))
+        assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.Challenges), targets.of(db, "challenge", "c-1"))
+        assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Gone, targets.of(db, "debt", "gone"))
+        assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Nowhere, targets.of(db, "conversation", "x"))
+        // Opening the entry of a friend request leads to the friends.
+        db.notifications().upsert(NotificationEntity("n1", "friends", "T", "B", targetType = "friend_request", targetId = "r-1", createdAt = 1))
+        assertTrue(notifications.open("n1")!!.targetExists)
+    }
+
+    @Test
     fun `AC-NOT-003-03 settings before the first download show the defaults`() = runBlocking {
         val api = FakeApi()
         val sync = NotificationSync(db, api, Identity(), Memo())
