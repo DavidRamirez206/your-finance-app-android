@@ -30,10 +30,10 @@ object ReconnectDelay {
 }
 
 /**
- * The chat socket (ADR-0028, DEC-118): open while a chat is on screen, one connection for every kind of
- * chat. It tells the server which chat is shown, repeats it every 30 seconds, and hands every message that
- * arrives to [received]. A lost connection comes back with growing waits, and then [reconnected] lets the
- * device download what it missed through the change feed.
+ * The live socket (ADR-0028, ADR-0039, DEC-118): open while the app is in the foreground. It tells the server
+ * which chat is shown, pings every 30 seconds, hands every chat message that arrives to [received] and every
+ * change notice to [changed], so friends and shared things update at once. A lost connection comes back with
+ * growing waits, and then [reconnected] lets the device download what it missed through the change feed.
  */
 class ChatSocket(
     private val client: OkHttpClient,
@@ -44,31 +44,55 @@ class ChatSocket(
     private val reconnected: suspend () -> Unit,
     private val random: Random = Random.Default,
     private val pingMs: Long = PING_MS,
+    private val changed: suspend () -> Unit = {},
 ) {
     @Volatile private var socket: WebSocket? = null
     @Volatile private var shown: String? = null
+    /** ADR-0039: the app is in the foreground. */
+    @Volatile private var live = false
     private var keeper: Job? = null
     private var attempts = 0
 
+    /** The app came to the foreground: the socket opens and stays open. */
+    @Synchronized
+    fun start() {
+        live = true
+        if (keeper?.isActive != true) keeper = scope.launch { keep() }
+    }
+
+    /** The app went to the background: the socket closes. */
+    @Synchronized
+    fun stop() {
+        live = false
+        shown = null
+        close()
+    }
+
     /** The chat on screen: connects when needed and tells the server. */
+    @Synchronized
     fun show(conversationId: String) {
         shown = conversationId
         if (keeper?.isActive != true) keeper = scope.launch { keep() }
         socket?.send(showMessage(conversationId))
     }
 
-    /** The user left the chat or the app went to the background: the socket closes. */
+    /** The user left the chat: the server stops sending its messages; the socket stays while the app is open. */
+    @Synchronized
     fun hide() {
         shown = null
+        if (live) socket?.send(HIDE) else close()
+    }
+
+    private fun close() {
         keeper?.cancel()
         keeper = null
         socket?.let { it.send(HIDE); it.close(NORMAL, null) }
         socket = null
     }
 
-    /** Connects (waiting more after each failure) and then repeats the chat shown every minute. */
+    /** Connects (waiting more after each failure) and then pings every 30 seconds. */
     private suspend fun keep() {
-        // hide() cancels this job, which ends both loops at their next wait.
+        // stop() cancels this job, which ends both loops at their next wait.
         while (socket == null) {
             if (connect()) break
             delay(ReconnectDelay.next(attempts++, random))
@@ -101,8 +125,11 @@ class ChatSocket(
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             val json = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
-            // Anything but a message (a refusal, or a shape this version does not know) is left alone.
-            if ((json["type"] as? JsonPrimitive)?.content != "message") return
+            val type = (json["type"] as? JsonPrimitive)?.content
+            // ADR-0039: something changed for this user; the device downloads it.
+            if (type == CHANGES) { scope.launch { runCatching { changed() } }; return }
+            // Anything else but a message (a refusal, or a shape this version does not know) is left alone.
+            if (type != "message") return
             val message = json["message"] as? JsonObject ?: return
             scope.launch { runCatching { received(message) } }
         }
@@ -122,7 +149,8 @@ class ChatSocket(
     private fun lost(webSocket: WebSocket) {
         if (socket !== webSocket) return
         socket = null
-        // After hide() there is no chat on screen: keep() then ends at once.
+        // After stop() the app is in the background and no chat is on screen: nothing comes back.
+        if (!live && shown == null) return
         val wait = ReconnectDelay.next(attempts++, random)
         keeper?.cancel()
         keeper = scope.launch {
@@ -138,6 +166,7 @@ class ChatSocket(
         private const val NORMAL = 1000
         private const val HIDE = """{"type":"hide"}"""
         private const val PING = """{"type":"ping"}"""
+        const val CHANGES = "changes"
 
         private fun showMessage(conversationId: String) = """{"type":"show","conversationId":"$conversationId"}"""
     }
