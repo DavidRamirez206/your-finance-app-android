@@ -60,6 +60,11 @@ class DebtsViewModel @Inject constructor(
     private val names: DefaultCategoryNames,
     private val categories: CategoryUseCases,
 ) : ViewModel() {
+    private val rates = com.yourfinanceapp.app.currencies.domain.DeviceRates(db)
+
+    /** FR-CUR-005: [amountMinor] of [from] in [to] at the stored rate of today; null without a rate. */
+    suspend fun propose(amountMinor: Long, from: String, to: String): Long? = rates.propose(amountMinor, from, to, LocalDate.now())
+
     val filters = MutableStateFlow(DebtFilters())
 
     /** BR-DBT-008: the 10 most recent active debts, or all of them once "View all" is chosen. */

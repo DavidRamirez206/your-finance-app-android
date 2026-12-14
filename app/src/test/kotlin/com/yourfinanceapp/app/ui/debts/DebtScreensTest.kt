@@ -125,6 +125,29 @@ class DebtScreensTest {
     }
 
     @Test
+    fun `FR-CUR-005 paying from an account in another currency proposes its amount at the rate, and a typed one stays`() {
+        val saved = mutableListOf<DebtRecordInput>()
+        val asked = mutableListOf<String>()
+        content {
+            DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {},
+                propose = { minor, from, to -> asked += "$from>$to"; minor / 4000 })
+        }
+        tap("record-account")
+        tap("record-accounts-a2")
+        typeAmount("record-amount", "40000")
+        tap("record-save")
+        assertEquals(4_000_000L, saved.single().amountMinor)
+        assertEquals(1_000L, saved.single().accountAmountMinor)
+        assertEquals("COP>" + options.accounts.first { it.id == "a2" }.currency, asked.last())
+        // A different amount typed by the user is kept, also when the amount changes.
+        typeAmount("record-account-amount", "11")
+        typeAmount("record-amount", "20000")
+        tap("record-save")
+        assertEquals(2, saved.size)
+        assertEquals(1_100L, saved.last().accountAmountMinor)
+    }
+
+    @Test
     fun `FR-DBT-007 the detail shows records and the due date history, and extends an active debt`() {
         val d = debt("d1", DebtKind.BORROWED, "2027-02-01")
         val detail = DebtDetail(d, "Ana Gómez", "Wallet", listOf(DebtRecordEntity("r1", "d1", "repay", "a1", 60_000_00, null, "t9", 0)),

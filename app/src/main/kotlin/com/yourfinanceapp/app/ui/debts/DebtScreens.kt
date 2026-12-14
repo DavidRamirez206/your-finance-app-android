@@ -197,17 +197,30 @@ private fun DebtCard(e: DebtListEntry, today: LocalDate, modifier: Modifier, onO
 /** FR-DBT-004: repay or increase, from or into an account, the amount in the debt's currency. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (DebtRecordInput) -> Unit, onDismiss: () -> Unit) {
+fun DebtRecordSheet(
+    draft: RecordDraft, options: TransactionOptions, onSave: (DebtRecordInput) -> Unit, onDismiss: () -> Unit,
+    propose: suspend (Long, String, String) -> Long? = { _, _, _ -> null },
+) {
     val display = LocalDisplay.current
     val notice = LocalNotice.current
     var action by rememberSaveable { mutableStateOf(draft.action) }
     var accountId by rememberSaveable { mutableStateOf(draft.debt.accountId.takeIf { id -> options.accounts.any { it.id == id } }) }
     var amount by rememberSaveable { mutableStateOf("") }
     var accountAmount by rememberSaveable { mutableStateOf("") }
+    /** The account amount was typed by the user: it is no longer proposed. */
+    var accountTyped by rememberSaveable { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     val keep = keepLanguage()
     val account = options.accounts.firstOrNull { it.id == accountId }
     val otherCurrency = account != null && account.currency != draft.debt.currency
+    // FR-CUR-005: the amount is typed in the debt's currency; the account's follows at the rate of the day,
+    // until the user types another (the bank may have charged a different one).
+    LaunchedEffect(amount, account?.currency) {
+        if (!otherCurrency || accountTyped) return@LaunchedEffect
+        val typed = parseMinor(display.format, amount)
+        val proposed = typed?.let { propose(it, draft.debt.currency, account!!.currency) }
+        accountAmount = proposed?.let { display.format.format(it).replace(display.format.thousands.toString(), "") }.orEmpty()
+    }
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount.isNotBlank() || accountAmount.isNotBlank()) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("debt-record-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -229,7 +242,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
                 val zero = if (typed == 0L) stringResource(R.string.msg_c_amount_positive) else null
                 AmountField(amount, { amount = it }, "${stringResource(R.string.pln_amount)} (${draft.debt.currency})", Modifier.fillMaxWidth().testTag("record-amount"),
                     error = owedProblem ?: zero ?: if (!otherCurrency) balanceProblem else null)
-                if (otherCurrency) AmountField(accountAmount, { accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("record-account-amount"),
+                if (otherCurrency) AmountField(accountAmount, { accountAmount = it; accountTyped = true }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("record-account-amount"),
                     error = balanceProblem)
                 PrimaryButton(stringResource(R.string.action_save), {
                     val minor = parseMinor(display.format, amount)
@@ -248,7 +261,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
         }
     }
     if (choosing) SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == accountId) },
-        onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "record-accounts")
+        onPick = { if (it != accountId) { accountTyped = false; accountAmount = "" }; accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "record-accounts")
 }
 
 // ---------------------------------------------------------------- detail
@@ -466,11 +479,11 @@ fun DebtsRoute(model: DebtsViewModel = viewModel()) {
         onRecord = { recording = RecordDraft(it) },
         onLent = { navigator.open(Route.NewDebt(DebtKind.LENT.code)) },
         onBorrowed = { navigator.open(Route.BorrowChoice) },
-        header = { PendingShares() },
+        header = { if (com.yourfinanceapp.app.core.Features.social) PendingShares() },
     ))
     recording?.let { draft ->
         DebtRecordSheet(draft, options, onSave = { input -> model.checkRecord(input) { refused -> if (refused != null) notice.show(refused.text, true) else { recording = null; confirming = input } } },
-            onDismiss = { recording = null })
+            onDismiss = { recording = null }, propose = model::propose)
     }
     confirming?.let { input ->
         ConfirmDialog(stringResource(R.string.dbt_confirm_record), stringResource(R.string.dbt_confirm_record_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
