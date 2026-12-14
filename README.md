@@ -283,3 +283,14 @@ The HTML report adds a column with the percentage of covered lines next to the l
 | `FirebasePushIdentity`, `PushService` | `notifications/push/PushDelivery.kt` | Firebase Cloud Messaging token and incoming messages |
 | `KeystoreSecretStore`, `DatabaseKey` | `settings/data/`, `core/db/` | Android Keystore, absent from the JVM |
 
+
+## License
+
+YourFinanceApp is free and its code is public. It is developed by Ismael Barrionuevo (2026) and published
+under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): anyone can use, study, change and share it
+free of charge for noncommercial purposes. Selling it or using it for commercial purposes is not allowed.
+Third-party libraries, icons, sounds and fonts keep their own licenses (see `app/src/main/assets/credits.md`
+and `app/src/main/assets/licenses/` in the Android repository).
+
+- Android app: https://github.com/DavidRamirez206/your-finance-app-android
+- Server, shared rules and docs: https://github.com/DavidRamirez206/your-finance-app
