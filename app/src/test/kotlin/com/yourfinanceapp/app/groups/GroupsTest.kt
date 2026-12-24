@@ -423,7 +423,7 @@ class GroupsTest : SharedThingsTest() {
         feed.row("conversation", """{"id":"cv-1","kind":"membership","thing_kind":"group","thing_id":"g-home"}""")
         feed.row("chat_message", """{"id":"cm-1","conversation_id":"cv-1","author_id":"u-luis","author_name":"Luis G","kind":"event","body":null,"event":"joined","amount_minor":null,"currency":null,"received_at":"2026-03-09T10:00:00Z"}""")
         download()
-        assertEquals(1, db.chat().observeMessages("group", "g-home").first().size)
+        assertEquals(1, db.activity().observeActivity("group", "g-home").first().size)
         feed.gone("grp", "g-home")
         download()
         assertTrue(groups.observeGroups().first().isEmpty())
@@ -431,7 +431,7 @@ class GroupsTest : SharedThingsTest() {
         assertTrue(groups.observeBudgets("g-home").first().isEmpty())
         assertTrue(groups.observeActivity("g-home").first().isEmpty())
         assertTrue(groups.observeShares("g-home").first().isEmpty())
-        assertTrue(db.chat().observeMessages("group", "g-home").first().isEmpty())
+        assertTrue(db.activity().observeActivity("group", "g-home").first().isEmpty())
         assertEquals(GroupRole.NONE, groups.role("g-home"))
     }
 

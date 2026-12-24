@@ -120,6 +120,11 @@ class EditPlannedViewModel @Inject constructor(
         }
     }
 
+    /** The members of the joint account the expense is charged to, the owner first by date (FR-PLN-009). */
+    suspend fun members(accountId: String?): List<PlanPerson> = com.yourfinanceapp.app.core.guardedSuspend("planned.members", emptyList()) {
+        accountId?.let { db.sharing().members("account", it) }.orEmpty().map { PlanPerson(it.userId, "${it.firstName} ${it.lastName}".trim()) }
+    }
+
     private fun action(editing: Boolean) = if (editing) Action.PLANNED_UPDATED else Action.PLANNED_CREATED
 
     private fun reload(then: () -> Unit) = viewModelScope.launch {

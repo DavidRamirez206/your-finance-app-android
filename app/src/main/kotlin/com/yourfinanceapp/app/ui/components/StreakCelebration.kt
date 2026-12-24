@@ -112,8 +112,7 @@ fun StreakCelebration(rise: StreakRise, onCheer: () -> Unit, onDismiss: () -> Un
             StreakFlame(shown, Modifier.graphicsLayer { scaleX = entrance.value; scaleY = entrance.value }, size = 170.dp)
             Text("${if (reduce || rise.replay) rise.count else countUp(shown, rise.count)}", color = Orange, fontSize = 84.sp, fontWeight = FontWeight.Black, modifier = Modifier.testTag("streak-celebration-count"))
             Text(
-                if (rise.friend == null) pluralStringResource(R.plurals.stk_rise_mine, rise.count, rise.count)
-                else pluralStringResource(R.plurals.stk_rise_friend, rise.count, rise.count, rise.friend),
+                pluralStringResource(R.plurals.stk_rise_mine, rise.count, rise.count),
                 color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             )
             Text(stringResource(R.string.stk_rise_keep), color = Color(0xFFFFD9B8), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)

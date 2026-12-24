@@ -92,7 +92,12 @@ class ShoppingViewModel @Inject constructor(private val db: AppDatabase, private
     private val _role = MutableStateFlow(ListRole.OWNER)
     val role: StateFlow<ListRole> = _role
 
-    fun open(id: String) { opened.value = id; viewModelScope.launch { _role.value = shopping.role(id) } }
+    fun open(id: String) { opened.value = id }
+
+    init {
+        // BR-SHR-004: the list may pass to the user while it is open.
+        viewModelScope.launch { list.collect { l -> if (l != null) _role.value = shopping.role(l.id) } }
+    }
 
     private fun report(done: Int, r: RuleResult<*>, show: (Int, Boolean) -> Unit) =
         show(if (r is RuleResult.Ok) done else (r as RuleResult.Rejected).let { UserMessages.refusal(it.violation.ruleId, it.violation.detail) }, r is RuleResult.Rejected)
@@ -182,7 +187,7 @@ private fun Int.dpx() = androidx.compose.ui.unit.Dp(this.toFloat())
 fun ShoppingListScreen(
     list: ShoppingListEntity, items: List<ShoppingItemEntity>, totals: ListTotals, role: ListRole,
     onAdd: (String, Long) -> Unit, onCheck: (ShoppingItemEntity, Boolean) -> Unit, onEditItem: (ShoppingItemEntity) -> Unit,
-    onEditList: () -> Unit, onDeleteList: () -> Unit, onCheckAll: (Boolean) -> Unit = {},
+    onEditList: () -> Unit, onDeleteList: () -> Unit, onCheckAll: (Boolean) -> Unit = {}, people: @Composable () -> Unit = {},
 ) {
     val display = LocalDisplay.current
     var name by rememberSaveable { mutableStateOf("") }
@@ -208,6 +213,7 @@ fun ShoppingListScreen(
                 }
             }
         }
+        item { people() }
         if (role != ListRole.NONE) item {
             AppCard(Modifier.fillMaxWidth().testTag("shopping-add-card")) {
                 AppTextField(name, { name = it }, stringResource(R.string.shp_item_name), Modifier.fillMaxWidth().testTag("shopping-item-name"), text = TextSpec.name(), hint = stringResource(R.string.shp_item_name_hint))
@@ -327,13 +333,17 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
     var editingItem by remember { mutableStateOf<ShoppingItemEntity?>(null) }
     var removing by remember { mutableStateOf<ShoppingItemEntity?>(null) }
     var savingList by remember { mutableStateOf<List<String?>?>(null) }
+    // Deleted, or the user left it from its people: there is nothing to show.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(list == null) { if (list != null) opened = true else if (opened) navigator.back() }
     val l = list ?: return
     ShoppingListScreen(l, items, totals, role,
         onAdd = { n, p -> model.addItem(l.id, n, p, notice::show) },
         onCheck = { item, on -> model.check(item.id, on, notice::show) },
         onEditItem = { editingItem = it },
         onEditList = { editingList = true }, onDeleteList = { deleting = true },
-        onCheckAll = { model.checkAll(l.id, it, notice::show) })
+        onCheckAll = { model.checkAll(l.id, it, notice::show) },
+        people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.LIST, listId) })
     if (editingList) ShoppingListSheet(l, currencies.ifEmpty { listOf(l.currency) }, l.currency, onSave = { n, d, c, i ->
         model.checkSave(l.id, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else { editingList = false; savingList = listOf(n, d, c, i) } }
     }, onDismiss = { editingList = false })
@@ -350,5 +360,5 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
             onConfirm = { removing = null; model.removeItem(item.id, notice::show) }, onDismiss = { removing = null }, destructive = true)
     }
     if (deleting) ConfirmDialog(stringResource(R.string.shp_confirm_delete), stringResource(R.string.shp_confirm_delete_body), stringResource(R.string.shp_delete), stringResource(R.string.action_cancel),
-        onConfirm = { deleting = false; model.delete(l.id, notice::show) { navigator.back() } }, onDismiss = { deleting = false }, destructive = true)
+        onConfirm = { deleting = false; model.delete(l.id, notice::show) { } }, onDismiss = { deleting = false }, destructive = true)
 }

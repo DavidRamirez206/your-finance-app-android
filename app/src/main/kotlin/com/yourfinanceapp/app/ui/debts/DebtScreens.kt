@@ -227,7 +227,7 @@ fun DebtRecordSheet(
                 Text(stringResource(R.string.dbt_add_record), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     AppChip(stringResource(R.string.dbt_repay), action == DebtAction.REPAY, { action = DebtAction.REPAY }, Modifier.testTag("record-repay"))
-                    AppChip(stringResource(R.string.dbt_increase), action == DebtAction.INCREASE, { action = DebtAction.INCREASE }, Modifier.testTag("record-increase"))
+                    if (!draft.repayOnly) AppChip(stringResource(R.string.dbt_increase), action == DebtAction.INCREASE, { action = DebtAction.INCREASE }, Modifier.testTag("record-increase"))
                 }
                 SecondaryButton("${stringResource(R.string.trx_account)}: ${account?.name ?: stringResource(R.string.entry_choose)}", { choosing = true }, Modifier.fillMaxWidth().testTag("record-account"), icon = "nav_accounts")
                 AccountBalance(account, "record-balance")
@@ -270,7 +270,7 @@ private const val RECORDS_PAGE = 5
 
 /** The debt, its records, and its due date with the changes it had (FR-DBT-007). */
 @Composable
-fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit) {
+fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, linked: @Composable () -> Unit = {}) {
     if (detail == null) return
     val d = detail.debt
     val display = LocalDisplay.current
@@ -282,9 +282,11 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit) {
             Text(stringResource(R.string.dbt_of_total, display.shown(d.principalMinor, d.currency)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             detail.account?.let { Text("${stringResource(R.string.trx_account)}: $it", style = MaterialTheme.typography.bodyMedium) }
             Text(stringResource(R.string.dbt_due, longDate(d.dueDate)), style = MaterialTheme.typography.bodyMedium)
-            if (d.status == "active") SecondaryButton(stringResource(R.string.dbt_extend), onExtend, Modifier.fillMaxWidth().testTag("debt-extend"), icon = "act_calendar")
+            if (d.status == "active" && detail.linked) Unit
+            else if (d.status == "active") SecondaryButton(stringResource(R.string.dbt_extend), onExtend, Modifier.fillMaxWidth().testTag("debt-extend"), icon = "act_calendar")
             else Text(stringResource(R.string.dbt_closed_label), color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
         }
+        if (detail.linked) linked()
         AppCard(Modifier.fillMaxWidth().testTag("debt-records")) {
             Text(stringResource(R.string.dbt_records), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (detail.records.isEmpty()) Text(stringResource(R.string.dbt_no_records), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -317,13 +319,18 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit) {
 
 /** FR-DBT-001, FR-DBT-002: the person, the account, the amount and currency, and the due date. */
 @Composable
-fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<String>, onSave: () -> Unit, onCreatePerson: (PersonDraft) -> Unit = {}) {
+fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<String>, onSave: () -> Unit, onCreatePerson: (PersonDraft) -> Unit = {}, friend: String? = null, link: @Composable (String) -> Unit = {}) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     val account = options.accounts.firstOrNull { it.id == form.accountId }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("new-debt"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         AppCard(Modifier.fillMaxWidth()) {
             Text(stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_lent_to else R.string.dbt_borrowed_from), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             SecondaryButton(options.names[form.personId] ?: stringResource(R.string.dbt_choose_person), { choosing = "person" }, Modifier.fillMaxWidth().testTag("debt-person"), icon = "nav_profile")
+            // FR-DBT-010: only a lent debt is shared, with the friend the person is.
+            if (form.kind == DebtKind.LENT) {
+                if (friend != null) com.yourfinanceapp.app.ui.components.SwitchRow(stringResource(R.string.lnk_share, friend), form.shared, { form.shared = it }, Modifier.testTag("debt-share"), description = stringResource(R.string.lnk_share_hint))
+                else form.personId?.let { link(it) }
+            }
             SecondaryButton("${stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_money_leaves else R.string.dbt_money_enters)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
                 { choosing = "account" }, Modifier.fillMaxWidth().testTag("debt-account"), icon = "nav_accounts")
             AccountBalance(account, "debt-balance")
@@ -476,10 +483,10 @@ fun DebtsRoute(model: DebtsViewModel = viewModel()) {
     DebtsScreen(active, closed, filters, LocalDate.now(), DebtsActions(
         onFilters = { model.filters.value = it },
         onOpen = { navigator.open(Route.DebtDetail(it)) },
-        onRecord = { recording = RecordDraft(it) },
+        onRecord = { d -> model.draftOf(d) { draft -> if (draft == null) notice.show(R.string.lnk_only_borrower, true) else recording = draft } },
         onLent = { navigator.open(Route.NewDebt(DebtKind.LENT.code)) },
         onBorrowed = { navigator.open(Route.BorrowChoice) },
-        header = { if (com.yourfinanceapp.app.core.Features.social) PendingShares() },
+        header = { if (com.yourfinanceapp.app.core.Features.social) Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) { LinkedDebtsRoute(); PendingShares() } },
     ))
     recording?.let { draft ->
         DebtRecordSheet(draft, options, onSave = { input -> model.checkRecord(input) { refused -> if (refused != null) notice.show(refused.text, true) else { recording = null; confirming = input } } },
@@ -502,7 +509,7 @@ fun DebtDetailRoute(debtId: String, model: DebtDetailViewModel = viewModel()) {
     var picking by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf<LocalDate?>(null) }
     val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
-    DebtDetailScreen(detail, onExtend = { picking = true })
+    DebtDetailScreen(detail, onExtend = { picking = true }, linked = { LinkedDebtsRoute(debtId) })
     if (picking) DueDateDialog(detail?.debt?.dueDate?.let(LocalDate::parse) ?: LocalDate.now(), onPick = { date ->
         picking = false
         model.checkExtend(debtId, date) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = date }
@@ -529,7 +536,9 @@ fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
     val lentMe = stringResource(R.string.dbt_note_borrowed)
     var tooLong by remember { mutableStateOf<Pair<DebtInput, String>?>(null) }
     fun ask(input: DebtInput) = model.check(input) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input }
-    NewDebtScreen(form, options, currencies, onSave = {
+    val social = com.yourfinanceapp.app.core.Features.social
+    val friend by remember(form.personId) { model.friendOf(form.personId.takeIf { social }) }.collectAsState(null)
+    NewDebtScreen(form, options, currencies, friend = friend, link = { if (social) com.yourfinanceapp.app.ui.catalog.ContactLink(it, unlinkable = false) }, onSave = {
         when (val input = form.input(display.format, options)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> {
@@ -554,7 +563,7 @@ fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
     confirming?.let { input ->
         ConfirmDialog(stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_confirm_lent else R.string.dbt_confirm_borrowed), stringResource(R.string.dbt_confirm_body),
             stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.create(input) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })
+            onConfirm = { confirming = null; model.create(input, shared = form.shared && friend != null) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })
     }
     newPerson?.let { d ->
         fun create(saved: Boolean) { newPerson = null; model.createPerson(d.first, d.last, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }

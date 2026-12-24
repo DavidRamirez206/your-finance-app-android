@@ -98,6 +98,7 @@ fun PublicProfile.person() = Person(userId, username, firstName, lastName, profi
 fun FriendEntity.person() = Person(userId, username, firstName, lastName, profileIcon, photoVersion)
 fun FriendRequestEntity.person() = Person(userId, username, firstName, lastName, profileIcon, photoVersion)
 fun BlockedUserEntity.person() = Person(userId, username, firstName, lastName, profileIcon, photoVersion)
+fun com.yourfinanceapp.app.core.db.MembershipEntity.person() = Person(userId, username, firstName, lastName, profileIcon, photoVersion)
 fun InvitationEntity.person() = Person(otherUserId, otherUsername, otherFirstName, otherLastName, otherProfileIcon, otherPhotoVersion)
 
 /** What the user search shows: nothing typed, searching, its results, or what went wrong (FR-SOC-001). */
@@ -231,7 +232,7 @@ data class FriendsLists(
  * answer, the friends, the requests sent and the blocked users. UI-SOC-001: without friends, what they are for.
  */
 @Composable
-fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActions, api: ApiClient? = null) {
+fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActions, api: ApiClient? = null, groups: (@Composable () -> Unit)? = null) {
     LazyColumn(Modifier.fillMaxSize().imePadding().testTag("friends"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = Spacing.xl)) {
         if (lists.busy) item(key = "busy") { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = Spacing.s).testTag("friends-busy")) }
         item(key = "search") {
@@ -272,6 +273,7 @@ fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActi
                 }
             }
         }
+        groups?.let { section -> item(key = "groups") { section() } }
         item(key = "fr-title") { SectionTitle(stringResource(R.string.soc_friends)) }
         val friends = lists.friends
         if (friends != null && friends.isEmpty()) item(key = "empty") {
@@ -328,7 +330,7 @@ fun FriendsRoute(model: FriendsViewModel = viewModel()) {
             else confirm = Pending(R.string.inv_confirm_accept, R.string.share_accept, false) { model.acceptInvitation(inv.id, shown) }
         },
         onDeclineInvitation = { inv -> confirm = Pending(R.string.inv_confirm_decline, R.string.share_decline, true) { model.declineInvitation(inv.id, shown) } },
-    ), model.api)
+    ), model.api, groups = { com.yourfinanceapp.app.ui.groups.GroupsSectionRoute() })
     confirm?.let { p ->
         ConfirmDialog(stringResource(p.title), "", stringResource(p.button), stringResource(R.string.action_cancel),
             onConfirm = { confirm = null; p.run() }, onDismiss = { confirm = null }, destructive = p.destructive)

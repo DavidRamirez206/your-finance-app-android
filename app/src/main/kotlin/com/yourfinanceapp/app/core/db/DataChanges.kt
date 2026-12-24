@@ -14,5 +14,14 @@ object DataChanges {
         "home_layout", "preferences", "credit_limit_change", "shared_account", "profile",
     )
 
+    /** What the user shares with others: members, invitations and what each shared thing holds. */
+    val SHARED = arrayOf(
+        "membership", "invitation", "friend", "conversation", "activity", "account_member_setting", "shopping_list", "shopping_item",
+        "grp", "grp_shared_account", "grp_budget", "grp_activity", "shared_transaction", "split", "split_share",
+        "plan_member", "share_payment", "debt_link", "debt_link_event",
+    )
+
+    fun observeShared(db: AppDatabase): Flow<Set<String>> = db.invalidationTracker.createFlow(*FINANCE, *SHARED, emitInitialState = true)
+
     fun observe(db: AppDatabase): Flow<Set<String>> = db.invalidationTracker.createFlow(*FINANCE, emitInitialState = true)
 }

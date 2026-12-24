@@ -160,7 +160,7 @@ fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").m
 
 /** UI-ACC-001: name, icon and type; the 30-day balance chart; the 5 newest transactions and "Show more". */
 @Composable
-fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {}) {
+fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {}, people: @Composable () -> Unit = {}) {
     if (detail == null) return
     val account = detail.account
     val type = AccountType.fromCode(account.type)
@@ -191,6 +191,7 @@ fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransac
             Text(stringResource(R.string.acc_enable_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SecondaryButton(stringResource(R.string.acc_enable), onEnable, Modifier.fillMaxWidth().testTag("account-enable"), icon = "act_add")
         }
+        people()
         AppCard(Modifier.fillMaxWidth().testTag("account-chart")) {
             Text(stringResource(R.string.acc_chart), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val points = detail.chart?.points.orEmpty()
@@ -237,6 +238,7 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
         onNewTransaction = { navigator.open(Route.NewTransaction(accountId)) },
         onShowMore = { navigator.open(Route.AccountHistory(accountId)) },
         onEnable = { enabling = true },
+        people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.ACCOUNT, accountId) },
     )
     if (enabling) {
         com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.acc_confirm_enable), stringResource(R.string.acc_confirm_enable_body),

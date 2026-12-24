@@ -6,7 +6,6 @@ import com.yourfinanceapp.app.social.data.ProfileView
 import com.yourfinanceapp.app.social.data.PublicProfile
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.social.data.SocialApi
-import com.yourfinanceapp.app.social.data.TermsState
 import com.yourfinanceapp.app.social.data.UserPage
 import com.yourfinanceapp.app.social.domain.SocialAction
 import com.yourfinanceapp.app.social.domain.SocialUseCases
@@ -43,8 +42,6 @@ class SocialConcurrencyTest : DatabaseTest() {
         override suspend fun block(userId: String) = slow("block $userId", Unit)
         override suspend fun unblock(userId: String) = slow("unblock $userId", Unit)
         override suspend fun report(userId: String, reason: String, text: String?) = slow("report $userId", Unit)
-        override suspend fun terms() = SocialAnswer.Done(TermsState(1, null, true))
-        override suspend fun acceptTerms(version: Int) = SocialAnswer.Done(Unit)
     }
 
     private val api = SlowSocial()

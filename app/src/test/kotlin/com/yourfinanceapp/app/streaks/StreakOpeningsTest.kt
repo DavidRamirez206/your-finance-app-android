@@ -29,7 +29,6 @@ class StreakOpeningsTest {
         @Volatile var opened = 0
         override suspend fun opened(): SocialAnswer<StreakNumbers> = SocialAnswer.Done(StreakNumbers(1, 1)).also { opened++ }
         override suspend fun mine(): SocialAnswer<StreakNumbers> = SocialAnswer.NoConnection
-        override suspend fun chat(conversationId: String): SocialAnswer<StreakNumbers> = SocialAnswer.NoConnection
     }
 
     private fun waitFor(condition: () -> Boolean) {

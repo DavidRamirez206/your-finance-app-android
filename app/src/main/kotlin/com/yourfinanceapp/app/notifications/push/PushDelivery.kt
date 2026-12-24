@@ -1,7 +1,6 @@
 package com.yourfinanceapp.app.notifications.push
 
 import com.yourfinanceapp.app.core.guardedSuspend
-import com.yourfinanceapp.app.chat.domain.ChatUseCases
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import dagger.hilt.android.AndroidEntryPoint
@@ -58,12 +57,9 @@ object PushChannel {
  */
 @AndroidEntryPoint
 class PushService : FirebaseMessagingService() {
-    @Inject lateinit var chat: ChatUseCases
-
-    // DEC-156: the count of a chat's notification lives in the local database; the push thread can wait for it.
     private val handler by lazy {
         PushHandler(
-            SystemNotifications(this), { conversation -> runBlocking { guardedSuspend("chat count", 1) { chat.pushed(conversation) } } },
+            SystemNotifications(this),
             signedIn = { FirebasePushIdentity(this).accountId() != null },
         ) { UploadWorker.schedule(this) }
     }
@@ -102,23 +98,6 @@ class SystemNotifications(private val context: Context) : LocalPush {
     /** DEC-159: what a previous account left in the notification shade goes when signing out. */
     override fun clearAll() {
         guarded("clear notifications", Unit) { NotificationManagerCompat.from(context).cancelAll() }
-    }
-
-    /** DEC-156: one notification per chat, replaced by the next, with how many messages are new. */
-    override fun showChat(conversationId: String, title: String, body: String, newMessages: Int) {
-        if (!allowed()) return
-        PushChannel.create(context)
-        val builder = NotificationCompat.Builder(context, PushChannel.ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setNumber(newMessages)
-            .setGroup(GROUP)
-            .setAutoCancel(true)
-        if (newMessages > 1) builder.setSubText(context.resources.getQuantityString(R.plurals.chat_new_messages, newMessages, newMessages))
-        open(conversationId, "conversation", conversationId)?.let(builder::setContentIntent)
-        guarded("show chat notification", Unit) { NotificationManagerCompat.from(context).notify(conversationId, conversationId.hashCode(), builder.build()) }
     }
 
     private fun allowed(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

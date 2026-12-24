@@ -29,9 +29,6 @@ data class UserPage(val users: List<PublicProfile>, val more: Boolean)
 /** Another user's profile; [currentStreak] and [bestStreak] are their personal streak (AC-SOC-002-01). */
 data class ProfileView(val profile: PublicProfile, val relation: String, val requestId: String?, val currentStreak: Int = 0, val bestStreak: Int = 0)
 
-/** The terms of use in force and the version the user accepted (BR-SOC-007). */
-data class TermsState(val currentVersion: Int, val acceptedVersion: Int?, val mustAccept: Boolean)
-
 /** Answer of a social call: done, refused for a rule (with the reason the app translates), or no answer. */
 sealed interface SocialAnswer<out T> {
     data class Done<T>(val value: T) : SocialAnswer<T>
@@ -56,8 +53,6 @@ interface SocialApi {
     suspend fun block(userId: String): SocialAnswer<Unit>
     suspend fun unblock(userId: String): SocialAnswer<Unit>
     suspend fun report(userId: String, reason: String, text: String?): SocialAnswer<Unit>
-    suspend fun terms(): SocialAnswer<TermsState>
-    suspend fun acceptTerms(version: Int): SocialAnswer<Unit>
 }
 
 class HttpSocialApi(private val api: ApiClient) : SocialApi {
@@ -97,15 +92,6 @@ class HttpSocialApi(private val api: ApiClient) : SocialApi {
             }.toString(),
         ),
     )
-
-    override suspend fun terms() = read(api.get("/v1/terms"), 200) { body ->
-        TermsState(
-            body.getValue("currentVersion").jsonPrimitive.content.toInt(), body.text("acceptedVersion")?.toInt(),
-            body.getValue("mustAccept").jsonPrimitive.content.toBoolean(),
-        )
-    }
-
-    override suspend fun acceptTerms(version: Int) = done(api.post("/v1/terms-acceptance", buildJsonObject { put("version", version) }.toString()))
 
     private fun done(answer: ApiAnswer): SocialAnswer<Unit> = read(answer, 204) { }
 

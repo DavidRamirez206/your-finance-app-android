@@ -7,7 +7,6 @@ import com.yourfinanceapp.app.core.db.FriendRequestEntity
 import com.yourfinanceapp.app.social.data.ProfileView
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.social.data.SocialApi
-import com.yourfinanceapp.app.social.data.TermsState
 import com.yourfinanceapp.app.social.data.UserPage
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.social.Reports
@@ -18,7 +17,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Search, profiles, friends, blocks, reports and terms of use (FR-SOC-001 to FR-SOC-008). Every change
+ * Search, profiles, friends, blocks and reports (FR-SOC-001 to FR-SOC-007). Every change
  * goes to the server; the device learns its outcome from the change feed, downloaded right after it
  * ([refresh]), and the screens observe the local tables.
  *
@@ -75,10 +74,6 @@ class SocialUseCases(
         }
         return guarded { api.report(userId, report.reason.code, report.text) }
     }
-
-    suspend fun terms(): SocialAnswer<TermsState> = online { api.terms() }
-
-    suspend fun acceptTerms(version: Int): SocialAnswer<Unit> = online { api.acceptTerms(version) }
 
     private suspend fun <T> online(call: suspend () -> SocialAnswer<T>): SocialAnswer<T> =
         if (isOnline()) guarded(call) else SocialAnswer.Offline

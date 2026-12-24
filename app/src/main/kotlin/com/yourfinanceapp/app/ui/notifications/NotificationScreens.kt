@@ -177,7 +177,7 @@ fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: 
 }
 
 /** DEC-214: the types about friends and shared things, left out of a build without social features. */
-val SOCIAL_TYPES = setOf(NotificationType.SHARING, NotificationType.JOINT_ACCOUNT_ACTIVITY, NotificationType.FRIENDS, NotificationType.CHAT)
+val SOCIAL_TYPES = setOf(NotificationType.SHARING, NotificationType.JOINT_ACCOUNT_ACTIVITY, NotificationType.FRIENDS)
 
 fun typeLabel(type: NotificationType): Int = when (type) {
     NotificationType.USAGE_REMINDER -> R.string.nt_usage_reminder
@@ -191,7 +191,6 @@ fun typeLabel(type: NotificationType): Int = when (type) {
     NotificationType.JOINT_ACCOUNT_ACTIVITY -> R.string.nt_joint_account_activity
     NotificationType.FRIENDS -> R.string.nt_friends
     NotificationType.WARRANTIES -> R.string.nt_warranties
-    NotificationType.CHAT -> R.string.nt_chat
 }
 
 /** FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen among the 24 hours. */

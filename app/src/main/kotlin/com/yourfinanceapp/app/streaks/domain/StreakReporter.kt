@@ -12,9 +12,8 @@ import kotlinx.coroutines.sync.withLock
  * when the connection comes while the app is still in the foreground. Nothing in the background calls it: the
  * safety sync, change notices and scheduled work never count for the streak.
  */
-/** A streak that just went up: the personal one, or the one shared with [friend] in a chat (FR-STK-001, FR-STK-002). */
 /** A streak shown big: a rise counts up to [count]; a [replay] (the user touched the streak) shows the day's number as it is. */
-data class StreakRise(val count: Int, val friend: String? = null, val replay: Boolean = false)
+data class StreakRise(val count: Int, val replay: Boolean = false)
 
 /** The last streak number this device saw, kept between runs so a rise is noticed also on the first answer of a run. */
 interface StreakMemory {
@@ -53,11 +52,6 @@ class StreakReporter(
 
     /** Each rise of a streak, for the big celebration; a rise nobody is showing is dropped, never queued for later. */
     val rises = kotlinx.coroutines.flow.MutableSharedFlow<StreakRise>(extraBufferCapacity = 4)
-
-    /** A chat's streak with [friend] went up (the chat screen tells it when the server answers a higher number). */
-    fun chatRose(friend: String, count: Int) {
-        rises.tryEmit(StreakRise(count, friend))
-    }
 
     /** The server answered [count] for the personal streak: shown, remembered, and celebrated if it went up. */
     private fun answered(count: Int) {

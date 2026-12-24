@@ -72,22 +72,28 @@ fun SplitDraft.shares(me: String, format: NumberFormat): List<ShareInput>? {
 /** DEC-209: splits one of the user's expenses with friends, without a group. */
 @HiltViewModel
 class SplitWithFriendsViewModel @Inject constructor(private val db: AppDatabase, private val groups: GroupUseCases, val api: com.yourfinanceapp.app.core.net.ApiClient) : ViewModel() {
-    fun load(done: (String, List<FriendEntity>) -> Unit) = viewModelScope.launch { done(db.profile().myId(), db.social().friends()) }
+    /** The user's friends, or the other members of [groupId] (BR-GRP-003). */
+    fun load(groupId: String?, done: (String, List<FriendEntity>) -> Unit) = viewModelScope.launch {
+        val me = db.profile().myId()
+        val people = if (groupId == null) db.social().friends()
+        else db.sharing().members("group", groupId).filter { it.userId != me }.map { FriendEntity(it.id, it.userId, it.username, it.firstName, it.lastName, it.profileIcon, it.photoVersion, it.joinedAt) }
+        done(me, people)
+    }
 
-    fun check(transactionId: String, shares: List<ShareInput>, mode: SplitMode, done: (Int?) -> Unit) = viewModelScope.launch {
-        val answer = groups.checkProposeSplit(null, transactionId, mode, shares)
+    fun check(transactionId: String, shares: List<ShareInput>, mode: SplitMode, groupId: String? = null, done: (Int?) -> Unit) = viewModelScope.launch {
+        val answer = groups.checkProposeSplit(groupId, transactionId, mode, shares)
         done(if (answer is SocialAnswer.Done) null else shareMessage(R.string.split_sent, answer))
     }
 
     /** Sending is on its way: a second touch sends nothing. */
     val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
 
-    fun send(transactionId: String, shares: List<ShareInput>, mode: SplitMode, done: (Int, Boolean) -> Unit) {
+    fun send(transactionId: String, shares: List<ShareInput>, mode: SplitMode, groupId: String? = null, done: (Int, Boolean) -> Unit) {
         if (busy.value) return
         busy.value = true
         viewModelScope.launch {
             try {
-                val answer = groups.proposeSplit(null, transactionId, mode, shares)
+                val answer = groups.proposeSplit(groupId, transactionId, mode, shares)
                 done(shareMessage(R.string.split_sent, answer), answer !is SocialAnswer.Done)
             } finally { busy.value = false }
         }
@@ -96,22 +102,22 @@ class SplitWithFriendsViewModel @Inject constructor(private val db: AppDatabase,
 
 /** Chooses friends and how to split, asks to confirm, then sends; closes once sent. */
 @Composable
-fun SplitWithFriends(transactionId: String, amountMinor: Long, currency: String, onDone: () -> Unit, model: SplitWithFriendsViewModel = viewModel()) {
+fun SplitWithFriends(transactionId: String, amountMinor: Long, currency: String, onDone: () -> Unit, groupId: String? = null, model: SplitWithFriendsViewModel = viewModel()) {
     val notice = LocalNotice.current
     val format = LocalDisplay.current.format
     var me by remember { mutableStateOf<String?>(null) }
     var friends by remember { mutableStateOf<List<FriendEntity>?>(null) }
     var confirming by remember { mutableStateOf<Pair<SplitMode, List<ShareInput>>?>(null) }
-    LaunchedEffect(Unit) { model.load { id, list -> me = id; friends = list } }
+    LaunchedEffect(Unit) { model.load(groupId) { id, list -> me = id; friends = list } }
     val list = friends ?: return
     SplitWithFriendsSheet(list, amountMinor, currency, onSplit = { draft ->
         val shares = draft.shares(me.orEmpty(), format)
         if (shares == null) notice.show(R.string.split_missing_value, true)
-        else model.check(transactionId, shares, draft.mode) { refused -> if (refused != null) notice.show(refused, true) else confirming = draft.mode to shares }
+        else model.check(transactionId, shares, draft.mode, groupId) { refused -> if (refused != null) notice.show(refused, true) else confirming = draft.mode to shares }
     }, onDismiss = onDone, api = model.api)
     confirming?.let { (mode, shares) ->
         ConfirmDialog(stringResource(R.string.split_confirm), stringResource(R.string.split_confirm_body), stringResource(R.string.split_action), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.send(transactionId, shares, mode) { text, error -> notice.show(text, error); if (!error) onDone() } },
+            onConfirm = { confirming = null; model.send(transactionId, shares, mode, groupId) { text, error -> notice.show(text, error); if (!error) onDone() } },
             onDismiss = { confirming = null })
     }
 }

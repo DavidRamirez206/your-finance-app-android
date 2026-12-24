@@ -70,7 +70,11 @@ fun SearchSheet(
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("$tag-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
                 if (shown.isEmpty()) {
-                    Text(stringResource(R.string.search_none), Modifier.padding(vertical = Spacing.s), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.l).testTag("$tag-none"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        AppIcon("act_search", null, size = 40.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.search_none), style = MaterialTheme.typography.titleMedium)
+                        if (query.isNotBlank()) Text(stringResource(R.string.search_none_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 LazyColumn(Modifier.fillMaxWidth().testTag("$tag-list"), contentPadding = PaddingValues(bottom = if (footer == null) Spacing.xl else 0.dp)) {
                     items(shown, key = { it.key }) { row ->

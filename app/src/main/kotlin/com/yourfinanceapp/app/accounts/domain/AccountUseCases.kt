@@ -16,7 +16,11 @@ import java.time.LocalDate
 import java.time.ZoneId
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.core.sync.inOnlineWrite
+import com.yourfinanceapp.app.core.sync.throughJoint
+import com.yourfinanceapp.rules.account.JointAccounts
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.AccountDefinition
@@ -61,8 +65,14 @@ class AccountUseCases(
     private val outbox: Outbox,
     private val clock: ServerClock,
     names: DefaultCategoryNames = DefaultCategoryNames { null },
+    /** DEC-220: closes a joint account on the server first; without it, it is refused. */
+    private val online: OnlineCommands? = null,
 ) {
     private val schedules = InstallmentSchedules(db, names)
+
+    /** DEC-220: another member may move money meanwhile, so closing a joint account never waits in the queue. */
+    private suspend fun onlineOnly(id: String): RuleResult<String>? =
+        if (!inOnlineWrite() && db.sharing().isJoint(id)) RuleResult.rejected(JointAccounts.ONLINE_RULE, "online_only") else null
 
     private fun RecordedTime.date(): LocalDate = instant.atZone(ZoneId.of(zone)).toLocalDate()
 
@@ -89,6 +99,8 @@ class AccountUseCases(
         val time = clock.now()
         return db.withTransaction {
             val current = db.ledger().account(input.id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            // AC-ACC-021-01: only the owner edits a joint account.
+            if (current.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
             // BR-ACC-008: any transaction, even a deleted one, locks currency, type and initial balance.
             val locked = db.ledger().entryCount(input.id) > 0
             val lockedFieldChanged = input.type.code != current.type || input.currency != current.currency ||
@@ -127,10 +139,14 @@ class AccountUseCases(
     }
 
     /** BR-ACC-009: an account with transactions, even deleted ones, cannot be deleted. */
-    suspend fun delete(id: String): RuleResult<String> = safely("accounts.delete") {
+    suspend fun delete(id: String): RuleResult<String> = online.throughJoint(db, { listOf(id) }) { deleteHere(id) }
+
+    private suspend fun deleteHere(id: String): RuleResult<String> = safely("accounts.delete") {
         val time = clock.now()
         return db.withTransaction {
-            db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (account.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
+            onlineOnly(id)?.let { return@withTransaction it }
             if (db.ledger().entryCount(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account has transactions")
             // Nothing is deleted here that the server would refuse: a budget, goal, planned payment or debt keeps it.
             if (db.ledger().accountUses(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account is in use")
@@ -145,11 +161,14 @@ class AccountUseCases(
      * DEC-177, DEC-194: disables an account whose balance is exactly 0. Its planned payments that never became
      * a transaction are deleted; the others lose their pending occurrences. History stays.
      */
-    suspend fun disable(id: String): RuleResult<String> = safely("accounts.disable") {
+    suspend fun disable(id: String): RuleResult<String> = online.throughJoint(db, { listOf(id) }) { disableHere(id) }
+
+    private suspend fun disableHere(id: String): RuleResult<String> = safely("accounts.disable") {
         val time = clock.now()
         return db.withTransaction {
             val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
             if (account.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
+            onlineOnly(id)?.let { return@withTransaction it }
             if (account.balanceMinor != 0L) return@withTransaction RuleResult.rejected("BR-ACC-026", "balance_not_zero")
             for (plan in db.plans().paymentsOfAccount(id)) {
                 if (plan.installmentPlanId == null && db.plans().confirmedCount(plan.id) == 0) {
@@ -167,6 +186,7 @@ class AccountUseCases(
         val time = clock.now()
         return db.withTransaction {
             val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (account.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
             db.ledger().updateAccount(account.copy(disabled = false, syncState = SyncState.PENDING))
             outbox.enqueue("EnableAccount", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)

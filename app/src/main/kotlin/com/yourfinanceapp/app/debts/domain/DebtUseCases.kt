@@ -275,6 +275,8 @@ class DebtUseCases(
     private suspend fun extend(debtId: String, dueDate: LocalDate, now: RecordedTime): String {
         val debt = debt(debtId)
         if (debt.status != DebtStatus.ACTIVE.code) throw RuleStop("BR-DBT-005", "closed")
+        // BR-DBT-013: the date of a linked debt changes only when both agree.
+        if (db.links().linkOf(debt.id) != null) throw RuleStop(LinkedDebts.CHANGE_RULE, "both_agree")
         val dates = Debts.extendDueDate(DueDates(LocalDate.parse(debt.dueDate)), dueDate).orStop()
         db.debts().upsertDueDateChange(DebtDueDateChangeEntity(UUID.randomUUID().toString(), debt.id, debt.dueDate, dates.current.toString()))
         db.debts().upsert(debt.copy(dueDate = dates.current.toString()))

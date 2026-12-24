@@ -17,7 +17,7 @@ class UserMessagesTest {
         "BR-SOC-003" to "self", "BR-SOC-003" to "unavailable", "BR-SOC-003" to "already_friends", "BR-SOC-003" to "pending",
         "BR-SOC-003" to "declined_recently", "BR-SOC-003" to "not_found", "BR-SOC-003" to "not_pending",
         "BR-SOC-005" to "self", "BR-SOC-005" to "not_found", "BR-SOC-006" to "self", "BR-SOC-006" to "not_found",
-        "BR-SOC-006" to "reason", "BR-SOC-006" to "text", "BR-SOC-007" to "version", "BR-CPT-003" to "not_friend",
+        "BR-SOC-006" to "reason", "BR-SOC-006" to "text", "BR-CPT-003" to "not_friend",
         "BR-SHR-001" to "not_owner", "BR-SHR-001" to "self", "BR-SHR-001" to "already_member", "BR-SHR-001" to "already_invited",
         "BR-SHR-001" to "not_pending", "BR-SHR-001" to "not_found", "BR-SHR-001" to "not_member", "BR-SHR-001" to "nobody",
         "BR-SHR-001" to "kind", "BR-SHR-002" to "full", "BR-SHR-003" to "not_friend", "BR-SHR-003" to "unavailable",

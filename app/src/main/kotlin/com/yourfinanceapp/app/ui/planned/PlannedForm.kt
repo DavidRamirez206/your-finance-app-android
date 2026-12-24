@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.ui.planned
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
@@ -12,7 +13,12 @@ import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.money.Money
 import com.yourfinanceapp.rules.money.NumberFormat
+import com.yourfinanceapp.rules.planned.PlanSplit
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -85,6 +91,18 @@ class PlannedForm(private val format: NumberFormat) {
     var recurring by mutableStateOf(false)
     val recurrence = RecurrenceDraft()
 
+    /** FR-PLN-009: how the expense is split among the members of a joint account; null while it is only the user's. */
+    var split by mutableStateOf<PlanSplit?>(null)
+    /** What each member puts when the split is per person, as typed. */
+    val perPerson = mutableStateMapOf<String, String>()
+    /** BR-PLN-017: it is already shared, so it stays shared and on its account. */
+    var wasShared by mutableStateOf(false)
+        private set
+
+    /** Only the owner of a joint account shares an expense charged to it. */
+    fun canSplit(options: TransactionOptions): Boolean =
+        type == TransactionType.EXPENSE && (wasShared || (id == null && options.accounts.firstOrNull { it.id == accountId }?.let { it.joint && it.mine } == true))
+
     /** Income or expense; a category of the other type no longer applies (BR-CAT-008). */
     fun choose(next: TransactionType, options: TransactionOptions) {
         if (next == type) return
@@ -100,6 +118,9 @@ class PlannedForm(private val format: NumberFormat) {
         tagIds.clear(); tagIds.addAll(tags); paymentDate = LocalDate.parse(p.paymentDate); reminder = p.reminder
         reminders.clear(); reminders.addAll(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" })
         recurring = p.recUnit != null
+        split = PlanSplit.of(p.split); wasShared = split != null
+        perPerson.clear()
+        p.perPerson?.let { json -> Json.parseToJsonElement(json).jsonObject.forEach { (user, minor) -> perPerson[user] = format.format(minor.jsonPrimitive.long).replace(format.thousands.toString(), "") } }
         if (p.recUnit != null) recurrence.fill(RecurrenceSpec(p.recUnit, p.recEvery ?: 1, p.recWeekdays, p.recMonthlyMode, p.recMonthDay, p.recOrdinal, p.recWeekday,
             p.recEnd ?: "never", p.recUntil?.let(LocalDate::parse), p.recCount))
     }
@@ -109,6 +130,10 @@ class PlannedForm(private val format: NumberFormat) {
         val value = format.parse(amount)
         if (value == null || value.scale() > Money.DECIMALS) return RuleResult.rejected("BR-XCT-001", "malformed")
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
+        val shared = split?.takeIf { canSplit(options) }
+        val each = if (shared != PlanSplit.PER_PERSON) null else perPerson.filterValues { it.isNotBlank() }.mapValues { (_, typed) ->
+            format.parse(typed)?.takeIf { it.scale() <= Money.DECIMALS }?.let(Money::toMinor) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
+        }
         val category = categoryId ?: return RuleResult.rejected("BR-TRX-002", "the category is required")
         return RuleResult.ok(
             PlannedPaymentInput(
@@ -116,6 +141,7 @@ class PlannedForm(private val format: NumberFormat) {
                 categoryId = category, accountId = account.id, amountMinor = Money.toMinor(value), currency = account.currency,
                 paymentMethod = method, counterpartyId = personId, tagIds = tagIds.toList(), paymentDate = paymentDate, reminder = reminder,
                 recurrence = if (recurring) recurrence.spec() else null, reminders = reminders.toList(),
+                split = shared, perPerson = each,
             ),
         )
     }

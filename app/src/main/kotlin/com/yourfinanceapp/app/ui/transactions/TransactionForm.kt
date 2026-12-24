@@ -14,7 +14,19 @@ import com.yourfinanceapp.rules.money.AmountExpression
 import com.yourfinanceapp.rules.money.NumberFormat
 
 /** An account as the form offers it. */
-data class AccountOption(val id: String, val name: String, val type: AccountType, val currency: String, val color: String, val balanceMinor: Long)
+data class AccountOption(val id: String, val name: String, val type: AccountType, val currency: String, val color: String, val balanceMinor: Long,
+    /** BR-ACC-025: someone besides its owner is in it; [mine] is false when it is another member's. */
+    val joint: Boolean = false, val mine: Boolean = true,
+    /** The limit of a credit card. */
+    val creditLimitMinor: Long? = null,
+) {
+    /** BR-ACC-004: what can still leave the account; null when it has no floor. */
+    val availableMinor: Long? get() = when {
+        !type.isDebt -> balanceMinor
+        type == AccountType.CREDIT_CARD && creditLimitMinor != null -> balanceMinor + creditLimitMinor
+        else -> null
+    }
+}
 
 /** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name. */
 data class CategoryOption(val id: String, val path: String, val type: TransactionType, val icon: String, val parentId: String? = null, val name: String = path)
@@ -34,7 +46,13 @@ data class TransactionOptions(
     val frequent: Map<TransactionType, List<String>> = emptyMap(),
     /** DEC-173: the user's currencies, for the currency of a credit card purchase. */
     val currencies: List<String> = emptyList(),
-)
+) {
+    /** BR-ACC-019: no income is recorded in a joint account; money enters it by a transfer. */
+    fun accountsFor(type: TransactionType): List<AccountOption> = if (type == TransactionType.INCOME) accounts.filter { !it.joint } else accounts
+
+    /** The same choices without the joint accounts, for what is only the user's: debts (BR-ACC-020). */
+    fun withoutJoint(): TransactionOptions = copy(accounts = accounts.filter { !it.joint })
+}
 
 /** Which amount the keypad types: the amount, or the amount received by a transfer between currencies. */
 enum class AmountTarget { AMOUNT, RECEIVED, GROSS }

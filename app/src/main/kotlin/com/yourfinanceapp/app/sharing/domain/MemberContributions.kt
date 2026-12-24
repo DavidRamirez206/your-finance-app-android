@@ -16,7 +16,7 @@ class MemberContributions(private val db: AppDatabase) {
     suspend fun ofAccount(accountId: String, from: Long = 0, until: Long = Long.MAX_VALUE, belongs: (TransactionEntity) -> Boolean = { true }): Map<String?, Long> {
         val me = db.profile().myId()
         return Contributions.jointAccount(
-            db.chat().movementsOf(accountId, from, until).filter(belongs).map {
+            db.activity().movementsOf(accountId, from, until).filter(belongs).map {
                 val into = it.destinationAccountId == accountId
                 JointMovement(
                     authorId = if (it.authorKnown) it.recordedBy ?: me else null, type = TransactionType.fromCode(it.type),

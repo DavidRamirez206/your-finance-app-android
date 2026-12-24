@@ -151,10 +151,12 @@ class PlannedDetailActions(
 
 /** What it is, how it repeats, and its pending occurrences, each confirmed or skipped (FR-PLN-005, FR-PLN-008). */
 @Composable
-fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: PlannedDetailActions) {
+fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: PlannedDetailActions, shared: @Composable () -> Unit = {}) {
     if (detail == null) return
     val p = detail.payment
     val installment = p.installmentPlanId != null
+    // BR-PLN-017: a member who does not own a shared fixed expense neither changes nor deletes it.
+    val changeable = !installment && p.ownerId == null
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("planned-detail"),
         verticalArrangement = Arrangement.spacedBy(Spacing.l),
@@ -167,7 +169,7 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
                     Text(p.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(if (p.type == "income") R.string.trx_income else R.string.trx_expense), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (!installment) IconButton(actions.onEdit, Modifier.testTag("planned-edit")) { AppIcon("act_edit", stringResource(R.string.action_edit)) }
+                if (changeable) IconButton(actions.onEdit, Modifier.testTag("planned-edit")) { AppIcon("act_edit", stringResource(R.string.action_edit)) }
             }
             Money(p.amountMinor, p.currency, style = MaterialTheme.typography.headlineSmall)
             Fact(R.string.trx_account, detail.account)
@@ -180,7 +182,7 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
             if (detail.tags.isNotEmpty()) Fact(R.string.trx_tags, detail.tags.joinToString())
             p.description?.let { Fact(R.string.acc_description, it) }
         }
-        AppCard(Modifier.fillMaxWidth().testTag("planned-occurrences")) {
+        if (p.split != null) shared() else AppCard(Modifier.fillMaxWidth().testTag("planned-occurrences")) {
             Text(stringResource(R.string.pln_upcoming), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (detail.pending.isEmpty()) Text(stringResource(R.string.pln_no_next), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Due ones and the next one can be confirmed or skipped; the rest are shown for planning.
@@ -200,8 +202,8 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
                 }
             }
         }
-        if (!installment) SecondaryButton(stringResource(R.string.pln_delete), actions.onDelete, Modifier.fillMaxWidth().testTag("planned-delete"), icon = "act_delete")
-        else Text(stringResource(R.string.pln_installment_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (changeable) SecondaryButton(stringResource(R.string.pln_delete), actions.onDelete, Modifier.fillMaxWidth().testTag("planned-delete"), icon = "act_delete")
+        else if (installment) Text(stringResource(R.string.pln_installment_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.navigationBarsPadding())
     }
 }
@@ -272,6 +274,7 @@ private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, TAGS, DATE, RECURRE
 fun EditPlannedScreen(
     form: PlannedForm, options: TransactionOptions, onSave: () -> Unit,
     onCreateTag: (com.yourfinanceapp.app.ui.catalog.TagDraft) -> Unit = {}, onCreatePerson: (com.yourfinanceapp.app.ui.catalog.PersonDraft) -> Unit = {},
+    members: List<PlanPerson> = emptyList(),
 ) {
     var choosing by rememberSaveable { mutableStateOf<PlanChoosing?>(null) }
     Column(
@@ -282,7 +285,7 @@ fun EditPlannedScreen(
             listOf(TransactionType.INCOME to R.string.trx_income, TransactionType.EXPENSE to R.string.trx_expense).forEach { (t, label) ->
                 val on = form.type == t
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { form.choose(t, options) }.padding(vertical = Spacing.s).testTag("pln-type-${t.code}"), contentAlignment = Alignment.Center) {
+                    .clickable(enabled = !form.wasShared) { form.choose(t, options) }.padding(vertical = Spacing.s).testTag("pln-type-${t.code}"), contentAlignment = Alignment.Center) {
                     Text(stringResource(label), color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -292,9 +295,11 @@ fun EditPlannedScreen(
             AppTextField(form.description, { form.description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("pln-description"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
             val account = options.accounts.firstOrNull { it.id == form.accountId }
             AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""), Modifier.fillMaxWidth().testTag("pln-amount"))
-            Pick(R.string.trx_account, account?.name, "nav_accounts", "pln-account") { choosing = PlanChoosing.ACCOUNT }
+            Pick(R.string.trx_account, account?.name, "nav_accounts", "pln-account") { if (!form.wasShared) choosing = PlanChoosing.ACCOUNT }
             Pick(R.string.trx_category, options.categories.firstOrNull { it.id == form.categoryId }?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
         }
+        val splits = form.canSplit(options)
+        if (splits) SplitPlanCard(form, members, options.accounts.firstOrNull { it.id == form.accountId }?.currency.orEmpty())
         AppCard(Modifier.fillMaxWidth()) {
             Pick(R.string.pln_payment_date, longDate(form.paymentDate.toString()), "act_calendar", "pln-date") { choosing = PlanChoosing.DATE }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -303,6 +308,8 @@ fun EditPlannedScreen(
             }
             if (form.recurring) Pick(R.string.pln_repeats, recurrenceText(form.recurrence.spec()), "act_repeat", "pln-recurrence") { choosing = PlanChoosing.RECURRENCE }
             Text(stringResource(R.string.pln_reminder), style = MaterialTheme.typography.labelLarge)
+            // DEC-145: a shared fixed expense reminds every member on its date.
+            if (splits && form.split != null) { Text(stringResource(R.string.spl_reminder_hint), Modifier.testTag("pln-shared-reminder"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); return@AppCard }
             // DEC-206: up to three reminders; "None" clears them.
             var full by remember { mutableStateOf(false) }
             Text(stringResource(R.string.pln_reminders_hint), style = MaterialTheme.typography.bodySmall,
@@ -336,7 +343,7 @@ fun EditPlannedScreen(
         Spacer(Modifier.navigationBarsPadding())
     }
     when (choosing) {
-        PlanChoosing.ACCOUNT -> SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
+        PlanChoosing.ACCOUNT -> SearchSheet(stringResource(R.string.trx_account), options.accountsFor(form.type).map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
             onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-accounts")
         PlanChoosing.CATEGORY -> CategoryPickerSheet(options, form.type, form.categoryId, onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null })
         PlanChoosing.PERSON -> SearchSheet(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
@@ -522,7 +529,7 @@ fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel
         onDelete = { deleting = true },
         onConfirm = { id -> model.propose(id) { p -> if (p == null) notice.show(R.string.msg_c_gone, true) else confirming = id to p } },
         onSkip = { skipping = it },
-    ))
+    ), shared = { SharedPlanRoute(planId, onSkip = { skipping = it }) })
     confirming?.let { (id, proposal) ->
         ConfirmOccurrenceSheet(proposal, detail?.payment?.currency ?: "", onConfirm = { amount -> confirming = null; finalAmount = id to amount }, onDismiss = { confirming = null })
     }
@@ -553,7 +560,9 @@ fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel())
     val editing = planId != null
     var newTag by remember { mutableStateOf<com.yourfinanceapp.app.ui.catalog.TagDraft?>(null) }
     var newPerson by remember { mutableStateOf<com.yourfinanceapp.app.ui.catalog.PersonDraft?>(null) }
-    EditPlannedScreen(form, options, onSave = {
+    var members by remember { mutableStateOf(emptyList<PlanPerson>()) }
+    LaunchedEffect(form.accountId, options) { members = model.members(form.accountId) }
+    EditPlannedScreen(form, options, members = members, onSave = {
         when (val input = form.input(options)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }

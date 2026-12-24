@@ -70,6 +70,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var lock: DeviceLock
     @Inject lateinit var identity: FirebaseIdentity
     @Inject lateinit var streakReporter: com.yourfinanceapp.app.streaks.domain.StreakReporter
+    @Inject lateinit var online: com.yourfinanceapp.app.core.sync.OnlineCommands
     @Inject lateinit var goals: com.yourfinanceapp.app.goals.domain.GoalUseCases
     @Inject lateinit var api: com.yourfinanceapp.app.core.net.ApiClient
     @Inject lateinit var rateRefresher: com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
@@ -130,12 +131,14 @@ class MainActivity : FragmentActivity() {
 
     @Composable
     private fun App() {
-        val data by remember(db) {
+        val stored by remember(db) {
             combine(db.preferences().observe(), db.profile().observe(), db.notifications().observeUnreadCount()) { p, profile, unread ->
                 Triple(p ?: PreferencesEntity(), profile, unread)
             }
-        }.collectAsState(Triple(PreferencesEntity(), null, 0))
-        val (prefs, profile, unread) = data
+        }.collectAsState(null)
+        // Until the database answers it is not known whether anyone is signed in: nothing is decided and only the
+        // window's background shows, so a restored app neither flashes the entry nor forgets its screens.
+        val (prefs, profile, unread) = stored ?: return
         // A sign-out shows the entry from its first step, never the step it was left on (such as "Preparing").
         var hadProfile by remember { mutableStateOf(false) }
         // FR-NOT-004: since Android 13 nothing is shown without this permission, pushes included; asked once signed in.
@@ -217,6 +220,9 @@ class MainActivity : FragmentActivity() {
                             onError = { feedback.play(SoundEvent.ERROR) },
                             onSound = feedback::play,
                             streakRises = streakReporter.rises,
+                            onlineState = online.state.collectAsState().value,
+                            onRetryOnline = online::retry,
+                            onGiveUpOnline = online::giveUp,
                             screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
                         )
                     }

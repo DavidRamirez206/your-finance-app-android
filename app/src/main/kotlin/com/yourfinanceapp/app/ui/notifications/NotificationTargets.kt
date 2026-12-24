@@ -28,7 +28,7 @@ object NotificationTargets {
             "transaction" -> Target.Open(Route.Warranties)
             // The shares to answer and the debts a split made are in Debts; a linked debt too.
             // DEC-214: without social features their notifications open nothing.
-            "split", "challenge", "friend_request", "invitation" -> if (!social) Target.Nowhere else socialTarget(db, type, id)
+            "split", "challenge", "friend_request", "invitation", "group", "shared_plan" -> if (!social) Target.Nowhere else socialTarget(db, type, id)
             "debt_link" -> Target.Open(Route.Debts)
             else -> Target.Nowhere
         }
@@ -38,6 +38,8 @@ object NotificationTargets {
         return when (type) {
             "split" -> Target.Open(Route.Debts)
             "challenge" -> Target.Open(Route.Challenges)
+            "group" -> if (db.groups().group(id) != null) Target.Open(Route.GroupDetail(id)) else Target.Gone
+            "shared_plan" -> if (db.plans().payment(id) != null) Target.Open(Route.PlannedDetail(id)) else Target.Gone
             // A request answered or cancelled meanwhile still leads to the friends, where its outcome shows.
             "friend_request" -> Target.Open(Route.GroupSharing)
             "invitation" -> Target.Open(if (db.sharing().invitation(id)?.kind == "challenge") Route.Challenges else Route.GroupSharing)

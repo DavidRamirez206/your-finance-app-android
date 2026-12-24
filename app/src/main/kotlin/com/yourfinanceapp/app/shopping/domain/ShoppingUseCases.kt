@@ -6,9 +6,12 @@ import com.yourfinanceapp.app.core.db.ShoppingItemEntity
 import com.yourfinanceapp.app.core.db.ShoppingListEntity
 import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.safely
+import com.yourfinanceapp.app.core.sync.OFFLINE_REASON
+import com.yourfinanceapp.app.core.sync.ONLINE_CHANGE_RULE
 import com.yourfinanceapp.app.core.sync.OnlineCommands
+import com.yourfinanceapp.app.core.sync.asResult
+import com.yourfinanceapp.app.core.sync.inOnlineWrite
 import com.yourfinanceapp.app.core.sync.Outbox
-import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.sharing.AddedItem
@@ -238,14 +241,9 @@ class ShoppingUseCases(
      * its checks, is rolled back and sent at once, never queued. A list only the user is in is changed here.
      */
     private suspend fun onList(listId: String, change: suspend () -> RuleResult<String>): RuleResult<String> {
-        if (db.sharing().members("list", listId).size < 2) return change()
-        return when (val answer = online.sendChange(OnlineCommands.COMMANDS, change)) {
-            is SocialAnswer.Done -> RuleResult.ok(answer.value)
-            is SocialAnswer.Refused -> RuleResult.rejected(answer.ruleId, answer.reason)
-            SocialAnswer.Offline -> RuleResult.rejected(OFFLINE_RULE, "offline")
-            // No answer in time: nothing is queued; the screens offer to try again (OnlineCommands.retry).
-            SocialAnswer.NoConnection -> RuleResult.rejected(OFFLINE_RULE, NOT_SAVED)
-        }
+        // Inside a check ([dryRun]) the change only runs: nothing is sent before the user confirms.
+        if (inOnlineWrite() || db.sharing().members("list", listId).size < 2) return change()
+        return online.sendChange(OnlineCommands.COMMANDS, change).asResult()
     }
 
     /**
@@ -258,18 +256,13 @@ class ShoppingUseCases(
         val allowed = if (owner) ShoppingLists.checkEditList(role) else ShoppingLists.checkEditItems(role)
         if (allowed is RuleResult.Rejected) return allowed
         val shared = db.sharing().members("list", listId).size > 1
-        if (shared && !isOnline()) return RuleResult.rejected(OFFLINE_RULE, "offline")
+        if (shared && !isOnline()) return RuleResult.rejected(ONLINE_CHANGE_RULE, OFFLINE_REASON)
         return RuleResult.ok(list)
     }
 
     private suspend fun currencies(): Set<String> = db.currencies().owned().map { it.code }.toSet()
 
-    companion object {
-        /** BR-XCT-009: the change needs a connection. */
-        const val OFFLINE_RULE = "BR-XCT-009"
-
-        /** The reason of a shared list's change that got no answer: "Not saved", with the option to try again. */
-        const val NOT_SAVED = "not_saved"
-        private val GONE = RuleResult.rejected("BR-XCT-008", "it no longer exists")
+    private companion object {
+        val GONE = RuleResult.rejected("BR-XCT-008", "it no longer exists")
     }
 }

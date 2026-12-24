@@ -146,7 +146,7 @@ private enum class BudgetChoosing { CURRENCY, CATEGORIES, ACCOUNTS, TAGS, START,
 
 /** UI-BUD-001: main, set your budget, define your budget, notifications. */
 @Composable
-fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: List<String>, onSave: () -> Unit, onDelete: (() -> Unit)?) {
+fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: List<String>, onSave: () -> Unit, onDelete: (() -> Unit)?, scoped: Boolean = true) {
     var choosing by rememberSaveable { mutableStateOf<BudgetChoosing?>(null) }
     val all = stringResource(R.string.bud_all)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-budget"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
@@ -167,7 +167,8 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
             SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}", { choosing = BudgetChoosing.CURRENCY },
                 Modifier.fillMaxWidth().testTag("bud-currency"), icon = "act_currency")
         }
-        Section(R.string.bud_section_scope) {
+        // A group's budget counts every expense attached to the group (FR-GRP-005): it has no scope to choose.
+        if (scoped) Section(R.string.bud_section_scope) {
             SecondaryButton("${stringResource(R.string.bud_categories)}: ${options.categories.filter { it.id in form.categoryIds }.joinToString { it.path }.ifEmpty { all }}",
                 { choosing = BudgetChoosing.CATEGORIES }, Modifier.fillMaxWidth().testTag("bud-categories"), icon = "cat_other_box")
             SecondaryButton("${stringResource(R.string.bud_accounts)}: ${options.accounts.filter { it.id in form.accountIds }.joinToString { it.name }.ifEmpty { all }}",
@@ -243,11 +244,12 @@ private enum class GoalChoosing { CURRENCY, DATE, ICON, ACCOUNTS }
 
 /** UI-GOL-001: "What are you saving for?" with name, description, target, already saved, date, color and icon. */
 @Composable
-fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: List<String>, readOnly: Boolean, onSave: () -> Unit, onDelete: (() -> Unit)?) {
+fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: List<String>, readOnly: Boolean, onSave: () -> Unit, onDelete: (() -> Unit)?, shared: SharedGoalState? = null) {
     var choosing by rememberSaveable { mutableStateOf<GoalChoosing?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-goal"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         Text(stringResource(R.string.gol_question), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (readOnly) Text(stringResource(R.string.gol_shared), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("goal-read-only"))
+        shared?.let { ContributionsCard(it) }
         AppCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(form.icon, colorOf(form.color, MaterialTheme.colorScheme.primary), inkOn(safeHex(form.color)).color, Modifier.size(56.dp))
@@ -281,6 +283,23 @@ fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: Li
         GoalChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.gol_accounts), linkable.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type), selected = it.id in form.accountIds) },
             onPick = { id -> if (id in form.accountIds) form.accountIds.remove(id) else form.accountIds.add(id) }, onDismiss = { choosing = null }, tag = "gol-account-list")
         null -> Unit
+    }
+}
+
+/** FR-GOL-008, BR-SHR-007: what each member put into the shared goal, and how it is calculated. */
+@Composable
+fun ContributionsCard(state: SharedGoalState) {
+    val display = LocalDisplay.current
+    AppCard(Modifier.fillMaxWidth().testTag("goal-contributions")) {
+        Text(stringResource(R.string.gol_contributions), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.gol_contributions_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.contributions.forEach { c ->
+            val name = c.name?.trim()?.ifEmpty { null } ?: stringResource(R.string.activity_deleted_user)
+            Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("contribution-${c.userId ?: "deleted"}")) {
+                Text(if (c.userId != null && c.userId == state.me) stringResource(R.string.ppl_you, name) else name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(display.shown(c.amountMinor, state.currency), style = MaterialTheme.typography.titleSmall)
+            }
+        }
     }
 }
 
@@ -366,6 +385,7 @@ fun EditGoalRoute(goalId: String?, model: EditGoalViewModel = viewModel()) {
     val linkable by model.linkable.collectAsState()
     val currencies by model.currencies.collectAsState()
     val readOnly by model.readOnly.collectAsState()
+    val shared by model.shared.collectAsState()
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<GoalInput?>(null) }
@@ -375,7 +395,7 @@ fun EditGoalRoute(goalId: String?, model: EditGoalViewModel = viewModel()) {
             is RuleResult.Rejected -> notice.show(R.string.msg_c_amount_malformed, true)
             is RuleResult.Ok -> model.check(goalId, input.value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
         }
-    }, onDelete = goalId?.let { { deleting = true } })
+    }, onDelete = goalId?.let { { deleting = true } }, shared = shared)
     confirming?.let { input ->
         ConfirmDialog(stringResource(if (goalId == null) R.string.gol_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.gol_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { confirming = null; model.save(goalId, input) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })

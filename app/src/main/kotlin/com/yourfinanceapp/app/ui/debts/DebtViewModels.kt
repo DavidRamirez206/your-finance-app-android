@@ -45,6 +45,11 @@ import javax.inject.Inject
 
 private fun outcome(action: Action, r: RuleResult<*>) = Outcome(ActionMessages.of(action, r), r is RuleResult.Rejected, r is RuleResult.Ok)
 
+private fun onlineOutcome(text: Int, answer: com.yourfinanceapp.app.social.data.SocialAnswer<*>): Outcome {
+    val done = answer is com.yourfinanceapp.app.social.data.SocialAnswer.Done
+    return Outcome(com.yourfinanceapp.app.ui.social.answerText(text, answer), !done, done)
+}
+
 /** Parses an amount typed in the user's number format; null when it is not one. */
 fun parseMinor(format: NumberFormat, text: String): Long? = format.parse(text)
     ?.takeIf { it.scale() <= Money.DECIMALS && it.signum() >= 0 && it <= Money.fromMinor(Money.MAX_AMOUNT_MINOR) }?.let(Money::toMinor)
@@ -57,6 +62,7 @@ data class DebtFilters(val query: String = "", val kind: DebtKind? = null, val s
 class DebtsViewModel @Inject constructor(
     private val db: AppDatabase,
     private val debts: DebtUseCases,
+    private val linked: com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases,
     private val names: DefaultCategoryNames,
     private val categories: CategoryUseCases,
 ) : ViewModel() {
@@ -77,20 +83,30 @@ class DebtsViewModel @Inject constructor(
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
 
     init {
-        viewModelScope.launch { _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions()) }
-        viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) }
+        viewModelScope.launch { _options.value = runCatching { loadTransactionOptions(db, names, categories).withoutJoint() }.getOrDefault(TransactionOptions()) }
+        viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories).withoutJoint() }
     }
 
     fun checkRecord(input: DebtRecordInput, done: (Outcome?) -> Unit) = viewModelScope.launch {
-        val r = debts.checkRecord(input)
+        val r = if (linked.linkOf(input.debtId) == null) debts.checkRecord(input) else linked.checkRepay(input)
         done(if (r is RuleResult.Rejected) outcome(Action.DEBT_RECORD_ADDED, r) else null)
     }
 
-    fun addRecord(input: DebtRecordInput, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.DEBT_RECORD_ADDED, debts.addRecord(input))) }
+    /** BR-DBT-014: the repayment of a linked debt goes online and reaches the lender; any other works offline. */
+    fun addRecord(input: DebtRecordInput, done: (Outcome) -> Unit) = viewModelScope.launch {
+        if (linked.linkOf(input.debtId) == null) return@launch done(outcome(Action.DEBT_RECORD_ADDED, debts.addRecord(input)))
+        done(onlineOutcome(com.yourfinanceapp.app.R.string.lnk_done_repay, linked.repay(input)))
+    }
+
+    /** What can be recorded on a debt: only the borrower of a linked one, and only repayments (BR-DBT-014). */
+    fun draftOf(debt: DebtEntity, done: (RecordDraft?) -> Unit) = viewModelScope.launch {
+        val link = linked.linkOf(debt.id)
+        done(when { link == null -> RecordDraft(debt); link.borrowerDebtId == debt.id -> RecordDraft(debt, repayOnly = true); else -> null })
+    }
 }
 
 /** One debt with its records and the history of its due date (FR-DBT-007). */
-data class DebtDetail(val debt: DebtEntity, val person: String, val account: String?, val records: List<DebtRecordEntity>, val dueChanges: List<DebtDueDateChangeEntity>)
+data class DebtDetail(val debt: DebtEntity, val person: String, val account: String?, val records: List<DebtRecordEntity>, val dueChanges: List<DebtDueDateChangeEntity>, /** FR-DBT-013: its due date moves only when both agree. */ val linked: Boolean = false)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -101,11 +117,11 @@ class DebtDetailViewModel @Inject constructor(private val db: AppDatabase, priva
     private val _gone = MutableStateFlow(false)
     val gone: StateFlow<Boolean> = _gone.asStateFlow()
 
-    val detail: StateFlow<DebtDetail?> = combine(id, db.debts().observeAll()) { debtId, all -> all.firstOrNull { it.id == debtId }.also { if (debtId != null && it == null) _gone.value = true } }
+    val detail: StateFlow<DebtDetail?> = combine(id, db.debts().observeAll(), db.links().observeLinks()) { debtId, all, _ -> all.firstOrNull { it.id == debtId }.also { if (debtId != null && it == null) _gone.value = true } }
         .mapLatest { d ->
             d ?: return@mapLatest null
             val person = db.counterparties().counterparty(d.counterpartyId)?.let { "${it.firstName} ${it.lastName}".trim() }.orEmpty()
-            DebtDetail(d, person, db.ledger().account(d.accountId)?.name, db.debts().records(d.id), db.debts().dueDateChanges(d.id))
+            DebtDetail(d, person, db.ledger().account(d.accountId)?.name, db.debts().records(d.id), db.debts().dueDateChanges(d.id), linked = db.links().linkOf(d.id) != null)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun checkExtend(debtId: String, date: LocalDate, done: (Outcome?) -> Unit) = viewModelScope.launch {
@@ -129,6 +145,9 @@ class DebtForm(val kind: DebtKind) {
     /** DEC-174: the automatic description is still to be added before the note; false once the user chose. */
     var automaticNote by mutableStateOf(true)
 
+    /** FR-DBT-010: offered to the friend the person is, who accepts it and repays it. */
+    var shared by mutableStateOf(false)
+
     /** BR-DBT-003: a debt in another currency than its account says what moves in the account. */
     fun needsAccountAmount(options: TransactionOptions): Boolean {
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return false
@@ -151,16 +170,17 @@ class NewDebtViewModel @Inject constructor(
     private val people: CounterpartyUseCases,
     private val names: DefaultCategoryNames,
     private val categories: CategoryUseCases,
+    private val linked: com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases,
 ) : ViewModel() {
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
     val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { list -> list.sortedByDescending { it.isLocal }.map { it.code } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    init { reload(); viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) } }
+    init { reload(); viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories).withoutJoint() } }
 
     private fun reload(then: () -> Unit = {}) = viewModelScope.launch {
-        _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions()); then()
+        _options.value = runCatching { loadTransactionOptions(db, names, categories).withoutJoint() }.getOrDefault(TransactionOptions()); then()
     }
 
     fun check(input: DebtInput, done: (Outcome?) -> Unit) = viewModelScope.launch {
@@ -168,7 +188,13 @@ class NewDebtViewModel @Inject constructor(
         done(if (r is RuleResult.Rejected) outcome(Action.DEBT_CREATED, r) else null)
     }
 
-    fun create(input: DebtInput, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.DEBT_CREATED, debts.create(input))) }
+    fun create(input: DebtInput, shared: Boolean = false, done: (Outcome) -> Unit) = viewModelScope.launch {
+        done(if (shared) onlineOutcome(com.yourfinanceapp.app.R.string.lnk_done_offer, linked.lend(input)) else outcome(Action.DEBT_CREATED, debts.create(input)))
+    }
+
+    /** The name of the friend a contact is linked to, watched so linking it here shows at once; null for anyone else. */
+    fun friendOf(personId: String?): kotlinx.coroutines.flow.Flow<String?> = combine(db.counterparties().observeAll(), db.social().observeFriends()) { _, _ -> personId }
+        .map { linked.friendOf(it)?.let { f -> "${f.firstName} ${f.lastName}".trim() } }
 
     /** DEC-172: the banks saved, to choose the one that lent. */
     val banks: StateFlow<List<com.yourfinanceapp.app.core.db.CounterpartyEntity>> = people.observeBanks()
@@ -213,4 +239,4 @@ class BankLoanForm {
     }
 }
 
-data class RecordDraft(val debt: DebtEntity, val action: DebtAction = DebtAction.REPAY)
+data class RecordDraft(val debt: DebtEntity, val action: DebtAction = DebtAction.REPAY, /** A linked debt changes by adjustments, never by increases (DEC-142). */ val repayOnly: Boolean = false)

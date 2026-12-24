@@ -394,6 +394,9 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         val f = opened.facts
                         Money(row.amountMinor, row.currency, style = MaterialTheme.typography.headlineSmall)
+                        // In a joint account, whoever recorded it when it was someone else (BR-ACC-021, BR-ACC-024).
+                        f.author?.let { Text(stringResource(R.string.ppl_from_other, it.ifBlank { stringResource(R.string.activity_deleted_user) }), Modifier.testTag("transaction-author"), style = MaterialTheme.typography.bodyMedium) }
+                        if (f.rejected) Text(stringResource(R.string.lnk_done_reject), Modifier.testTag("transaction-rejected"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         Detail(R.string.trx_detail_type, stringResource(typeLabel(row.type)))
                         Detail(R.string.trx_account, if (row.type == "transfer") listOfNotNull(row.account, row.toAccount).joinToString(" → ") else row.account.orEmpty())
                         if (f.receivedMinor != null && f.receivedCurrency != null) Detail(R.string.trx_detail_received, com.yourfinanceapp.app.ui.common.LocalDisplay.current.shown(f.receivedMinor, f.receivedCurrency))

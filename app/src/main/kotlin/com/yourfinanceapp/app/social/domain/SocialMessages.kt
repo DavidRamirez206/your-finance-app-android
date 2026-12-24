@@ -15,7 +15,6 @@ enum class SocialAction(@StringRes val done: Int) {
     BLOCK(R.string.msg_soc_blocked),
     UNBLOCK(R.string.msg_soc_unblocked),
     REPORT(R.string.msg_soc_reported),
-    ACCEPT_TERMS(R.string.msg_soc_terms_accepted),
 }
 
 /** BR-XCT-017: what the user reads after a social action, success or not. */

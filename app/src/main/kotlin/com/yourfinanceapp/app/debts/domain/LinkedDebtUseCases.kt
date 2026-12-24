@@ -57,6 +57,19 @@ class LinkedDebtUseCases(private val db: AppDatabase, private val online: Online
         buildJsonObject { put("linkId", linkId); put("accept", false) }
     }
 
+    /** The link of one of the user's debts; null for an ordinary debt. */
+    suspend fun linkOf(debtId: String): DebtLinkEntity? = guardedSuspend("links.of", null) { db.links().linkOf(debtId) }
+
+    /** BR-XCT-010: a repayment that would be refused is told before the user confirms it; nothing is sent. */
+    suspend fun checkRepay(input: DebtRecordInput): RuleResult<String> =
+        kotlinx.coroutines.withContext(com.yourfinanceapp.app.core.sync.OnlineWrite) { debts.checkRecord(input.copy(action = DebtAction.REPAY)) }
+
+    /** FR-DBT-010: the friend [counterpartyId] is linked to, when they still are one. */
+    suspend fun friendOf(counterpartyId: String?): com.yourfinanceapp.app.core.db.FriendEntity? = guardedSuspend("links.friend", null) {
+        val username = counterpartyId?.let { db.counterparties().counterparty(it) }?.linkedUsername ?: return@guardedSuspend null
+        db.social().friends().firstOrNull { it.username == username }
+    }
+
     /** FR-DBT-012: the borrower repays from one of their accounts; it counts for both and waits for the lender. */
     suspend fun repay(input: DebtRecordInput): SocialAnswer<String> =
         online.sendChange(OnlineCommands.COMMANDS) { debts.addRecord(input.copy(action = DebtAction.REPAY)) }

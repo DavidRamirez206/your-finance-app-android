@@ -76,7 +76,9 @@ interface GroupDao {
     /** FR-GRP-006, DEC-209: the user's shares of other people's splits that wait for an answer, newest split first. */
     @Query(
         "select sh.id as shareId, sh.amountMinor as amountMinor, sp.currency as currency, sp.userId as payerId, " +
-            "nullif(trim(coalesce(f.firstName, '') || ' ' || coalesce(f.lastName, '')), '') as payerName " +
+            // Someone of the same group who is not a friend is named by their membership.
+            "coalesce(nullif(trim(coalesce(f.firstName, '') || ' ' || coalesce(f.lastName, '')), ''), " +
+            "(select m.firstName || ' ' || m.lastName from membership m where m.userId = sp.userId limit 1)) as payerName " +
             "from split_share sh join split sp on sp.id = sh.splitId left join friend f on f.userId = sp.userId " +
             "where sh.userId = :me and sp.userId <> :me and sh.state = 'pending' order by sp.version desc, sh.id",
     )
@@ -113,17 +115,17 @@ interface GroupDao {
     @Query("delete from grp_activity where groupId = :groupId") suspend fun deleteActivityOf(groupId: String)
 }
 
-/** Membership chats and the user's alerts on joint accounts (ADR-0027, FR-CHT-003). */
+/** The activity of shared things and the user's alerts on joint accounts (ADR-0027, FR-SHR-007). */
 @Dao
-interface ChatDao {
+interface ActivityDao {
     @Query("select * from conversation where thingKind = :kind and thingId = :thingId") suspend fun conversationOf(kind: String, thingId: String): ConversationEntity?
 
-    /** BR-CHT-007: in the server's order. */
+    /** BR-SHR-010: the newest first, by the server's clock. */
     @Query(
-        "select m.* from chat_message m join conversation c on c.id = m.conversationId " +
-            "where c.thingKind = :kind and c.thingId = :thingId order by m.receivedAt, m.version",
+        "select m.* from activity m join conversation c on c.id = m.conversationId " +
+            "where c.thingKind = :kind and c.thingId = :thingId order by m.receivedAt desc, m.version desc",
     )
-    fun observeMessages(kind: String, thingId: String): Flow<List<ChatMessageEntity>>
+    fun observeActivity(kind: String, thingId: String): Flow<List<ActivityEntity>>
 
     /** The transactions of an account, not deleted, in a period (FR-SHR-005). */
     @Query(
@@ -142,10 +144,10 @@ interface ChatDao {
     @Query("select * from account_member_setting where accountId = :accountId") fun observeSetting(accountId: String): Flow<AccountMemberSettingEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertConversation(conversation: ConversationEntity)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertMessage(message: ChatMessageEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertActivity(entry: ActivityEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertSetting(setting: AccountMemberSettingEntity)
-    @Query("delete from chat_message where conversationId in (select id from conversation where thingKind = :kind and thingId = :thingId)")
-    suspend fun deleteMessagesOf(kind: String, thingId: String)
+    @Query("delete from activity where conversationId in (select id from conversation where thingKind = :kind and thingId = :thingId)")
+    suspend fun deleteActivityOf(kind: String, thingId: String)
     @Query("delete from conversation where thingKind = :kind and thingId = :thingId") suspend fun deleteConversationOf(kind: String, thingId: String)
     @Query("delete from account_member_setting where accountId = :accountId") suspend fun deleteSetting(accountId: String)
 }

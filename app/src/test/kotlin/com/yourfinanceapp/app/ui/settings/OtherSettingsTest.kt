@@ -154,11 +154,12 @@ class OtherSettingsTest {
                 assertTrue(blocks.first().first)
                 assertTrue(blocks.none { it.second.contains("**") || it.second.startsWith("|") })
                 assertTrue(text.contains("baradails2627@gmail.com"))
-                // Who makes it, where its code is and that it is free (DEC-214); nothing about friends in the first release.
+                // Who makes it, where its code is and that it is free (DEC-215); what friends see is described and there are no messages (DEC-217, DEC-218).
                 assertTrue(text.contains("Ismael Barrionuevo") && text.contains("2026"))
                 assertTrue(text.contains("https://github.com/DavidRamirez206/your-finance-app-android") && text.contains("https://github.com/DavidRamirez206/your-finance-app\n"))
                 if (doc == "terms") assertTrue(text.contains("PolyForm Noncommercial"))
-                assertTrue(!Regex("(?i)chat|amig|friend").containsMatchIn(text))
+                assertTrue(!Regex("(?i)chat").containsMatchIn(text))
+                assertTrue(Regex("(?i)amistad|friend").containsMatchIn(text))
                 // Nothing left for the owner to fill in.
                 assertTrue(!Regex("\\[[A-ZÁÉÍÓÚ]").containsMatchIn(text))
             }

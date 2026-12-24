@@ -181,4 +181,23 @@ class MigrationsTest {
         v36.prepare("select percent from challenge_entry where challengeId = 'c-1'").use { it.step(); assertEquals(40L, it.getLong(0)) }
         v36.close()
     }
+
+    @Test
+    fun `DEC-217 36 to 37 keeps the activity of shared things and drops the chats`() {
+        helper.createDatabase(36).apply {
+            execSQL("INSERT INTO conversation (id, kind, thingKind, thingId, version) VALUES ('c-house', 'membership', 'account', 'a-1', 2), ('c-luis', 'direct', NULL, NULL, 3)")
+            execSQL(
+                "INSERT INTO chat_message (id, conversationId, authorId, authorName, kind, body, event, amountMinor, currency, receivedAt, version, position, edited, deleted) VALUES " +
+                    "('m-1', 'c-house', 'u-1', 'Luis G', 'event', NULL, 'spent', 1200, 'COP', 10, 4, 1, 0, 0), ('m-2', 'c-luis', 'u-1', 'Luis G', 'text', 'Hi', NULL, NULL, NULL, 11, 5, 2, 0, 0)",
+            )
+            close()
+        }
+        val v37 = helper.runMigrationsAndValidate(37, Migrations.ALL.toList())
+        v37.prepare("select id, event, amountMinor from activity").use {
+            it.step(); assertEquals(listOf("m-1", "spent", "1200"), (0..2).map { i -> it.getText(i) }); assertEquals(false, it.step())
+        }
+        v37.prepare("select id from conversation").use { it.step(); assertEquals("c-house", it.getText(0)); assertEquals(false, it.step()) }
+        v37.prepare("select count(*) from sqlite_master where name in ('chat_message', 'conversation_member', 'chat_pending', 'chat_unread')").use { it.step(); assertEquals(0L, it.getLong(0)) }
+        v37.close()
+    }
 }

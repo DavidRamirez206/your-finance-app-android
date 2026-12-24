@@ -23,7 +23,7 @@ class YourFinanceApplication : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
     // Made on the first signal, so the start-up never opens the database or the keystore for it.
     @Inject lateinit var streaks: dagger.Lazy<StreakReporter>
-    @Inject lateinit var liveSocket: dagger.Lazy<com.yourfinanceapp.app.chat.data.ChatSocket>
+    @Inject lateinit var liveSocket: dagger.Lazy<com.yourfinanceapp.app.core.sync.LiveSocket>
     @Inject lateinit var database: dagger.Lazy<com.yourfinanceapp.app.core.db.AppDatabase>
 
     override val workManagerConfiguration: Configuration

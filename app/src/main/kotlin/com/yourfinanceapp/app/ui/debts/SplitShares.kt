@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -67,7 +68,10 @@ fun shareMessage(@StringRes done: Int, answer: SocialAnswer<*>): Int = when (ans
 @HiltViewModel
 class SplitSharesViewModel @Inject constructor(private val db: AppDatabase, private val groups: GroupUseCases) : ViewModel() {
     val pending: StateFlow<List<PendingShareRow>> = flow { emitAll(db.groups().observePendingShares(db.profile().myId())) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val accounts: StateFlow<List<AccountEntity>> = db.ledger().observeAccounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val accounts: StateFlow<List<AccountEntity>> = db.ledger().observeAccounts()
+        // The debt is the user's alone: it is paid from an account of their own, open and not joint.
+        .map { all -> all.filter { it.ownerId == null && !it.disabled && !db.sharing().isJoint(it.id) && !com.yourfinanceapp.rules.ledger.AccountType.fromCode(it.type).isDebt } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** An answer is on its way: the buttons wait, so a second touch sends nothing. */
     val busy = kotlinx.coroutines.flow.MutableStateFlow(false)

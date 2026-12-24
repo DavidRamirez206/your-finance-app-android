@@ -4,9 +4,7 @@ import com.yourfinanceapp.app.auth.DeviceAccountTraces
 import com.yourfinanceapp.app.streaks.domain.StreakUseCases
 import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.streaks.data.HttpStreakApi
-import com.yourfinanceapp.app.chat.domain.ChatUseCases
-import com.yourfinanceapp.app.chat.data.HttpChatApi
-import com.yourfinanceapp.app.chat.data.ChatSocket
+import com.yourfinanceapp.app.core.sync.LiveSocket
 import com.yourfinanceapp.app.core.net.TunnelHeader
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
@@ -200,13 +198,13 @@ object AppModule {
         lock: DeviceLock,
         store: AuthDeviceStore,
         filters: HistoryFilterState,
-        socket: ChatSocket,
+        socket: LiveSocket,
         streaks: StreakReporter,
     ): SignOut {
         // DEC-159: nothing of the account stays on the device for the next one.
         val traces = DeviceAccountTraces(
             api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
-            listOf(filters::reset, socket::hide, { streaks.forget() }), context,
+            listOf(filters::reset, socket::stop, { streaks.forget() }), context,
         )
         return SignOut(db, traces) { identity.signOut() }
     }
@@ -261,17 +259,11 @@ object AppModule {
         // The answer comes once the server confirms; the download of its outcome goes on behind.
         SocialUseCases(db, HttpSocialApi(api), { NetworkState.online(context) }) { background.launch { guardedSuspend("refresh after social action", Unit) { downloader.download() } } }
 
+    /** ADR-0039: hears that something changed while the app is open; the next sync brings it. */
     @Provides
     @Singleton
-    fun chat(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): ChatUseCases =
-        ChatUseCases(db, HttpChatApi(api), { NetworkState.online(context) }, refresh = { downloader.download() })
-
-    /** ADR-0028: the socket of the chat on screen; what it misses while away comes with the next sync. */
-    @Provides
-    @Singleton
-    fun chatSocket(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint, tokens: TokenSource, chat: ChatUseCases): ChatSocket =
-        ChatSocket(client, endpoint, tokens, CoroutineScope(SupervisorJob() + Dispatchers.IO), chat::receivedLive, { UploadWorker.schedule(context) },
-            changed = { UploadWorker.schedule(context) })
+    fun liveSocket(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint, tokens: TokenSource): LiveSocket =
+        LiveSocket(client, endpoint, tokens, CoroutineScope(SupervisorJob() + Dispatchers.IO)) { UploadWorker.schedule(context) }
 
     @Provides
     @Singleton
@@ -394,13 +386,13 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun accounts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): AccountUseCases =
-        AccountUseCases(db, outbox, clock, names)
+    fun accounts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames, online: OnlineCommands): AccountUseCases =
+        AccountUseCases(db, outbox, clock, names, online)
 
     @Provides
     @Singleton
-    fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): TransactionUseCases =
-        TransactionUseCases(db, outbox, clock, names)
+    fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames, online: OnlineCommands): TransactionUseCases =
+        TransactionUseCases(db, outbox, clock, names, online)
 
     /** BR-TRX-016: one per process, so the filters last until the app starts again. */
     @Provides
@@ -417,12 +409,12 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun plannedPayments(db: AppDatabase, outbox: Outbox, clock: ServerClock, transactions: TransactionUseCases): PlannedPaymentUseCases =
-        PlannedPaymentUseCases(db, outbox, clock, transactions)
+    fun plannedPayments(db: AppDatabase, outbox: Outbox, clock: ServerClock, transactions: TransactionUseCases, online: OnlineCommands): PlannedPaymentUseCases =
+        PlannedPaymentUseCases(db, outbox, clock, transactions, online)
 
     @Provides
     @Singleton
-    fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases, outbox: Outbox, clock: ServerClock): SharedPlanUseCases =
+    fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases): SharedPlanUseCases =
         SharedPlanUseCases(db, online, planned)
 
     /** Work that outlives the screen that started it, such as the download after a social action. */

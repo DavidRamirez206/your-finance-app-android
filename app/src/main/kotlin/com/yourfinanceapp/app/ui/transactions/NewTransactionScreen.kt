@@ -113,8 +113,8 @@ fun NewTransactionScreen(
             val to = choosing == Choosing.TO_ACCOUNT
             SearchSheet(
                 stringResource(if (to) R.string.trx_to_account else if (form.type == TransactionType.TRANSFER) R.string.trx_from_account else R.string.trx_account),
-                options.accounts.filter { !to || it.id != form.accountId }.map { a ->
-                    SheetRow(a.id, a.name, "${stringResource(Labels.accountType(a.type))} · ${a.currency}", Labels.accountIcon(a.type.code),
+                options.accountsFor(form.type).filter { !to || it.id != form.accountId }.map { a ->
+                    SheetRow(a.id, a.name, "${stringResource(Labels.accountType(a.type))} · ${a.currency}" + if (a.joint) " · ${stringResource(R.string.acc_joint)}" else "", Labels.accountIcon(a.type.code),
                         colorOf(a.color, MaterialTheme.colorScheme.secondaryContainer), inkOn(a.color.takeIf { it.length == 7 } ?: "#888888").color,
                         selected = a.id == (if (to) form.toAccountId else form.accountId))
                 },
@@ -173,9 +173,9 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
     // BR-ACC-004: more than an account holds is said while typing, not only when saving.
     val from = form.account(options)
     val typed = form.preview(form.amount)
-    val holds = from != null && from.type !in setOf(com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD, com.yourfinanceapp.rules.ledger.AccountType.LOAN, com.yourfinanceapp.rules.ledger.AccountType.MORTGAGE)
-    if (form.type != TransactionType.INCOME && holds && typed != null && typed > from!!.balanceMinor) {
-        Text(stringResource(R.string.trx_more_than_balance, LocalDisplay.current.shown(from.balanceMinor, from.currency)), Modifier.fillMaxWidth().testTag("amount-over-balance"),
+    val available = from?.availableMinor
+    if (form.type != TransactionType.INCOME && from != null && available != null && typed != null && typed > available) {
+        Text(stringResource(if (from.type.isDebt) R.string.trx_more_than_limit else R.string.trx_more_than_balance, LocalDisplay.current.shown(available, from.currency)), Modifier.fillMaxWidth().testTag("amount-over-balance"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
     }
     // BR-XCT-001: an amount too large is said at once.
@@ -474,6 +474,8 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
     LaunchedEffect(editId) { editId?.let { model.loadForEdit(it, form) } }
     // DEC-173: a cash advance arrives by default in an account of the local currency.
     LaunchedEffect(options.accounts, form.type) {
+        // BR-ACC-019: an income is never recorded in a joint account.
+        if (form.type == TransactionType.INCOME && form.account(options)?.joint == true) form.accountId = null
         val card = form.account(options)
         if (form.type == TransactionType.TRANSFER && card?.type == com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && form.toAccountId == null) {
             form.toAccountId = options.accounts.firstOrNull { it.id != card.id && it.type != com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && it.currency == display.localCurrency }?.id

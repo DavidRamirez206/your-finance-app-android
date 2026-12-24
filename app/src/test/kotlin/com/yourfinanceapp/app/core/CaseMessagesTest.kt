@@ -74,22 +74,6 @@ class CaseMessagesTest {
             "BR-CAT-008" to "an installment is an expense",
             "BR-CAT-008" to "income or expense",
             "BR-CAT-008" to "the category type must match the transaction type",
-            "BR-CHT-001" to "at most 1000 characters",
-            "BR-CHT-001" to "required",
-            "BR-CHT-003" to "deleted",
-            "BR-CHT-003" to "not_author",
-            "BR-CHT-003" to "too_late",
-            "BR-CHT-004" to "blocked",
-            "BR-CHT-004" to "not_friends",
-            "BR-CHT-004" to "not_participant",
-            "BR-CHT-005" to "at most 30 characters",
-            "BR-CHT-005" to "full",
-            "BR-CHT-005" to "nobody",
-            "BR-CHT-005" to "not_friend",
-            "BR-CHT-005" to "not_manager",
-            "BR-CHT-005" to "required",
-            "BR-CHT-008" to "not_sent",
-            "BR-CHT-008" to "sent",
             "BR-CPT-001" to "first_name at most 50 characters",
             "BR-CPT-001" to "first_name required",
             "BR-CPT-001" to "last_name at most 50 characters",
@@ -176,8 +160,6 @@ class CaseMessagesTest {
             "BR-SOC-006" to "at most 500 characters",
             "BR-SOC-006" to "reason",
             "BR-SOC-006" to "text",
-            "BR-SOC-007" to "terms",
-            "BR-SOC-007" to "version",
             "BR-TAG-001" to "at most 30 characters",
             "BR-TAG-001" to "required",
             "BR-TAG-002" to "in_use",
@@ -223,7 +205,7 @@ class CaseMessagesTest {
     )
 
     /** Reasons that are internal states, never shown to the user as such. */
-    private val internal = setOf("BR-CHT-008.sent", "BR-CHT-008.not_sent", "BR-GOL-005.one_joint_account", "BR-GOL-006.not_owner", "BR-SOC-007.terms")
+    private val internal = setOf("BR-GOL-005.one_joint_account", "BR-GOL-006.not_owner")
 
     @Test
     fun `BR-XCT-017 every refusal case has its own short message`() {

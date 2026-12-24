@@ -152,21 +152,25 @@ class JointAccountsTest : SharedThingsTest() {
         feed.row("conversation", """{"id":"cv-1","kind":"membership","thing_kind":"account","thing_id":"a-house"}""")
         feed.row("chat_message", """{"id":"cm-1","conversation_id":"cv-1","author_id":"u-luis","author_name":"Luis G","kind":"event","body":null,"event":"spent","amount_minor":1200,"currency":"COP ","received_at":"2026-03-09T10:00:00Z"}""")
         feed.row("chat_message", """{"id":"cm-2","conversation_id":"cv-1","author_id":null,"author_name":null,"kind":"event","body":null,"event":"left","amount_minor":null,"currency":null,"received_at":"2026-03-09T11:00:00Z"}""")
+        // What the withdrawn chats left on the server is not kept (DEC-217).
+        feed.row("conversation", """{"id":"cv-2","kind":"direct","thing_kind":null,"thing_id":null}""")
+        feed.row("chat_message", """{"id":"cm-3","conversation_id":"cv-2","author_id":"u-luis","author_name":"Luis G","kind":"text","body":"Hi","event":null,"amount_minor":null,"currency":null,"received_at":"2026-03-09T11:00:00Z"}""")
         feed.row("account_member_setting", """{"account_id":"a-house","user_id":"me","min_alert_enabled":true,"min_alert_threshold_minor":100000,"max_alert_enabled":false,"max_alert_threshold_minor":null}""")
         download()
         member("account", "a-house", "u-luis", "owner")
         member("account", "a-house", "me")
         val house = db.ledger().account("a-house")!!
         assertEquals("u-luis" to 40_000_000L, house.ownerId to house.balanceMinor)
-        assertEquals(listOf("spent" to "COP", "left" to null), joint.observeChat("account", "a-house").first().map { it.event to it.currency })
+        // AC-SHR-007-01: the newest first.
+        assertEquals(listOf("left" to null, "spent" to "COP"), joint.observeActivity("account", "a-house").first().map { it.event to it.currency })
         assertEquals(100_000, joint.observeAlerts("a-house").first()!!.minAlertThresholdMinor)
-        assertEquals("cv-1", db.chat().conversationOf("account", "a-house")!!.id)
-        // The user leaves: the account, what the others recorded, its chat and its members go.
+        assertEquals("cv-1", db.activity().conversationOf("account", "a-house")!!.id)
+        // The user leaves: the account, what the others recorded, its activity and its members go.
         feed.gone("account", "a-house")
         download()
         assertNull(db.ledger().account("a-house"))
         assertNull(db.ledger().transaction("t-luis"))
-        assertTrue(joint.observeChat("account", "a-house").first().isEmpty())
+        assertTrue(joint.observeActivity("account", "a-house").first().isEmpty())
         assertNull(joint.observeAlerts("a-house").first())
         assertTrue(db.sharing().members("account", "a-house").isEmpty())
     }

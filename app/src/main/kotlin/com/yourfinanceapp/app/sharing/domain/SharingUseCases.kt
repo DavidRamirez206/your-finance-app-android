@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.sharing.domain
 
+import com.yourfinanceapp.app.core.sync.OnlineCommands
+import com.yourfinanceapp.rules.account.JointAccounts
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.sharing.ShareKind
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.InvitationEntity
@@ -44,8 +48,16 @@ class SharingUseCases(
         if (!isOnline()) return@guardedSuspend SocialAnswer.Offline
         val me = db.profile().get()?.userId
         val members = db.sharing().members(kind, thingId)
-        val owner = members.any { it.userId == me && it.role == OWNER }
-        var people = members.size + db.sharing().pendingCount(kind, thingId)
+        // The first invitation is what makes a thing shared: until then it has no members, only its owner.
+        val owner = if (members.isEmpty()) ownsAlone(kind, thingId, me) else members.any { it.userId == me && it.role == OWNER }
+        if (owner && kind == ShareKind.ACCOUNT.code) {
+            val account = db.ledger().account(thingId) ?: return@guardedSuspend SocialAnswer.Refused("BR-SHR-001", "not_found")
+            (JointAccounts.checkShareable(AccountType.fromCode(account.type), db.groups().isShared(thingId)) as? RuleResult.Rejected)
+                ?.let { return@guardedSuspend SocialAnswer.Refused(it.violation.ruleId, it.violation.detail) }
+        }
+        // BR-XCT-005: what is still waiting to be uploaded does not exist for the server yet.
+        if (db.outbox().all().any { it.entityId == thingId }) return@guardedSuspend SocialAnswer.Refused(OnlineCommands.PENDING_RULE, "pending")
+        var people = members.size.coerceAtLeast(1) + db.sharing().pendingCount(kind, thingId)
         for (userId in userIds.distinct()) {
             val context = InvitationContext(
                 inviterIsOwner = owner, toSelf = userId == me, isFriend = db.social().isFriend(userId),
@@ -57,6 +69,13 @@ class SharingUseCases(
             people++
         }
         return@guardedSuspend changing { api.invite(kind, thingId, userIds.distinct()) }
+    }
+
+    /** Whether the thing is the user's own and nobody else is in it yet. */
+    private suspend fun ownsAlone(kind: String, thingId: String, me: String?): Boolean = when (ShareKind.of(kind)) {
+        ShareKind.ACCOUNT -> db.groups().ownAccount(thingId) != null
+        ShareKind.LIST -> db.shopping().list(thingId)?.ownerId == me
+        else -> false
     }
 
     /**

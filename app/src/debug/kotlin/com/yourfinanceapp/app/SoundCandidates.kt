@@ -43,8 +43,6 @@ val SOUND_SLOTS = listOf(
     SoundSlot(SoundEvent.GOAL_REACHED, "Goal reached", "A savings goal was completed: a confetti burst."),
     SoundSlot(SoundEvent.STREAK_UP, "Streak up", "The streak grew one more day."),
     SoundSlot(SoundEvent.DEBT_CLOSED, "Debt closed", "A debt was fully paid."),
-    SoundSlot(SoundEvent.MESSAGE_SENT, "Message sent", "A chat message left."),
-    SoundSlot(SoundEvent.MESSAGE_RECEIVED, "Message received", "A chat message arrived in the open chat."),
     SoundSlot(SoundEvent.TAP, "Button tap", "Every button press."),
 )
 

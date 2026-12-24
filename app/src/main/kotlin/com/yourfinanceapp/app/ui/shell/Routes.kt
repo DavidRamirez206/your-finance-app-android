@@ -85,6 +85,13 @@ sealed interface Route : NavKey {
     /** FR-GOL-009 to FR-GOL-011, DEC-210: savings challenges between friends. */
     @Serializable data object Challenges : Route
 
+    /** FR-SHR-001 to FR-SHR-007: who is in a shared thing of [kind], what each one put in, and its activity. */
+    @Serializable data class SharedPeople(val kind: String, val thingId: String) : Route
+
+    /** FR-GRP-001 to FR-GRP-007: a group, and the form of one of its budgets. */
+    @Serializable data class GroupDetail(val groupId: String) : Route
+    @Serializable data class EditGroupBudget(val groupId: String, val budgetId: String? = null) : Route
+
     /** FR-SOC-002: another user's public profile. */
     @Serializable data class UserProfile(val userId: String) : Route
 }

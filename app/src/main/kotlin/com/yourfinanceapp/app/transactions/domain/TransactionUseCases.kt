@@ -16,6 +16,8 @@ import com.yourfinanceapp.rules.ledger.TransactionActions
 import com.yourfinanceapp.app.core.RuleStop as Rejection
 import com.yourfinanceapp.app.core.sync.requireAuthor
 import com.yourfinanceapp.app.core.sync.requireWritable
+import com.yourfinanceapp.app.core.sync.OnlineCommands
+import com.yourfinanceapp.app.core.sync.throughJoint
 import java.time.ZoneId
 import com.yourfinanceapp.rules.planned.PlannedConfirmation
 import com.yourfinanceapp.app.planned.domain.PlannedSchedules
@@ -85,6 +87,8 @@ class TransactionUseCases(
     private val outbox: Outbox,
     private val clock: ServerClock,
     names: DefaultCategoryNames = DefaultCategoryNames { null },
+    /** ADR-0027: sends the changes of joint accounts; without it they are refused. */
+    private val online: OnlineCommands? = null,
 ) {
     private val schedules = InstallmentSchedules(db, names)
     private val writer = LedgerWriter(db)
@@ -120,6 +124,8 @@ class TransactionUseCases(
         val transfer = input.type == TransactionType.TRANSFER
         val ids = if (transfer) listOfNotNull(input.sourceAccountId, input.destinationAccountId) else listOfNotNull(input.accountId)
         val accounts = ids.distinct().associateWith { db.ledger().account(it) ?: stop("BR-XCT-008", "the account no longer exists") }
+        // BR-ACC-019: money enters a joint account only by a transfer.
+        com.yourfinanceapp.rules.account.JointAccounts.checkRecord(input.type, ids.any { db.sharing().isJoint(it) }).orStop()
         val account = if (transfer) null else input.accountId?.let(accounts::get)
         val source = if (transfer) input.sourceAccountId?.let(accounts::get) else null
         val destination = if (transfer) input.destinationAccountId?.let(accounts::get) else null
@@ -163,6 +169,14 @@ class TransactionUseCases(
         }
         return Prepared(draft, accounts, deltas, product)
     }
+
+    private fun TransactionInput.accounts(): List<String?> = listOf(accountId, sourceAccountId, destinationAccountId)
+
+    private suspend fun accountsOf(transactionId: String): List<String?> =
+        db.ledger().transaction(transactionId)?.let { listOf(it.accountId, it.sourceAccountId, it.destinationAccountId) }.orEmpty()
+
+    private suspend fun plannedAccount(occurrenceId: String): String? =
+        db.plans().occurrence(occurrenceId)?.let { db.plans().payment(it.plannedPaymentId) }?.accountId
 
     private suspend fun stored(id: String): TransactionEntity {
         val transaction = db.ledger().transaction(id)?.takeIf { !it.deleted } ?: stop("BR-XCT-008", "the transaction no longer exists")
@@ -248,6 +262,8 @@ class TransactionUseCases(
      */
     suspend fun actions(id: String): TransactionActions = guardedSuspend("transactions.actions", TransactionActions(false, false, false)) {
         val transaction = db.ledger().transaction(id) ?: return@guardedSuspend TransactionActions(false, false, false)
+        // BR-ACC-021, BR-ACC-024: only its author changes a transaction of a joint account.
+        if (transaction.recordedBy != null || !transaction.authorKnown) return@guardedSuspend TransactionActions(false, false, false)
         val accounts = db.ledger().activeEntries(id).map { it.accountId }
         val latest = accounts.isNotEmpty() && accounts.all { db.ledger().latestEntry(it)?.transactionId == id }
         val allowed = History.actions(latest, transaction.deleted)
@@ -257,7 +273,9 @@ class TransactionUseCases(
     }
 
     /** Records an income, an expense, a transfer or a cash advance. */
-    suspend fun record(input: TransactionInput): RuleResult<String> = change { now ->
+    suspend fun record(input: TransactionInput): RuleResult<String> = online.throughJoint(db, { input.accounts() }) { recordHere(input) }
+
+    private suspend fun recordHere(input: TransactionInput): RuleResult<String> = change { now ->
         val prepared = prepare(input)
         // BR-XCT-007: never earlier than the latest transaction of an affected account, even if the device
         // clock went back; the order of recording stays the order by time (BR-TRX-009).
@@ -274,7 +292,10 @@ class TransactionUseCases(
     }
 
     /** FR-TRX-025: every field except the time, only while it is the latest of every account it affects. */
-    suspend fun edit(input: TransactionInput): RuleResult<String> = change { now ->
+    suspend fun edit(input: TransactionInput): RuleResult<String> =
+        online.throughJoint(db, { accountsOf(input.id) + input.accounts() }) { editHere(input) }
+
+    private suspend fun editHere(input: TransactionInput): RuleResult<String> = change { now ->
         val current = stored(input.id)
         requireManual(current)
         val old = db.ledger().activeEntries(input.id).associate { it.accountId to it.deltaMinor }
@@ -298,7 +319,10 @@ class TransactionUseCases(
     }
 
     /** FR-TRX-026: note, category and tags of any transaction; balances never change. */
-    suspend fun reclassify(id: String, note: String?, categoryId: String?, tagIds: List<String>): RuleResult<String> = change { now ->
+    suspend fun reclassify(id: String, note: String?, categoryId: String?, tagIds: List<String>): RuleResult<String> =
+        online.throughJoint(db, { accountsOf(id) }) { reclassifyHere(id, note, categoryId, tagIds) }
+
+    private suspend fun reclassifyHere(id: String, note: String?, categoryId: String?, tagIds: List<String>): RuleResult<String> = change { now ->
         val current = stored(id)
         val categoryType = categoryId?.let { TransactionType.fromCode((db.ledger().category(it) ?: stop("BR-XCT-008", "the category no longer exists")).type) }
         val wanted = tagIds.distinct()
@@ -322,7 +346,9 @@ class TransactionUseCases(
     }
 
     /** FR-TRX-027: soft delete, only while it is the latest of every account it affects. */
-    suspend fun delete(id: String): RuleResult<String> = change { now ->
+    suspend fun delete(id: String): RuleResult<String> = online.throughJoint(db, { accountsOf(id) }) { deleteHere(id) }
+
+    private suspend fun deleteHere(id: String): RuleResult<String> = change { now ->
         val current = stored(id)
         if (current.origin == TransactionOrigin.INSTALLMENT.code) {
             deleteInstallment(current)
@@ -399,6 +425,12 @@ class TransactionUseCases(
         payingAccountId: String,
         paidPrincipalMinor: Long? = null,
         paidInterestMinor: Long? = null,
+    ): RuleResult<String> = online.throughJoint(db, { listOf(payingAccountId, plannedAccount(occurrenceId)) }) {
+        confirmInstallmentHere(occurrenceId, payingAccountId, paidPrincipalMinor, paidInterestMinor)
+    }
+
+    private suspend fun confirmInstallmentHere(
+        occurrenceId: String, payingAccountId: String, paidPrincipalMinor: Long?, paidInterestMinor: Long?,
     ): RuleResult<String> = change { now ->
         val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
         val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
@@ -481,7 +513,10 @@ class TransactionUseCases(
      * currency: optional in the planned currency, required in another one (BR-PLN-010). The horizon of
      * occurrences is completed (ADR-0024).
      */
-    suspend fun confirmPlanned(occurrenceId: String, amountMinor: Long? = null): RuleResult<String> = change { now ->
+    suspend fun confirmPlanned(occurrenceId: String, amountMinor: Long? = null): RuleResult<String> =
+        online.throughJoint(db, { listOf(plannedAccount(occurrenceId)) }) { confirmPlannedHere(occurrenceId, amountMinor) }
+
+    private suspend fun confirmPlannedHere(occurrenceId: String, amountMinor: Long?): RuleResult<String> = change { now ->
         val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
         val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         if (payment.installmentPlanId != null) stop("BR-ACC-016", "an installment is paid from an account")

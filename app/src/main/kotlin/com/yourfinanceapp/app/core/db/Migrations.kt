@@ -77,6 +77,22 @@ object Migrations {
             "CREATE INDEX IF NOT EXISTS `index_challenge_entry_challengeId` ON `challenge_entry` (`challengeId`)",
             "CREATE INDEX IF NOT EXISTS `index_challenge_entry_goalId` ON `challenge_entry` (`goalId`)",
         ),
+        // DEC-217: the app has no chat; what the server posted in the chat of a shared thing is its activity.
+        migration(
+            36, 37,
+            "CREATE TABLE IF NOT EXISTS `activity` (`id` TEXT NOT NULL, `conversationId` TEXT NOT NULL, `authorId` TEXT, `authorName` TEXT, `event` TEXT NOT NULL, `amountMinor` INTEGER, `currency` TEXT, `receivedAt` INTEGER NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "INSERT INTO `activity` (`id`, `conversationId`, `authorId`, `authorName`, `event`, `amountMinor`, `currency`, `receivedAt`, `version`) SELECT `id`, `conversationId`, `authorId`, `authorName`, `event`, `amountMinor`, `currency`, `receivedAt`, `version` FROM `chat_message` WHERE `event` IS NOT NULL",
+            "CREATE INDEX IF NOT EXISTS `index_activity_conversationId_receivedAt` ON `activity` (`conversationId`, `receivedAt`)",
+            "DROP TABLE `chat_message`",
+            "CREATE TABLE IF NOT EXISTS `conversation_new` (`id` TEXT NOT NULL, `thingKind` TEXT NOT NULL, `thingId` TEXT NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "INSERT INTO `conversation_new` (`id`, `thingKind`, `thingId`, `version`) SELECT `id`, `thingKind`, `thingId`, `version` FROM `conversation` WHERE `thingKind` IS NOT NULL AND `thingId` IS NOT NULL",
+            "DROP TABLE `conversation`",
+            "ALTER TABLE `conversation_new` RENAME TO `conversation`",
+            "CREATE INDEX IF NOT EXISTS `index_conversation_thingKind_thingId` ON `conversation` (`thingKind`, `thingId`)",
+            "DROP TABLE `conversation_member`",
+            "DROP TABLE `chat_pending`",
+            "DROP TABLE `chat_unread`",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

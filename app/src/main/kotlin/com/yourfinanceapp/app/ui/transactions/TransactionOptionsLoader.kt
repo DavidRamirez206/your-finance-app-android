@@ -9,15 +9,15 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlinx.coroutines.flow.first
 
-/** Own accounts, visible categories with their paths, tags, people and the most frequent categories. */
+/** The accounts the user records in, the joint ones of others included (BR-ACC-020), visible categories with their paths, tags, people and the most frequent categories. */
 suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames, categoryCases: CategoryUseCases): TransactionOptions {
     val categories = db.ledger().categories().filter { it.visible }
     val byId = categories.associateBy { it.id }
     fun name(id: String?): String? = byId[id]?.let { names.nameOf(it) }
     return TransactionOptions(
         // DEC-177: a disabled account is not offered for new movements.
-        accounts = db.ledger().observeAccountsOnce().filter { it.ownerId == null && !it.disabled }
-            .map { AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.color, it.balanceMinor) },
+        accounts = db.ledger().observeAccountsOnce().filter { !it.disabled }
+            .map { AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.color, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, creditLimitMinor = it.creditLimitMinor) },
         categories = categories.filter { it.type == "income" || it.type == "expense" }.mapNotNull { c ->
             val own = names.nameOf(c) ?: return@mapNotNull null
             val path = c.parentId?.let { parent -> name(parent)?.let { "$it › $own" } } ?: own

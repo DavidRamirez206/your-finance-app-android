@@ -14,7 +14,6 @@ import com.yourfinanceapp.app.notifications.data.HttpNotificationApi
 import com.yourfinanceapp.app.sharing.data.HttpSharingApi
 import com.yourfinanceapp.app.social.data.HttpSocialApi
 import com.yourfinanceapp.app.social.data.SocialAnswer
-import com.yourfinanceapp.app.social.data.TermsState
 import com.yourfinanceapp.app.support.DatabaseTest
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -105,12 +104,9 @@ class HttpAdaptersTest : DatabaseTest() {
     }
 
     @Test
-    fun `FR-SOC-003 friend requests, friends, blocks, reports and terms travel to their addresses`() = runBlocking {
+    fun `FR-SOC-003 friend requests, friends, blocks and reports travel to their addresses`() = runBlocking {
         val http = HttpSocialApi(api)
         answer(201, """{"id":"r-1"}"""); repeat(6) { answer(204) }
-        answer(200, """{"currentVersion":2,"acceptedVersion":1,"mustAccept":true}""")
-        answer(200, """{"currentVersion":2,"acceptedVersion":null,"mustAccept":true}""")
-        answer(204)
         answer(422, """{"ruleId":"BR-SOC-003","messageKey":"error.br_soc_003.unavailable"}"""); answer(404, ""); answer(500); answer(201, "garbled")
         assertEquals(SocialAnswer.Done("r-1"), http.sendRequest("u-1"))
         assertEquals(SocialAnswer.Done(Unit), http.answer("r-1", accept = true))
@@ -119,12 +115,9 @@ class HttpAdaptersTest : DatabaseTest() {
         assertEquals(SocialAnswer.Done(Unit), http.block("u-1"))
         assertEquals(SocialAnswer.Done(Unit), http.unblock("u-1"))
         assertEquals(SocialAnswer.Done(Unit), http.report("u-1", "spam", "text"))
-        assertEquals(SocialAnswer.Done(TermsState(2, 1, true)), http.terms())
-        assertEquals(SocialAnswer.Done(TermsState(2, null, true)), http.terms())
-        assertEquals(SocialAnswer.Done(Unit), http.acceptTerms(2))
-        val paths = List(10) { request().substringBefore(" {") }
+        val paths = List(7) { request().substringBefore(" {") }
         assertEquals(
-            listOf("POST /v1/friend-requests", "POST /v1/friend-requests/r-1/answer", "DELETE /v1/friend-requests/r-1 ", "DELETE /v1/friends/u-1 ", "PUT /v1/blocks/u-1", "DELETE /v1/blocks/u-1 ", "POST /v1/reports", "GET /v1/terms ", "GET /v1/terms ", "POST /v1/terms-acceptance"),
+            listOf("POST /v1/friend-requests", "POST /v1/friend-requests/r-1/answer", "DELETE /v1/friend-requests/r-1 ", "DELETE /v1/friends/u-1 ", "PUT /v1/blocks/u-1", "DELETE /v1/blocks/u-1 ", "POST /v1/reports"),
             paths,
         )
         assertEquals(SocialAnswer.Refused("BR-SOC-003", "unavailable"), http.sendRequest("u-1"))

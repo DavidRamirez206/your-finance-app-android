@@ -194,12 +194,13 @@ fun PeopleScreen(people: List<CounterpartyEntity>?, query: String, onQuery: (Str
 }
 
 @Composable
-fun PersonSheet(draft: PersonDraft, onSave: (PersonDraft) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
+fun PersonSheet(draft: PersonDraft, onSave: (PersonDraft) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit, link: @Composable () -> Unit = {}) {
     var first by rememberSaveable { mutableStateOf(draft.first) }
     var last by rememberSaveable { mutableStateOf(draft.last) }
     EditSheet(if (draft.id == null) R.string.cpt_new_title else R.string.cpt_edit_title, "person-sheet", { onSave(draft.copy(first = first, last = last)) }, onDelete, onDismiss, dirty = first != draft.first || last != draft.last) {
         AppTextField(first, { first = it }, stringResource(R.string.cpt_first_name), Modifier.fillMaxWidth().testTag("person-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
         AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = false))
+        link()
     }
 }
 
@@ -214,7 +215,8 @@ fun PeopleRoute(model: PeopleViewModel = viewModel()) {
     PeopleScreen(people, query, { model.query.value = it }, onEdit = { editing = it })
     editing?.let { d ->
         PersonSheet(d, onSave = { changed -> val refused = model.check(changed.first, changed.last); if (refused != null) notice.show(refused.text, true) else { editing = null; confirming = changed } },
-            onDelete = d.id?.let { id -> { editing = null; deleting = id } }, onDismiss = { editing = null })
+            onDelete = d.id?.let { id -> { editing = null; deleting = id } }, onDismiss = { editing = null },
+            link = { if (com.yourfinanceapp.app.core.Features.social) d.id?.let { ContactLink(it) } })
     }
     confirming?.let { d ->
         ConfirmDialog(stringResource(if (d.id == null) R.string.cpt_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.cpt_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),

@@ -63,13 +63,12 @@ class AccountSwitchTest : SharedThingsTest() {
 
     @Test
     fun `AC-AUT-006-03 signing out leaves no trace of the first account`() = runBlocking {
-        // Ana's data on the device: profile, accounts, transactions, notifications, a chat waiting, filters.
+        // Ana's data on the device: profile, accounts, transactions, notifications, filters.
         me("ana")
         val wallet = account("Wallet", balance = 10_000)
         later()
         ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 100, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
         db.notifications().upsert(NotificationEntity("n-1", "accounts", "Wallet", "Below its minimum", createdAt = 1))
-        db.chatQueue().upsertPending(com.yourfinanceapp.app.core.db.PendingChatEntity("m-1", "c-1", "hola", writtenAt = 1))
         val lock = DeviceLock(Memory(), { false })
         lock.turnOn("1234", "1234", fingerprint = false)
         val store = MemoryAuthStore().apply {

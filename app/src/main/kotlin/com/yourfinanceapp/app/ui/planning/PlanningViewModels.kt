@@ -86,6 +86,13 @@ class BudgetForm(private val format: NumberFormat) {
         categoryIds.clear(); categoryIds.addAll(categories); accountIds.clear(); accountIds.addAll(accounts); tagIds.clear(); tagIds.addAll(tags)
         tendency = b.tendencyAlert; exceeded = b.exceededAlert
     }
+
+    /** A group's budget (FR-GRP-005). */
+    fun fill(b: com.yourfinanceapp.app.core.db.GroupBudgetEntity) {
+        id = b.id; name = b.name; description = b.description.orEmpty(); period = BudgetPeriod.fromCode(b.period)
+        start = b.startDate?.let(LocalDate::parse); end = b.endDate?.let(LocalDate::parse); amount = text(format, b.amountMinor); currency = b.currency
+        tendency = b.tendencyAlert; exceeded = b.exceededAlert
+    }
 }
 
 @HiltViewModel
@@ -166,6 +173,9 @@ class GoalForm(private val format: NumberFormat) {
     }
 }
 
+/** The contributions to a shared goal, in the currency of its joint account. */
+data class SharedGoalState(val contributions: List<com.yourfinanceapp.app.goals.domain.GoalContribution>, val currency: String, val me: String)
+
 @HiltViewModel
 class EditGoalViewModel @Inject constructor(private val db: AppDatabase, private val goals: GoalUseCases) : ViewModel() {
     private val _linkable = MutableStateFlow<List<AccountEntity>>(emptyList())
@@ -173,6 +183,10 @@ class EditGoalViewModel @Inject constructor(private val db: AppDatabase, private
     val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { l -> l.sortedByDescending { it.isLocal }.map { it.code } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _readOnly = MutableStateFlow(false)
+    private val _shared = MutableStateFlow<SharedGoalState?>(null)
+
+    /** FR-GOL-008: what each member put in; null for a goal of the user alone. */
+    val shared: StateFlow<SharedGoalState?> = _shared.asStateFlow()
 
     /** BR-GOL-006: a shared goal of someone else is only seen. */
     val readOnly: StateFlow<Boolean> = _readOnly.asStateFlow()
@@ -184,6 +198,9 @@ class EditGoalViewModel @Inject constructor(private val db: AppDatabase, private
         viewModelScope.launch {
             _linkable.value = goals.linkableAccounts(id)
             val goal = id?.let { db.planning().goal(it) }
+            id?.let { goalId -> db.planning().jointAccountOf(goalId) }?.let { db.ledger().account(it) }?.let { account ->
+                _shared.value = SharedGoalState(goals.contributions(id), account.currency, db.profile().myId())
+            }
             if (goal != null) { form.fill(goal, db.planning().goalAccounts(goal.id)); _readOnly.value = goal.ownerId != null }
             else db.currencies().local()?.let { form.currency = it.code }
         }

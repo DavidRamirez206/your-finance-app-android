@@ -9,10 +9,10 @@ import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.core.sync.OnlineCommands
+import com.yourfinanceapp.app.core.sync.asResult
+import com.yourfinanceapp.app.core.sync.inOnlineWrite
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.sharing.domain.MemberContributions
-import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
-import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.rules.RuleResult
@@ -101,7 +101,7 @@ class GoalUseCases(
     suspend fun contributions(goalId: String): List<GoalContribution> = guardedSuspend("goals.contributions", emptyList()) {
         val account = db.planning().jointAccountOf(goalId) ?: return@guardedSuspend emptyList()
         // The names of those who left come with their transactions; the members' and the user's own, from the device.
-        val names = db.chat().authorsOf(account).associate { it.userId to it.name } +
+        val names = db.activity().authorsOf(account).associate { it.userId to it.name } +
             db.sharing().members("account", account).associate { it.userId to "${it.firstName} ${it.lastName}" } +
             listOfNotNull(db.profile().get()).associate { it.userId to "${it.firstName} ${it.lastName}" }
         MemberContributions(db).ofAccount(account).map { (userId, amount) -> GoalContribution(userId, names[userId], amount) }.sortedByDescending { it.amountMinor }
@@ -113,13 +113,9 @@ class GoalUseCases(
      */
     private suspend fun shared(goalId: String, accounts: List<String>, change: suspend () -> RuleResult<String>): RuleResult<String> {
         val touched = accounts + db.planning().goalAccounts(goalId)
-        if (touched.none { db.sharing().isJoint(it) }) return change()
-        return when (val answer = online.sendChange(OnlineCommands.COMMANDS, change)) {
-            is SocialAnswer.Done -> RuleResult.ok(answer.value)
-            is SocialAnswer.Refused -> RuleResult.rejected(answer.ruleId, answer.reason)
-            SocialAnswer.Offline -> RuleResult.rejected(ShoppingUseCases.OFFLINE_RULE, "offline")
-            SocialAnswer.NoConnection -> RuleResult.rejected(ShoppingUseCases.OFFLINE_RULE, ShoppingUseCases.NOT_SAVED)
-        }
+        // Inside a check ([dryRun]) the change only runs: nothing is sent before the user confirms.
+        if (inOnlineWrite() || touched.none { db.sharing().isJoint(it) }) return change()
+        return online.sendChange(OnlineCommands.COMMANDS, change).asResult()
     }
 
     /** FR-GOL-005: the linked accounts are released and not modified. */

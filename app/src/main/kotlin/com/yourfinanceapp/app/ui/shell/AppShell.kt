@@ -118,6 +118,10 @@ fun AppShell(
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit = {},
     /** Each streak that goes up, shown big over everything (UI-STK-001). */
     streakRises: kotlinx.coroutines.flow.Flow<com.yourfinanceapp.app.streaks.domain.StreakRise> = kotlinx.coroutines.flow.emptyFlow(),
+    /** DEC-140: how the last change of a shared thing went, and sending it again or giving it up. */
+    onlineState: com.yourfinanceapp.app.core.sync.OnlineState = com.yourfinanceapp.app.core.sync.OnlineState.Idle,
+    onRetryOnline: (suspend () -> com.yourfinanceapp.app.social.data.SocialAnswer<Unit>)? = null,
+    onGiveUpOnline: () -> Unit = {},
     /** Wraps each screen; the app passes the transaction detail host (FR-TRX-024). */
     screenHost: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
@@ -132,7 +136,14 @@ fun AppShell(
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); guard.touched() }
     }) {
         CompositionLocalProvider(LocalBackGuard provides guard) {
-            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost)
+            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost) { notice ->
+                val retry = rememberCoroutineScope()
+                OnlineBanner(onlineState, onRetry = {
+                    retry.launch {
+                        onRetryOnline?.invoke()?.let { answer -> notice.show(com.yourfinanceapp.app.ui.social.answerText(R.string.online_saved, answer), answer !is com.yourfinanceapp.app.social.data.SocialAnswer.Done) }
+                    }
+                }, onGiveUp = onGiveUpOnline)
+            }
         }
     }
     celebrating?.let { rise ->
@@ -159,6 +170,7 @@ private fun ShellContent(
     onError: () -> Unit,
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit,
     screenHost: @Composable (@Composable () -> Unit) -> Unit,
+    banner: @Composable (Notice) -> Unit,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -237,9 +249,11 @@ private fun ShellContent(
             snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("notice")) },
         ) { padding ->
             val reduce = LocalThemeChoice.current.reduceMotion
+            Column(Modifier.padding(padding)) {
+            banner(notice)
             NavDisplay(
                 backStack = backStack,
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.weight(1f),
                 onBack = { leave() },
                 entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), rememberHiltViewModelNavEntryDecorator()),
                 transitionSpec = { forward(reduce) },
@@ -253,6 +267,7 @@ private fun ShellContent(
                     }
                 },
             )
+            }
         }
     }
 }
