@@ -1,0 +1,219 @@
+package com.yourfinanceapp.app.support
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.test.core.app.ApplicationProvider
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.yourfinanceapp.app.accounts.data.JointAccountApi
+import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
+import com.yourfinanceapp.app.accounts.data.MemberAlerts
+import com.yourfinanceapp.app.categories.domain.CategoryUseCases
+import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.db.FriendEntity
+import com.yourfinanceapp.app.core.net.ApiClient
+import com.yourfinanceapp.app.core.net.ApiEndpoint
+import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.counterparties.data.CounterpartyApi
+import com.yourfinanceapp.app.counterparties.data.LinkAnswer
+import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
+import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.app.debts.domain.DebtUseCases
+import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
+import com.yourfinanceapp.app.groups.domain.GroupUseCases
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
+import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
+import com.yourfinanceapp.app.sharing.data.SharingApi
+import com.yourfinanceapp.app.sharing.domain.SharingUseCases
+import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
+import com.yourfinanceapp.app.social.data.SocialAnswer
+import com.yourfinanceapp.app.ui.catalog.ContactLinkViewModel
+import com.yourfinanceapp.app.ui.common.Display
+import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.common.LocalNavigator
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.common.Navigator
+import com.yourfinanceapp.app.ui.common.Notice
+import com.yourfinanceapp.app.ui.debts.DebtDetailViewModel
+import com.yourfinanceapp.app.ui.debts.DebtsViewModel
+import com.yourfinanceapp.app.ui.debts.LinkedDebtsViewModel
+import com.yourfinanceapp.app.ui.debts.NewDebtViewModel
+import com.yourfinanceapp.app.ui.debts.SplitSharesViewModel
+import com.yourfinanceapp.app.ui.debts.SplitWithFriendsViewModel
+import com.yourfinanceapp.app.ui.groups.GroupViewModel
+import com.yourfinanceapp.app.ui.groups.GroupsViewModel
+import com.yourfinanceapp.app.ui.planned.SharedPlanViewModel
+import com.yourfinanceapp.app.ui.sharing.PeopleViewModel
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.theme.AppTheme
+import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.rules.money.NumberFormat
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.Rule
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import kotlin.test.assertEquals
+
+/**
+ * Whole journeys of the shared screens: the wired screen, its view model and the use cases over a real
+ * database. Only the server is played, by [api], [sharingApi] and [contactAnswer].
+ */
+@Config(qualifiers = "w411dp-h891dp")
+abstract class RouteTest : SharedThingsTest() {
+    @get:Rule
+    val compose = createComposeRule()
+
+    /** What the user was told: the text and whether it was an error. */
+    protected val notices = mutableListOf<Pair<Int, Boolean>>()
+    protected val opened = mutableListOf<Route>()
+    protected var backs = 0
+
+    protected class PlayedSharing : SharingApi {
+        val calls = mutableListOf<String>()
+        var refusal: SocialAnswer.Refused? = null
+        private fun <T> answer(call: String, value: T): SocialAnswer<T> { calls += call; return refusal ?: SocialAnswer.Done(value) }
+        override suspend fun invite(kind: String, thingId: String, userIds: List<String>) = answer("invite $kind $thingId $userIds", userIds)
+        override suspend fun answer(invitationId: String, accept: Boolean) = answer("answer $invitationId $accept", Unit)
+        override suspend fun cancel(invitationId: String) = answer("cancel $invitationId", Unit)
+        override suspend fun leave(kind: String, thingId: String) = answer("leave $kind $thingId", Unit)
+        override suspend fun remove(kind: String, thingId: String, userId: String) = answer("remove $kind $thingId $userId", Unit)
+    }
+
+    protected val sharingApi = PlayedSharing()
+    protected val alertsSent = mutableListOf<Pair<String, MemberAlerts>>()
+    protected var contactAnswer: LinkAnswer = LinkAnswer.Linked("luis.x")
+
+    protected val groups by lazy { GroupUseCases(db, online, DeviceRates(db), clock) }
+    private val names = DefaultCategoryNames { it }
+    private val http by lazy { ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock) }
+    protected val people by lazy { CounterpartyUseCases(db, Outbox(db.outbox()), clock, CounterpartyApi { _, _ -> contactAnswer }) }
+    private val plans by lazy { SharedPlanUseCases(db, online, PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online)) }
+
+    protected val debts by lazy { DebtUseCases(db, Outbox(db.outbox()), clock) }
+    private val linkedDebts by lazy { LinkedDebtUseCases(db, online, debts) }
+    private val categories by lazy { CategoryUseCases(db, Outbox(db.outbox()), clock, names) }
+
+    private fun model(type: Class<*>): ViewModel = when (type) {
+        GroupViewModel::class.java -> GroupViewModel(db, groups, names)
+        GroupsViewModel::class.java -> GroupsViewModel(groups)
+        PeopleViewModel::class.java -> PeopleViewModel(
+            db, SharingUseCases(db, sharingApi, { isOnline }) { refreshes++ },
+            JointAccountUseCases(db, online, JointAccountApi { id, alerts -> alertsSent += id to alerts; SocialAnswer.Done(Unit) }, { isOnline }) { refreshes++ },
+            ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline }, http,
+        )
+        ContactLinkViewModel::class.java -> ContactLinkViewModel(db, people)
+        LinkedDebtsViewModel::class.java -> LinkedDebtsViewModel(db, linkedDebts)
+        DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories)
+        DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts)
+        NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts)
+        SplitWithFriendsViewModel::class.java -> SplitWithFriendsViewModel(db, groups, http)
+        SplitSharesViewModel::class.java -> SplitSharesViewModel(db, groups)
+        SharedPlanViewModel::class.java -> SharedPlanViewModel(db, plans, names, categories)
+        else -> error("no model for ${type.name}")
+    }
+
+    private val owner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
+        override val viewModelStore = ViewModelStore()
+        override val defaultViewModelProviderFactory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T = model(modelClass) as T
+        }
+    }
+
+    private val navigator = object : Navigator {
+        override fun open(route: Route) { opened += route }
+        override fun back() { backs++ }
+    }
+
+    protected fun show(hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent {
+        Localized("en") {
+            CompositionLocalProvider(
+                LocalViewModelStoreOwner provides owner, LocalNavigator provides navigator, LocalNotice provides Notice { text, error -> notices += text to error },
+                LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, "COP", "en"),
+            ) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { Column { body() } } }
+        }
+    }
+
+    /** The name of a text, so a failure can be read. */
+    private fun nameOf(text: Int): String = ApplicationProvider.getApplicationContext<android.content.Context>().resources.getResourceEntryName(text)
+
+    protected fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    protected fun waitFor(what: String, condition: () -> Boolean) = try {
+        compose.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            condition()
+        }
+    } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+        throw AssertionError("$what did not happen; told ${notices.map { nameOf(it.first) }}, sent ${api.types()}", e)
+    }
+
+    protected fun node(tag: String): SemanticsNodeInteraction {
+        waitFor("'$tag'") { exists(tag) }
+        return compose.onNodeWithTag(tag, useUnmergedTree = true)
+    }
+
+    protected fun tap(tag: String) {
+        node(tag).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    protected fun type(tag: String, text: String) {
+        node(tag)
+        compose.onNode(hasSetTextAction() and (hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag))), useUnmergedTree = true).performTextReplacement(text)
+        compose.waitForIdle()
+    }
+
+    /** Writes an amount with the calculator of the app; `,` is the decimal separator. */
+    protected fun amount(tag: String, digits: String) {
+        tap(tag)
+        tap("calc-C")
+        digits.forEach { tap("calc-$it") }
+        tap("amount-save")
+    }
+
+    /** Brings [tag] into the lazy list [list]. */
+    protected fun reach(list: String, tag: String) {
+        node(list)
+        waitFor("'$tag' in '$list'") { runCatching { compose.onNodeWithTag(list).performScrollToNode(hasTestTag(tag)) }.isSuccess }
+    }
+
+    /** Answers the question that is open and waits for what the user is told. */
+    protected fun confirm(text: Int, error: Boolean = false) {
+        val before = notices.size
+        tap("confirm-yes")
+        told(text, error, before)
+    }
+
+    protected fun told(text: Int, error: Boolean = true, before: Int = 0) {
+        waitFor("a message") { notices.size > before }
+        assertEquals(nameOf(text) to error, notices.last().let { nameOf(it.first) to it.second })
+        compose.waitForIdle()
+    }
+
+    protected fun friend(id: String = "u-luis", first: String = "Luis") = runBlocking {
+        db.social().upsertFriend(FriendEntity("f-$id", id, "${first.lowercase()}.x", first, "Gómez", "avatar_fox", null, 0))
+    }
+
+    /** One of the user's accounts, already on the server: nothing waits to be uploaded before an online write. */
+    protected fun ready(account: String): String = account.also { runBlocking { db.outbox().deleteAll() } }
+}

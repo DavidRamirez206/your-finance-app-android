@@ -1,0 +1,109 @@
+package com.yourfinanceapp.app.ui.sharing
+
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.accounts.data.MemberAlerts
+import com.yourfinanceapp.app.core.db.InvitationEntity
+import com.yourfinanceapp.app.social.data.SocialAnswer
+import com.yourfinanceapp.app.support.RouteTest
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.rules.sharing.ShareKind
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** FR-SHR-001 to FR-SHR-003 and FR-ACC-020 from the first touch to the server and the message. */
+class PeopleRouteTest : RouteTest() {
+    private fun mine(shared: Boolean = true): String {
+        me()
+        val house = ready(account("House"))
+        if (shared) { member("account", house, "me", "owner"); member("account", house, "u-luis") }
+        return house
+    }
+
+    /** An account of Luis the user is in. */
+    private fun theirs() {
+        me()
+        feed.row("account", """{"id":"a-house","user_id":"u-luis","name":"House","description":null,"type":"savings","currency":"COP","color":"#2E7D32","initial_balance_minor":0,"balance_minor":0,
+            "excluded_from_statistics":false,"min_alert_enabled":false,"max_alert_enabled":false,"last_sequence":0,"access":"joint"}""")
+        member("account", "a-house", "u-luis", "owner")
+        member("account", "a-house", "me")
+        download()
+    }
+
+    @Test
+    fun `AC-SHR-001-01 the owner invites a friend after confirming`() {
+        val house = mine(shared = false)
+        friend()
+        show { PeopleRoute("account", house) }
+        tap("people-invite")
+        tap("pick-friend-u-luis")
+        tap("friend-picker-send")
+        assertTrue(sharingApi.calls.isEmpty())
+        confirm(R.string.msg_shr_invited)
+        assertEquals(listOf("invite account $house [u-luis]"), sharingApi.calls)
+    }
+
+    @Test
+    fun `BR-SHR-003 without friends the user is told and taken to find them`() {
+        val house = mine(shared = false)
+        show { PeopleRoute("account", house) }
+        tap("people-invite")
+        told(R.string.ppl_no_friends)
+        assertEquals(listOf<Route>(Route.GroupSharing), opened)
+    }
+
+    @Test
+    fun `AC-SHR-003-01 the owner removes a member, and a refusal is told`() {
+        val house = mine()
+        show { PeopleRoute("account", house) }
+        tap("member-remove-u-luis")
+        confirm(R.string.msg_shr_removed)
+        sharingApi.refusal = SocialAnswer.Refused("BR-SHR-001", "not_owner")
+        tap("member-remove-u-luis")
+        confirm(com.yourfinanceapp.app.core.UserMessages.refusal("BR-SHR-001", "not_owner"), error = true)
+        assertEquals(List(2) { "remove account $house u-luis" }, sharingApi.calls)
+    }
+
+    @Test
+    fun `AC-SHR-001-04 a pending invitation is cancelled`() {
+        val house = mine()
+        runBlocking { db.sharing().upsertInvitation(InvitationEntity("i-1", "account", house, "House", incoming = false, inviterId = "me", inviteeId = "u-marta", otherUserId = "u-marta", otherUsername = "marta.x", otherFirstName = "Marta", otherLastName = "R", otherProfileIcon = "avatar_fox", otherPhotoVersion = null, state = "pending", createdAt = 0)) }
+        show { PeopleRoute("account", house) }
+        tap("pending-cancel-i-1")
+        confirm(R.string.msg_shr_cancelled)
+        assertEquals(listOf("cancel i-1"), sharingApi.calls)
+    }
+
+    @Test
+    fun `AC-SHR-003-02 a member leaves, and what is gone closes the screen`() {
+        theirs()
+        show { PeopleRoute("account", "a-house") }
+        tap("people-leave")
+        confirm(R.string.msg_shr_left)
+        assertEquals(listOf("leave account a-house"), sharingApi.calls)
+        feed.gone("account", "a-house")
+        download()
+        waitFor("closing") { backs == 1 }
+    }
+
+    @Test
+    fun `AC-ACC-020-01 a member sets alerts of their own`() {
+        theirs()
+        show { PeopleRoute("account", "a-house") }
+        tap("people-alerts")
+        tap("alert-min")
+        amount("alert-min-amount", "500")
+        tap("alerts-save")
+        confirm(R.string.ppl_alerts_saved)
+        assertEquals(listOf("a-house" to MemberAlerts(true, 50_000, false, null)), alertsSent)
+    }
+
+    @Test
+    fun `FR-SHR-004 the card of a thing opens its people`() {
+        val house = mine()
+        show { PeopleCardRoute(ShareKind.ACCOUNT, house) }
+        tap("people-card")
+        assertEquals(listOf<Route>(Route.SharedPeople("account", house)), opened)
+    }
+}

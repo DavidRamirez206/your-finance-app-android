@@ -211,6 +211,8 @@ fun DebtRecordSheet(
     var accountTyped by rememberSaveable { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     val keep = keepLanguage()
+    // Opened before the accounts were read: the debt's own is chosen as soon as they are.
+    LaunchedEffect(options.accounts) { if (accountId == null) accountId = draft.debt.accountId.takeIf { id -> options.accounts.any { it.id == id } } }
     val account = options.accounts.firstOrNull { it.id == accountId }
     val otherCurrency = account != null && account.currency != draft.debt.currency
     // FR-CUR-005: the amount is typed in the debt's currency; the account's follows at the rate of the day,
