@@ -1,6 +1,6 @@
 # YourFinanceApp personal data processing policy
 
-Version 2 · In force from its publication on Google Play
+Version 3 · In force from its publication on Google Play
 
 ## 1. Data controller
 
@@ -19,6 +19,7 @@ The App's code is public and anyone can review it:
 |---|---|
 | Account | email, first and last names, country, username, profile photo or icon, language, sign-in method (email and password, or Google) |
 | Personal finances | accounts, balances, transactions, categories, tags, payers and payees, debts, planned payments, budgets, goals, shopping lists, warranties and their photos |
+| Friends and shared things | friends, friend requests, blocked users and reports; what you share, with whom, and its activity |
 | Usage | days on which you open the App, for your personal streak |
 | Technical | device identifier for notifications, time zone, date and time of connections |
 
@@ -32,8 +33,9 @@ The App does not ask for card or bank account numbers and does not connect to yo
 2. Storing and syncing your finances across your devices, and calculating balances, installments,
    statistics and currency conversions.
 3. Calculating your personal streak.
-4. Sending you the notifications you have turned on.
-5. Answering your requests and complaints, and meeting legal obligations.
+4. Letting you have friends in the App and share with them what you choose.
+5. Sending you the notifications you have turned on.
+6. Answering your requests and complaints, and meeting legal obligations.
 
 We do not sell your data, we do not use it for advertising and the App has no ads.
 
@@ -44,7 +46,18 @@ above. We keep proof of that authorization.
 
 ## 5. Who we share it with and where it is stored
 
-Nobody else sees your financial data. We use providers that process data on our behalf (processors),
+Your finances are private. Other users see only this:
+
+- Your public profile: names, username, and photo or icon. Whoever searches for your username can find it.
+- What you decide to share with your friends: a joint account and its transactions, a shopping list, a group
+  with its accounts, budgets and expenses, a shared goal, a shared fixed expense, a split expense or a debt
+  between you. Only its members see it, with your name in what you record.
+- In a savings challenge, only your name and your percentage, never your amounts.
+
+You can stop sharing, leave what others share with you, remove a friend or block a user at any time. The
+App has no messages between users.
+
+We do not give your data to third parties. We use providers that process data on our behalf (processors),
 with servers that may be outside Colombia:
 
 | Provider | Purpose | Location |
@@ -87,7 +100,9 @@ Write to baradails2627@gmail.com with your name, your registered email and your 
 
 - While you have your account.
 - **Delete all data** removes your personal finances and keeps your account.
-- **Delete profile** also removes your account, your photo and your streak.
+- **Delete profile** also removes your account, your photo, your friends and your streak.
+- What you recorded in a shared thing stays for its members without your name; what you owned passes to
+  another member.
 - Crash reports are deleted automatically after 90 days.
 
 ## 9. Security

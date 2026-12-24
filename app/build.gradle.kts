@@ -72,8 +72,8 @@ android {
         // Whether the build may use the developer's local backend: plain HTTP to localhost (adb reverse), the
         // tunnel header and a backend address chosen at run time. Only debug and preview; never a release.
         buildConfigField("boolean", "LOCAL_BACKEND", "false")
-        // DEC-214: friends and everything shared between friends are off in the first release; debug and preview
-        // keep them on while they are reviewed. YFA_SOCIAL overrides it (true or false).
+        // DEC-218: friends and everything shared between friends are part of every build. YFA_SOCIAL (debug and
+        // preview) and YFA_RELEASE_SOCIAL set to false build without them.
         buildConfigField("boolean", "SOCIAL", setting("YFA_SOCIAL", "true"))
         // Developer screens (debug manifest) have a launcher icon in debug; preview goes to testers without them.
         manifestPlaceholders["devToolsCategory"] = "android.intent.category.LAUNCHER"
@@ -101,7 +101,7 @@ android {
             // NFR-SEC: a release build talks to the backend over HTTPS only; YFA_RELEASE_API_URL is checked
             // before it is built (task checkReleaseApiUrl).
             buildConfigField("String", "API_URL", "\"${setting("YFA_RELEASE_API_URL", "").trimEnd('/')}\"")
-            buildConfigField("boolean", "SOCIAL", setting("YFA_RELEASE_SOCIAL", "false"))
+            buildConfigField("boolean", "SOCIAL", setting("YFA_RELEASE_SOCIAL", "true"))
             // The native code of the libraries (SQLCipher and others) ships its symbol tables, so crashes and ANRs read as functions.
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             // R8: shrinks and obfuscates; the mapping file of each build is kept in app/mappings (README).

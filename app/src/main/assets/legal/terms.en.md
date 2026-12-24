@@ -1,6 +1,6 @@
 # YourFinanceApp terms of use
 
-Version 2 · In force from its publication on Google Play
+Version 3 · In force from its publication on Google Play
 
 ## 1. Who we are and what you accept
 
@@ -40,12 +40,15 @@ estimates based on the data you record.
 
 ## 5. Proper use
 
-In your profile (photo, names and username) it is forbidden to publish offensive, sexual or violent
+In your profile (photo, names and username) and in what you share with your friends it is forbidden to publish offensive, sexual or violent
 content, content that promotes hatred or discrimination, and to impersonate another person or an
 organization. It is also forbidden to try to access other people's data or to disrupt the service. If
-this happens, we may remove that content or suspend the account.
+this happens, any user can block or report you, and we may remove that content or suspend the account.
 
 ## 6. Your content
+
+What you share is seen by the people you share it with. They can record in it, and what they record is
+theirs. Debts and splits between friends are only notes: the App does not collect or pay them.
 
 What you record remains yours. You authorize us to store and process it only to provide the service to
 you.

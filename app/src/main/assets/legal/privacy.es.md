@@ -1,6 +1,6 @@
 # Política de tratamiento de datos personales de YourFinanceApp
 
-Versión 2 · Vigente desde su publicación en Google Play
+Versión 3 · Vigente desde su publicación en Google Play
 
 ## 1. Responsable del tratamiento
 
@@ -19,6 +19,7 @@ El código de la Aplicación es público y cualquiera puede revisarlo:
 |---|---|
 | Cuenta | correo electrónico, nombres, apellidos, país, nombre de usuario, foto o ícono de perfil, idioma, forma de inicio de sesión (correo y contraseña, o Google) |
 | Finanzas personales | cuentas, saldos, movimientos, categorías, etiquetas, pagadores y beneficiarios, deudas, pagos planificados, presupuestos, metas, listas de compras, garantías y sus fotos |
+| Amistades y cosas compartidas | amistades, solicitudes, usuarios bloqueados y reportes; lo que compartes, con quién y su actividad |
 | Uso | días en que abres la Aplicación, para tu racha personal |
 | Técnicos | identificador del dispositivo para notificaciones, zona horaria, fecha y hora de las conexiones |
 
@@ -32,8 +33,9 @@ La Aplicación no pide números de tarjetas ni de cuentas bancarias y no se cone
 2. Guardar y sincronizar tus finanzas entre tus dispositivos, y calcular saldos, cuotas, estadísticas y
    conversiones de moneda.
 3. Calcular tu racha personal.
-4. Enviarte las notificaciones que tengas activadas.
-5. Atender tus consultas y reclamos, y cumplir obligaciones legales.
+4. Permitirte tener amistades en la Aplicación y compartir con ellas lo que elijas.
+5. Enviarte las notificaciones que tengas activadas.
+6. Atender tus consultas y reclamos, y cumplir obligaciones legales.
 
 No vendemos tus datos, no los usamos para publicidad y la Aplicación no tiene anuncios.
 
@@ -44,7 +46,19 @@ anteriores. Guardamos prueba de esa autorización.
 
 ## 5. Con quién los compartimos y dónde se guardan
 
-Nadie más ve tus datos financieros. Usamos proveedores que tratan los datos por encargo nuestro
+Tus finanzas son privadas. Otros usuarios solo ven esto:
+
+- Tu perfil público: nombres, nombre de usuario y foto o ícono. Quien busque tu nombre de usuario puede
+  encontrarlo.
+- Lo que decidas compartir con tus amistades: una cuenta conjunta y sus movimientos, una lista de compras, un
+  grupo con sus cuentas, presupuestos y gastos, una meta compartida, un gasto fijo compartido, un gasto
+  dividido o una deuda entre ustedes. Solo lo ven sus miembros, con tu nombre en lo que registras.
+- En un reto de ahorro, solo tu nombre y tu porcentaje, nunca tus montos.
+
+Puedes dejar de compartir, salir de lo que otros comparten contigo, eliminar una amistad o bloquear a un
+usuario en cualquier momento. La Aplicación no tiene mensajes entre usuarios.
+
+No entregamos tus datos a terceros. Usamos proveedores que tratan los datos por encargo nuestro
 (encargados del tratamiento), con servidores que pueden estar fuera de Colombia:
 
 | Proveedor | Para qué | Ubicación |
@@ -87,7 +101,9 @@ Escribe a baradails2627@gmail.com indicando tu nombre, tu correo registrado y tu
 
 - Mientras tengas tu cuenta.
 - **Borrar todos tus datos** elimina tus finanzas personales y mantiene tu cuenta.
-- **Borrar tu perfil** elimina además tu cuenta, tu foto y tu racha.
+- **Borrar tu perfil** elimina además tu cuenta, tu foto, tus amistades y tu racha.
+- Lo que registraste en algo compartido queda para sus miembros sin tu nombre; lo que era tuyo pasa a otro
+  miembro.
 - Los reportes de fallos se borran solos a los 90 días.
 
 ## 9. Seguridad
