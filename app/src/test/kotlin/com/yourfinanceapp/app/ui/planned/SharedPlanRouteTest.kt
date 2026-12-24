@@ -4,6 +4,7 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.db.CurrencyEntity
 import com.yourfinanceapp.app.core.db.ExchangeRateEntity
 import com.yourfinanceapp.app.core.db.PlanMemberEntity
+import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.sync.CommandResult
 import com.yourfinanceapp.app.support.RouteTest
 import kotlinx.coroutines.runBlocking
@@ -37,7 +38,7 @@ class SharedPlanRouteTest : RouteTest() {
     private fun sent(key: String) = api.payload().getValue(key).jsonPrimitive.content
 
     @Test
-    fun `AC-PLN-010-01 the member chooses the account their share leaves`() {
+    fun `FR-PLN-010 the member chooses the account their share leaves`() {
         me()
         val wallet = ready(account("Wallet", balance = 20_000_000))
         rent()
@@ -50,7 +51,7 @@ class SharedPlanRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-PLN-010-02 the share is transferred after confirming, and a refusal is told`() {
+    fun `AC-PLN-010-01 the share is transferred after confirming, and a refusal is told`() {
         me()
         val wallet = ready(account("Wallet", balance = 20_000_000))
         rent(wallet)
@@ -83,7 +84,7 @@ class SharedPlanRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-PLN-011-01 any member pays the date with a category of their own`() {
+    fun `BR-PLN-016 any member pays the date with a category of their own`() {
         me()
         ready(account("Wallet"))
         rent()
@@ -95,6 +96,33 @@ class SharedPlanRouteTest : RouteTest() {
         tap("pay-shared-save")
         told(R.string.spl_pay_done, error = false)
         assertEquals(listOf(groceries, "11000000"), listOf(sent("categoryId"), sent("amountMinor")))
+    }
+
+    @Test
+    fun `AC-PLN-009-02 the owner splits a new expense of the joint account from the form`() {
+        me()
+        val house = ready(account("House"))
+        member("account", house, "me", "owner", joinedAt = 1)
+        member("account", house, "u-luis", joinedAt = 2)
+        show { EditPlannedRoute(null) }
+        tap("pln-split")
+        tap("pln-split-per-person")
+        type("pln-name", "Rent")
+        amount("pln-amount", "1000")
+        tap("pln-category")
+        tap("pick-$groceries")
+        amount("pln-share-me", "600")
+        amount("pln-share-u-luis", "300")
+        // BR-PLN-015: the shares add up to the expense.
+        tap("pln-save")
+        waitFor("a refusal") { notices.isNotEmpty() }
+        assertTrue(notices.single().second)
+        amount("pln-share-u-luis", "400")
+        tap("pln-save")
+        confirm(Action.PLANNED_CREATED.done)
+        assertEquals(listOf("CreatePlannedPayment", "per_person"), listOf(api.types().single(), sent("split")))
+        assertTrue(outbox().isEmpty())
+        assertEquals(1, backs)
     }
 
     @Test

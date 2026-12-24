@@ -93,7 +93,7 @@ class LinkedDebtRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-DBT-012-01 the lender receives a repayment, or says it did not arrive`() {
+    fun `FR-DBT-012 the lender receives a repayment, or says it did not arrive`() {
         me()
         friend()
         val bank = ready(account("Bank"))
@@ -225,7 +225,7 @@ class LinkedDebtRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-GRP-006-02 a share is accepted with an account and a date, or declined`() {
+    fun `FR-GRP-006 a share is accepted with an account and a date, or declined`() {
         me()
         friend()
         val bank = ready(account("Bank"))
@@ -260,7 +260,7 @@ class LinkedDebtRouteTest : RouteTest() {
     private fun contact(linked: String? = null) = runBlocking { db.counterparties().upsertRow(CounterpartyEntity("cp-luis", "Luis", "G", linkedUsername = linked)) }
 
     @Test
-    fun `AC-CPT-005-01 a contact is linked to a friend after confirming, and a failure is told`() {
+    fun `FR-CPT-005 a contact is linked to a friend after confirming, and a failure is told`() {
         me()
         friend()
         contact()
@@ -281,7 +281,7 @@ class LinkedDebtRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-CPT-005-02 the link is removed after confirming`() {
+    fun `FR-CPT-005 the link is removed after confirming`() {
         me()
         contact("luis.x")
         show { ContactLink("cp-luis") }

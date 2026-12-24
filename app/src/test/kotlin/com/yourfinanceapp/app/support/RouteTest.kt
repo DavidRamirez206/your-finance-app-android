@@ -37,6 +37,7 @@ import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
+import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.groups.domain.GroupUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
@@ -44,6 +45,7 @@ import com.yourfinanceapp.app.sharing.data.SharingApi
 import com.yourfinanceapp.app.sharing.domain.SharingUseCases
 import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
+import com.yourfinanceapp.app.tags.domain.TagUseCases
 import com.yourfinanceapp.app.ui.catalog.ContactLinkViewModel
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
@@ -59,7 +61,10 @@ import com.yourfinanceapp.app.ui.debts.SplitSharesViewModel
 import com.yourfinanceapp.app.ui.debts.SplitWithFriendsViewModel
 import com.yourfinanceapp.app.ui.groups.GroupViewModel
 import com.yourfinanceapp.app.ui.groups.GroupsViewModel
+import com.yourfinanceapp.app.ui.planned.EditPlannedViewModel
 import com.yourfinanceapp.app.ui.planned.SharedPlanViewModel
+import com.yourfinanceapp.app.ui.planning.EditGoalViewModel
+import com.yourfinanceapp.app.ui.shopping.ShoppingViewModel
 import com.yourfinanceapp.app.ui.sharing.PeopleViewModel
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.AppTheme
@@ -106,7 +111,10 @@ abstract class RouteTest : SharedThingsTest() {
     private val names = DefaultCategoryNames { it }
     private val http by lazy { ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock) }
     protected val people by lazy { CounterpartyUseCases(db, Outbox(db.outbox()), clock, CounterpartyApi { _, _ -> contactAnswer }) }
-    private val plans by lazy { SharedPlanUseCases(db, online, PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online)) }
+    private val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online) }
+    protected val shopping by lazy { ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline } }
+    protected val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
+    private val plans by lazy { SharedPlanUseCases(db, online, planned) }
 
     protected val debts by lazy { DebtUseCases(db, Outbox(db.outbox()), clock) }
     private val linkedDebts by lazy { LinkedDebtUseCases(db, online, debts) }
@@ -118,10 +126,13 @@ abstract class RouteTest : SharedThingsTest() {
         PeopleViewModel::class.java -> PeopleViewModel(
             db, SharingUseCases(db, sharingApi, { isOnline }) { refreshes++ },
             JointAccountUseCases(db, online, JointAccountApi { id, alerts -> alertsSent += id to alerts; SocialAnswer.Done(Unit) }, { isOnline }) { refreshes++ },
-            ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline }, http,
+            shopping, http,
         )
         ContactLinkViewModel::class.java -> ContactLinkViewModel(db, people)
         LinkedDebtsViewModel::class.java -> LinkedDebtsViewModel(db, linkedDebts)
+        ShoppingViewModel::class.java -> ShoppingViewModel(db, shopping)
+        EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
+        EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories, TagUseCases(db, Outbox(db.outbox()), clock), people)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories)
         DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts)
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts)

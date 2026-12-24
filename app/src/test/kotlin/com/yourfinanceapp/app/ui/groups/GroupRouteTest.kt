@@ -4,15 +4,19 @@ import androidx.compose.ui.test.onNodeWithText
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.core.Action
+import com.yourfinanceapp.app.core.db.GroupActivityEntity
 import com.yourfinanceapp.app.core.db.GroupBudgetEntity
 import com.yourfinanceapp.app.core.db.GroupSharedAccountEntity
 import com.yourfinanceapp.app.core.db.SharedAccountEntity
+import com.yourfinanceapp.app.core.db.SharedCategoryEntity
 import com.yourfinanceapp.app.core.db.SharedTransactionEntity
 import com.yourfinanceapp.app.core.db.SplitEntity
 import com.yourfinanceapp.app.core.db.SplitShareEntity
 import com.yourfinanceapp.app.core.sync.CommandResult
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.app.ui.notifications.NotificationTargets
+import com.yourfinanceapp.app.ui.notifications.Target
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -180,7 +184,7 @@ class GroupRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-GRP-005-01 the owner creates a budget, and an unreadable amount is told`() {
+    fun `FR-GRP-005 the owner creates a budget, and an unreadable amount is told`() {
         home()
         show { EditGroupBudgetRoute("g-home", null) }
         type("bud-name", "Food")
@@ -194,7 +198,7 @@ class GroupRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-GRP-005-02 the owner changes and deletes a budget, and a member is refused`() {
+    fun `BR-GRP-001 the owner of the group changes and deletes a budget, and a member is refused`() {
         home()
         runBlocking { db.groups().upsertBudget(GroupBudgetEntity("b-1", "g-home", "me", "Food", null, "monthly", null, null, 10_000_000, "COP", false, true, 1, "America/Bogota")) }
         show { EditGroupBudgetRoute("g-home", "b-1") }
@@ -211,6 +215,32 @@ class GroupRouteTest : RouteTest() {
         tap("bud-delete")
         confirm(Action.BUDGET_DELETED.done)
         assertEquals("DeleteGroupBudget", api.types().last())
+    }
+
+    @Test
+    fun `FR-GRP-007 everything that happened is told, with what others spent`() {
+        home()
+        runBlocking {
+            db.groups().upsertCategory(SharedCategoryEntity("c-luis", "expense", "Bakery", null, null))
+            db.groups().upsertSharedTransaction(SharedTransactionEntity("t-luis", "u-luis", "expense", 300_000, "COP", null, null, null, "c-luis", null, "g-home", 5, false))
+            db.groups().upsertBudget(GroupBudgetEntity("b-1", "g-home", "me", "Food", null, "monthly", null, null, 10_000_000, "COP", false, true, 1, "America/Bogota"))
+            listOf("joined", "left", "transaction", "split_proposed", "split_answered", "repayment", "budget_exceeded", "budget_at_risk", "new-kind").forEachIndexed { i, kind ->
+                db.groups().upsertActivity(GroupActivityEntity("v-$i", "g-home", if (i == 1) null else "u-luis", kind, "b-1".takeIf { i > 5 }, i.toLong()))
+            }
+        }
+        start()
+        reach("group", "group-expense-t-luis")
+        repeat(9) { reach("group", "group-activity-v-$it") }
+    }
+
+    @Test
+    fun `FR-NOT-001 the notification of a group or of a shared expense opens it, or tells it is gone`() {
+        home()
+        runBlocking {
+            assertEquals(Target.Open(Route.GroupDetail("g-home")), NotificationTargets.of(db, "group", "g-home", social = true))
+            assertEquals(Target.Gone, NotificationTargets.of(db, "group", "g-other", social = true))
+            assertEquals(Target.Gone, NotificationTargets.of(db, "shared_plan", "p-other", social = true))
+        }
     }
 
     @Test
