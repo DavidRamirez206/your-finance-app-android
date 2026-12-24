@@ -99,6 +99,23 @@ adb reverse tcp:8080 tcp:8080     # again after reconnecting the phone
 ./gradlew :app:installDebug
 ```
 
+With `scripts/local-server.sh start` of the backend repository everything runs on this computer, database and
+photos included. The address can be given for one build, without touching `local.properties`:
+
+```bash
+YFA_LOCAL_API_URL=http://localhost:8080 ./gradlew :app:installDebug
+```
+
+### Two phones without phones
+
+`TwoPhonesTest` drives the app's real data layer as two people who share an account, a fixed expense, a split
+expense, a debt, a list and a goal through a real server. It is skipped unless the server's address is given:
+
+```bash
+../your-finance-app/scripts/local-server.sh start --fake
+YFA_E2E_URL=http://localhost:8080 ./gradlew :app:testDebugUnitTest --tests '*TwoPhonesTest'
+```
+
 ### On a phone through the local test server
 
 When the backend runs as the local test server of the backend repository (README, "Local test server"),

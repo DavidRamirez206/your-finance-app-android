@@ -267,6 +267,8 @@ jacoco {
 
 // Robolectric loads the app's classes through its own class loader; without this JaCoCo misses them.
 tasks.withType<Test>().configureEach {
+    // The two-phone tests (README) run only with this server: setting it runs the tests again.
+    inputs.property("yfa.e2eUrl", providers.environmentVariable("YFA_E2E_URL").orElse(""))
     extensions.configure<JacocoTaskExtension> {
         isIncludeNoLocationClasses = true
         excludes = listOf("jdk.internal.*")
