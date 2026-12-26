@@ -7,7 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.app.currencies.domain.DatedRate
+import com.yourfinanceapp.app.currencies.domain.Exchange
+import com.yourfinanceapp.app.currencies.domain.between
+import com.yourfinanceapp.rules.currency.Conversion
 import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.money.AmountExpression
@@ -44,8 +49,6 @@ data class TransactionOptions(
     val names: Map<String, String> = emptyMap(),
     /** FR-CAT-007, BR-CAT-005: up to 5 most frequent category ids per type, most used first. */
     val frequent: Map<TransactionType, List<String>> = emptyMap(),
-    /** DEC-173: the user's currencies, for the currency of a credit card purchase. */
-    val currencies: List<String> = emptyList(),
 ) {
     /** BR-ACC-019: no income is recorded in a joint account; money enters it by a transfer. */
     fun accountsFor(type: TransactionType): List<AccountOption> = if (type == TransactionType.INCOME) accounts.filter { !it.joint } else accounts
@@ -54,8 +57,17 @@ data class TransactionOptions(
     fun withoutJoint(): TransactionOptions = copy(accounts = accounts.filter { !it.joint })
 }
 
-/** Which amount the keypad types: the amount, or the amount received by a transfer between currencies. */
-enum class AmountTarget { AMOUNT, RECEIVED, GROSS }
+/** Which amount the keypad types: the amount, or the gross amount of an income. */
+enum class AmountTarget { AMOUNT, GROSS }
+
+/**
+ * FR-TRX-025: the amounts of the movement being edited, as they were typed ([typedMinor], [currency]) and recorded.
+ * [convertedMinor] is what the account or the destination got from them. While what they depend on stays, so do they;
+ * a new conversion uses the rate of [date], the movement's own.
+ */
+data class StoredAmounts(
+    val typedMinor: Long, val currency: String, val accountId: String?, val toAccountId: String?, val convertedMinor: Long?, val date: java.time.LocalDate,
+) : java.io.Serializable
 
 /**
  * The new transaction as the user fills it (UI-TRX-004, UI-TRX-005). Amounts are typed on the calculator
@@ -66,34 +78,30 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         private set
     var amount by mutableStateOf("")
         private set
-    var received by mutableStateOf("")
-        private set
     var gross by mutableStateOf("")
         private set
     var target by mutableStateOf(AmountTarget.AMOUNT)
 
-    /**
-     * DEC-179: between currencies the amount received is computed with the stored rate of the day, never typed.
-     * [conversion] says which rate was used ("1 USD = 4,100.00 COP · 12 Dec"), or null while there is none.
-     */
-    var conversion by mutableStateOf<String?>(null)
-    var noRate by mutableStateOf(false)
+    /** DEC-227: the currency chosen for the amount; null types it in the account's. */
+    var typedIn by mutableStateOf<String?>(null)
 
-    /**
-     * DEC-173: a credit card purchase made in another currency: the amount is typed in [purchaseCurrency] and
-     * recorded in the card's currency, converted at the stored rate of the day ([purchaseConverted]).
-     */
-    var purchaseCurrency by mutableStateOf<String?>(null)
-    var purchaseConverted by mutableStateOf<Long?>(null)
-    var purchaseRate by mutableStateOf<String?>(null)
+    /** The amounts of the movement being edited; null for a new one. */
+    var stored by mutableStateOf<StoredAmounts?>(null)
+        private set
 
-    /** Whether the amount is typed in another currency than the account's. */
-    fun foreignPurchase(options: TransactionOptions): Boolean =
-        purchaseCurrency != null && allowsInstallments(options) && type == TransactionType.EXPENSE && purchaseCurrency != account(options)?.currency
+    /** The amount of a transfer is in the currency of its source, and a gross amount in the account's (BR-TRX-027). */
+    val choosesCurrency: Boolean get() = type != TransactionType.TRANSFER && !grossMode
 
-    fun setConverted(minor: Long?) {
-        received = minor?.let { format.format(it).replace(format.thousands.toString(), "") }.orEmpty()
+    /** The currency the amount is typed in: the chosen one or the account's; null until there is either. */
+    fun amountCurrency(options: TransactionOptions): String? = typedIn?.takeIf { choosesCurrency } ?: account(options)?.currency
+
+    /** What has to be converted to be recorded: the typed currency and the account's, or those of the two accounts of a transfer. */
+    fun conversion(options: TransactionOptions): Pair<String, String>? {
+        val from = amountCurrency(options) ?: return null
+        val to = (if (type == TransactionType.TRANSFER) toAccount(options) else account(options))?.currency ?: return null
+        return (from to to).takeIf { from != to }
     }
+
     var accountId by mutableStateOf(initialAccount)
     var toAccountId by mutableStateOf<String?>(null)
     var categoryId by mutableStateOf<String?>(null)
@@ -124,17 +132,16 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         // A category of the other type, a method the type does not allow, or a transfer's second account no longer apply.
         categoryId = null
         if (method?.allowedFor(newType) == false) method = null
-        if (newType != TransactionType.TRANSFER) { toAccountId = null; received = ""; if (target == AmountTarget.RECEIVED) target = AmountTarget.AMOUNT }
+        if (newType != TransactionType.TRANSFER) toAccountId = null else typedIn = null
         if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
-        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; purchaseCurrency = null; purchaseConverted = null }
+        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = "" }
         if (newType == TransactionType.INCOME) installments = 1
     }
 
-    private fun current(): String = when (target) { AmountTarget.AMOUNT -> amount; AmountTarget.RECEIVED -> received; AmountTarget.GROSS -> gross }
+    private fun current(): String = when (target) { AmountTarget.AMOUNT -> amount; AmountTarget.GROSS -> gross }
 
     private fun set(text: String) = when (target) {
         AmountTarget.AMOUNT -> amount = text
-        AmountTarget.RECEIVED -> received = text
         AmountTarget.GROSS -> gross = text
     }
 
@@ -157,13 +164,6 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun account(options: TransactionOptions): AccountOption? = options.accounts.firstOrNull { it.id == accountId }
     fun toAccount(options: TransactionOptions): AccountOption? = options.accounts.firstOrNull { it.id == toAccountId }
 
-    /** A transfer between currencies needs the amount the destination receives (BR-TRX-002). */
-    fun needsReceived(options: TransactionOptions): Boolean {
-        val from = account(options) ?: return false
-        val to = toAccount(options) ?: return false
-        return type == TransactionType.TRANSFER && from.currency != to.currency
-    }
-
     /** Installments only on credit card expenses (BR-TRX-022). */
     fun allowsInstallments(options: TransactionOptions): Boolean =
         (type == TransactionType.EXPENSE || type == TransactionType.TRANSFER) && account(options)?.type == AccountType.CREDIT_CARD
@@ -172,11 +172,12 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>, operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()) {
         fun text(minor: Long) = format.format(minor).replace(format.thousands.toString(), "")
         type = TransactionType.fromCode(t.type)
-        amount = text(t.amountMinor)
+        val typed = t.originalAmountMinor ?: t.amountMinor
+        amount = text(typed)
+        typedIn = t.originalCurrency
         val transfer = type == TransactionType.TRANSFER
         accountId = if (transfer) t.sourceAccountId else t.accountId
         toAccountId = t.destinationAccountId
-        received = t.destinationAmountMinor?.let(::text).orEmpty()
         gross = t.grossAmountMinor?.let(::text).orEmpty()
         categoryId = t.categoryId
         note = t.note.orEmpty()
@@ -187,26 +188,41 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         warrantyProduct = t.warrantyProduct.orEmpty()
         installments = t.installments
         costs.clear(); costs.addAll(operatingCosts)
+        stored = StoredAmounts(typed, t.originalCurrency ?: t.currency, accountId, toAccountId,
+            convertedMinor = if (transfer) t.destinationAmountMinor else t.amountMinor.takeIf { t.originalCurrency != null },
+            date = java.time.Instant.ofEpochMilli(t.recordedAt).atZone(java.time.ZoneId.of(t.recordedZone)).toLocalDate())
         target = if (t.grossAmountMinor != null && type == TransactionType.INCOME) AmountTarget.GROSS else AmountTarget.AMOUNT
     }
 
-    /** The input, or the first refusal of the amounts typed here; every other rule is checked by the use case. */
-    fun input(options: TransactionOptions): RuleResult<TransactionInput> {
+    /**
+     * What [typedMinor] is recorded with: [current], the exchange of [conversion], or the one the movement being edited
+     * already has, while nothing it depends on changed. Null when there is nothing to convert.
+     */
+    fun exchange(options: TransactionOptions, typedMinor: Long?, current: Exchange?): Exchange? {
+        val (from, to) = conversion(options) ?: return null
+        val kept = stored?.takeIf { it.typedMinor == typedMinor && it.currency == from && it.accountId == accountId && it.toAccountId == toAccountId }
+        return if (kept?.convertedMinor == null) current.between(from, to)
+        else Exchange(from, to, DatedRate(Conversion.effectiveRate(kept.typedMinor, kept.convertedMinor), kept.date))
+    }
+
+    /** The user chose the currency of the amount; the account's own needs no choice, so the amount follows the account again. */
+    fun typeIn(currency: String, options: TransactionOptions) { typedIn = currency.takeIf { it != account(options)?.currency } }
+
+    /**
+     * The input, or the first refusal of the amounts typed here; every other rule is checked by the use case. An amount
+     * in another currency is recorded with [current], the exchange of [conversion] (BR-TRX-027, FR-CUR-005).
+     */
+    fun input(options: TransactionOptions, current: Exchange? = null): RuleResult<TransactionInput> {
         val grossFirst = grossMode
-        val amountMinor = if (grossFirst) {
+        val typedMinor = if (grossFirst) {
             val net = when (val r = evaluate(gross)) { is RuleResult.Ok -> com.yourfinanceapp.rules.ledger.OperatingCosts.net(r.value, costs); is RuleResult.Rejected -> return r }
             if (net <= 0) return RuleResult.rejected("BR-TRX-023", "operating costs reach the gross amount")
             net
         } else {
             if (amount.isBlank()) return RuleResult.rejected("BR-TRX-001", "amount must be greater than 0")
-            val typed = when (val r = evaluate(amount)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
-            // DEC-173: a purchase in another currency is recorded converted into the card's.
-            if (foreignPurchase(options)) purchaseConverted ?: return RuleResult.rejected("BR-TRX-002", "no stored rate for the purchase currency") else typed
+            when (val r = evaluate(amount)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         }
-        val receivedMinor = if (needsReceived(options)) {
-            if (received.isBlank()) return RuleResult.rejected("BR-TRX-002", "the destination amount is required")
-            when (val r = evaluate(received)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
-        } else null
+        val converted = when (val r = exchange(options, typedMinor, current)?.record(typedMinor)) { null -> null; is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         val grossMinor = if (type == TransactionType.INCOME && gross.isNotBlank()) {
             when (val r = evaluate(gross)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         } else null
@@ -215,11 +231,11 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         return RuleResult.ok(
             TransactionInput(
                 type = type,
-                amountMinor = amountMinor,
+                amountMinor = if (transfer) typedMinor else converted ?: typedMinor,
                 accountId = if (transfer) null else accountId,
                 sourceAccountId = if (transfer) accountId else null,
                 destinationAccountId = if (transfer) toAccountId else null,
-                destinationAmountMinor = receivedMinor,
+                destinationAmountMinor = converted.takeIf { transfer },
                 categoryId = if (transfer) null else categoryId,
                 note = note.trim().ifEmpty { null },
                 tagIds = tagIds.toList(),
@@ -230,6 +246,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
                 grossAmountMinor = grossMinor,
                 installments = if (allowsInstallments(options)) installments else 1,
                 operatingCosts = if (grossFirst) costs.toList() else emptyList(),
+                original = if (transfer || converted == null) null else OriginalAmount.of(typedMinor, amountCurrency(options)),
             ),
         )
     }

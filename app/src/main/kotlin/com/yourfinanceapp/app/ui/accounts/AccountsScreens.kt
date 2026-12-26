@@ -53,6 +53,7 @@ import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.inkOn
+import com.yourfinanceapp.app.ui.currencies.LocalWorth
 import com.yourfinanceapp.app.ui.home.TransactionLine
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -150,7 +151,10 @@ private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -
                 Text(stringResource(Labels.accountType(type)) + joint + if (account.disabled) " · " + stringResource(R.string.acc_disabled_label) else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.titleSmall)
+            Column(horizontalAlignment = Alignment.End) {
+                Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.titleSmall)
+                LocalWorth(account.balanceMinor, account.currency)
+            }
         }
     }
 }
@@ -180,6 +184,7 @@ fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransac
                 }
             }
             Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.headlineMedium.merge(ink), color = ink.color)
+            LocalWorth(account.balanceMinor, account.currency, style = MaterialTheme.typography.bodyMedium.merge(ink), color = ink.color)
             if (account.description.isNotBlank()) Text(account.description, style = MaterialTheme.typography.bodyMedium.merge(ink))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {

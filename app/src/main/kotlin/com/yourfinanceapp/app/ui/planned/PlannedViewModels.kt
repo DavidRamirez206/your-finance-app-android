@@ -7,18 +7,20 @@ import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
+import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.dryRun
-import com.yourfinanceapp.app.planned.domain.ConfirmationProposal
-import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.ui.catalog.Outcome
+import com.yourfinanceapp.app.ui.transactions.AccountOption
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
+import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
 import com.yourfinanceapp.app.ui.transactions.loadTransactionOptions
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.ledger.AccountType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -57,14 +59,28 @@ class PlannedListViewModel @Inject constructor(db: AppDatabase, private val plan
 }
 
 /** UI-PLN: one planned payment, its category and account names, its tags and its pending occurrences. */
-data class PlannedDetail(val payment: PlannedPaymentEntity, val category: String?, val icon: String?, val account: String?, val person: String?, val tags: List<String>, val pending: List<OccurrenceEntity>)
+data class PlannedDetail(
+    val payment: PlannedPaymentEntity, val category: String?, val icon: String?, val account: String?, val person: String?, val tags: List<String>, val pending: List<OccurrenceEntity>,
+    /** The currency of its account, which an amount planned in another one is converted to (BR-PLN-010). */
+    val accountCurrency: String = payment.currency,
+    /** BR-ACC-016: the accounts an installment can be paid from. */
+    val paying: List<AccountOption> = emptyList(),
+)
+
+/**
+ * What confirming an occurrence records (FR-PLN-005): the amounts the user adjusted or the app converted, as
+ * [PlannedPaymentUseCases.confirm] takes them, or the account that pays an installment and what leaves it.
+ */
+data class OccurrencePayment(
+    val occurrenceId: String, val amountMinor: Long? = null, val plannedMinor: Long? = null,
+    val payingAccountId: String? = null, val principalMinor: Long? = null, val interestMinor: Long? = null,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlannedDetailViewModel @Inject constructor(
     private val db: AppDatabase,
     private val plans: PlannedPaymentUseCases,
-    private val proposals: ConfirmationProposals,
     private val names: DefaultCategoryNames,
 ) : ViewModel() {
     private val id = MutableStateFlow<String?>(null)
@@ -78,17 +94,29 @@ class PlannedDetailViewModel @Inject constructor(
         val (p, pending) = found ?: return@mapLatest null.also { if (id.value != null) _gone.value = true }
         val category = p.categoryId?.let { db.ledger().category(it) }
         val tagNames = db.plans().tagsOf(p.id).mapNotNull { db.ledger().tag(it)?.name }
-        PlannedDetail(p, category?.let(names::nameOf), category?.icon, db.ledger().account(p.accountId)?.name,
-            p.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }, tagNames, pending)
+        val account = db.ledger().account(p.accountId)
+        PlannedDetail(p, category?.let(names::nameOf), category?.icon, account?.name,
+            p.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }, tagNames, pending,
+            accountCurrency = account?.currency ?: p.currency, paying = if (p.installmentPlanId == null) emptyList() else paying(p, account))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _gone = MutableStateFlow(false)
     val gone: StateFlow<Boolean> = _gone.asStateFlow()
 
-    fun propose(occurrenceId: String, done: (ConfirmationProposal?) -> Unit) = viewModelScope.launch { done(proposals.propose(occurrenceId)) }
+    /**
+     * BR-ACC-016: an installment is paid with money the user has, never with another debt. A bank loan has no account
+     * of its own, so its installment is paid in its currency (BR-DBT-003).
+     */
+    private suspend fun paying(payment: PlannedPaymentEntity, account: AccountEntity?): List<AccountOption> {
+        val bankLoan = account != null && !AccountType.fromCode(account.type).isDebt
+        return loadAccountOptions(db).filter { !it.type.isDebt && (!bankLoan || it.currency == payment.currency) }
+    }
 
-    fun confirm(occurrenceId: String, amountMinor: Long?, done: (Outcome) -> Unit) = viewModelScope.launch {
-        done(outcome(Action.PLANNED_CONFIRMED, plans.confirm(occurrenceId, amountMinor)))
+    fun confirm(payment: OccurrencePayment, done: (Outcome) -> Unit) = viewModelScope.launch {
+        val paying = payment.payingAccountId
+        done(outcome(Action.PLANNED_CONFIRMED,
+            if (paying == null) plans.confirm(payment.occurrenceId, payment.amountMinor, payment.plannedMinor)
+            else plans.payInstallment(payment.occurrenceId, paying, payment.principalMinor, payment.interestMinor)))
     }
 
     fun skip(occurrenceId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.PLANNED_SKIPPED, plans.skip(occurrenceId))) }

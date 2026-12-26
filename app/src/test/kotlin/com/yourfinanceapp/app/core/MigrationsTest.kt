@@ -200,4 +200,20 @@ class MigrationsTest {
         v37.prepare("select count(*) from sqlite_master where name in ('chat_message', 'conversation_member', 'chat_pending', 'chat_unread')").use { it.step(); assertEquals(0L, it.getLong(0)) }
         v37.close()
     }
+
+    @Test
+    fun `DEC-227 37 to 38 keeps the transactions, with nothing typed in another currency`() {
+        helper.createDatabase(37).apply {
+            execSQL(
+                "INSERT INTO `transaction` (id, type, amountMinor, currency, installments, origin, recordedAt, recordedZone, deleted, version, syncState, recordSeq, authorKnown, rejectedRepayment) VALUES " +
+                    "('t-1', 'expense', 4000000, 'COP', 1, 'manual', 10, 'America/Bogota', 0, 3, 'SYNCED', 1, 1, 0)",
+            )
+            close()
+        }
+        val v38 = helper.runMigrationsAndValidate(38, Migrations.ALL.toList())
+        v38.prepare("select amountMinor, currency, originalAmountMinor is null, originalCurrency is null from `transaction`").use {
+            it.step(); assertEquals(listOf("4000000", "COP", "1", "1"), (0..3).map { i -> it.getText(i) }); assertEquals(false, it.step())
+        }
+        v38.close()
+    }
 }

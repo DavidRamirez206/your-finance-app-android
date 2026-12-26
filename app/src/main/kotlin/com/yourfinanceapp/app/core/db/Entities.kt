@@ -188,6 +188,9 @@ data class TransactionEntity(
     val authorName: String? = null,
     /** DEC-141: a repayment the lender rejected that stayed as an ordinary expense of the user. */
     val rejectedRepayment: Boolean = false,
+    /** BR-TRX-027: what the user typed, when it was in another currency than the account's; both or none. */
+    val originalAmountMinor: Long? = null,
+    val originalCurrency: String? = null,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])

@@ -133,7 +133,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
         return db.planning().accounts().mapNotNull { account ->
             if (account.createdAt?.let(::dayOf)?.isAfter(day) == true) return@mapNotNull null
-            val rate = rates.rate(account.currency, local, day)?.rate ?: return@mapNotNull null
+            val rate = rates.rateOfDay(account.currency, local, day)?.rate ?: return@mapNotNull null
             val later = db.ledger().entries(account.id).filter { !it.deleted && dayOf(it.recordedAt).isAfter(day) }.sumOf { it.deltaMinor }
             StatAccount(account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor - later, rate, account.excludedFromStatistics, account.creditLimitMinor)
         }
@@ -218,7 +218,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             }.orEmpty()
             val outstanding = DebtHistory.outstandingAt(day, zone, java.time.Instant.ofEpochMilli(debt.createdAt), debt.outstandingMinor, deltas)
             if (outstanding == 0L) continue
-            val rate = rates.rate(debt.currency, local, day)?.rate ?: continue
+            val rate = rates.rateOfDay(debt.currency, local, day)?.rate ?: continue
             val amount = Conversion.convert(outstanding, rate)
             if (debt.kind == "lent") lent += amount else borrowed += amount
         }

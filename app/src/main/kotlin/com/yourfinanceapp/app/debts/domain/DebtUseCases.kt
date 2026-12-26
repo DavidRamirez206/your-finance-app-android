@@ -32,6 +32,7 @@ import com.yourfinanceapp.rules.debt.LinkedDebts
 import kotlinx.coroutines.currentCoroutineContext
 import com.yourfinanceapp.rules.debt.DueDates
 import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
 import com.yourfinanceapp.rules.money.Money
 import com.yourfinanceapp.app.core.db.SearchSql
@@ -166,7 +167,8 @@ class DebtUseCases(
         val currency = input.currency?.trim()?.uppercase() ?: account.currency
         if (currency != account.currency && db.currencies().currency(currency)?.owned != true) throw RuleStop("BR-DBT-003", "currency")
         val accountAmount = accountAmount(currency, account, input.amountMinor, input.accountAmountMinor)
-        val time = movement(input.transactionId, input.id, account, Debts.accountDelta(input.kind, DebtMovement.CREATE, accountAmount), input.counterpartyId, input.note, input.tagIds, now)
+        val time = movement(input.transactionId, input.id, account, Debts.accountDelta(input.kind, DebtMovement.CREATE, accountAmount), input.counterpartyId, input.note, input.tagIds, now,
+            OriginalAmount.of(input.amountMinor, currency))
         val opened = Debts.open(input.amountMinor)
         db.debts().upsert(
             DebtEntity(
@@ -239,7 +241,8 @@ class DebtUseCases(
         val accountAmount = accountAmount(debt.currency, account, input.amountMinor, input.accountAmountMinor)
         val kind = DebtKind.fromCode(debt.kind)
         val movement = if (input.action == DebtAction.REPAY) DebtMovement.REPAY else DebtMovement.INCREASE
-        val time = movement(input.transactionId, debt.id, account, Debts.accountDelta(kind, movement, accountAmount), debt.counterpartyId, input.note, input.tagIds, now)
+        val time = movement(input.transactionId, debt.id, account, Debts.accountDelta(kind, movement, accountAmount), debt.counterpartyId, input.note, input.tagIds, now,
+            OriginalAmount.of(input.amountMinor, debt.currency))
         db.debts().upsertRecord(
             DebtRecordEntity(
                 input.id, debt.id, input.action.code, account.id, input.amountMinor, accountAmount.takeIf { debt.currency != account.currency },
@@ -333,7 +336,7 @@ class DebtUseCases(
 
     private fun today(now: RecordedTime): LocalDate = now.instant.atZone(runCatching { ZoneId.of(now.zone) }.getOrDefault(ZoneId.systemDefault())).toLocalDate()
 
-    /** BR-DBT-003: the amount in the account; converted on the device with the rate, the user can adjust it. */
+    /** BR-DBT-003: the amount in the account, computed on the device with the rate of the day. */
     private fun accountAmount(debtCurrency: String, account: AccountEntity, amountMinor: Long, accountAmountMinor: Long?): Long =
         if (debtCurrency == account.currency) {
             amountMinor
@@ -341,7 +344,10 @@ class DebtUseCases(
             (accountAmountMinor ?: throw RuleStop("BR-DBT-003", "account_amount")).also { Money.checkAmount(it).orStop() }
         }
 
-    /** Records the movement of a debt as a transaction of origin `debt` (BR-DBT-001, BR-DBT-010); returns its time. */
+    /**
+     * Records the movement of a debt as a transaction of origin `debt` (BR-DBT-001, BR-DBT-010); returns its time.
+     * [inDebt] is the amount of the debt, kept when the account is in another currency (BR-TRX-027).
+     */
     private suspend fun movement(
         transactionId: String,
         debtId: String,
@@ -351,17 +357,21 @@ class DebtUseCases(
         note: String?,
         tagIds: List<String>,
         now: RecordedTime,
+        inDebt: OriginalAmount?,
     ): RecordedTime {
         val cleanNote = TextLimits.checkOptional(note, TextLimits.NOTE, "BR-XCT-004").orStop()
         val tags = tagIds.distinct()
         if (tags.isNotEmpty() && db.ledger().tagsFound(tags) != tags.size) throw RuleStop("BR-XCT-008", "a tag no longer exists")
         val time = writer.notBeforeLatest(now, listOf(account.id))
         val recordedAt = time.instant.toEpochMilli()
+        val original = inDebt?.takeIf { it.currency != account.currency }
+        val localRate = db.currencies().local()?.code?.let { OriginalAmount.exactRate(kotlin.math.abs(delta), original, it) }
         db.ledger().insertTransaction(
             TransactionEntity(
                 id = transactionId, type = if (delta < 0) "expense" else "income", amountMinor = kotlin.math.abs(delta), currency = account.currency,
                 accountId = account.id, note = cleanNote, counterpartyId = counterpartyId, paymentMethod = null,
                 origin = TransactionOrigin.DEBT.code, originRef = debtId, recordedAt = recordedAt, recordedZone = time.zone,
+                originalAmountMinor = original?.amountMinor, originalCurrency = original?.currency, localRate = localRate?.toPlainString(),
             ),
         )
         writer.replaceEffects(transactionId, recordedAt, emptyMap(), mapOf(account.id to delta))

@@ -3,8 +3,6 @@ package com.yourfinanceapp.app.core
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
-import com.yourfinanceapp.app.core.db.OccurrenceEntity
-import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.upsert
 import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -12,8 +10,6 @@ import com.yourfinanceapp.app.counterparties.data.CounterpartyApi
 import com.yourfinanceapp.app.counterparties.data.LinkAnswer
 import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.counterparties.domain.LinkResult
-import com.yourfinanceapp.app.currencies.domain.DeviceRates
-import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.support.DatabaseTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.ledger.PaymentMethod
@@ -22,7 +18,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Refusals of categories, payees and confirmation proposals when what they need is gone or not allowed (BR-XCT-008). */
@@ -73,29 +68,5 @@ class DomainEdgesTest : DatabaseTest() {
         assertEquals(LinkResult.Refused("BR-CPT-003", null), counterparties.link("cp-luis", "u-1"))
         linkAnswer = LinkAnswer.Linked("luis.x")
         assertEquals(LinkResult.Linked("luis.x"), counterparties.link("cp-luis", "u-1"))
-    }
-
-    @Test
-    fun `FR-PLN-005 nothing is proposed for what is gone or done, and the planned amount in the same currency`() = runBlocking {
-        val proposals = ConfirmationProposals(db, clock, DeviceRates(db))
-        val wallet = account("Wallet", balance = 100_000)
-        assertNull(proposals.propose("o-gone"))
-        db.plans().upsertOccurrence(OccurrenceEntity("o-orphan", "p-gone", "2026-03-20"))
-        assertNull(proposals.propose("o-orphan"))
-        db.plans().upsertPayment(PlannedPaymentEntity(id = "p-rent", type = "expense", name = "Rent", categoryId = restaurant, accountId = wallet, amountMinor = 1_500, currency = "COP", paymentMethod = "cash", paymentDate = "2026-03-20"))
-        db.plans().upsertOccurrence(OccurrenceEntity("o-done", "p-rent", "2026-03-20", state = "confirmed"))
-        assertNull(proposals.propose("o-done"))
-        db.plans().upsertOccurrence(OccurrenceEntity("o-rent", "p-rent", "2026-03-20"))
-        assertEquals(1_500, proposals.propose("o-rent")!!.amountMinor)
-        db.plans().upsertPayment(PlannedPaymentEntity(id = "p-lost", type = "expense", name = "Lost", categoryId = restaurant, accountId = "a-gone", amountMinor = 1, currency = "COP", paymentMethod = "cash", paymentDate = "2026-03-20"))
-        db.plans().upsertOccurrence(OccurrenceEntity("o-lost", "p-lost", "2026-03-20"))
-        assertNull(proposals.propose("o-lost"))
-        // An installment needs the paying account; in the same currency its principal and interest.
-        db.plans().upsertPayment(PlannedPaymentEntity(id = "p-card", type = "expense", name = "Card", categoryId = restaurant, accountId = wallet, amountMinor = 1, currency = "COP", paymentMethod = "cash", paymentDate = "2026-03-20", installmentPlanId = "plan-1"))
-        db.plans().upsertOccurrence(OccurrenceEntity("o-card", "p-card", "2026-03-20", principalMinor = 400, interestMinor = 24))
-        assertNull(proposals.propose("o-card"))
-        assertEquals(424, proposals.propose("o-card", wallet)!!.amountMinor)
-        db.plans().upsertOccurrence(OccurrenceEntity("o-card-2", "p-card", "2026-04-20"))
-        assertEquals(1, proposals.propose("o-card-2", wallet)!!.amountMinor)
     }
 }

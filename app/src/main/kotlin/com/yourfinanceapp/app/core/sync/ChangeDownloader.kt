@@ -233,6 +233,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recordedBy = row.text("user_id").takeIf { row.text("access") == "joint" },
                                 authorKnown = !("author_id" in row && row.text("author_id") == null), groupId = row.text("group_id"),
                                 authorName = row.text("author_name"), rejectedRepayment = row.flag("rejected_repayment"),
+                                originalAmountMinor = row.number("original_amount_minor"), originalCurrency = row.text("original_currency")?.trim(),
                             ),
                         )
                         ledger.deleteTags(id)

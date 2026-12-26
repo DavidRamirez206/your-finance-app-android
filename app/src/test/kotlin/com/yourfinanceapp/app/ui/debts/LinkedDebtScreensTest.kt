@@ -121,8 +121,8 @@ class LinkedDebtScreensTest {
     @Test
     fun `DEC-143 the money enters the account in the debt's currency without asking another amount`() {
         val accounts = listOf(AccountEntity("a-cop", "Bank", "bank", "", "cash", "COP", "#2E7D32", 0, 0))
-        content { MoneyInSheet("Accept the debt", 20_000_000, "COP", accounts, { _, _, _ -> null }, onSave = { id, minor -> calls += "$id $minor" }, onDismiss = {}) }
-        compose.onNodeWithTag("money-in-amount").assertDoesNotExist()
+        content { MoneyInSheet("Accept the debt", 20_000_000, "COP", accounts, onSave = { id, minor -> calls += "$id $minor" }, onDismiss = {}) }
+        compose.onNodeWithTag("money-in-converted").assertDoesNotExist()
         tap("money-in-save")
         assertEquals(listOf("a-cop null"), calls)
     }

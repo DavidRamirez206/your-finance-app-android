@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -34,7 +35,19 @@ import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.counterparties.data.CounterpartyApi
 import com.yourfinanceapp.app.counterparties.data.LinkAnswer
 import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
+import com.yourfinanceapp.app.core.db.CurrencyEntity
+import com.yourfinanceapp.app.core.db.ExchangeRateEntity
+import com.yourfinanceapp.app.currencies.data.CurrencyApi
+import com.yourfinanceapp.app.currencies.data.CurrencySnapshot
+import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.app.ui.components.CurrencyPickerViewModel
+import com.yourfinanceapp.app.ui.currencies.LocalRates
+import com.yourfinanceapp.app.ui.currencies.RateSource
+import com.yourfinanceapp.app.ui.planned.PlannedDetailViewModel
+import com.yourfinanceapp.app.ui.settings.RatesViewModel
+import java.time.LocalDate
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
@@ -86,6 +99,8 @@ import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
 import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 
+private val BOGOTA: java.time.ZoneId = java.time.ZoneId.of("America/Bogota")
+
 /**
  * Whole journeys of the shared screens: the wired screen, its view model and the use cases over a real
  * database. Only the server is played, by [api], [sharingApi] and [contactAnswer].
@@ -97,6 +112,9 @@ abstract class RouteTest : SharedThingsTest() {
 
     /** What the user was told: the text and whether it was an error. */
     protected val notices = mutableListOf<Pair<Int, Boolean>>()
+
+    /** What filled the last message, such as the name of what uses a currency. */
+    protected var named = emptyList<String>()
     protected val opened = mutableListOf<Route>()
     protected var backs = 0
 
@@ -119,7 +137,7 @@ abstract class RouteTest : SharedThingsTest() {
     private val names = DefaultCategoryNames { it }
     private val http by lazy { ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock) }
     protected val people by lazy { CounterpartyUseCases(db, Outbox(db.outbox()), clock, CounterpartyApi { _, _ -> contactAnswer }) }
-    private val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online) }
+    protected val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online) }
     protected val shopping by lazy { ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline } }
     protected val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
     protected val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), StatisticsSource(db, DeviceRates(db), clock)) }
@@ -129,7 +147,29 @@ abstract class RouteTest : SharedThingsTest() {
     private val linkedDebts by lazy { LinkedDebtUseCases(db, online, debts) }
     private val categories by lazy { CategoryUseCases(db, Outbox(db.outbox()), clock, names) }
 
+    /** What the server answers when it is asked for the currencies and their rates; null while it cannot be reached. */
+    protected var snapshot: CurrencySnapshot? = null
+    /** Whether the provider of the rates answers the server (DEC-200). */
+    protected var providerAnswers = true
+    protected var localCurrency = "COP"
+    private val refresher by lazy {
+        CurrencyRefresher(db, object : CurrencyApi {
+            override suspend fun currencies(ratesSince: String?) = snapshot
+            override suspend fun refreshRates() = providerAnswers
+        })
+    }
+    private val currencies by lazy { CurrencyUseCases(db, api, refresher, clock) { refreshes++ } }
+
+    /** Currencies of the user besides the local one, with their rate of today in units per USD; null leaves one without any. */
+    protected fun currencies(vararg unitsPerUsd: Pair<String, String?>, owned: Boolean = true) = runBlocking {
+        db.currencies().upsertCurrencies(unitsPerUsd.filter { it.first != localCurrency }.map { (code, _) -> CurrencyEntity(code, code, "$code name", "Nombre de $code", hasRates = true, owned = owned, isLocal = false) })
+        db.currencies().upsertRates(unitsPerUsd.mapNotNull { (code, units) -> units?.let { ExchangeRateEntity(LocalDate.now().toString(), code, it, "test") } })
+    }
+
     private fun model(type: Class<*>): ViewModel = when (type) {
+        CurrencyPickerViewModel::class.java -> CurrencyPickerViewModel(db, currencies)
+        RatesViewModel::class.java -> RatesViewModel(db, refresher, currencies)
+        PlannedDetailViewModel::class.java -> PlannedDetailViewModel(db, planned, names)
         GroupViewModel::class.java -> GroupViewModel(db, groups, names)
         GroupsViewModel::class.java -> GroupsViewModel(groups)
         PeopleViewModel::class.java -> PeopleViewModel(
@@ -145,7 +185,7 @@ abstract class RouteTest : SharedThingsTest() {
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
         NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories, people)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
-        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db), HistoryFilterState(), transactions, names, debts, categories)
+        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories)
         DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts)
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts)
@@ -171,8 +211,8 @@ abstract class RouteTest : SharedThingsTest() {
     protected fun show(hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent {
         Localized("en") {
             CompositionLocalProvider(
-                LocalViewModelStoreOwner provides owner, LocalNavigator provides navigator, LocalNotice provides Notice { text, error -> notices += text to error },
-                LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, "COP", "en"),
+                LocalViewModelStoreOwner provides owner, LocalNavigator provides navigator, LocalNotice provides Notice { text, error, values -> named = values; notices += text to error },
+                LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, localCurrency, "en"), LocalRates provides RateSource(DeviceRates(db)::observe),
             ) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { Column { body() } } }
         }
     }
@@ -181,6 +221,9 @@ abstract class RouteTest : SharedThingsTest() {
     private fun nameOf(text: Int): String = ApplicationProvider.getApplicationContext<android.content.Context>().resources.getResourceEntryName(text)
 
     protected fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** Whether [text] is anywhere on the screen, dialogs and sheets included. */
+    protected fun shown(text: String, substring: Boolean = false) = compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     protected fun waitFor(what: String, condition: () -> Boolean) = try {
         compose.waitUntil(5_000) {

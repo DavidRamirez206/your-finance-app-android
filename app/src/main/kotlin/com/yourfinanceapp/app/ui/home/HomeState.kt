@@ -52,6 +52,9 @@ sealed interface HomeCard {
 
 data class Slice(val name: String?, val icon: String?, val amountMinor: Long)
 
+/** An amount and its currency. */
+data class AmountIn(val minor: Long, val currency: String)
+
 /** A transaction as a list shows it; [category] is null for transfers and debt movements. */
 data class TransactionRow(
     val id: String,
@@ -65,6 +68,14 @@ data class TransactionRow(
     val note: String?,
     val recordedAt: Long,
     val zone: String,
+    /** BR-TRX-027: the amount as the user typed it, in another currency than the account's. */
+    val original: AmountIn? = null,
+    /** What a transfer between currencies moved in the other account. */
+    val other: AmountIn? = null,
+    /** FR-CUR-006: what it is worth in the local currency, when no other amount of the line is in it. */
+    val worth: AmountIn? = null,
+    /** In the list of one account, whether a transfer entered it; null anywhere else. */
+    val entered: Boolean? = null,
 )
 
 data class UpcomingRow(val id: String, val name: String, val type: String, val dueDate: String, val amountMinor: Long, val currency: String, val icon: String?)

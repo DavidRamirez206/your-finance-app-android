@@ -37,7 +37,7 @@ class ActionMessagesTest {
     @Test
     fun `BR-XCT-017 online results`() {
         assertEquals(R.string.msg_done_cur_added, ActionMessages.of(Action.CURRENCY_ADDED, CurrencyChange.Done))
-        assertEquals(R.string.msg_rule_cur_004, ActionMessages.of(Action.CURRENCY_REMOVED, CurrencyChange.Refused("BR-CUR-004", "account", "Wallet")))
+        assertEquals(R.string.msg_c_currency_account, ActionMessages.of(Action.CURRENCY_REMOVED, CurrencyChange.Refused("BR-CUR-004", "account", "Wallet")))
         assertEquals(UserMessages.noAnswer, ActionMessages.of(Action.CURRENCY_ADDED, CurrencyChange.NoConnection))
         assertEquals(R.string.msg_done_cpt_linked, ActionMessages.of(LinkResult.Linked("luis.x")))
         assertEquals(R.string.msg_cpt_link_waiting, ActionMessages.of(LinkResult.WaitingUpload))

@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.ui.accounts.AccountForm
 import com.yourfinanceapp.app.ui.catalog.CategoryForm
 import com.yourfinanceapp.app.ui.debts.BankLoanForm
@@ -56,14 +57,17 @@ class FormsTest {
     private val forms: List<Pair<() -> Any, Any>> = listOf(
         { TransactionForm(format) } to TransactionForm(format).apply {
             choose(TransactionType.INCOME); target = AmountTarget.GROSS; key("5"); accountId = "a"; categoryId = "c"; note = "Salary"
-            tagIds.add("t"); personId = "p"; method = PaymentMethod.CASH; costs.add(OperatingCost("Tax", 100)); conversion = "x"; noRate = true
+            tagIds.add("t"); personId = "p"; method = PaymentMethod.CASH; costs.add(OperatingCost("Tax", 100))
         },
-        { TransactionForm(format) } to TransactionForm(format).apply { purchaseCurrency = "USD"; purchaseConverted = 5L; installments = 6; warrantyMonths = "24"; warrantyProduct = "Phone" },
+        { TransactionForm(format) } to TransactionForm(format).apply {
+            fill(TransactionEntity(id = "t", type = "expense", amountMinor = 317, currency = "USD", accountId = "a", categoryId = "c", paymentMethod = "cash", recordedAt = 0, recordedZone = "UTC", originalAmountMinor = 1_300_000, originalCurrency = "COP"), listOf("t"))
+            installments = 6; warrantyMonths = "24"; warrantyProduct = "Phone"
+        },
         { AccountForm(format) } to AccountForm(format).apply { id = "a"; name = "Visa"; type = AccountType.CREDIT_CARD; rateType = RateType.NAMV; creditLimit = "100"; minAlert = true },
         { BudgetForm(format) } to BudgetForm(format).apply { name = "Food"; start = day; amount = "10"; categoryIds.add("c"); tagIds.add("t"); tendency = true },
         { GoalForm(format) } to GoalForm(format).apply { name = "Trip"; date = day; accountIds.add("a") },
         { PlannedForm(format) } to PlannedForm(format).apply {
-            name = "Rent"; paymentDate = day; reminders.add("1d"); recurring = true; split = PlanSplit.PER_PERSON; perPerson["u"] = "50"
+            name = "Rent"; typedIn = "USD"; paymentDate = day; reminders.add("1d"); recurring = true; split = PlanSplit.PER_PERSON; perPerson["u"] = "50"
             recurrence.unit = "week"; recurrence.weekdays.add(DayOfWeek.FRIDAY); recurrence.untilDate = day
         },
         { DebtForm(DebtKind.LENT) } to DebtForm(DebtKind.LENT).apply { personId = "p"; amount = "20"; dueDate = null; automaticNote = false },

@@ -8,7 +8,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.ViewModel
@@ -85,6 +90,30 @@ fun CurrencyPickerSheet(selected: String, onPick: (String) -> Unit, onDismiss: (
         val cancel: () -> Unit = { job.cancel() }
         cancel
     }, onDismiss = onDismiss, tag = tag)
+}
+
+/**
+ * DEC-227: the currency an amount is typed in, beside it. Touching it offers the others, adding one that is not the
+ * user's yet without leaving the form; without [onPick] it only says which one it is.
+ */
+@Composable
+fun CurrencyPill(currency: String, onPick: ((String) -> Unit)?, tag: String = "amount-currency") {
+    if (onPick == null) {
+        androidx.compose.material3.Text(currency, androidx.compose.ui.Modifier.testTag(tag), style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val change = stringResource(R.string.cur_change_hint, currency)
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = change) { choosing = true }
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).testTag(tag),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Text(currency, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer)
+        AppIcon("act_expand", null, androidx.compose.ui.Modifier.size(18.dp), tint = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+    if (choosing) CurrencyPickerSheet(currency, onPick = { choosing = false; onPick(it) }, onDismiss = { choosing = false }, tag = "$tag-list")
 }
 
 /** A short wait for the server, with what is happening and a way out. */

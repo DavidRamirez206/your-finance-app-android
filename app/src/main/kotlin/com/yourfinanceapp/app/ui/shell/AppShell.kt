@@ -198,11 +198,11 @@ private fun ShellContent(
         }
     }
     val notice = remember(context) {
-        Notice { text, error ->
+        Notice { text, error, values ->
             if (error) onError() else onSound(com.yourfinanceapp.app.ui.feedback.soundOf(runCatching { context.resources.getResourceEntryName(text) }.getOrDefault("")))
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
-                snackbar.showSnackbar(context.getString(text), withDismissAction = false, duration = SnackbarDuration.Short)
+                snackbar.showSnackbar(if (values.isEmpty()) context.getString(text) else context.getString(text, *values.toTypedArray()), withDismissAction = false, duration = SnackbarDuration.Short)
             }
         }
     }

@@ -2,15 +2,18 @@ package com.yourfinanceapp.app.ui.transactions
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.support.PlayedRates
 import com.yourfinanceapp.app.support.PlayedTags
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.currencies.LocalRates
 import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
@@ -41,14 +44,16 @@ class NewTransactionScreenTest {
     private var saves = 0
     private var newAccount = 0
 
+    private val rates = PlayedRates("COP" to "4000")
     private val created = mutableListOf<Any>()
     private val tags = PlayedTags()
 
     private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form, startTyping: Boolean = true) = compose.setContent {
         Localized(language) {
-            CompositionLocalProvider(LocalDisplay provides Display(format, hide, "COP", language)) {
+            CompositionLocalProvider(LocalDisplay provides Display(format, hide, "COP", language), LocalRates provides rates) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
-                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ }, tags = tags, onCreatePerson = { created += it }, startTyping = startTyping)
+                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ }, tags = tags, onCreatePerson = { created += it }, startTyping = startTyping,
+                        exchange = form.conversion(options)?.let { (from, to) -> rates.exchange(from, to) })
                 }
             }
         }
@@ -105,16 +110,26 @@ class NewTransactionScreenTest {
     }
 
     @Test
-    fun `UI-TRX-004 a transfer offers from and to, and asks for the amount received between currencies`() {
+    fun `UI-TRX-004 a transfer offers from and to, and between currencies says what arrives and at which rate`() {
         show()
+        "4000".forEach { tap("key-$it") }
         tap("type-transfer")
         tap("choose-account")
         tap("account-a1")
         tap("choose-to-account")
         compose.onNodeWithTag("to-account-a1").assertDoesNotExist()
+        compose.onNodeWithTag("amount-converted").assertDoesNotExist()
         tap("to-account-a2")
-        compose.onNodeWithTag("received").assertExists()
+        compose.onNodeWithText("1,00 USD arrive").assertExists()
+        compose.onNodeWithText("1 USD = 4.000,00 COP", substring = true).assertExists()
         assertEquals(TransactionType.TRANSFER, form.type)
+    }
+
+    @Test
+    fun `AC-CUR-006-04 an amount in the currency of a foreign account also says what it is worth in the local one`() {
+        show(form = form.apply { accountId = "a2" })
+        "100".forEach { tap("key-$it") }
+        compose.onNodeWithTag("local-worth", useUnmergedTree = true).assertTextEquals("≈ 400.000,00 COP")
     }
 
     @Test

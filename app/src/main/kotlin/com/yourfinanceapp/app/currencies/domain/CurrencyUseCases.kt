@@ -6,6 +6,10 @@ import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.sync.CommandApi
 import com.yourfinanceapp.app.core.sync.CommandResult
 import com.yourfinanceapp.app.core.time.ServerClock
+import com.yourfinanceapp.rules.currency.RateTable
+import com.yourfinanceapp.rules.ledger.OriginalAmount
+import androidx.room.withTransaction
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -25,16 +29,21 @@ sealed interface CurrencyChange {
 }
 
 /**
- * FR-CUR-002, FR-CUR-003: adding and removing the user's currencies. Both go straight to the server, not
- * through the outbox: adding loads the currency's rate, and removing has to see everything that uses it.
+ * FR-CUR-002, FR-CUR-003, FR-CUR-007: adding and removing the user's currencies, and choosing the local one.
+ * All go straight to the server, not through the outbox: adding loads the currency's rates, removing has to see
+ * everything that uses it, and the local currency changes what every transaction is worth. [sync] downloads
+ * what the server changed with it.
  */
 class CurrencyUseCases(
     private val db: AppDatabase,
     private val api: CommandApi,
     private val refresher: CurrencyRefresher,
     private val clock: ServerClock,
+    private val sync: () -> Unit = {},
 ) {
-    suspend fun add(code: String): CurrencyChange = guardedSuspend("currencies.add", CurrencyChange.NoConnection) { send("AddCurrency", code.trim().uppercase(), owned = true)
+    suspend fun add(code: String): CurrencyChange = guardedSuspend("currencies.add", CurrencyChange.NoConnection) {
+        val currency = code.trim().uppercase()
+        send("AddCurrency", currency) { put("code", currency) }.also { if (it == CurrencyChange.Done) keep { db.currencies().setOwned(currency, true) } }
     }
 
     /** BR-CUR-004: what this device knows uses the currency is refused at once, also changes not uploaded yet. */
@@ -44,23 +53,50 @@ class CurrencyUseCases(
         if (dao.local()?.code == currency) return@guardedSuspend CurrencyChange.Refused(RULE_IN_USE, "local_currency")
         dao.accountUsing(currency)?.let { return@guardedSuspend CurrencyChange.Refused(RULE_IN_USE, "account", it) }
         dao.plannedPaymentUsing(currency)?.let { return@guardedSuspend CurrencyChange.Refused(RULE_IN_USE, "planned_payment", it) }
-        return@guardedSuspend send("RemoveCurrency", currency, owned = false)
+        return@guardedSuspend send("RemoveCurrency", currency) { put("code", currency) }.also { if (it == CurrencyChange.Done) keep { db.currencies().setOwned(currency, false) } }
     }
 
-    private suspend fun send(type: String, code: String, owned: Boolean): CurrencyChange {
+    /**
+     * FR-CUR-007, BR-CUR-002: [code], one of the user's currencies, becomes the local one. No amount changes; each
+     * transaction is worth, in the new currency, what the rate of its date says, and exactly what was typed when it
+     * was typed in it (BR-TRX-027). Without any rate of the currency the change is not made (A1).
+     */
+    suspend fun makeLocal(code: String): CurrencyChange = guardedSuspend("currencies.makeLocal", CurrencyChange.NoConnection) {
+        val currency = code.trim().uppercase()
+        val dao = db.currencies()
+        if (dao.local()?.code == currency) return@guardedSuspend CurrencyChange.Done
+        if (currency != RateTable.BASE && dao.firstRate(currency) == null) {
+            if (!refresher.refresh()) return@guardedSuspend CurrencyChange.NoConnection
+            if (dao.firstRate(currency) == null) return@guardedSuspend CurrencyChange.Refused(RULE_LOCAL, "no_rates")
+        }
+        val change = send("UpdatePreferences", ENTITY_PREFERENCES) { put("localCurrency", currency) }
+        if (change == CurrencyChange.Done) {
+            keep {
+                dao.setLocal(currency)
+                db.ledger().forgetLocalRates()
+                db.ledger().typedIn(currency).forEach { t ->
+                    db.ledger().setLocalRate(t.id, OriginalAmount.exactRate(t.amountMinor, OriginalAmount.of(t.originalAmountMinor, t.originalCurrency), currency)?.toPlainString())
+                }
+            }
+            sync()
+        }
+        change
+    }
+
+    /** What the server accepted, written here at once; the new rates come with the refresh or with the next download. */
+    private suspend fun keep(write: suspend () -> Unit) {
+        db.withTransaction { write() }
+        refresher.refresh()
+    }
+
+    private suspend fun send(type: String, entityId: String, payload: JsonObjectBuilder.() -> Unit): CurrencyChange {
         val time = clock.now()
         val command = OutboxEntity(
-            commandId = UUID.randomUUID().toString(), type = type, entityId = code,
-            payload = buildJsonObject { put("code", code) }.toString(),
+            commandId = UUID.randomUUID().toString(), type = type, entityId = entityId, payload = buildJsonObject(payload).toString(),
             recordedAt = time.instant.toEpochMilli(), recordedZone = time.zone,
         )
         return when (val answer = api.send(command)) {
-            CommandResult.Accepted -> {
-                db.currencies().setOwned(code, owned)
-                // The new currency's rates; without an answer they come with the next download.
-                refresher.refresh()
-                CurrencyChange.Done
-            }
+            CommandResult.Accepted -> CurrencyChange.Done
             is CommandResult.Rejected -> CurrencyChange.Refused(answer.ruleId, answer.messageKey?.let(::reasonOf), answer.details["name"])
             is CommandResult.TechnicalFailure -> CurrencyChange.NoConnection
         }
@@ -71,5 +107,7 @@ class CurrencyUseCases(
 
     private companion object {
         const val RULE_IN_USE = "BR-CUR-004"
+        const val RULE_LOCAL = "FR-CUR-007"
+        const val ENTITY_PREFERENCES = "preferences"
     }
 }

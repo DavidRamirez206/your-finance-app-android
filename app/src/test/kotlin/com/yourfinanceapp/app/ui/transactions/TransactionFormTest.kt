@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import com.yourfinanceapp.app.support.PlayedRates
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -16,6 +18,7 @@ class TransactionFormTest {
     private val usd = AccountOption("a2", "Dollars", AccountType.SAVINGS, "USD", "#1565c0", 0)
     private val card = AccountOption("a3", "Visa", AccountType.CREDIT_CARD, "COP", "#000000", 0)
     private val options = TransactionOptions(accounts = listOf(cop, usd, card))
+    private val rates = PlayedRates("COP" to "4000")
 
     private fun TransactionForm.type(vararg keys: String) = keys.forEach(::key)
 
@@ -69,19 +72,20 @@ class TransactionFormTest {
     }
 
     @Test
-    fun `FR-TRX-003 BR-TRX-002 a transfer between currencies asks for the amount received`() {
+    fun `FR-TRX-003 a transfer between currencies arrives converted, never typed`() {
         val form = TransactionForm(NumberFormat.COMMA_DOT, "a1")
         form.choose(TransactionType.TRANSFER)
         form.toAccountId = "a2"
-        assertTrue(form.needsReceived(options))
+        assertEquals("COP" to "USD", form.conversion(options))
         form.type("4", "0", "0", "0")
-        assertEquals("the destination amount is required", (form.input(options) as RuleResult.Rejected).violation.detail)
-        form.target = AmountTarget.RECEIVED
-        form.type("1")
-        val input = (form.input(options) as RuleResult.Ok).value
+        // Without a stored rate there is nothing to send, and the user is told why.
+        assertEquals("no_rate", (form.input(options) as RuleResult.Rejected).violation.detail)
+        val input = (form.input(options, rates.exchange("COP", "USD")) as RuleResult.Ok).value
         assertEquals("a1", input.sourceAccountId)
         assertEquals("a2", input.destinationAccountId)
+        assertEquals(400_000L, input.amountMinor)
         assertEquals(100L, input.destinationAmountMinor)
+        assertNull(input.original)
         assertNull(input.accountId)
         assertNull(input.categoryId)
     }
@@ -165,35 +169,66 @@ class TransactionFormTest {
     }
 
     @Test
-    fun `DEC-179 the amount received between currencies is the converted one, not typed`() {
-        val form = TransactionForm(NumberFormat.COMMA_DOT, "a1")
-        form.choose(TransactionType.TRANSFER)
-        form.toAccountId = "a2"
-        form.type("4", "1", "0", "0")
-        form.setConverted(100)
-        assertEquals("1.00", form.received)
-        assertEquals(100L, (form.input(options) as RuleResult.Ok).value.destinationAmountMinor)
-        // Without a stored rate there is nothing to send, and the rule says the amount is missing.
-        form.setConverted(null)
-        assertEquals("BR-TRX-002", (form.input(options) as RuleResult.Rejected).violation.ruleId)
+    fun `BR-TRX-027 an amount typed in another currency is recorded in the account's and keeps what was typed`() {
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a3")
+        form.type("5", "0")
+        // The account's currency until another one is chosen; choosing the account's again is no choice.
+        assertEquals("COP", form.amountCurrency(options))
+        assertNull(form.conversion(options))
+        form.typeIn("USD", options)
+        assertEquals("USD" to "COP", form.conversion(options))
+        assertEquals("no_rate", (form.input(options) as RuleResult.Rejected).violation.detail)
+        // An exchange of other currencies, still there while the new one loads, is not used.
+        assertEquals("no_rate", (form.input(options, rates.exchange("COP", "USD")) as RuleResult.Rejected).violation.detail)
+        val input = (form.input(options, rates.exchange("USD", "COP")) as RuleResult.Ok).value
+        assertEquals(20_000_000L, input.amountMinor)
+        assertEquals(OriginalAmount(5_000, "USD"), input.original)
+        form.typeIn("COP", options)
+        assertNull(form.typedIn)
+        val same = (form.input(options) as RuleResult.Ok).value
+        assertEquals(5_000L, same.amountMinor)
+        assertNull(same.original)
     }
 
     @Test
-    fun `DEC-173 a card purchase in another currency is recorded converted, and a cash advance takes installments`() {
+    fun `BR-TRX-027 a transfer and an income with a gross amount are in their account's currency`() {
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a1")
+        form.typeIn("USD", options)
+        assertTrue(form.choosesCurrency)
+        form.choose(TransactionType.TRANSFER)
+        assertFalse(form.choosesCurrency)
+        assertEquals("COP", form.amountCurrency(options))
+        form.choose(TransactionType.INCOME)
+        form.typeIn("USD", options)
+        form.target = AmountTarget.GROSS
+        form.type("9")
+        assertFalse(form.choosesCurrency)
+        assertEquals("COP", form.amountCurrency(options))
+    }
+
+    @Test
+    fun `BR-TRX-022 a cash advance takes installments`() {
         val form = TransactionForm(NumberFormat.COMMA_DOT, "a3")
-        form.type("5", "0")
-        form.purchaseCurrency = "USD"
-        assertTrue(form.foreignPurchase(options))
-        // Without a stored rate it cannot be recorded.
-        assertEquals("BR-TRX-002", (form.input(options) as RuleResult.Rejected).violation.ruleId)
-        form.purchaseConverted = 20_500_000
-        assertEquals(20_500_000L, (form.input(options) as RuleResult.Ok).value.amountMinor)
-        // In the card's own currency nothing is converted.
-        form.purchaseCurrency = null
-        assertEquals(5_000L, (form.input(options) as RuleResult.Ok).value.amountMinor)
-        // A cash advance (a transfer out of the card) offers installments too.
         form.choose(TransactionType.TRANSFER)
         assertTrue(form.allowsInstallments(options))
     }
-}
 
+    @Test
+    fun `BR-TRX-027 an edited transaction keeps its rate while its amount and accounts stay`() {
+        val stored = com.yourfinanceapp.app.core.db.TransactionEntity(
+            id = "t1", type = "expense", amountMinor = 317, currency = "USD", accountId = "a2", categoryId = "c1", paymentMethod = "cash",
+            recordedAt = 0, recordedZone = "UTC", originalAmountMinor = 1_300_000, originalCurrency = "COP",
+        )
+        val form = TransactionForm(NumberFormat.COMMA_DOT)
+        form.fill(stored, emptyList())
+        assertEquals("13000.00", form.amount)
+        assertEquals("COP", form.amountCurrency(options))
+        // Today's rate is another one (13,000.00 COP would be 3.25 USD), and what was recorded does not move.
+        val current = rates.exchange("COP", "USD")
+        assertEquals(317L, (form.input(options, current) as RuleResult.Ok).value.amountMinor)
+        // With another amount it is converted again.
+        form.key(TransactionForm.CLEAR)
+        form.type("8", "0", "0", "0")
+        assertEquals(200L, (form.input(options, current) as RuleResult.Ok).value.amountMinor)
+    }
+}

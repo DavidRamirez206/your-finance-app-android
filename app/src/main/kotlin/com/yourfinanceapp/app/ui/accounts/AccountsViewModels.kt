@@ -9,6 +9,7 @@ import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.ui.home.TransactionRow
+import com.yourfinanceapp.app.ui.transactions.TransactionRows
 import com.yourfinanceapp.rules.account.BalanceChart
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,13 +108,9 @@ class AccountDetailViewModel @Inject constructor(
             combine(db.ledger().observeAccounts(), db.ledger().observeHistory()) { list, history -> list to history }.collectLatest { (list, history) ->
                 val account = list.firstOrNull { it.id == accountId }
                 if (account == null) { _gone.value = true; return@collectLatest }
-                val categories = db.ledger().categories().associateBy { it.id }
-                val byId = list.associateBy { it.id }
-                val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5).map { t ->
-                    val c = categories[t.categoryId]
-                    TransactionRow(t.id, t.type, c?.let(names::nameOf), c?.icon, byId[t.accountId ?: t.sourceAccountId]?.name, byId[t.destinationAccountId]?.name,
-                        t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone)
-                }
+                val rows = TransactionRows.of(db, names)
+                val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
+                    .map { rows.of(it, inAccount = accountId) }
                 _detail.value = AccountDetail(account, runCatching { accounts.chart(accountId) }.getOrNull(), latest)
             }
         }

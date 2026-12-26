@@ -1,5 +1,10 @@
 package com.yourfinanceapp.app.ui.debts
 
+import org.junit.Assert.assertNull
+import com.yourfinanceapp.app.ui.currencies.LocalRates
+import com.yourfinanceapp.app.support.PlayedRates
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -50,13 +55,15 @@ class DebtScreensTest {
             AccountOption("loan", "Car loan", AccountType.LOAN, "COP", "#000000", 0)),
         people = listOf(NamedOption("p1", "Ana Gómez")),
     )
+    private val rates = PlayedRates("COP" to "4000")
+
     private fun debt(id: String, kind: DebtKind, due: String, status: String = "active") =
         DebtEntity(id, kind.code, "p1", "a1", "COP", 100_000_00, 40_000_00, due, status, "t-$id", 0)
     private val calls = mutableListOf<String>()
 
     private fun content(language: String = "en", body: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
         Localized(language) {
-            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language)) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language), LocalRates provides rates) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() }
             }
         }
@@ -110,7 +117,7 @@ class DebtScreensTest {
     }
 
     @Test
-    fun `FR-DBT-004 a record is a repayment or an increase with account and amount, and asks the account amount in another currency`() {
+    fun `FR-DBT-004 a record is a repayment or an increase with account and amount`() {
         val saved = mutableListOf<DebtRecordInput>()
         content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
         tap("record-increase")
@@ -119,32 +126,34 @@ class DebtScreensTest {
         assertEquals(DebtAction.INCREASE, saved.single().action)
         assertEquals(150_050L, saved.single().amountMinor)
         assertEquals("a1", saved.single().accountId)
-        tap("record-account")
-        tap("record-accounts-a2")
-        compose.onNodeWithTag("record-account-amount").assertExists()
+        assertNull(saved.single().accountAmountMinor)
+        compose.onNodeWithTag("record-converted").assertDoesNotExist()
     }
 
     @Test
-    fun `FR-CUR-005 paying from an account in another currency proposes its amount at the rate, and a typed one stays`() {
+    fun `BR-DBT-003 a record in an account of another currency moves there what the rate of the day says`() {
         val saved = mutableListOf<DebtRecordInput>()
-        val asked = mutableListOf<String>()
-        content {
-            DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {},
-                propose = { minor, from, to -> asked += "$from>$to"; minor / 4000 })
-        }
+        content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
         tap("record-account")
         tap("record-accounts-a2")
         typeAmount("record-amount", "40000")
+        compose.onNodeWithTag("record-converted-amount", useUnmergedTree = true).assertTextEquals("In the account: 10,00 USD")
+        compose.onNodeWithTag("record-converted-rate", useUnmergedTree = true).assertTextContains("1 USD = 4.000,00 COP", substring = true)
         tap("record-save")
         assertEquals(4_000_000L, saved.single().amountMinor)
         assertEquals(1_000L, saved.single().accountAmountMinor)
-        assertEquals("COP>" + options.accounts.first { it.id == "a2" }.currency, asked.last())
-        // A different amount typed by the user is kept, also when the amount changes.
-        typeAmount("record-account-amount", "11")
-        typeAmount("record-amount", "20000")
-        tap("record-save")
-        assertEquals(2, saved.size)
-        assertEquals(1_100L, saved.last().accountAmountMinor)
+    }
+
+    @Test
+    fun `BR-DBT-006 lending from an account of another currency is checked with what it holds there`() {
+        val saved = mutableListOf<DebtRecordInput>()
+        content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
+        tap("record-increase")
+        tap("record-account")
+        tap("record-accounts-a2")
+        // "Dollars" is empty: not even 1.00 USD, the 4,000.00 COP of the record, leaves it.
+        typeAmount("record-amount", "4000")
+        compose.onNodeWithText("More than the account holds: 0,00 USD", substring = true).assertExists()
     }
 
     @Test
@@ -188,22 +197,26 @@ class DebtScreensTest {
     @Test
     fun `FR-DBT-001 a loan takes person, account, amount, currency and due date`() {
         val form = DebtForm(DebtKind.LENT)
-        content { NewDebtScreen(form, options, listOf("COP", "USD"), onSave = { calls += "save" }) }
+        fun exchange() = rates.exchange(form.currency(options) ?: "COP", form.accountId?.let { id -> options.accounts.first { it.id == id }.currency } ?: "COP").takeIf { it.from != it.to }
+        content { NewDebtScreen(form, options, onSave = { calls += "save" }, exchange = exchange()) }
         tap("debt-person")
         tap("debt-people-p1")
         tap("debt-account")
         tap("debt-accounts-a1")
         typeAmount("debt-amount", "200000")
-        assertFalse(form.needsAccountAmount(options))
-        tap("debt-currency")
-        tap("debt-currencies-USD")
-        assertTrue(form.needsAccountAmount(options))
-        typeAmount("debt-account-amount", "800000")
-        val input = (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Ok).value
+        compose.onNodeWithTag("debt-converted").assertDoesNotExist()
+        // The currency beside the amount is any of the user's (BR-DBT-003); the account's own is no choice.
+        form.typeIn("COP", options)
+        assertNull(form.currency)
+        form.typeIn("USD", options)
+        compose.waitForIdle()
+        compose.onNodeWithTag("debt-converted-amount", useUnmergedTree = true).assertTextEquals("In the account: 800.000.000,00 COP")
+        assertEquals("BR-TRX-027", (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Rejected).violation.ruleId)
+        val input = (form.input(NumberFormat.DOT_COMMA, options, exchange()) as RuleResult.Ok).value
         assertEquals("p1", input.counterpartyId)
         assertEquals("USD", input.currency)
         assertEquals(200_000_00L, input.amountMinor)
-        assertEquals(800_000_00L, input.accountAmountMinor)
+        assertEquals(800_000_000_00L, input.accountAmountMinor)
         tap("debt-save")
         assertEquals(listOf("save"), calls)
     }

@@ -62,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.core.db.DebtEntity
+import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.debts.domain.DebtInput
 import com.yourfinanceapp.app.debts.domain.DebtListEntry
 import com.yourfinanceapp.app.debts.domain.DebtRecordInput
@@ -85,6 +86,8 @@ import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.currencies.ExchangeNote
+import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
@@ -194,36 +197,22 @@ private fun DebtCard(e: DebtListEntry, today: LocalDate, modifier: Modifier, onO
     }
 }
 
-/** FR-DBT-004: repay or increase, from or into an account, the amount in the debt's currency. */
+/** FR-DBT-004: repay or increase, from or into an account, the amount in the debt's currency; in an account of another one, what it is there (BR-DBT-003). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DebtRecordSheet(
-    draft: RecordDraft, options: TransactionOptions, onSave: (DebtRecordInput) -> Unit, onDismiss: () -> Unit,
-    propose: suspend (Long, String, String) -> Long? = { _, _, _ -> null },
-) {
+fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (DebtRecordInput) -> Unit, onDismiss: () -> Unit) {
     val display = LocalDisplay.current
     val notice = LocalNotice.current
     var action by rememberSaveable { mutableStateOf(draft.action) }
     var accountId by rememberSaveable { mutableStateOf(draft.debt.accountId.takeIf { id -> options.accounts.any { it.id == id } }) }
     var amount by rememberSaveable { mutableStateOf("") }
-    var accountAmount by rememberSaveable { mutableStateOf("") }
-    /** The account amount was typed by the user: it is no longer proposed. */
-    var accountTyped by rememberSaveable { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     val keep = keepLanguage()
     // Opened before the accounts were read: the debt's own is chosen as soon as they are.
     LaunchedEffect(options.accounts) { if (accountId == null) accountId = draft.debt.accountId.takeIf { id -> options.accounts.any { it.id == id } } }
     val account = options.accounts.firstOrNull { it.id == accountId }
-    val otherCurrency = account != null && account.currency != draft.debt.currency
-    // FR-CUR-005: the amount is typed in the debt's currency; the account's follows at the rate of the day,
-    // until the user types another (the bank may have charged a different one).
-    LaunchedEffect(amount, account?.currency) {
-        if (!otherCurrency || accountTyped) return@LaunchedEffect
-        val typed = parseMinor(display.format, amount)
-        val proposed = typed?.let { propose(it, draft.debt.currency, account!!.currency) }
-        accountAmount = proposed?.let { display.format.format(it).replace(display.format.thousands.toString(), "") }.orEmpty()
-    }
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount.isNotBlank() || accountAmount.isNotBlank()) {
+    val exchange = rememberExchange(draft.debt.currency, account?.currency)
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount.isNotBlank()) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("debt-record-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.dbt_add_record), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -235,27 +224,26 @@ fun DebtRecordSheet(
                 AccountBalance(account, "record-balance")
                 // Checked while typing (BR-DBT-004, BR-ACC-004): never more than what is owed, never more than the account holds.
                 val typed = parseMinor(display.format, amount)
-                val typedOther = if (otherCurrency) parseMinor(display.format, accountAmount) else typed
+                val moved = if (exchange == null) typed else typed?.let(exchange::convert)
                 val leaves = (draft.debt.kind == "lent" && action == DebtAction.INCREASE) || (draft.debt.kind == "borrowed" && action == DebtAction.REPAY)
                 val owedProblem = if (action == DebtAction.REPAY && typed != null && typed > draft.debt.outstandingMinor)
                     stringResource(R.string.dbt_more_than_owed, display.shown(draft.debt.outstandingMinor, draft.debt.currency)) else null
-                val balanceProblem = if (leaves && account != null && !account.type.isDebt && typedOther != null && typedOther > account.balanceMinor)
+                val balanceProblem = if (leaves && account != null && !account.type.isDebt && moved != null && moved > account.balanceMinor)
                     stringResource(R.string.trx_more_than_balance, display.shown(account.balanceMinor, account.currency)) else null
                 val zero = if (typed == 0L) stringResource(R.string.msg_c_amount_positive) else null
-                AmountField(amount, { amount = it }, "${stringResource(R.string.pln_amount)} (${draft.debt.currency})", Modifier.fillMaxWidth().testTag("record-amount"),
-                    error = owedProblem ?: zero ?: if (!otherCurrency) balanceProblem else null)
-                if (otherCurrency) AmountField(accountAmount, { accountAmount = it; accountTyped = true }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("record-account-amount"),
-                    error = balanceProblem)
+                AmountField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("record-amount"),
+                    error = owedProblem ?: zero ?: balanceProblem, currency = draft.debt.currency)
+                ExchangeNote(exchange, typed, R.string.cur_in_account, tag = "record-converted")
                 PrimaryButton(stringResource(R.string.action_save), {
-                    val minor = parseMinor(display.format, amount)
-                    val other = if (otherCurrency) parseMinor(display.format, accountAmount) else null
+                    val recorded = typed?.let { exchange?.record(it) }
                     when {
                         account == null -> notice.show(R.string.msg_c_account_missing, true)
-                        minor == null || (otherCurrency && other == null) -> notice.show(R.string.msg_c_amount_malformed, true)
+                        typed == null -> notice.show(R.string.msg_c_amount_malformed, true)
                         owedProblem != null -> notice.show(R.string.msg_rule_dbt_004, true)
                         balanceProblem != null -> notice.show(R.string.msg_rule_acc_004, true)
                         zero != null -> notice.show(R.string.msg_c_amount_positive, true)
-                        else -> onSave(DebtRecordInput(debtId = draft.debt.id, action = action, accountId = account.id, amountMinor = minor, accountAmountMinor = other))
+                        recorded is RuleResult.Rejected -> notice.show(UserMessages.refusal(recorded.violation.ruleId, recorded.violation.detail), true)
+                        else -> onSave(DebtRecordInput(debtId = draft.debt.id, action = action, accountId = account.id, amountMinor = typed, accountAmountMinor = (recorded as? RuleResult.Ok)?.value))
                     }
                 }, Modifier.fillMaxWidth().testTag("record-save"), icon = "act_save")
                 Spacer(Modifier.height(Spacing.l))
@@ -263,7 +251,7 @@ fun DebtRecordSheet(
         }
     }
     if (choosing) SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == accountId) },
-        onPick = { if (it != accountId) { accountTyped = false; accountAmount = "" }; accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "record-accounts")
+        onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "record-accounts")
 }
 
 // ---------------------------------------------------------------- detail
@@ -321,7 +309,11 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, linked: @Composa
 
 /** FR-DBT-001, FR-DBT-002: the person, the account, the amount and currency, and the due date. */
 @Composable
-fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<String>, onSave: () -> Unit, onCreatePerson: (PersonDraft) -> Unit = {}, friend: String? = null, link: @Composable (String) -> Unit = {}) {
+fun NewDebtScreen(
+    form: DebtForm, options: TransactionOptions, onSave: () -> Unit, onCreatePerson: (PersonDraft) -> Unit = {}, friend: String? = null,
+    /** BR-DBT-003: between the debt's currency and the account's. */
+    exchange: Exchange? = null, link: @Composable (String) -> Unit = {},
+) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     val account = options.accounts.firstOrNull { it.id == form.accountId }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("new-debt"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
@@ -337,14 +329,13 @@ fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<
                 { choosing = "account" }, Modifier.fillMaxWidth().testTag("debt-account"), icon = "nav_accounts")
             AccountBalance(account, "debt-balance")
             // BR-DBT-006: lending more than the account holds is said while typing.
-            val lendingFrom = options.accounts.firstOrNull { it.id == form.accountId }
             val typed = parseMinor(LocalDisplay.current.format, form.amount)
-            val over = form.kind == DebtKind.LENT && lendingFrom != null && typed != null && !form.needsAccountAmount(options) && typed > lendingFrom.balanceMinor
+            val moved = if (exchange == null) typed else typed?.let(exchange::convert)
+            val over = form.kind == DebtKind.LENT && account != null && moved != null && moved > account.balanceMinor
             AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("debt-amount"),
-                error = if (over) stringResource(R.string.trx_more_than_balance, LocalDisplay.current.shown(lendingFrom!!.balanceMinor, lendingFrom.currency)) else null)
-            SecondaryButton("${stringResource(R.string.acc_currency)}: ${form.currency ?: account?.currency ?: stringResource(R.string.entry_choose)}", { choosing = "currency" },
-                Modifier.fillMaxWidth().testTag("debt-currency"), icon = "act_currency")
-            if (form.needsAccountAmount(options)) AmountField(form.accountAmount, { form.accountAmount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("debt-account-amount"))
+                error = if (over) stringResource(R.string.trx_more_than_balance, LocalDisplay.current.shown(account!!.balanceMinor, account.currency)) else null,
+                currency = form.currency(options) ?: LocalDisplay.current.localCurrency, onCurrency = { form.typeIn(it, options) }, currencyTag = "debt-currency")
+            ExchangeNote(exchange, typed, R.string.cur_in_account, tag = "debt-converted")
             SecondaryButton("${stringResource(R.string.dbt_due_date)}: ${form.dueDate?.let { longDate(it.toString()) } ?: stringResource(R.string.entry_choose)}",
                 { choosing = "date" }, Modifier.fillMaxWidth().testTag("debt-due"), icon = "act_calendar")
             AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("debt-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
@@ -359,8 +350,6 @@ fun NewDebtScreen(form: DebtForm, options: TransactionOptions, currencies: List<
         "new-person" -> PersonSheet(PersonDraft(null, "", ""), onSave = { choosing = null; onCreatePerson(it) }, onDelete = null, onDismiss = { choosing = null })
         "account" -> SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
             onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "debt-accounts")
-        "currency" -> SearchSheet(stringResource(R.string.acc_currency), currencies.map { SheetRow(it, it, selected = it == (form.currency ?: account?.currency)) },
-            onPick = { form.currency = it; choosing = null }, onDismiss = { choosing = null }, tag = "debt-currencies")
         "date" -> DueDateDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null })
     }
 }
@@ -422,7 +411,7 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
         SecondaryButton("${stringResource(R.string.dbt_arrives_at)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
             { choosing = LoanChoosing.ACCOUNT }, Modifier.fillMaxWidth().testTag("loan-account"), icon = "nav_accounts")
         AccountBalance(account, "loan-balance")
-        AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""), Modifier.fillMaxWidth().testTag("loan-amount"),
+        AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("loan-amount"), currency = account?.currency,
             hint = stringResource(R.string.dbt_loan_amount_hint))
         val format = LocalDisplay.current.format
         AppTextField(form.rate, { form.rate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.dbt_rate),
@@ -492,7 +481,7 @@ fun DebtsRoute(model: DebtsViewModel = viewModel()) {
     ))
     recording?.let { draft ->
         DebtRecordSheet(draft, options, onSave = { input -> model.checkRecord(input) { refused -> if (refused != null) notice.show(refused.text, true) else { recording = null; confirming = input } } },
-            onDismiss = { recording = null }, propose = model::propose)
+            onDismiss = { recording = null })
     }
     confirming?.let { input ->
         ConfirmDialog(stringResource(R.string.dbt_confirm_record), stringResource(R.string.dbt_confirm_record_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
@@ -528,7 +517,6 @@ fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
     val form = com.yourfinanceapp.app.ui.common.rememberForm { DebtForm(DebtKind.entries.first { it.code == kind }) }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val options by model.options.collectAsState()
-    val currencies by model.currencies.collectAsState()
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<DebtInput?>(null) }
@@ -540,8 +528,9 @@ fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
     fun ask(input: DebtInput) = model.check(input) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input }
     val social = com.yourfinanceapp.app.core.Features.social
     val friend by remember(form.personId) { model.friendOf(form.personId.takeIf { social }) }.collectAsState(null)
-    NewDebtScreen(form, options, currencies, friend = friend, link = { if (social) com.yourfinanceapp.app.ui.catalog.ContactLink(it, unlinkable = false) }, onSave = {
-        when (val input = form.input(display.format, options)) {
+    val exchange = rememberExchange(form.currency(options), options.accounts.firstOrNull { it.id == form.accountId }?.currency)
+    NewDebtScreen(form, options, friend = friend, exchange = exchange, link = { if (social) com.yourfinanceapp.app.ui.catalog.ContactLink(it, unlinkable = false) }, onSave = {
+        when (val input = form.input(display.format, options, exchange)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> {
                 val person = options.names[form.personId].orEmpty()

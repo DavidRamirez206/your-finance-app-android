@@ -15,6 +15,8 @@ import com.yourfinanceapp.app.core.db.DebtDueDateChangeEntity
 import com.yourfinanceapp.app.core.db.DebtEntity
 import com.yourfinanceapp.app.core.db.DebtRecordEntity
 import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
+import com.yourfinanceapp.app.currencies.domain.Exchange
+import com.yourfinanceapp.app.currencies.domain.between
 import com.yourfinanceapp.app.debts.domain.DebtInput
 import com.yourfinanceapp.app.debts.domain.DebtListEntry
 import com.yourfinanceapp.app.debts.domain.DebtRecordInput
@@ -66,11 +68,6 @@ class DebtsViewModel @Inject constructor(
     private val names: DefaultCategoryNames,
     private val categories: CategoryUseCases,
 ) : ViewModel() {
-    private val rates = com.yourfinanceapp.app.currencies.domain.DeviceRates(db)
-
-    /** FR-CUR-005: [amountMinor] of [from] in [to] at the stored rate of today; null without a rate. */
-    suspend fun propose(amountMinor: Long, from: String, to: String): Long? = rates.propose(amountMinor, from, to, LocalDate.now())
-
     val filters = MutableStateFlow(DebtFilters())
 
     /** BR-DBT-008: the 10 most recent active debts, or all of them once "View all" is chosen. */
@@ -137,8 +134,9 @@ class DebtForm(val kind: DebtKind) {
     var personId by mutableStateOf<String?>(null)
     var accountId by mutableStateOf<String?>(null)
     var amount by mutableStateOf("")
+
+    /** BR-DBT-003: the currency chosen for the debt; null is the account's. */
     var currency by mutableStateOf<String?>(null)
-    var accountAmount by mutableStateOf("")
     var dueDate by mutableStateOf<LocalDate?>(LocalDate.now().plusMonths(1))
     var note by mutableStateOf("")
 
@@ -148,17 +146,19 @@ class DebtForm(val kind: DebtKind) {
     /** FR-DBT-010: offered to the friend the person is, who accepts it and repays it. */
     var shared by mutableStateOf(false)
 
-    /** BR-DBT-003: a debt in another currency than its account says what moves in the account. */
-    fun needsAccountAmount(options: TransactionOptions): Boolean {
-        val account = options.accounts.firstOrNull { it.id == accountId } ?: return false
-        return currency != null && currency != account.currency
-    }
+    /** The currency of the debt: the chosen one or the account's; null until there is either. */
+    fun currency(options: TransactionOptions): String? = currency ?: options.accounts.firstOrNull { it.id == accountId }?.currency
 
-    fun input(format: NumberFormat, options: TransactionOptions): RuleResult<DebtInput> {
+    fun typeIn(chosen: String, options: TransactionOptions) { currency = chosen.takeIf { it != options.accounts.firstOrNull { a -> a.id == accountId }?.currency } }
+
+    /** A debt in another currency than its account moves in the account what [exchange] says, never typed (BR-DBT-003). */
+    fun input(format: NumberFormat, options: TransactionOptions, exchange: Exchange? = null): RuleResult<DebtInput> {
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
         val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
-        val other = if (needsAccountAmount(options)) parseMinor(format, accountAmount) ?: return RuleResult.rejected("BR-XCT-001", "malformed") else null
-        return RuleResult.ok(DebtInput(kind = kind, counterpartyId = personId, accountId = account.id, amountMinor = minor, currency = currency ?: account.currency,
+        val inDebt = currency ?: account.currency
+        val other = if (inDebt == account.currency) null
+        else when (val recorded = exchange.between(inDebt, account.currency).record(minor)) { is RuleResult.Ok -> recorded.value; is RuleResult.Rejected -> return recorded }
+        return RuleResult.ok(DebtInput(kind = kind, counterpartyId = personId, accountId = account.id, amountMinor = minor, currency = inDebt,
             accountAmountMinor = other, dueDate = dueDate, note = note.trim().ifEmpty { null }))
     }
 }
@@ -174,8 +174,6 @@ class NewDebtViewModel @Inject constructor(
 ) : ViewModel() {
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
-    val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { list -> list.sortedByDescending { it.isLocal }.map { it.code } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init { reload(); viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories).withoutJoint() } }
 

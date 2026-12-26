@@ -9,6 +9,10 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlinx.coroutines.flow.first
 
+/** The accounts the user records in, with what each holds. */
+suspend fun loadAccountOptions(db: AppDatabase, disabled: Boolean = false): List<AccountOption> = db.ledger().observeAccountsOnce().filter { disabled || !it.disabled }
+    .map { AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, creditLimitMinor = it.creditLimitMinor) }
+
 /**
  * The accounts the user records in, the joint ones of others included (BR-ACC-020), visible categories with their
  * paths, tags, people and the most frequent categories. DEC-177: a disabled account is not offered for new
@@ -19,15 +23,13 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
     val byId = categories.associateBy { it.id }
     fun name(id: String?): String? = byId[id]?.let { names.nameOf(it) }
     return TransactionOptions(
-        accounts = db.ledger().observeAccountsOnce().filter { disabled || !it.disabled }
-            .map { AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, creditLimitMinor = it.creditLimitMinor) },
+        accounts = loadAccountOptions(db, disabled),
         categories = categories.filter { it.type == "income" || it.type == "expense" }.mapNotNull { c ->
             val own = names.nameOf(c) ?: return@mapNotNull null
             val path = c.parentId?.let { parent -> name(parent)?.let { "$it › $own" } } ?: own
             CategoryOption(c.id, path, TransactionType.fromCode(c.type), c.icon, c.parentId, own)
         }.sortedBy { it.path.lowercase() },
         tags = db.ledger().tags().map { NamedOption(it.id, it.name, it.color) },
-        currencies = db.currencies().owned().map { it.code },
         frequent = listOf(TransactionType.INCOME, TransactionType.EXPENSE).associateWith { t ->
             runCatching { categoryCases.observeChoices(t.code).first().mostFrequent.map { it.id } }.getOrDefault(emptyList())
         },

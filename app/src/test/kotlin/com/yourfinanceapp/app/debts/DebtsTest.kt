@@ -102,6 +102,17 @@ class DebtsTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-DBT-001-09 its transaction keeps the amount of the debt`() = runBlocking {
+        db.currencies().upsertCurrencies(listOf(CurrencyEntity("USD", "$", "US dollar", "Dólar estadounidense", hasRates = true, owned = true, isLocal = false)))
+        val wallet = account("Wallet", balance = 30_000_000)
+        fun movement(debt: String) = runBlocking { db.ledger().transaction(db.debts().debt(debt)!!.originTransactionId!!)!!.let { listOf(it.amountMinor, it.currency, it.originalAmountMinor, it.originalCurrency) } }
+        val dollars = lend(wallet, 5_000, person("Luis", "Gómez"), currency = "USD", accountAmount = 20_000_000)
+        assertEquals(listOf<Any?>(20_000_000L, "COP", 5_000L, "USD"), movement(dollars))
+        // In the account's own currency there is nothing more to keep.
+        assertEquals(listOf<Any?>(1_000_000L, "COP", null, null), movement(lend(wallet, 1_000_000, person("Ana", "Ruiz"))))
+    }
+
+    @Test
     fun `AC-DBT-001-05 due date in the past`() = runBlocking {
         val wallet = account("Wallet", balance = 30_000_000)
         val result = debts.create(DebtInput(kind = DebtKind.LENT, counterpartyId = person("Luis", "Gómez"), accountId = wallet, amountMinor = 1_000, dueDate = LocalDate.parse("2026-03-09")))

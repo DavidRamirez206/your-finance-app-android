@@ -115,23 +115,31 @@ object AmountKeys {
 /**
  * FR-XCT-001: an amount typed on the calculator keys, in every place an amount is entered. The field shows
  * the amount with its thousands separators (BR-XCT-002); tapping it opens the keys, with the result of the
- * expression while it is typed, "Cancel" and "Save". Saving keeps the result, never the expression.
+ * expression while it is typed, "Cancel" and "Save". Saving keeps the result, never the expression. [currency] shows
+ * beside the amount, and [onCurrency] lets the user choose it (DEC-227).
  */
 @Composable
-fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null, enabled: Boolean = true, error: String? = null) {
+fun AmountField(
+    value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null, enabled: Boolean = true, error: String? = null,
+    currency: String? = null, onCurrency: ((String) -> Unit)? = null, currencyTag: String = "amount-currency",
+) {
     val format = LocalDisplay.current.format
     var open by rememberSaveable { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     Column(Modifier.fillMaxWidth()) {
-        Column(
+        Row(
             modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
                 .background(if (enabled) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 .clickable(interaction, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button) { open = true }
                 .padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(AmountGrouping.group(value, format).ifEmpty { "0" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                color = if (value.isEmpty() || !enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(AmountGrouping.group(value, format).ifEmpty { "0" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                    color = if (value.isEmpty() || !enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            }
+            if (currency != null) CurrencyPill(currency, onCurrency.takeIf { enabled }, currencyTag)
         }
         // What is wrong shows at once, under the field (BR-ACC-004, BR-XCT-001).
         if (error != null) Text(error, Modifier.padding(start = Spacing.l, top = Spacing.xs).testTag("amount-error"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

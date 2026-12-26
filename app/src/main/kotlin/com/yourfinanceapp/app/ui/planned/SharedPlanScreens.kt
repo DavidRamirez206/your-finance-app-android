@@ -37,8 +37,8 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.DataChanges
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
+import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.core.guardedSuspend
-import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.planned.domain.ShareStatus
 import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
@@ -56,6 +56,8 @@ import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.currencies.rateText
+import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.keepLanguage
@@ -64,6 +66,7 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.loadTransactionOptions
+import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.planned.PlanSplit
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -110,7 +113,6 @@ class SharedPlanViewModel @Inject constructor(
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
-    private val rates = DeviceRates(db)
     private var watching: Job? = null
 
     fun watch(planId: String) {
@@ -132,9 +134,6 @@ class SharedPlanViewModel @Inject constructor(
             proposedCategory = plans.proposedCategory(planId), dates = pending.map { SharedDate(it, plans.whoPaid(it.id)) },
         )
     }
-
-    /** BR-PLN-010: what leaves the source account, in its currency, at the rate of today; null without a rate. */
-    suspend fun propose(amountMinor: Long, from: String, to: String): Long? = rates.propose(amountMinor, from, to, LocalDate.now())
 
     fun accept(accountId: String, done: (Int, Boolean) -> Unit) = run(R.string.spl_source_saved, done) { plans.acceptShare(it, accountId) }
     fun confirmShare(occurrenceId: String, sourceAmountMinor: Long?, done: (Int, Boolean) -> Unit) = run(R.string.spl_share_done, done) { plans.confirmShare(occurrenceId, sourceAmountMinor) }
@@ -232,7 +231,7 @@ fun PaySharedSheet(state: SharedPlanState, options: TransactionOptions, onPay: (
             ) {
                 Text(stringResource(R.string.spl_pay_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.spl_pay_body, state.account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AmountField(amount, { amount = it }, "${stringResource(R.string.pln_amount)} (${state.plan.currency})", Modifier.fillMaxWidth().testTag("pay-shared-amount"))
+                AmountField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("pay-shared-amount"), currency = state.plan.currency)
                 if (!ownCategory) SecondaryButton(
                     "${stringResource(R.string.trx_category)}: ${options.categories.firstOrNull { it.id == category }?.path ?: stringResource(R.string.entry_choose)}",
                     { choosing = true }, Modifier.fillMaxWidth().testTag("pay-shared-category"), icon = "cat_other_box",
@@ -268,8 +267,6 @@ fun SplitPlanCard(form: PlannedForm, members: List<PlanPerson>, currency: String
 /** A member of the account a planned payment is charged to. */
 data class PlanPerson(val userId: String, val name: String)
 
-private class ShareDraft(val date: SharedDate, val amountMinor: Long, val source: AccountEntity, val proposed: Long?)
-
 /** The shared part of a planned payment's detail, wired. */
 @Composable
 fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanViewModel = viewModel(key = "shared-plan-$planId")) {
@@ -282,21 +279,16 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
     val shown: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
-    var asked by remember { mutableStateOf<Pair<SharedDate, Long>?>(null) }
-    var share by remember { mutableStateOf<ShareDraft?>(null) }
+    var share by remember { mutableStateOf<Pair<SharedDate, Long>?>(null) }
     var paying by remember { mutableStateOf<SharedDate?>(null) }
     val s = state ?: return
-    // Another currency: what leaves the account is proposed at the rate of today before asking.
-    LaunchedEffect(asked) {
-        val (date, amount) = asked ?: return@LaunchedEffect
-        s.source?.let { from -> share = ShareDraft(date, amount, from, if (from.currency == s.plan.currency) null else model.propose(amount, s.plan.currency, from.currency)) }
-        asked = null
-    }
+    // BR-PLN-010: from an account in another currency, what leaves it at the rate of the day is said before asking.
+    val exchange = rememberExchange(s.plan.currency, s.source?.currency)
     val choose = { if (s.sources.isEmpty()) notice.show(R.string.spl_source_empty, true) else choosing = true }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         SharedPlanCards(s, LocalDate.now(), busy, SharedPlanActions(
             onSource = { choose() },
-            onShare = { date, mine -> if (s.source == null) choose() else asked = date to mine.amountMinor },
+            onShare = { date, mine -> if (s.source == null) choose() else share = date to mine.amountMinor },
             onPay = { paying = it }, onSkip = onSkip,
         ))
     }
@@ -306,35 +298,25 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
         ConfirmDialog(stringResource(R.string.spl_source_confirm), stringResource(R.string.spl_source_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { accepting = null; model.accept(id, shown) }, onDismiss = { accepting = null })
     }
-    share?.let { d ->
-        if (d.source.currency == s.plan.currency) ConfirmDialog(
-            stringResource(R.string.spl_share_title), stringResource(R.string.spl_share_body, display.shown(d.amountMinor, s.plan.currency), d.source.name, s.account),
+    // The question waits for the rate, which takes an instant to be read.
+    share?.takeIf { exchange?.loading != true }?.let { (date, amount) ->
+        val recorded = exchange?.record(amount)
+        if (recorded is RuleResult.Rejected) {
+            LaunchedEffect(date) { share = null; notice.show(UserMessages.refusal(recorded.violation.ruleId, recorded.violation.detail), true) }
+            return@let
+        }
+        val leaves = (recorded as? RuleResult.Ok)?.value
+        ConfirmDialog(
+            stringResource(R.string.spl_share_title),
+            listOfNotNull(
+                stringResource(R.string.spl_share_body, display.shown(amount, s.plan.currency), s.source?.name.orEmpty(), s.account),
+                leaves?.let { stringResource(R.string.cur_leaves_as, display.shown(it, exchange!!.to)) }, exchange?.let { rateText(it) },
+            ).joinToString("\n"),
             stringResource(R.string.spl_share_confirm), stringResource(R.string.action_cancel),
-            onConfirm = { share = null; model.confirmShare(d.date.occurrence.id, null, shown) }, onDismiss = { share = null },
-        ) else SourceAmountSheet(d.source, d.proposed, stringResource(R.string.spl_share_body, display.shown(d.amountMinor, s.plan.currency), d.source.name, s.account),
-            onSave = { minor -> share = null; model.confirmShare(d.date.occurrence.id, minor, shown) }, onDismiss = { share = null })
+            onConfirm = { share = null; model.confirmShare(date.occurrence.id, leaves, shown) }, onDismiss = { share = null },
+        )
     }
     paying?.let { date ->
         PaySharedSheet(s, options, onPay = { category, minor -> paying = null; model.pay(date.occurrence.id, category, minor.takeIf { it != s.plan.amountMinor }, shown) }, onDismiss = { paying = null })
-    }
-}
-
-/** BR-PLN-010: the amount that leaves an account in another currency, proposed at the rate of the day. */
-@Composable
-private fun SourceAmountSheet(source: AccountEntity, proposedMinor: Long?, body: String, onSave: (Long) -> Unit, onDismiss: () -> Unit) {
-    val format = LocalDisplay.current.format
-    val initial = proposedMinor?.let { format.format(it).replace(format.thousands.toString(), "") }.orEmpty()
-    var amount by rememberSaveable { mutableStateOf(initial) }
-    val minor = parseMinor(format, amount)?.takeIf { it > 0 }
-    val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = amount != initial) {
-        keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("share-amount-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-                Text(stringResource(R.string.spl_share_title), style = MaterialTheme.typography.titleLarge)
-                Text(body, style = MaterialTheme.typography.bodyMedium)
-                AmountField(amount, { amount = it }, "${stringResource(R.string.spl_share_amount, source.name)} (${source.currency})", Modifier.fillMaxWidth().testTag("share-source-amount"))
-                PrimaryButton(stringResource(R.string.spl_share_confirm), { minor?.let(onSave) }, Modifier.fillMaxWidth().testTag("share-source-save"), icon = "act_check", enabled = minor != null)
-            }
-        }
     }
 }

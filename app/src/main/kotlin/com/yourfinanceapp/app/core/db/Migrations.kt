@@ -93,6 +93,8 @@ object Migrations {
             "DROP TABLE `chat_pending`",
             "DROP TABLE `chat_unread`",
         ),
+        // DEC-227: a transaction keeps the amount and the currency the user typed.
+        migration(37, 38, "ALTER TABLE `transaction` ADD COLUMN `originalAmountMinor` INTEGER", "ALTER TABLE `transaction` ADD COLUMN `originalCurrency` TEXT"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

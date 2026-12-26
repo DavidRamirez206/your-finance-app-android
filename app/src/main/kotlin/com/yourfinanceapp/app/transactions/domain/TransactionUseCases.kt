@@ -43,6 +43,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.LatestTransaction
 import com.yourfinanceapp.rules.ledger.LedgerEntry
 import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.TransactionDraft
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -75,6 +76,8 @@ data class TransactionInput(
     val installments: Int = 1,
     /** DEC-190: the operating costs between the gross and the net amount. */
     val operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList(),
+    /** BR-TRX-027: what the user typed, when it was in another currency than the account's. */
+    val original: OriginalAmount? = null,
 )
 
 /**
@@ -116,7 +119,8 @@ class TransactionUseCases(
         }
     }
 
-    private class Prepared(val draft: TransactionDraft, val accounts: Map<String, AccountEntity>, val deltas: Map<String, Long>, val product: String?) {
+    /** [exactLocalRate]: the rate that gives back what was typed in the local currency (BR-CUR-002); null when it was not. */
+    private class Prepared(val draft: TransactionDraft, val accounts: Map<String, AccountEntity>, val deltas: Map<String, Long>, val product: String?, val exactLocalRate: String?) {
         fun currency(input: TransactionInput): String = accounts.getValue((input.accountId ?: input.sourceAccountId)!!).currency
     }
 
@@ -154,6 +158,8 @@ class TransactionUseCases(
                 grossAmountMinor = input.grossAmountMinor,
                 installments = input.installments,
                 operatingCosts = input.operatingCosts,
+                currency = (account ?: source)?.currency,
+                original = input.original,
             ),
         ).orStop()
         // FR-WAR-005: the product is named only on an expense with a warranty.
@@ -167,7 +173,8 @@ class TransactionUseCases(
                 AccountRole.DESTINATION -> destination!!.id
             } to effect.deltaMinor
         }
-        return Prepared(draft, accounts, deltas, product)
+        val local = db.currencies().local()?.code
+        return Prepared(draft, accounts, deltas, product, local?.let { OriginalAmount.exactRate(draft.amountMinor, draft.original, it) }?.toPlainString())
     }
 
     private fun TransactionInput.accounts(): List<String?> = listOf(accountId, sourceAccountId, destinationAccountId)
@@ -220,6 +227,7 @@ class TransactionUseCases(
             paymentMethod = draft.paymentMethod!!.code, warrantyMonths = draft.warrantyMonths, warrantyProduct = prepared.product,
             grossAmountMinor = draft.grossAmountMinor, installments = draft.installments,
             recordedAt = recordedAt, recordedZone = zone, version = version, syncState = SyncState.PENDING,
+            originalAmountMinor = draft.original?.amountMinor, originalCurrency = draft.original?.currency, localRate = prepared.exactLocalRate,
         )
     }
 
@@ -241,6 +249,8 @@ class TransactionUseCases(
         put("warrantyProduct", t.warrantyProduct)
         put("grossAmountMinor", t.grossAmountMinor)
         put("installments", t.installments)
+        put("originalAmountMinor", t.originalAmountMinor)
+        put("originalCurrency", t.originalCurrency)
         putJsonArray("operatingCosts") { costs.forEach { c -> add(buildJsonObject { put("concept", c.concept.trim()); put("amountMinor", c.amountMinor) }) } }
     }
 
@@ -306,8 +316,11 @@ class TransactionUseCases(
             if (db.ledger().hasNewerEntry(accountId, current.recordedAt)) stop("BR-TRX-012", "the account has newer transactions")
         }
         writer.replaceEffects(input.id, current.recordedAt, old, prepared.deltas)
-        val entity = entity(input, prepared, current.recordedAt, current.recordedZone, current.version)
-            .copy(localRate = current.localRate, origin = current.origin, originRef = current.originRef)
+        val entity = entity(input, prepared, current.recordedAt, current.recordedZone, current.version).let { edited ->
+            // BR-CUR-002: the rate of its date stays while it is in the same currency; one that only gave back what was typed does not.
+            val kept = current.localRate.takeIf { current.currency == edited.currency && current.originalCurrency == null }
+            edited.copy(localRate = edited.localRate ?: kept, origin = current.origin, originRef = current.originRef)
+        }
         db.ledger().updateTransaction(entity)
         replaceTags(input.id, prepared.draft.tagIds)
         replaceOperatingCosts(input.id, prepared.draft.operatingCosts)
@@ -464,6 +477,7 @@ class TransactionUseCases(
             categoryId = payment.categoryId ?: db.ledger().categoryIdByKey(InstallmentSchedules.INTEREST_CATEGORY),
             paymentMethod = Transactions.paymentMethods(TransactionType.EXPENSE, AccountType.fromCode(paying.type))
                 .let { methods -> methods.firstOrNull { it == PaymentMethod.BANK_TRANSFER } ?: methods.first() },
+            original = OriginalAmount.of(occurrence.interestMinor, payment.currency),
         )
         if (interest.amountMinor > 0) write(interest)
 
@@ -513,10 +527,10 @@ class TransactionUseCases(
      * currency: optional in the planned currency, required in another one (BR-PLN-010). The horizon of
      * occurrences is completed (ADR-0024).
      */
-    suspend fun confirmPlanned(occurrenceId: String, amountMinor: Long? = null): RuleResult<String> =
-        online.throughJoint(db, { listOf(plannedAccount(occurrenceId)) }) { confirmPlannedHere(occurrenceId, amountMinor) }
+    suspend fun confirmPlanned(occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null): RuleResult<String> =
+        online.throughJoint(db, { listOf(plannedAccount(occurrenceId)) }) { confirmPlannedHere(occurrenceId, amountMinor, plannedMinor) }
 
-    private suspend fun confirmPlannedHere(occurrenceId: String, amountMinor: Long?): RuleResult<String> = change { now ->
+    private suspend fun confirmPlannedHere(occurrenceId: String, amountMinor: Long?, plannedMinor: Long?): RuleResult<String> = change { now ->
         val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
         val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         if (payment.installmentPlanId != null) stop("BR-ACC-016", "an installment is paid from an account")
@@ -524,12 +538,15 @@ class TransactionUseCases(
         if (payment.split != null) stop(com.yourfinanceapp.rules.planned.SharedPlans.PAY_RULE, "shared")
         if (occurrence.state != "pending") stop("FR-PLN-005", "the occurrence is not pending")
         val account = db.ledger().account(payment.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
-        val amount = PlannedConfirmation.amount(account.currency == payment.currency, payment.amountMinor, amountMinor).orStop()
+        val planned = plannedMinor ?: payment.amountMinor
+        val amount = PlannedConfirmation.amount(account.currency == payment.currency, planned, amountMinor).orStop()
         val input = TransactionInput(
             type = TransactionType.fromCode(payment.type), amountMinor = amount.paidMinor, accountId = payment.accountId,
             categoryId = payment.categoryId, note = PlannedConfirmation.note(payment.name, payment.description),
             tagIds = db.plans().tagsOf(payment.id), counterpartyId = payment.counterpartyId,
             paymentMethod = PaymentMethod.fromCode(payment.paymentMethod),
+            // BR-PLN-010, BR-TRX-027: paid in the account's currency, it keeps the amount in the planned one.
+            original = OriginalAmount.of(planned, payment.currency),
         )
         val prepared = prepare(input)
         val time = writer.notBeforeLatest(now, prepared.deltas.keys)
@@ -547,6 +564,7 @@ class TransactionUseCases(
                 put("occurrenceId", occurrenceId)
                 put("transactionId", input.id)
                 put("amountMinor", amount.paidMinor)
+                if (account.currency != payment.currency) put("originalAmountMinor", planned)
             },
             time,
         )

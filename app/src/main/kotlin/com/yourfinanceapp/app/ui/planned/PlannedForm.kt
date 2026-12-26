@@ -70,6 +70,9 @@ class PlannedForm(private val format: NumberFormat) {
     var name by mutableStateOf("")
     var description by mutableStateOf("")
     var amount by mutableStateOf("")
+
+    /** BR-PLN-010: the currency chosen for the amount; null plans it in the account's. */
+    var typedIn by mutableStateOf<String?>(null)
     var accountId by mutableStateOf<String?>(null)
     var categoryId by mutableStateOf<String?>(null)
     var method by mutableStateOf<PaymentMethod?>(null)
@@ -103,6 +106,14 @@ class PlannedForm(private val format: NumberFormat) {
     fun canSplit(options: TransactionOptions): Boolean =
         type == TransactionType.EXPENSE && (wasShared || (id == null && options.accounts.firstOrNull { it.id == accountId }?.let { it.joint && it.mine } == true))
 
+    /** An expense split among the members of a joint account is in the account's currency (FR-PLN-009). */
+    fun choosesCurrency(options: TransactionOptions): Boolean = !(split != null && canSplit(options))
+
+    /** The currency of the amount: the chosen one or the account's; null until there is either. */
+    fun currency(options: TransactionOptions): String? = typedIn?.takeIf { choosesCurrency(options) } ?: options.accounts.firstOrNull { it.id == accountId }?.currency
+
+    fun typeIn(currency: String, options: TransactionOptions) { typedIn = currency.takeIf { it != options.accounts.firstOrNull { a -> a.id == accountId }?.currency } }
+
     /** Income or expense; a category of the other type no longer applies (BR-CAT-008). */
     fun choose(next: TransactionType, options: TransactionOptions) {
         if (next == type) return
@@ -113,7 +124,7 @@ class PlannedForm(private val format: NumberFormat) {
 
     fun fill(p: PlannedPaymentEntity, tags: List<String>) {
         id = p.id; type = TransactionType.fromCode(p.type); name = p.name; description = p.description.orEmpty()
-        amount = format.format(p.amountMinor).replace(format.thousands.toString(), ""); accountId = p.accountId; categoryId = p.categoryId
+        amount = format.format(p.amountMinor).replace(format.thousands.toString(), ""); accountId = p.accountId; typedIn = p.currency; categoryId = p.categoryId
         method = PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }; personId = p.counterpartyId
         tagIds.clear(); tagIds.addAll(tags); paymentDate = LocalDate.parse(p.paymentDate); reminder = p.reminder
         reminders.clear(); reminders.addAll(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" })
@@ -138,7 +149,7 @@ class PlannedForm(private val format: NumberFormat) {
         return RuleResult.ok(
             PlannedPaymentInput(
                 id = id ?: java.util.UUID.randomUUID().toString(), type = type, name = name.trim(), description = description.trim().ifEmpty { null },
-                categoryId = category, accountId = account.id, amountMinor = Money.toMinor(value), currency = account.currency,
+                categoryId = category, accountId = account.id, amountMinor = Money.toMinor(value), currency = currency(options)!!,
                 paymentMethod = method, counterpartyId = personId, tagIds = tagIds.toList(), paymentDate = paymentDate, reminder = reminder,
                 recurrence = if (recurring) recurrence.spec() else null, reminders = reminders.toList(),
                 split = shared, perPerson = each,

@@ -7,6 +7,7 @@ import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
 import com.yourfinanceapp.app.core.sync.ChangePage
 import com.yourfinanceapp.app.core.sync.CommandResult
@@ -154,21 +155,23 @@ class InstallmentsTest : DatabaseTest() {
     }
 
     @Test
-    fun `BR-PLN-010 offline proposal for an installment paid in another currency`() = runBlocking {
+    fun `BR-PLN-010 an installment paid offline from an account in another currency is converted part by part`() = runBlocking {
         val card = visa()
         val dollars = account("Dollars", AccountType.SAVINGS, 100_000, currency = "USD")
         purchase(card)
         val first = occurrences(card).first()
         val rates = com.yourfinanceapp.app.currencies.domain.DeviceRates(db)
-        val proposals = com.yourfinanceapp.app.planned.domain.ConfirmationProposals(db, clock, rates)
-        // No stored rate yet: nothing is proposed and the amounts are typed in.
-        kotlin.test.assertNull(proposals.propose(first.id, dollars))
+        suspend fun exchange() = Exchange("COP", "USD", rates.rate("COP", "USD", LocalDate.parse("2026-03-10")))
+        // Without a stored rate nothing can be recorded.
+        assertEquals("BR-TRX-027", rule(exchange().record(first.principalMinor!!)))
         db.currencies().upsertRates(listOf(com.yourfinanceapp.app.core.db.ExchangeRateEntity("2026-03-09", "COP", "4000", "frankfurter")))
-        val proposal = proposals.propose(first.id, dollars)!!
-        assertEquals(listOf(10_000L, 600L, 10_600L), listOf(proposal.principalMinor, proposal.interestMinor, proposal.amountMinor))
+        val (principal, interest) = listOf(first.principalMinor!!, first.interestMinor!!).map { ok(exchange().record(it)) }
+        assertEquals(listOf(10_000L, 600L), listOf(principal, interest))
         later()
-        ok(transactions.confirmInstallment(first.id, dollars, proposal.principalMinor, proposal.interestMinor))
+        ok(transactions.confirmInstallment(first.id, dollars, principal, interest))
         assertEquals(89_400L, db.ledger().account(dollars)!!.balanceMinor)
+        // BR-TRX-027: the interest keeps what it was in the card's currency.
+        assertEquals(2_400_000L to "COP", installmentTransactions(first.id).last().let { it.originalAmountMinor to it.originalCurrency })
     }
 
     @Test

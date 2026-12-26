@@ -116,13 +116,13 @@ class TransactionUseCasesTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-TRX-003-04 cross-currency with adjusted amount`() = runBlocking {
+    fun `AC-TRX-003-04 between currencies`() = runBlocking {
         val dollars = account("Dollars", AccountType.SAVINGS, 50_000, currency = "USD")
         val checking = account("Checking", AccountType.CHECKING)
-        val id = record(transferInput(dollars, checking, 10_000).copy(destinationAmountMinor = 39_500_000))
+        val id = record(transferInput(dollars, checking, 10_000).copy(destinationAmountMinor = 40_000_000))
         assertEquals(40_000L, balance(dollars))
-        assertEquals(39_500_000L, balance(checking))
-        assertEquals(0, java.math.BigDecimal("3950").compareTo(java.math.BigDecimal(db.ledger().transaction(id)!!.effectiveRate)))
+        assertEquals(40_000_000L, balance(checking))
+        assertEquals(0, java.math.BigDecimal("4000").compareTo(java.math.BigDecimal(db.ledger().transaction(id)!!.effectiveRate)))
     }
 
     @Test

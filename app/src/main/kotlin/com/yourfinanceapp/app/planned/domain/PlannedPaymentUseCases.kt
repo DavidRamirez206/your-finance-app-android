@@ -335,6 +335,14 @@ class PlannedPaymentUseCases(
         return@guardedSuspend db.withTransaction { schedules.extendAll(time.instant.atZone(ZoneId.of(time.zone)).toLocalDate()) }
     }
 
-    /** FR-PLN-005; an installment is confirmed with the account that pays it (BR-ACC-016). */
-    suspend fun confirm(occurrenceId: String, amountMinor: Long? = null): RuleResult<String> = transactions.confirmPlanned(occurrenceId, amountMinor)
+    /**
+     * FR-PLN-005: [amountMinor] in the account's currency when it is not the planned amount; planned in another currency
+     * it is required, and [plannedMinor] is what the user adjusted the planned amount to (BR-PLN-010).
+     */
+    suspend fun confirm(occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null): RuleResult<String> =
+        transactions.confirmPlanned(occurrenceId, amountMinor, plannedMinor)
+
+    /** BR-ACC-016: an installment is confirmed with the account that pays it; the amounts only when that is in another currency. */
+    suspend fun payInstallment(occurrenceId: String, payingAccountId: String, principalMinor: Long? = null, interestMinor: Long? = null): RuleResult<String> =
+        transactions.confirmInstallment(occurrenceId, payingAccountId, principalMinor, interestMinor)
 }

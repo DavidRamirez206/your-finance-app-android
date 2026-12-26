@@ -11,7 +11,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +33,6 @@ import com.yourfinanceapp.app.core.db.DebtEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEventEntity
 import com.yourfinanceapp.app.core.guardedSuspend
-import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.ui.common.Labels
@@ -50,10 +48,13 @@ import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.currencies.ExchangeNote
+import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.social.answerText
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.AccountType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,14 +106,10 @@ suspend fun linkedDebtsOf(db: AppDatabase): LinkedDebtsState {
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LinkedDebtsViewModel @Inject constructor(private val db: AppDatabase, private val linked: LinkedDebtUseCases) : ViewModel() {
-    private val rates = DeviceRates(db)
     val state: StateFlow<LinkedDebtsState> = DataChanges.observeShared(db).mapLatest { guardedSuspend("linked debts", LinkedDebtsState()) { linkedDebtsOf(db) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LinkedDebtsState())
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
-
-    /** FR-CUR-005: what enters an account in another currency, at the rate of today; null without a rate. */
-    suspend fun propose(amountMinor: Long, from: String, to: String): Long? = rates.propose(amountMinor, from, to, LocalDate.now())
 
     fun accept(linkId: String, accountId: String, accountMinor: Long?, done: (Int, Boolean) -> Unit) = run(R.string.lnk_done_accept, done) { linked.accept(linkId, accountId, accountMinor) }
     fun decline(linkId: String, done: (Int, Boolean) -> Unit) = run(R.string.lnk_done_decline, done) { linked.decline(linkId) }
@@ -216,17 +213,15 @@ fun LinkedDebtCard(d: LinkedDebt, busy: Boolean, actions: LinkedActions) {
     }
 }
 
-/** Where the money of an accepted debt or a confirmed repayment enters; another currency asks for its amount (DEC-143). */
+/** Where the money of an accepted debt or a confirmed repayment enters; in an account of another currency, what it is there (DEC-227). */
 @Composable
-fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: List<AccountEntity>, propose: suspend (Long, String, String) -> Long?, onSave: (String, Long?) -> Unit, onDismiss: () -> Unit) {
+fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: List<AccountEntity>, onSave: (String, Long?) -> Unit, onDismiss: () -> Unit) {
     val display = LocalDisplay.current
     var accountId by rememberSaveable { mutableStateOf(accounts.firstOrNull { it.currency == currency }?.id) }
-    var amount by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val account = accounts.firstOrNull { it.id == accountId }
-    val other = account != null && account.currency != currency
-    LaunchedEffect(accountId) { amount = if (other) propose(amountMinor, currency, account!!.currency)?.let { display.format.format(it).replace(display.format.thousands.toString(), "") }.orEmpty() else "" }
-    val typed = parseMinor(display.format, amount)?.takeIf { it > 0 }
+    val exchange = rememberExchange(currency, account?.currency)
+    val enters = exchange?.record(amountMinor)
     val keep = keepLanguage()
     FormSheet(onDismiss, dirty = false) {
         keep {
@@ -235,8 +230,9 @@ fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: L
                 Text(display.shown(amountMinor, currency), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.lnk_accept_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SecondaryButton("${stringResource(R.string.lnk_into)}: ${account?.name ?: stringResource(R.string.entry_choose)}", { choosing = true }, Modifier.fillMaxWidth().testTag("money-in-account"), icon = "nav_accounts")
-                if (other) AmountField(amount, { amount = it }, "${stringResource(R.string.dbt_account_amount)} (${account!!.currency})", Modifier.fillMaxWidth().testTag("money-in-amount"))
-                PrimaryButton(stringResource(R.string.action_save), { account?.let { onSave(it.id, if (other) typed else null) } }, Modifier.fillMaxWidth().testTag("money-in-save"), icon = "act_check", enabled = account != null && (!other || typed != null))
+                ExchangeNote(exchange, amountMinor, R.string.cur_in_account, tag = "money-in-converted")
+                PrimaryButton(stringResource(R.string.action_save), { account?.let { onSave(it.id, (enters as? RuleResult.Ok)?.value) } }, Modifier.fillMaxWidth().testTag("money-in-save"), icon = "act_check",
+                    enabled = account != null && enters !is RuleResult.Rejected)
             }
         }
     }
@@ -297,12 +293,12 @@ fun LinkedDebtsRoute(debtId: String? = null, model: LinkedDebtsViewModel = viewM
     if (debtId == null) LinkedInbox(state.debts, busy, actions)
     else state.debts.firstOrNull { it.debt?.id == debtId }?.let { LinkedDebtCard(it, busy, actions) }
     accepting?.let { d ->
-        MoneyInSheet(context.getString(R.string.lnk_accept_title), d.link.amountMinor, d.link.currency, state.accounts, model::propose, onSave = { account, minor ->
+        MoneyInSheet(context.getString(R.string.lnk_accept_title), d.link.amountMinor, d.link.currency, state.accounts, onSave = { account, minor ->
             accepting = null; ask = Ask(R.string.lnk_accept_confirm, R.string.lnk_accept_confirm_body, R.string.lnk_accept, false) { model.accept(d.link.id, account, minor, shown) }
         }, onDismiss = { accepting = null })
     }
     receiving?.let { (d, e) ->
-        MoneyInSheet(context.getString(R.string.lnk_receive_title), e.amountMinor ?: 0, d.link.currency, state.accounts, model::propose, onSave = { account, minor ->
+        MoneyInSheet(context.getString(R.string.lnk_receive_title), e.amountMinor ?: 0, d.link.currency, state.accounts, onSave = { account, minor ->
             receiving = null; ask = Ask(R.string.lnk_receive_confirm, R.string.lnk_receive_confirm_body, R.string.lnk_received, false) { model.receive(e.id, account, minor, shown) }
         }, onDismiss = { receiving = null })
     }

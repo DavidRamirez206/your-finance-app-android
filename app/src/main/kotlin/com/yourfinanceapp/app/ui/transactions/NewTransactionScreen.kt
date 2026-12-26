@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.colorOf
 import com.yourfinanceapp.app.ui.components.AppChip
@@ -76,6 +77,10 @@ import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.inkOn
 import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.components.CurrencyPill
+import com.yourfinanceapp.app.ui.currencies.ExchangeNote
+import com.yourfinanceapp.app.ui.currencies.LocalWorth
+import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.theme.pressBounce
@@ -89,12 +94,13 @@ private enum class Choosing { ACCOUNT, TO_ACCOUNT, CATEGORY, PERSON, NEW_PERSON 
  * UI-TRX-004, UI-TRX-005, DEC-223: the whole movement in one form: type, amount, accounts and category, and
  * below them what is optional. The calculator keypad shows while an amount is typed and leaves when anything
  * else is touched; saving is always at hand, on the keypad or below the form. [startTyping] is false when
- * editing. [onSave] receives the filled form; checking, confirming and saving happen outside.
+ * editing. [exchange] is the one of [TransactionForm.conversion], for an amount in another currency (DEC-227).
+ * [onSave] receives the filled form; checking, confirming and saving happen outside.
  */
 @Composable
 fun NewTransactionScreen(
     form: TransactionForm, options: TransactionOptions, onSave: () -> Unit, onNewAccount: () -> Unit,
-    tags: TagMaker, onCreatePerson: (PersonDraft) -> Unit = {}, startTyping: Boolean = true,
+    tags: TagMaker, onCreatePerson: (PersonDraft) -> Unit = {}, startTyping: Boolean = true, exchange: Exchange? = null,
 ) {
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
     var typing by rememberSaveable { mutableStateOf(startTyping) }
@@ -108,7 +114,7 @@ fun NewTransactionScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
             TypeSelector(form.type, form::choose)
-            AmountDisplay(form, options, typing) { focus.clearFocus(); typing = true }
+            AmountDisplay(form, options, exchange, typing) { focus.clearFocus(); typing = true }
             Choices(form, options, onChoose = ::choose, onNewAccount = onNewAccount)
             OptionalDetails(form, options, typing, onType = { focus.clearFocus(); typing = true }, onWrite = { typing = false }, onPerson = { choose(Choosing.PERSON) }, tags = tags)
         }
@@ -160,10 +166,16 @@ private fun TypeSelector(type: TransactionType, onChoose: (TransactionType) -> U
     }
 }
 
-/** The amount, large, shrinking as it grows so it always fits; "+", "−" or two arrows by type. */
+/**
+ * The amount, large, shrinking as it grows so it always fits; "+", "−" or two arrows by type. Beside it, the currency
+ * it is typed in, and below, what is recorded when that is another one than the account's (DEC-227).
+ */
 @Composable
-private fun AmountDisplay(form: TransactionForm, options: TransactionOptions, typing: Boolean, onType: () -> Unit) {
-    val currency = form.purchaseCurrency?.takeIf { form.foreignPurchase(options) } ?: form.account(options)?.currency ?: LocalDisplay.current.localCurrency
+private fun AmountDisplay(form: TransactionForm, options: TransactionOptions, current: Exchange?, typing: Boolean, onType: () -> Unit) {
+    val display = LocalDisplay.current
+    val from = form.account(options)
+    val currency = form.amountCurrency(options) ?: display.localCurrency
+    val transfer = form.type == TransactionType.TRANSFER
     val sign = when (form.type) { TransactionType.INCOME -> "+"; TransactionType.EXPENSE -> "−"; TransactionType.TRANSFER -> "⇄" }
     val color = when (form.type) {
         TransactionType.INCOME -> MaterialTheme.colorScheme.tertiary
@@ -171,15 +183,21 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions, ty
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSurface
     }
     // DEC-190: with a gross amount the net amount is computed and cannot be typed.
-    AmountBox(sign, form.shownAmount, currency, color, typing && !form.grossMode && form.target == AmountTarget.AMOUNT, form, "amount", big = true) { if (!form.grossMode) { form.target = AmountTarget.AMOUNT; onType() } }
+    AmountBox(sign, form.shownAmount, currency, color, typing && !form.grossMode && form.target == AmountTarget.AMOUNT, form, "amount", big = true,
+        onCurrency = if (form.choosesCurrency) ({ form.typeIn(it, options) }) else null) { if (!form.grossMode) { form.target = AmountTarget.AMOUNT; onType() } }
     if (form.grossMode) Text(stringResource(R.string.trx_net_computed), Modifier.fillMaxWidth().testTag("net-computed"), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
-    // BR-ACC-004: more than an account holds is said while typing, not only when saving.
-    val from = form.account(options)
-    val typed = form.preview(form.amount)
+    val typed = form.preview(form.shownAmount)
+    // DEC-179: converted with the rate of the day, never typed.
+    val exchange = form.exchange(options, typed, current)
+    ExchangeNote(exchange, typed, if (transfer) R.string.cur_arrives_as else R.string.cur_recorded_as, tag = "amount-converted")
+    // FR-CUR-006: unless that already says it in the local currency.
+    if (typed != null && typed > 0 && exchange?.to != display.localCurrency) LocalWorth(typed, currency, Modifier.fillMaxWidth(), textAlign = TextAlign.End)
+    // BR-ACC-004: more than an account holds is said while typing, not only when saving, in the account's currency.
+    val leaves = if (transfer || exchange == null) typed else typed?.let(exchange::convert)
     val available = from?.availableMinor
-    if (form.type != TransactionType.INCOME && from != null && available != null && typed != null && typed > available) {
-        Text(stringResource(if (from.type.isDebt) R.string.trx_more_than_limit else R.string.trx_more_than_balance, LocalDisplay.current.shown(available, from.currency)), Modifier.fillMaxWidth().testTag("amount-over-balance"),
+    if (form.type != TransactionType.INCOME && from != null && available != null && leaves != null && leaves > available) {
+        Text(stringResource(if (from.type.isDebt) R.string.trx_more_than_limit else R.string.trx_more_than_balance, display.shown(available, from.currency)), Modifier.fillMaxWidth().testTag("amount-over-balance"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
     }
     // BR-XCT-001: an amount too large is said at once.
@@ -187,41 +205,13 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions, ty
     if (problem != null && problem.violation.detail == "result above the maximum") {
         Text(stringResource(R.string.amount_too_big), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
     }
-    // DEC-173: a credit card purchase may be made in another of the user's currencies.
-    if (form.allowsInstallments(options) && form.type == TransactionType.EXPENSE && options.currencies.size > 1) {
-        var choosingCurrency by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        val cardCurrency = form.account(options)?.currency.orEmpty()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.trx_purchase_currency), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            com.yourfinanceapp.app.ui.components.AppChip(form.purchaseCurrency ?: cardCurrency, form.foreignPurchase(options), { choosingCurrency = true }, Modifier.testTag("purchase-currency"))
-        }
-        if (form.foreignPurchase(options)) {
-            val converted = form.purchaseConverted
-            Text(when {
-                converted == null -> stringResource(R.string.trx_no_rate)
-                else -> stringResource(R.string.trx_purchase_recorded, LocalDisplay.current.shown(converted, cardCurrency)) + (form.purchaseRate?.let { " · $it" } ?: "")
-            }, Modifier.fillMaxWidth().testTag("purchase-converted"), style = MaterialTheme.typography.bodySmall,
-                color = if (converted == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
-        }
-        if (choosingCurrency) {
-            com.yourfinanceapp.app.ui.components.SearchSheet(stringResource(R.string.trx_purchase_currency),
-                options.currencies.map { com.yourfinanceapp.app.ui.components.SheetRow(it, it, selected = it == (form.purchaseCurrency ?: cardCurrency)) },
-                onPick = { form.purchaseCurrency = it.takeIf { c -> c != cardCurrency }; choosingCurrency = false }, onDismiss = { choosingCurrency = false }, tag = "purchase-currencies")
-        }
-    }
-    if (form.needsReceived(options)) {
-        Text(stringResource(R.string.trx_received), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // DEC-179: computed with the rate of the day, not typed.
-        AmountBox("", form.received, form.toAccount(options)?.currency.orEmpty(), MaterialTheme.colorScheme.onSurface, false, form, "received") { }
-        val conversion = form.conversion
-        Text(if (form.noRate) stringResource(R.string.trx_no_rate) else conversion?.let { stringResource(R.string.trx_rate_used, it) }.orEmpty(),
-            Modifier.fillMaxWidth().testTag("conversion-rate"), style = MaterialTheme.typography.bodySmall,
-            color = if (form.noRate) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
-    }
 }
 
 @Composable
-private fun AmountBox(sign: String, text: String, currency: String, color: Color, active: Boolean, form: TransactionForm, tag: String, big: Boolean = false, onClick: () -> Unit) {
+private fun AmountBox(
+    sign: String, text: String, currency: String, color: Color, active: Boolean, form: TransactionForm, tag: String,
+    big: Boolean = false, onCurrency: ((String) -> Unit)? = null, onClick: () -> Unit,
+) {
     val border by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "amount-border")
     // BR-XCT-002: thousands separators appear while the amount is typed.
     val shown = com.yourfinanceapp.app.ui.components.AmountGrouping.group(text, LocalDisplay.current.format).ifEmpty { "0" }
@@ -241,7 +231,7 @@ private fun AmountBox(sign: String, text: String, currency: String, color: Color
                 autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = if (big) 48.sp else 28.sp),
             )
             Spacer(Modifier.width(Spacing.s))
-            Text(currency, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CurrencyPill(currency, onCurrency, "$tag-currency")
         }
         AnimatedVisibility(hasOperator && preview != null) {
             Text("= ${LocalDisplay.current.format.format(preview ?: 0)}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium,
@@ -431,35 +421,17 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
             form.toAccountId = options.accounts.firstOrNull { it.id != card.id && it.type != com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && it.currency == display.localCurrency }?.id
         }
     }
-    // DEC-173: a purchase in another currency is converted into the card's at the stored rate of the day.
-    val purchaseFrom = form.purchaseCurrency
-    val cardCurrency = form.account(options)?.currency
-    LaunchedEffect(form.foreignPurchase(options), typedAmount(form), purchaseFrom, cardCurrency) {
-        if (!form.foreignPurchase(options) || purchaseFrom == null || cardCurrency == null) { form.purchaseConverted = null; form.purchaseRate = null; return@LaunchedEffect }
-        val rate = model.rate(purchaseFrom, cardCurrency)
-        val typed = form.preview(form.amount)
-        form.purchaseConverted = if (rate != null && typed != null) com.yourfinanceapp.rules.currency.Conversion.convert(typed, rate.rate) else null
-        form.purchaseRate = rate?.let { r -> "1 $purchaseFrom = ${display.format.format(com.yourfinanceapp.rules.currency.Conversion.convert(100, r.rate))} $cardCurrency" }
-    }
-    // DEC-179: the amount received between currencies follows the amount, at the stored rate of the day.
-    val from = form.account(options)?.currency
-    val to = form.toAccount(options)?.currency
-    val typed = form.preview(form.amount)
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    LaunchedEffect(form.needsReceived(options), typed, from, to) {
-        if (!form.needsReceived(options) || from == null || to == null) { form.conversion = null; form.noRate = false; return@LaunchedEffect }
-        val rate = model.rate(from, to)
-        form.noRate = rate == null
-        form.setConverted(if (rate != null && typed != null) com.yourfinanceapp.rules.currency.Conversion.convert(typed, rate.rate) else null)
-        form.conversion = rate?.let { r -> "1 $from = ${display.format.format(com.yourfinanceapp.rules.currency.Conversion.convert(100, r.rate))} $to" + (r.rateDate?.let { d -> " · " + d.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale)) } ?: "") }
-    }
+    // DEC-227: what is typed in another currency, and what a transfer between currencies delivers, follow the stored
+    // rate of the day; of its own day for a movement being edited.
+    val (from, to) = form.conversion(options) ?: (null to null)
+    val exchange = rememberExchange(from, to, form.stored?.date)
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     var confirming by remember { mutableStateOf<com.yourfinanceapp.app.transactions.domain.TransactionInput?>(null) }
     var newPerson by remember { mutableStateOf<PersonDraft?>(null) }
     NewTransactionScreen(
         form, options,
         onSave = {
-            when (val input = form.input(options)) {
+            when (val input = form.input(options, exchange)) {
                 is com.yourfinanceapp.rules.RuleResult.Rejected -> notice.show(com.yourfinanceapp.app.core.UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
                 is com.yourfinanceapp.rules.RuleResult.Ok -> {
                     val value = if (editId != null) input.value.copy(id = editId) else input.value
@@ -469,7 +441,7 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
             }
         },
         onNewAccount = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) },
-        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), startTyping = editId == null,
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), startTyping = editId == null, exchange = exchange,
         onCreatePerson = { d -> val refused = model.checkPerson(d.first, d.last); if (refused != null) notice.show(refused.text, true) else newPerson = d },
     )
     newPerson?.let { d ->
@@ -542,6 +514,3 @@ private fun OperatingCostSheet(currency: String, onAdd: (com.yourfinanceapp.rule
         }
     }
 }
-
-private fun typedAmount(form: TransactionForm): String = form.amount
-

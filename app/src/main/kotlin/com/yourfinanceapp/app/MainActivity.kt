@@ -5,7 +5,10 @@ import com.yourfinanceapp.app.core.sync.UploadWorker
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.CompositionLocalProvider
 import com.yourfinanceapp.app.ui.common.Display
+import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.ui.common.LocalDisplay
+import com.yourfinanceapp.app.ui.currencies.LocalRates
+import com.yourfinanceapp.app.ui.currencies.RateSource
 import com.yourfinanceapp.app.ui.shell.AppScreen
 import com.yourfinanceapp.rules.money.NumberFormat
 import androidx.activity.compose.setContent
@@ -59,6 +62,7 @@ import com.yourfinanceapp.app.ui.shell.ShellState
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import com.yourfinanceapp.app.ui.theme.systemReducesMotion
+import com.yourfinanceapp.rules.currency.RateTable
 import com.yourfinanceapp.rules.settings.AppearanceMode
 import com.yourfinanceapp.rules.auth.ProfileIcons
 import com.yourfinanceapp.rules.settings.Theme
@@ -88,6 +92,9 @@ class MainActivity : FragmentActivity() {
     private val opening = mutableStateOf<String?>(null)
 
     private val entry: EntryViewModel by viewModels()
+
+    /** BR-CUR-005: the rates every form converts with. */
+    private val storedRates by lazy { RateSource(DeviceRates(db)::observe) }
 
     /** Sounds follow the user's setting (ADR-0034); read when each one plays. */
     @Volatile private var soundsOn = true
@@ -140,13 +147,13 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun App() {
         val stored by remember(db) {
-            combine(db.preferences().observe(), db.profile().observe(), db.notifications().observeUnreadCount()) { p, profile, unread ->
-                Triple(p ?: PreferencesEntity(), profile, unread)
+            combine(db.preferences().observe(), db.profile().observe(), db.notifications().observeUnreadCount(), db.currencies().observeOwned()) { p, profile, unread, currencies ->
+                Stored(p ?: PreferencesEntity(), profile, unread, currencies.firstOrNull { it.isLocal }?.code ?: RateTable.BASE)
             }
         }.collectAsState(null)
         // Until the database answers it is not known whether anyone is signed in: nothing is decided and only the
         // window's background shows, so a restored app neither flashes the entry nor forgets its screens.
-        val (prefs, profile, unread) = stored ?: return
+        val (prefs, profile, unread, localCurrency) = stored ?: return
         // A sign-out shows the entry from its first step, never the step it was left on (such as "Preparing").
         var hadProfile by remember { mutableStateOf(false) }
         // FR-NOT-004: since Android 13 nothing is shown without this permission, pushes included; asked once signed in.
@@ -167,11 +174,10 @@ class MainActivity : FragmentActivity() {
                 deletion.takeDeleted()?.let { entry.model.tell(if (it == DeletionScope.DATA) R.string.msg_done_set_data_deleted else R.string.msg_done_set_profile_deleted) }
             }
         }
-        val local by remember(db) { db.currencies().observeOwned() }.collectAsState(emptyList())
         val display = Display(
             format = runCatching { NumberFormat.fromCode(prefs.numberFormat) }.getOrDefault(NumberFormat.COMMA_DOT),
             hideAmounts = prefs.hideAmounts,
-            localCurrency = local.firstOrNull { it.isLocal }?.code ?: "USD",
+            localCurrency = localCurrency,
             language = prefs.language,
         )
         soundsOn = prefs.soundsEnabled
@@ -215,7 +221,8 @@ class MainActivity : FragmentActivity() {
                             chooseGoogleAccount = { identity.signInWithGoogle(this@MainActivity) },
                             onError = { feedback.play(SoundEvent.ERROR) },
                         )
-                        else -> shown.SaveableStateProvider(SHELL) { AppShell(
+                        // Around the whole shell: what opens over a screen, such as a transaction's detail, shows figures too (BR-SET-002, BR-SET-003).
+                        else -> CompositionLocalProvider(LocalDisplay provides display, LocalRates provides storedRates) { shown.SaveableStateProvider(SHELL) { AppShell(
                             ShellState(
                                 name = listOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { profile.username },
                                 profileIcon = profile.profileIcon.ifBlank { ProfileIcons.DEFAULT },
@@ -234,7 +241,7 @@ class MainActivity : FragmentActivity() {
                                 onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
                             ),
                             backStack,
-                            screen = { route -> CompositionLocalProvider(LocalDisplay provides display) { AppScreen(route) } },
+                            screen = { route -> AppScreen(route) },
                             onError = { feedback.play(SoundEvent.ERROR) },
                             onSound = feedback::play,
                             streakRises = streakReporter.rises,
@@ -242,7 +249,7 @@ class MainActivity : FragmentActivity() {
                             onRetryOnline = online::retry,
                             onGiveUpOnline = online::giveUp,
                             screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
-                        ) }
+                        ) } }
                     }
                 }
             }
@@ -275,6 +282,9 @@ class MainActivity : FragmentActivity() {
             .build()
         runCatching { prompt.authenticate(info) }
     }
+
+    /** What the whole app is drawn from; nothing shows until the device answers. */
+    private data class Stored(val preferences: PreferencesEntity, val profile: com.yourfinanceapp.app.core.db.ProfileEntity?, val unread: Int, val localCurrency: String)
 
     private companion object {
         const val SHELL = "shell"

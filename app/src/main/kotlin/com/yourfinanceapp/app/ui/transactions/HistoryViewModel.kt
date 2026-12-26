@@ -13,6 +13,7 @@ import com.yourfinanceapp.app.transactions.domain.TransactionHistory
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.app.ui.home.TransactionRow
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.ledger.History
 import com.yourfinanceapp.rules.ledger.TransactionActions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,8 +39,6 @@ data class OpenedTransaction(val row: TransactionRow, val categoryId: String?, v
 data class TransactionFacts(
     val person: String? = null,
     val method: String? = null,
-    val receivedMinor: Long? = null,
-    val receivedCurrency: String? = null,
     val installments: Int = 1,
     val warrantyMonths: Int? = null,
     val warrantyProduct: String? = null,
@@ -71,8 +70,11 @@ class HistoryViewModel @Inject constructor(
 ) : ViewModel() {
     val filters: StateFlow<HistoryFilters> = state.filters
 
-    val lines: StateFlow<List<HistoryLine>?> = history.observe(state).map { items -> shown().let { all -> items.map(all::line) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val lines: StateFlow<List<HistoryLine>?> = history.observe(state).map { items ->
+        val rows = TransactionRows.of(db, names)
+        val accounts = state.filters.value.accountIds
+        items.map { line(it, rows, accounts) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
@@ -85,22 +87,15 @@ class HistoryViewModel @Inject constructor(
 
     private suspend fun options() = loadTransactionOptions(db, names, categoryCases, disabled = true)
 
-    /** The accounts and categories by id, read once for a whole list instead of once per line. */
-    private inner class Shown(val accounts: Map<String, com.yourfinanceapp.app.core.db.AccountEntity>, val categories: Map<String, com.yourfinanceapp.app.core.db.CategoryEntity>) {
-        fun line(item: HistoryItem): HistoryLine = when (item) {
-            is HistoryItem.Recorded -> HistoryLine.Recorded(row(item.transaction), item.runningBalanceMinor)
-            is HistoryItem.Planned -> HistoryLine.Planned(item.occurrence.id, item.payment.name, item.payment.type, item.occurrence.dueDate, item.payment.amountMinor, item.payment.currency,
-                item.payment.categoryId?.let(categories::get)?.icon)
+    private suspend fun line(item: HistoryItem, rows: TransactionRows, accounts: Set<String>): HistoryLine = when (item) {
+        is HistoryItem.Recorded -> item.transaction.let { t ->
+            // Filtered by accounts, a transfer is seen from the one whose running balance it shows (BR-TRX-017).
+            val seenFrom = if (accounts.isEmpty()) null else History.balanceAccount(t.accountId, t.sourceAccountId, t.destinationAccountId, accounts)
+            HistoryLine.Recorded(rows.of(t, seenFrom), item.runningBalanceMinor)
         }
-
-        fun row(t: com.yourfinanceapp.app.core.db.TransactionEntity): TransactionRow {
-            val category = t.categoryId?.let(categories::get)
-            return TransactionRow(t.id, t.type, category?.let(names::nameOf), category?.icon, (t.accountId ?: t.sourceAccountId)?.let(accounts::get)?.name,
-                t.destinationAccountId?.let(accounts::get)?.name, t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone)
-        }
+        is HistoryItem.Planned -> HistoryLine.Planned(item.occurrence.id, item.payment.name, item.payment.type, item.occurrence.dueDate, item.payment.amountMinor, item.payment.currency,
+            item.payment.categoryId?.let(rows.categories::get)?.icon)
     }
-
-    private suspend fun shown() = Shown(db.ledger().observeAccountsOnce().associateBy { it.id }, db.ledger().categories().associateBy { it.id })
 
     fun update(change: (HistoryFilters) -> HistoryFilters) = state.update(change)
     fun openFromAccount(accountId: String) = state.openFromAccountDetail(accountId)
@@ -108,12 +103,9 @@ class HistoryViewModel @Inject constructor(
 
     fun open(id: String, onOpened: (OpenedTransaction?) -> Unit) = viewModelScope.launch {
         val t = db.ledger().transaction(id) ?: return@launch onOpened(null)
-        val destination = t.destinationAccountId?.let { db.ledger().account(it) }
         val facts = TransactionFacts(
             person = t.counterpartyId?.let { db.counterparties().counterparty(it)?.let { c -> "${c.firstName} ${c.lastName}".trim() } },
             method = t.paymentMethod,
-            receivedMinor = t.destinationAmountMinor?.takeIf { destination != null && destination.currency != t.currency },
-            receivedCurrency = destination?.currency?.takeIf { it != t.currency },
             installments = t.installments,
             warrantyMonths = t.warrantyMonths,
             warrantyProduct = t.warrantyProduct,
@@ -125,7 +117,7 @@ class HistoryViewModel @Inject constructor(
             author = if (!t.authorKnown) "" else t.recordedBy?.let { t.authorName.orEmpty() },
             rejected = t.rejectedRepayment,
         )
-        onOpened(OpenedTransaction(shown().row(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
+        onOpened(OpenedTransaction(TransactionRows.of(db, names).of(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }
 
     fun reclassify(id: String, note: String?, categoryId: String?, tagIds: List<String>, done: (HistoryResult) -> Unit) = viewModelScope.launch {

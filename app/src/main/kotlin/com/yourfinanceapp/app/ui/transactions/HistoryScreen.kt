@@ -75,6 +75,9 @@ import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.currencies.rateText
+import com.yourfinanceapp.app.ui.currencies.rememberExchange
+import com.yourfinanceapp.app.ui.home.OtherAmounts
 import com.yourfinanceapp.app.ui.home.TransactionRow
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.home.shortDate
@@ -178,6 +181,7 @@ private fun RecordedItem(line: HistoryLine.Recorded, modifier: Modifier, onClick
         }
         Column(horizontalAlignment = Alignment.End) {
             Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = color)
+            OtherAmounts(row)
             line.runningBalanceMinor?.let { Money(it, row.currency, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text(shortDate(row.recordedAt, row.zone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -398,12 +402,13 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         val f = opened.facts
                         Money(row.amountMinor, row.currency, style = MaterialTheme.typography.headlineSmall)
+                        row.worth?.let { Text(stringResource(R.string.cur_local_worth, LocalDisplay.current.shown(it.minor, it.currency)), Modifier.testTag("transaction-worth"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         // In a joint account, whoever recorded it when it was someone else (BR-ACC-021, BR-ACC-024).
                         f.author?.let { Text(stringResource(R.string.ppl_from_other, it.ifBlank { stringResource(R.string.activity_deleted_user) }), Modifier.testTag("transaction-author"), style = MaterialTheme.typography.bodyMedium) }
                         if (f.rejected) Text(stringResource(R.string.lnk_done_reject), Modifier.testTag("transaction-rejected"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         Detail(R.string.trx_detail_type, stringResource(typeLabel(row.type)))
                         Detail(R.string.trx_account, if (row.type == "transfer") listOfNotNull(row.account, row.toAccount).joinToString(" → ") else row.account.orEmpty())
-                        if (f.receivedMinor != null && f.receivedCurrency != null) Detail(R.string.trx_detail_received, com.yourfinanceapp.app.ui.common.LocalDisplay.current.shown(f.receivedMinor, f.receivedCurrency))
+                        ConversionDetails(row)
                         row.category?.let { Detail(R.string.trx_category, it) }
                         f.person?.let { Detail(if (row.type == "income") R.string.trx_payer else R.string.trx_payee, it) }
                         f.method?.let { m -> com.yourfinanceapp.rules.ledger.PaymentMethod.fromCode(m)?.let { Detail(R.string.trx_method, stringResource(methodLabel(it))) } }
@@ -440,6 +445,17 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
         ConfirmDialog(stringResource(R.string.history_delete_title), stringResource(R.string.history_delete_body), stringResource(R.string.history_delete), stringResource(R.string.action_cancel),
             onConfirm = { deleting = false; onDelete() }, onDismiss = { deleting = false }, destructive = true)
     }
+}
+
+/** DEC-227: the amount as it was typed, what a transfer put in the other account, and the rate of that day. */
+@Composable
+private fun ConversionDetails(row: TransactionRow) {
+    val display = LocalDisplay.current
+    row.original?.let { Detail(R.string.trx_detail_original, display.shown(it.minor, it.currency)) }
+    row.other?.let { Detail(R.string.trx_detail_received, display.shown(it.minor, it.currency)) }
+    val day = Instant.ofEpochMilli(row.recordedAt).atZone(java.time.ZoneId.of(row.zone)).toLocalDate()
+    val (from, to) = row.original?.let { it.currency to row.currency } ?: (row.currency to (row.other ?: row.worth ?: return).currency)
+    rememberExchange(from, to, day)?.let { rateText(it) }?.let { Detail(R.string.trx_detail_rate, it) }
 }
 
 private fun typeLabel(type: String): Int = when (type) {

@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.UserMessages
-import com.yourfinanceapp.app.planned.domain.ConfirmationProposal
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.ui.catalog.Outcome
 import com.yourfinanceapp.app.ui.common.Labels
@@ -67,6 +66,7 @@ import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.common.Money
+import com.yourfinanceapp.app.ui.components.AmountKeys
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
@@ -79,17 +79,21 @@ import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.currencies.ExchangeNote
+import com.yourfinanceapp.app.ui.currencies.RecordedNote
+import com.yourfinanceapp.app.ui.currencies.rememberExchange
+import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.AccountOption
 import com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.methodLabel
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
-import com.yourfinanceapp.rules.money.Money as MoneyRules
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
 import java.time.DayOfWeek
 import java.time.Instant
@@ -217,39 +221,94 @@ private fun Fact(label: Int, value: String?) {
     }
 }
 
-/** FR-PLN-005: the amount proposed for the occurrence, which the user may change before confirming. */
+/**
+ * FR-PLN-005: the planned amount, which the user may adjust in its own currency before confirming; when the account is in
+ * another one, what is recorded there with the rate of the day (BR-PLN-010).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfirmOccurrenceSheet(proposal: ConfirmationProposal, currency: String, onConfirm: (Long?) -> Unit, onDismiss: () -> Unit) {
-    val display = LocalDisplay.current
-    val installment = proposal.principalMinor != null
-    val initialAmount = remember(proposal) { display.format.format(proposal.amountMinor).replace(display.format.thousands.toString(), "") }
-    var amount by rememberSaveable { mutableStateOf(initialAmount) }
+fun ConfirmOccurrenceSheet(occurrenceId: String, plannedMinor: Long, currency: String, accountCurrency: String, onConfirm: (OccurrencePayment) -> Unit, onDismiss: () -> Unit) {
+    val format = LocalDisplay.current.format
+    val initial = remember(plannedMinor) { AmountKeys.plain(plannedMinor, format) }
+    var amount by rememberSaveable { mutableStateOf(initial) }
+    val exchange = rememberExchange(currency, accountCurrency)
+    val typed = parseMinor(format, amount)
     val notice = LocalNotice.current
     val keep = keepLanguage()
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount != initialAmount) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount != initial) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("confirm-occurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_confirm_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                if (installment) {
-                    Fact(R.string.pln_principal, display.shown(proposal.principalMinor!!, currency))
-                    Fact(R.string.pln_interest, display.shown(proposal.interestMinor ?: 0, currency))
-                    Money(proposal.amountMinor, currency, style = MaterialTheme.typography.headlineSmall)
-                } else {
-                    AmountField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), hint = stringResource(R.string.pln_amount_hint))
-                }
+                AmountField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), hint = stringResource(R.string.pln_amount_hint), currency = currency)
+                ExchangeNote(exchange, typed, R.string.cur_recorded_as, tag = "occurrence-converted")
                 PrimaryButton(stringResource(R.string.pln_confirm), {
-                    if (installment) onConfirm(null)
-                    else {
-                        val value = display.format.parse(amount)
-                        if (value == null || value.scale() > MoneyRules.DECIMALS) notice.show(R.string.msg_c_amount_malformed, true)
-                        else MoneyRules.toMinor(value).let { minor -> onConfirm(minor.takeIf { it != proposal.amountMinor }) }
+                    if (typed == null) notice.show(R.string.msg_c_amount_malformed, true)
+                    else when (val recorded = exchange?.record(typed)) {
+                        null -> onConfirm(OccurrencePayment(occurrenceId, amountMinor = typed.takeIf { it != plannedMinor }))
+                        is RuleResult.Ok -> onConfirm(OccurrencePayment(occurrenceId, amountMinor = recorded.value, plannedMinor = typed.takeIf { it != plannedMinor }))
+                        is RuleResult.Rejected -> notice.show(UserMessages.refusal(recorded.violation.ruleId, recorded.violation.detail), true)
                     }
                 }, Modifier.fillMaxWidth().testTag("occurrence-confirm"), icon = "act_check")
                 Spacer(Modifier.height(Spacing.l))
             }
         }
     }
+}
+
+/**
+ * BR-ACC-016: the installment of a card, an advance or a loan: how much of it is principal and interest, and the account
+ * that pays it. From an account in another currency, what leaves it at the rate of the day (BR-PLN-010).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PayInstallmentSheet(occurrenceId: String, principalMinor: Long, interestMinor: Long, currency: String, accounts: List<AccountOption>, onConfirm: (OccurrencePayment) -> Unit, onDismiss: () -> Unit) {
+    val display = LocalDisplay.current
+    val total = principalMinor + interestMinor
+    // The first account that can pay it is proposed; without any, the first in the same currency.
+    var accountId by rememberSaveable { mutableStateOf((accounts.firstOrNull { it.currency == currency && it.balanceMinor >= total } ?: accounts.firstOrNull { it.currency == currency })?.id) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val account = accounts.firstOrNull { it.id == accountId }
+    val exchange = rememberExchange(currency, account?.currency)
+    val principal = if (exchange == null) RuleResult.ok(principalMinor) else exchange.record(principalMinor)
+    val interest = if (exchange == null || interestMinor == 0L) RuleResult.ok(interestMinor) else exchange.record(interestMinor)
+    val leaves = when {
+        principal is RuleResult.Rejected -> principal
+        interest is RuleResult.Rejected -> interest
+        else -> RuleResult.ok((principal as RuleResult.Ok).value + (interest as RuleResult.Ok).value)
+    }
+    val short = account != null && leaves is RuleResult.Ok && leaves.value > account.balanceMinor
+    val notice = LocalNotice.current
+    val keep = keepLanguage()
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = false) {
+        keep {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().testTag("pay-installment"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(stringResource(R.string.pln_pay_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Money(total, currency, Modifier.testTag("installment-total"), style = MaterialTheme.typography.headlineSmall)
+                Fact(R.string.pln_principal, display.shown(principalMinor, currency))
+                Fact(R.string.pln_interest, display.shown(interestMinor, currency))
+                Text(stringResource(R.string.pln_pay_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SecondaryButton("${stringResource(R.string.pln_pay_from)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
+                    { if (accounts.isEmpty()) notice.show(R.string.pln_pay_no_account, true) else choosing = true }, Modifier.fillMaxWidth().testTag("installment-account"), icon = "nav_accounts")
+                if (account != null) Text(stringResource(R.string.trx_balance_now, display.shown(account.balanceMinor, account.currency)), Modifier.testTag("installment-balance"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (exchange != null && !exchange.loading) RecordedNote(exchange, leaves, R.string.cur_leaves_as, tag = "installment-converted")
+                if (short) Text(stringResource(R.string.trx_more_than_balance, display.shown(account!!.balanceMinor, account.currency)), Modifier.testTag("installment-short"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                PrimaryButton(stringResource(R.string.pln_confirm), {
+                    when {
+                        account == null -> notice.show(if (accounts.isEmpty()) R.string.pln_pay_no_account else R.string.msg_c_account_missing, true)
+                        leaves is RuleResult.Rejected -> notice.show(UserMessages.refusal(leaves.violation.ruleId, leaves.violation.detail), true)
+                        short -> notice.show(R.string.msg_c_insufficient_balance, true)
+                        exchange == null -> onConfirm(OccurrencePayment(occurrenceId, payingAccountId = account.id))
+                        else -> onConfirm(OccurrencePayment(occurrenceId, payingAccountId = account.id, principalMinor = (principal as RuleResult.Ok).value, interestMinor = (interest as RuleResult.Ok).value))
+                    }
+                }, Modifier.fillMaxWidth().testTag("installment-confirm"), icon = "act_check")
+                Spacer(Modifier.height(Spacing.l))
+            }
+        }
+    }
+    if (choosing) SearchSheet(stringResource(R.string.pln_pay_from), accounts.map { SheetRow(it.id, it.name, display.shown(it.balanceMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == accountId) },
+        onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "installment-accounts")
 }
 
 // ---------------------------------------------------------------- form (UI-PLN-001)
@@ -294,7 +353,10 @@ fun EditPlannedScreen(
             AppTextField(form.name, { form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("pln-name"), hint = stringResource(R.string.cat_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
             AppTextField(form.description, { form.description = it }, stringResource(R.string.acc_description), Modifier.fillMaxWidth().testTag("pln-description"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
             val account = options.accounts.firstOrNull { it.id == form.accountId }
-            AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount) + (account?.let { " (${it.currency})" } ?: ""), Modifier.fillMaxWidth().testTag("pln-amount"))
+            AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("pln-amount"),
+                currency = form.currency(options), onCurrency = if (form.choosesCurrency(options)) ({ form.typeIn(it, options) }) else null, currencyTag = "pln-currency")
+            // BR-PLN-010: planned in another currency, it is converted each time it is confirmed; today it would be this.
+            ExchangeNote(rememberExchange(form.currency(options), account?.currency), parseMinor(LocalDisplay.current.format, form.amount), R.string.cur_today_as, tag = "pln-converted")
             Pick(R.string.trx_account, account?.name, "nav_accounts", "pln-account") { if (!form.wasShared) choosing = PlanChoosing.ACCOUNT }
             Pick(R.string.trx_category, options.categories.firstOrNull { it.id == form.categoryId }?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
         }
@@ -515,23 +577,28 @@ fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     LaunchedEffect(gone) { if (gone) navigator.back() }
-    var confirming by remember { mutableStateOf<Pair<String, ConfirmationProposal>?>(null) }
-    var finalAmount by remember { mutableStateOf<Pair<String, Long?>?>(null) }
+    var confirming by rememberSaveable { mutableStateOf<String?>(null) }
+    var paying by remember { mutableStateOf<OccurrencePayment?>(null) }
     var skipping by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
     val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
     PlannedDetailScreen(detail, LocalDate.now(), PlannedDetailActions(
         onEdit = { navigator.open(Route.EditPlanned(planId)) },
         onDelete = { deleting = true },
-        onConfirm = { id -> model.propose(id) { p -> if (p == null) notice.show(R.string.msg_c_gone, true) else confirming = id to p } },
+        onConfirm = { confirming = it },
         onSkip = { skipping = it },
     ), shared = { SharedPlanRoute(planId, onSkip = { skipping = it }) })
-    confirming?.let { (id, proposal) ->
-        ConfirmOccurrenceSheet(proposal, detail?.payment?.currency ?: "", onConfirm = { amount -> confirming = null; finalAmount = id to amount }, onDismiss = { confirming = null })
+    val asked = detail?.let { d -> d.pending.firstOrNull { it.id == confirming }?.let { d to it } }
+    asked?.let { (d, occurrence) ->
+        // The sheet stays under the question: declining it, or a refusal, loses nothing typed.
+        val accept: (OccurrencePayment) -> Unit = { paying = it }
+        val principal = occurrence.principalMinor
+        if (d.payment.installmentPlanId != null && principal != null) PayInstallmentSheet(occurrence.id, principal, occurrence.interestMinor ?: 0, d.payment.currency, d.paying, accept, onDismiss = { confirming = null })
+        else ConfirmOccurrenceSheet(occurrence.id, d.payment.amountMinor, d.payment.currency, d.accountCurrency, accept, onDismiss = { confirming = null })
     }
-    finalAmount?.let { (id, amount) ->
-        ConfirmDialog(stringResource(R.string.pln_confirm_title), stringResource(R.string.pln_confirm_body), stringResource(R.string.pln_confirm), stringResource(R.string.action_cancel),
-            onConfirm = { finalAmount = null; model.confirm(id, amount, show) }, onDismiss = { finalAmount = null })
+    paying?.let { payment ->
+        ConfirmDialog(stringResource(R.string.pln_confirm_title), stringResource(if (payment.payingAccountId == null) R.string.pln_confirm_body else R.string.pln_pay_body), stringResource(R.string.pln_confirm), stringResource(R.string.action_cancel),
+            onConfirm = { paying = null; model.confirm(payment) { r -> if (!r.error) confirming = null; show(r) } }, onDismiss = { paying = null })
     }
     skipping?.let { id ->
         ConfirmDialog(stringResource(R.string.pln_skip_title), stringResource(R.string.pln_skip_body), stringResource(R.string.pln_skip), stringResource(R.string.action_cancel),

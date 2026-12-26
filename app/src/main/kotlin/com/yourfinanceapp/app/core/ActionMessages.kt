@@ -48,6 +48,7 @@ enum class Action(@StringRes val done: Int) {
     TRANSACTION_DELETED(R.string.msg_done_trx_deleted),
     CURRENCY_ADDED(R.string.msg_done_cur_added),
     CURRENCY_REMOVED(R.string.msg_done_cur_removed),
+    LOCAL_CURRENCY_CHANGED(R.string.msg_done_cur_local),
     SETTINGS_SAVED(R.string.msg_done_set_saved),
     NOTIFICATION_SETTINGS_SAVED(R.string.msg_done_not_saved),
     COUNTERPARTY_LINKED(R.string.msg_done_cpt_linked),

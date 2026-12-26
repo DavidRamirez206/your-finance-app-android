@@ -1,8 +1,6 @@
 package com.yourfinanceapp.app.ui.planned
 
 import com.yourfinanceapp.app.R
-import com.yourfinanceapp.app.core.db.CurrencyEntity
-import com.yourfinanceapp.app.core.db.ExchangeRateEntity
 import com.yourfinanceapp.app.core.db.PlanMemberEntity
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.sync.CommandResult
@@ -67,20 +65,16 @@ class SharedPlanRouteTest : RouteTest() {
     }
 
     @Test
-    fun `BR-PLN-010 from an account in another currency what leaves is proposed and can be changed`() {
+    fun `BR-PLN-010 from an account in another currency leaves what the rate of the day says`() {
         me()
-        runBlocking {
-            db.currencies().upsertCurrencies(listOf(CurrencyEntity("USD", "$", "US dollar", "Dólar", hasRates = true, owned = true, isLocal = false)))
-            db.currencies().upsertRates(listOf(ExchangeRateEntity(LocalDate.now().toString(), "USD", "1", "test"), ExchangeRateEntity(LocalDate.now().toString(), "COP", "4000", "test")))
-        }
+        currencies("USD" to "1", "COP" to "4000")
         val dollars = ready(account("Dollars", balance = 100_000, currency = "USD"))
         rent(dollars)
         start()
         tap("share-confirm-o-1")
-        amount("share-source-amount", "13")
-        tap("share-source-save")
-        told(R.string.spl_share_done, error = false)
-        assertEquals("1300", sent("sourceAmountMinor"))
+        waitFor("what leaves the account") { shown("12,50 USD leave the account", substring = true) }
+        confirm(R.string.spl_share_done)
+        assertEquals("1250", sent("sourceAmountMinor"))
     }
 
     @Test

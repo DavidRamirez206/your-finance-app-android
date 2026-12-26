@@ -96,6 +96,7 @@ import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.inkOn
+import com.yourfinanceapp.app.ui.currencies.LocalWorth
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -424,6 +425,7 @@ private fun AccountChip(account: AccountEntity, modifier: Modifier, onClick: () 
             Text(account.name, style = MaterialTheme.typography.labelLarge.merge(ink), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.titleSmall.merge(ink), color = ink.color)
+        LocalWorth(account.balanceMinor, account.currency, style = MaterialTheme.typography.bodySmall.merge(ink), color = ink.color)
     }
 }
 
@@ -579,12 +581,29 @@ fun TransactionLine(row: TransactionRow, onClick: (() -> Unit)? = com.yourfinanc
             Text(listOf(where, shortDate(row.recordedAt, row.zone)).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val sign = when { transfer -> ""; income -> "+"; else -> "−" }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (sign.isNotEmpty() && !LocalDisplay.current.hideAmounts) Text(sign, style = MaterialTheme.typography.bodyLarge, color = color)
-            Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = color)
+        // A transfer neither earns nor spends; only the list of one account says whether it entered it.
+        val sign = when { transfer -> when (row.entered) { true -> "+"; false -> "−"; null -> "" }; income -> "+"; else -> "−" }
+        Column(horizontalAlignment = Alignment.End) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (sign.isNotEmpty() && !LocalDisplay.current.hideAmounts) Text(sign, style = MaterialTheme.typography.bodyLarge, color = color)
+                Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = color)
+            }
+            OtherAmounts(row)
         }
     }
+}
+
+/** DEC-227: what was typed or moved in another currency, and what it is worth in the local one, small below the amount. */
+@Composable
+fun OtherAmounts(row: TransactionRow) {
+    val display = LocalDisplay.current
+    // A mask under a mask says nothing (BR-SET-002).
+    if (display.hideAmounts) return
+    val style = MaterialTheme.typography.bodySmall
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    row.original?.let { Text(display.shown(it.minor, it.currency), Modifier.testTag("trx-original-${row.id}"), style = style, color = color) }
+    row.other?.let { Text(display.shown(it.minor, it.currency), Modifier.testTag("trx-other-${row.id}"), style = style, color = color) }
+    row.worth?.let { Text(stringResource(R.string.cur_local_worth, display.shown(it.minor, it.currency)), Modifier.testTag("trx-worth-${row.id}"), style = style, color = color) }
 }
 
 @Composable

@@ -6,8 +6,8 @@ import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.db.AppDatabase
-import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.home.domain.HomeUseCases
+import com.yourfinanceapp.app.ui.transactions.TransactionRows
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.time.PeriodOption
@@ -67,26 +67,18 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun load(): HomeState {
-        val categories = db.ledger().categories().associateBy { it.id }
-        val accounts = db.ledger().observeAccountsOnce().associateBy { it.id }
-        fun name(category: CategoryEntity?): String? = category?.let { names.nameOf(it) }
+        val rows = TransactionRows.of(db, names)
+        val categories = rows.categories
+        val accounts = db.ledger().observeAccountsOnce()
+        val latest = home.latestTransactions().map { rows.of(it) }
         val view = home.view()
         val cards = view.cards.map { kind ->
             when (kind) {
                 CardKind.SPENDING_BREAKDOWN -> HomeCard.Spending(
                     home.period(kind),
-                    home.spendingBreakdown().sortedByDescending { it.amountMinor }.map { Slice(name(categories[it.key]), categories[it.key]?.icon, it.amountMinor) },
+                    home.spendingBreakdown().sortedByDescending { it.amountMinor }.map { Slice(rows.name(categories[it.key]), categories[it.key]?.icon, it.amountMinor) },
                 )
-                CardKind.LATEST_TRANSACTIONS -> HomeCard.Latest(
-                    home.latestTransactions().map { t ->
-                        val category = categories[t.categoryId]
-                        TransactionRow(
-                            t.id, t.type, name(category), category?.icon,
-                            accounts[t.accountId ?: t.sourceAccountId]?.name, accounts[t.destinationAccountId]?.name,
-                            t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone,
-                        )
-                    },
-                )
+                CardKind.LATEST_TRANSACTIONS -> HomeCard.Latest(latest)
                 CardKind.UPCOMING_PLANNED_PAYMENTS -> HomeCard.Upcoming(
                     home.period(kind),
                     home.upcomingPlannedPayments().mapNotNull { o ->
@@ -101,15 +93,11 @@ class HomeViewModel @Inject constructor(
             loading = false,
             gauges = home.gauges(),
             accounts = home.shownAccounts(),
-            ownAccounts = accounts.values.filter { it.ownerId == null }.sortedBy { it.nameKey },
+            ownAccounts = accounts.filter { it.ownerId == null }.sortedBy { it.nameKey },
             // DEC-185: the latest transactions card is fixed, never among the movable or addable ones.
             cards = cards.filterNot { it.kind == CardKind.LATEST_TRANSACTIONS },
             addable = home.catalog().filterNot { it.onHome }.map { it.kind }.filterNot { it == CardKind.LATEST_TRANSACTIONS },
-            latest = home.latestTransactions().map { t ->
-                val category = categories[t.categoryId]
-                TransactionRow(t.id, t.type, name(category), category?.icon, accounts[t.accountId ?: t.sourceAccountId]?.name, accounts[t.destinationAccountId]?.name,
-                    t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone)
-            },
+            latest = latest,
             netWorthMinor = runCatching { statistics.netWorth().netMinor }.getOrNull(),
             availableMinor = runCatching { statistics.available() }.getOrNull(),
             streak = _state.value.streak,

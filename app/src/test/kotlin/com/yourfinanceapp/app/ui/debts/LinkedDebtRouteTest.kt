@@ -4,9 +4,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
-import com.yourfinanceapp.app.core.db.CurrencyEntity
 import com.yourfinanceapp.app.core.db.DebtEntity
-import com.yourfinanceapp.app.core.db.ExchangeRateEntity
 import com.yourfinanceapp.app.core.db.SplitEntity
 import com.yourfinanceapp.app.core.db.SplitShareEntity
 import com.yourfinanceapp.app.support.RouteTest
@@ -19,7 +17,6 @@ import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
-import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -58,13 +55,10 @@ class LinkedDebtRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-DBT-011-04 into an account in another currency its amount is asked, proposed at the rate of the day`() {
+    fun `AC-DBT-011-04 into an account in another currency enters what the rate of the day says`() {
         me()
         friend()
-        runBlocking {
-            db.currencies().upsertCurrencies(listOf(CurrencyEntity("USD", "$", "US dollar", "Dólar", hasRates = true, owned = true, isLocal = false)))
-            db.currencies().upsertRates(listOf(ExchangeRateEntity(LocalDate.now().toString(), "USD", "1", "test"), ExchangeRateEntity(LocalDate.now().toString(), "COP", "4000", "test")))
-        }
+        currencies("USD" to "1", "COP" to "4000")
         val dollars = ready(account("Dollars", currency = "USD"))
         link("pending", "u-luis")
         download()
@@ -72,10 +66,10 @@ class LinkedDebtRouteTest : RouteTest() {
         tap("linked-yes-l-1")
         tap("money-in-account")
         tap("money-in-accounts-$dollars")
-        amount("money-in-amount", "49,5")
+        waitFor("the converted amount") { exists("money-in-converted-amount") }
         tap("money-in-save")
         confirm(R.string.lnk_done_accept)
-        assertEquals("4950", sent("accountAmountMinor"))
+        assertEquals("5000", sent("accountAmountMinor"))
     }
 
     @Test

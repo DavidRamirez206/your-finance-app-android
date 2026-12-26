@@ -93,6 +93,11 @@ interface LedgerDao {
     @Query("select * from transaction_operating_cost where transactionId = :transactionId order by position") suspend fun operatingCosts(transactionId: String): List<TransactionOperatingCostEntity>
     @Query("update `transaction` set syncState = :state where id = :id") suspend fun setTransactionSync(id: String, state: SyncState)
 
+    /** FR-CUR-007: the rates kept were to another local currency; the rates of each date give the value until the server's arrive. */
+    @Query("update `transaction` set localRate = null where recordedBy is null and localRate is not null") suspend fun forgetLocalRates()
+    @Query("select * from `transaction` where originalCurrency = :currency and recordedBy is null") suspend fun typedIn(currency: String): List<TransactionEntity>
+    @Query("update `transaction` set localRate = :rate where id = :id") suspend fun setLocalRate(id: String, rate: String?)
+
     /** History order: newest first, ties by recording order (BR-TRX-025). */
     @Query("select * from `transaction` where not deleted order by recordedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
     @RawQuery(
@@ -219,6 +224,7 @@ interface CurrencyDao {
     @Query("select * from currency where isLocal limit 1") suspend fun local(): CurrencyEntity?
     @Query("select * from currency where code = :code") suspend fun currency(code: String): CurrencyEntity?
     @Query("update currency set owned = :owned where code = :code") suspend fun setOwned(code: String, owned: Boolean)
+    @Query("update currency set isLocal = (code = :code)") suspend fun setLocal(code: String)
     @Query("select name from account where currency = :code order by name limit 1") suspend fun accountUsing(code: String): String?
     @Query("select name from planned_payment where currency = :code order by name limit 1") suspend fun plannedPaymentUsing(code: String): String?
     @Query("select max(rateDate) from exchange_rate") suspend fun latestRateDate(): String?
@@ -228,6 +234,16 @@ interface CurrencyDao {
     /** The rate of [currency] in force on [date]: that day's, or the latest earlier one (FR-CUR-004). */
     @Query("select * from exchange_rate where currency = :currency and rateDate <= :date order by rateDate desc limit 1")
     suspend fun rateOn(currency: String, date: String): ExchangeRateEntity?
+
+    /** Emits whenever a rate is stored. */
+    @Query("select count(*) from exchange_rate") fun observeRates(): Flow<Int>
+
+    /** The earliest stored rate of [currency], for a date before all of them (BR-CUR-005). */
+    @Query("select * from exchange_rate where currency = :currency order by rateDate limit 1") suspend fun firstRate(currency: String): ExchangeRateEntity?
+
+    /** The user's currencies without any stored rate; the base needs none. */
+    @Query("select count(*) from currency c where c.owned and c.hasRates and c.code <> :base and not exists (select 1 from exchange_rate r where r.currency = c.code)")
+    suspend fun ownedWithoutRates(base: String): Int
 }
 
 @Dao
