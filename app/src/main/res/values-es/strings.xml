@@ -930,8 +930,8 @@
     <string name="sta_explain_period_comparison">Cómo va este periodo día a día, frente al anterior y al mismo del año pasado</string>
     <string name="sta_explain_spending_by_category">A dónde se fue tu dinero: las cinco categorías o etiquetas más grandes del periodo</string>
     <string name="sta_explain_spending_by_nature">Tus gastos divididos en lo que debes, necesitas y quieres pagar</string>
-    <string name="sta_explain_credit_utilization">Cuánto de los cupos de tus tarjetas debes hoy. Menos del 30 % es sano</string>
-    <string name="sta_explain_utilization_by_card">Cuánto del cupo de cada tarjeta debes ahora y cuánto usaste en el periodo. Menos del 30 % es sano; más del 50 %, alto</string>
+    <string name="sta_explain_credit_utilization" formatted="false">Cuánto de los cupos de tus tarjetas debes hoy. Menos del 30 % es sano</string>
+    <string name="sta_explain_utilization_by_card" formatted="false">Cuánto del cupo de cada tarjeta debes ahora y cuánto usaste en el periodo. Menos del 30 % es sano; más del 50 %, alto</string>
     <string name="sta_explain_debt_to_income">Tus pagos recurrentes de deudas del mes frente a tus ingresos de ese mes</string>
     <string name="sta_explain_recurring_debt_payments">Las cuotas y pagos de préstamos que vencen en el periodo</string>
     <string name="sta_explain_money_flow">Cuántos movimientos registraste y sus promedios por día y por registro</string>
@@ -2005,7 +2005,7 @@
     <string name="learn_card_example">Procura deber menos de 30 de cada 100 de tu cupo y pregunta a tu banco desde cuántas cuotas cobra intereses</string>
     <string name="learn_interest">Qué son los intereses</string>
     <string name="learn_interest_body">Es el precio de usar dinero que no es tuyo. Cada cuota tiene dos partes: una baja tu deuda y la otra son intereses. Para comparar préstamos, mira la tasa efectiva anual, EA</string>
-    <string name="learn_interest_example">Ejemplo: debes 1.000 al 2 % mensual. El primer mes 20 son intereses; si pagas 100, tu deuda baja 80</string>
+    <string name="learn_interest_example" formatted="false">Ejemplo: debes 1.000 al 2 % mensual. El primer mes 20 son intereses; si pagas 100, tu deuda baja 80</string>
     <string name="learn_borrowing">Antes de pedir prestado</string>
     <string name="learn_borrowing_body">Pregúntate con qué lo vas a pagar. Si tu dinero no alcanza para el mes, pedir prestado hace más difícil el siguiente: primero baja un gasto</string>
     <string name="learn_borrowing_example">Ejemplo: cada mes te faltan 50. Si pides 50 cada mes, en un año debes 600 más intereses</string>

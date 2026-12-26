@@ -60,7 +60,7 @@ class AdviceUseCases(private val source: StatisticsSource, private val statistic
         val first = transactions.minOfOrNull { it.date } ?: today
         val window = AdviceRules.window(today, first)
         // What is already due and not paid still has to be paid.
-        val pending = Period(LocalDate.EPOCH, PeriodOption.NEXT_30_DAYS.resolve(today, calculator).end)
+        val pending = Period(LocalDate.ofEpochDay(0), PeriodOption.NEXT_30_DAYS.resolve(today, calculator).end)
         val lately = PeriodOption.LAST_30_DAYS.resolve(today, calculator)
         return MoneyHabits(
             days = AdviceRules.daysOf(window),

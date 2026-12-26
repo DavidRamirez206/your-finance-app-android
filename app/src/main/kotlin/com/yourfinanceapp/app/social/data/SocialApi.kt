@@ -57,7 +57,7 @@ interface SocialApi {
 
 class HttpSocialApi(private val api: ApiClient) : SocialApi {
     override suspend fun search(query: String, page: Int) =
-        read(api.get("/v1/users?query=${URLEncoder.encode(query, Charsets.UTF_8)}&page=$page"), 200) { body ->
+        read(api.get("/v1/users?query=${URLEncoder.encode(query, "UTF-8")}&page=$page"), 200) { body ->
             UserPage(body.getValue("users").jsonArray.map { profile(it.jsonObject) }, body.getValue("more").jsonPrimitive.content.toBoolean())
         }
 

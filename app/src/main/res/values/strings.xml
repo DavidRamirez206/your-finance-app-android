@@ -931,8 +931,8 @@
     <string name="sta_explain_period_comparison">How this period goes day by day, against the previous one and the same one last year</string>
     <string name="sta_explain_spending_by_category">Where your money went: the five largest categories or tags of the period</string>
     <string name="sta_explain_spending_by_nature">Your expenses split into what you must, need and want to pay</string>
-    <string name="sta_explain_credit_utilization">How much of your credit card limits you owe today. Below 30 % is healthy</string>
-    <string name="sta_explain_utilization_by_card">How much of each card\'s limit you owe now, and how much you used in the period. Below 30 % is healthy; above 50 %, high</string>
+    <string name="sta_explain_credit_utilization" formatted="false">How much of your credit card limits you owe today. Below 30 % is healthy</string>
+    <string name="sta_explain_utilization_by_card" formatted="false">How much of each card\'s limit you owe now, and how much you used in the period. Below 30 % is healthy; above 50 %, high</string>
     <string name="sta_explain_debt_to_income">Your recurring debt payments of the month against your income of that month</string>
     <string name="sta_explain_recurring_debt_payments">The installments and loan payments due in the period</string>
     <string name="sta_explain_money_flow">How many transactions you recorded and their averages per day and per record</string>
@@ -2004,7 +2004,7 @@
     <string name="learn_card_example">Try to owe less than 30 of every 100 of your limit, and check with your bank from how many installments it charges interest</string>
     <string name="learn_interest">What interest is</string>
     <string name="learn_interest_body">It is the price of using money that is not yours. Each installment has two parts: one lowers your debt and the other is interest. To compare loans, look at the effective annual rate, EA</string>
-    <string name="learn_interest_example">Example: you owe 1,000 at 2 % a month. In the first month 20 are interest; if you pay 100, your debt goes down by 80</string>
+    <string name="learn_interest_example" formatted="false">Example: you owe 1,000 at 2 % a month. In the first month 20 are interest; if you pay 100, your debt goes down by 80</string>
     <string name="learn_borrowing">Before you borrow</string>
     <string name="learn_borrowing_body">Ask yourself how you will pay it back. If your money does not cover the month, borrowing makes the next one harder: first lower an expense</string>
     <string name="learn_borrowing_example">Example: every month you are short of 50. Borrowing 50 each month, in a year you owe 600 plus interest</string>

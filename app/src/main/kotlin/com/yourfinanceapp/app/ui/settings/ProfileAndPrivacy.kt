@@ -366,7 +366,7 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
 fun PrivacyRoute(model: ProfileViewModel = viewModel()) {
     val prefs by model.preferences.collectAsState()
     val notice = LocalNotice.current
-    val activity = LocalContext.current as? Activity
+    val activity = androidx.activity.compose.LocalActivity.current
     var confirming by remember { mutableStateOf<DeletionScope?>(null) }
     var asking by remember { mutableStateOf<DeletionScope?>(null) }
     fun finish(scope: DeletionScope, r: DeletionResult) =
