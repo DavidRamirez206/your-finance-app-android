@@ -37,7 +37,9 @@ de Google y el acceso a tu teléfono).
 La Aplicación te ayuda a registrar y organizar tus finanzas personales. No es un banco ni una entidad
 financiera, no mueve dinero real, no se conecta a tu banco y no da asesoría financiera, tributaria ni
 legal. Los cálculos (intereses, cuotas, estadísticas, tasas de cambio) son estimaciones a partir de los
-datos que registras.
+datos que registras. Tu banco puede calcular las cuotas y los pagos adelantados de otra forma, con otras fechas
+o cobros: lo que vale es lo que él te diga. Los consejos que muestra la Aplicación son sugerencias generales
+hechas con tus datos, no una recomendación profesional.
 
 ## 5. Uso adecuado
 

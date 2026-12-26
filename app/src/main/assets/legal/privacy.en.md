@@ -18,7 +18,7 @@ The App's code is public and anyone can review it:
 | Category | Data |
 |---|---|
 | Account | email, first and last names, country, username, profile photo or icon, language, sign-in method (email and password, or Google) |
-| Personal finances | accounts, balances, transactions, categories, tags, payers and payees, debts, planned payments, budgets, goals, shopping lists, warranties and their photos |
+| Personal finances | accounts, balances, transactions, categories, tags, payers and payees, debts, planned payments, budgets, goals, shopping lists, warranties and the name you give your debit card |
 | Friends and shared things | friends, friend requests, blocked users and reports; what you share, with whom, and its activity |
 | Usage | days on which you open the App, for your personal streak |
 | Technical | device identifier for notifications, time zone, date and time of connections |
@@ -73,6 +73,12 @@ username, amounts or anything you wrote: error messages are removed before sendi
 90 days.
 
 Exchange rates are fetched from a public service that receives no data about you.
+
+The advice about your finances is worked out on your phone, with fixed rules and your own data. We do not use
+artificial intelligence or send your data to another service to give it.
+
+If you place the widget on your phone's home screen, whoever holds the phone can see the figures it shows.
+They do not appear if you hide amounts or protect the App with a lock.
 
 ## 6. Your rights
 

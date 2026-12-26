@@ -36,7 +36,9 @@ Google account and access to your phone).
 The App helps you record and organize your personal finances. It is not a bank or a financial
 institution, it does not move real money, it does not connect to your bank and it does not give
 financial, tax or legal advice. Calculations (interest, installments, statistics, exchange rates) are
-estimates based on the data you record.
+estimates based on the data you record. Your bank may work out installments and early payments differently,
+with other dates or charges: what it tells you is what counts. The advice the App shows is general suggestions
+made from your data, not a professional recommendation.
 
 ## 5. Proper use
 

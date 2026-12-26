@@ -18,7 +18,7 @@ El código de la Aplicación es público y cualquiera puede revisarlo:
 | Categoría | Datos |
 |---|---|
 | Cuenta | correo electrónico, nombres, apellidos, país, nombre de usuario, foto o ícono de perfil, idioma, forma de inicio de sesión (correo y contraseña, o Google) |
-| Finanzas personales | cuentas, saldos, movimientos, categorías, etiquetas, pagadores y beneficiarios, deudas, pagos planificados, presupuestos, metas, listas de compras, garantías y sus fotos |
+| Finanzas personales | cuentas, saldos, movimientos, categorías, etiquetas, pagadores y beneficiarios, deudas, pagos planificados, presupuestos, metas, listas de compras, garantías y el nombre que le pongas a tu tarjeta débito |
 | Amistades y cosas compartidas | amistades, solicitudes, usuarios bloqueados y reportes; lo que compartes, con quién y su actividad |
 | Uso | días en que abres la Aplicación, para tu racha personal |
 | Técnicos | identificador del dispositivo para notificaciones, zona horaria, fecha y hora de las conexiones |
@@ -74,6 +74,12 @@ No lleva tu nombre, tu correo, tu nombre de usuario, tus montos ni nada que haya
 los errores se borran antes de enviarse. Los reportes se conservan 90 días.
 
 Las tasas de cambio se consultan a un servicio público que no recibe datos tuyos.
+
+Los consejos sobre tus finanzas se calculan en tu teléfono, con reglas fijas y tus propios datos. No usamos
+inteligencia artificial ni enviamos tus datos a otro servicio para darlos.
+
+Si pones el widget en la pantalla de inicio de tu teléfono, quien lo tenga en la mano puede ver las cifras que
+muestra. No aparecen si ocultas los montos o proteges la Aplicación con un bloqueo.
 
 ## 6. Tus derechos
 
