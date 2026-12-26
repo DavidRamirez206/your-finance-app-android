@@ -130,6 +130,9 @@ class HomeActions(
     val onGauge: (GaugeKind) -> Unit = {},
     val onAdvice: (com.yourfinanceapp.app.ui.shell.Route) -> Unit = {},
     val onHideAdvice: (com.yourfinanceapp.rules.statistics.Advice) -> Unit = {},
+    /** FR-HOM-016: where a first step is taken, and hiding them. */
+    val onStep: (com.yourfinanceapp.app.ui.shell.Route) -> Unit = {},
+    val onHideSteps: () -> Unit = {},
     val onBudgets: () -> Unit = {},
     val onGoals: () -> Unit = {},
     /** A touch on the streak shows its celebration again. */
@@ -227,7 +230,8 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().testTag("home-summary"), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
-        item(key = "net-worth") { NetWorthCard(state) }
+        // The first steps share the place of the net worth, as the advice below with the gauges.
+        item(key = "net-worth") { Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) { if (state.steps != null) FirstStepsCard(state.steps, actions.onStep, actions.onHideSteps); NetWorthCard(state) } }
         // The advice shares the place of the gauges: the cards below count the fixed ones above them.
         item(key = "gauges") { Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) { TopAdvice(state.advice, actions); GaugesCard(state.gauges, actions.onGauge) } }
         item(key = "accounts") { AccountsCard(state, actions) }

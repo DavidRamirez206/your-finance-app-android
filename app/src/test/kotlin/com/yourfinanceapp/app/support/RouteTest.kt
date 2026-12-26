@@ -149,7 +149,7 @@ abstract class RouteTest : SharedThingsTest() {
     protected var contactAnswer: LinkAnswer = LinkAnswer.Linked("luis.x")
 
     protected val groups by lazy { GroupUseCases(db, online, DeviceRates(db), clock) }
-    private val names = DefaultCategoryNames { it }
+    protected val names = DefaultCategoryNames { it }
     private val http by lazy { ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock) }
     protected val people by lazy { CounterpartyUseCases(db, Outbox(db.outbox()), clock, CounterpartyApi { _, _ -> contactAnswer }) }
     protected val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online) }

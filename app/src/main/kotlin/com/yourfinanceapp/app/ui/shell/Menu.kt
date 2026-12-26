@@ -32,6 +32,7 @@ val MENU: List<MenuEntry> = listOf(
     MenuEntry(Route.ShoppingLists, "nav_shopping_lists", R.string.menu_shopping_lists),
     MenuEntry(Route.Warranties, "nav_warranties", R.string.menu_warranties),
     MenuEntry(Route.GroupSharing, "nav_group_sharing", R.string.menu_group_sharing),
+    MenuEntry(Route.Learn, "act_help", R.string.menu_learn),
 )
 
 /** DEC-214: the menu of this build; without social features, no friends entry. */

@@ -56,6 +56,9 @@ data class CategoryOption(
     fun serves(wanted: TransactionType): Boolean = Categories.serves(wanted.code, type.code, both)
 }
 
+/** The account and the payment method of a record. */
+data class LastUse(val accountId: String, val method: PaymentMethod?)
+
 data class NamedOption(val id: String, val name: String, val color: String? = null)
 
 /** What the user can choose from; loaded from the device. */
@@ -69,7 +72,12 @@ data class TransactionOptions(
     val names: Map<String, String> = emptyMap(),
     /** FR-CAT-007, BR-CAT-005: up to 5 most frequent category ids per type, most used first. */
     val frequent: Map<TransactionType, List<String>> = emptyMap(),
+    /** BR-TRX-029: how the user recorded the last income and the last expense by hand. */
+    val last: Map<TransactionType, LastUse> = emptyMap(),
 ) {
+    /** The account a new record of [type] starts with: the last one used for it, while it is still offered. */
+    fun usualAccount(type: TransactionType): String? = last[type]?.accountId?.takeIf { id -> accountsFor(type).any { it.id == id } }
+
     /** BR-ACC-019: no income is recorded in a joint account; money enters it by a transfer. */
     fun accountsFor(type: TransactionType): List<AccountOption> = if (type == TransactionType.INCOME) accounts.filter { !it.joint } else accounts
 
@@ -201,7 +209,9 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun followAccounts(options: TransactionOptions) {
         val from = account(options) ?: return
         val to = toAccount(options)?.type.takeIf { isAdvance(options) }
-        payment.follow(methods(options), if (to == null) from.suggestedMethod(type) else if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER)
+        // BR-TRX-029: without a debit card, the method the user last paid with from this same account.
+        val usual = options.last[type]?.takeIf { stored == null && it.accountId == from.id }?.method?.takeIf { it in methods(options) }
+        payment.follow(methods(options), if (to == null) from.suggestedMethod(type) ?: usual else if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER)
     }
 
     /** The amount the form opens with, which the user can change. */

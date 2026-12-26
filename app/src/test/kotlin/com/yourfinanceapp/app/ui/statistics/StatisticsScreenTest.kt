@@ -392,7 +392,7 @@ class StatisticsScreenTest {
         assertEquals(listOf("income:PAYER", "income:TAG"), calls)
         view = IncomeView.PAYER
         compose.waitForIdle()
-        compose.onAllNodesWithText("No payer", useUnmergedTree = true).onFirst().assertExists()
+        compose.onAllNodesWithText("No one chosen", useUnmergedTree = true).onFirst().assertExists()
         view = IncomeView.TAG
         compose.waitForIdle()
         compose.onAllNodesWithText("Untagged", useUnmergedTree = true).onFirst().assertExists()

@@ -34,6 +34,7 @@ class HomeViewModel @Inject constructor(
     private val cardsLoader: com.yourfinanceapp.app.ui.statistics.StatCardLoader,
     private val streaks: com.yourfinanceapp.app.streaks.domain.StreakReporter,
     private val advisor: com.yourfinanceapp.app.statistics.domain.AdviceUseCases,
+    private val firstSteps: com.yourfinanceapp.app.home.domain.FirstSteps,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -95,6 +96,7 @@ class HomeViewModel @Inject constructor(
             loading = false,
             gauges = home.gauges(),
             advice = runCatching { advisor.view().advice }.getOrDefault(emptyList()),
+            steps = runCatching { firstSteps.view() }.getOrNull(),
             accounts = home.shownAccounts(),
             ownAccounts = accounts.filter { it.ownerId == null }.sortedBy { it.nameKey },
             // DEC-185: the latest transactions card is fixed, never among the movable or addable ones.
@@ -116,6 +118,13 @@ class HomeViewModel @Inject constructor(
             }
             _state.value = runCatching { load() }.getOrElse { _state.value }
         }
+    }
+
+    /** FR-HOM-016: the user does not want the first steps. */
+    fun hideSteps(done: (HomeResult) -> Unit) {
+        firstSteps.hide()
+        _state.value = _state.value.copy(steps = null)
+        done(HomeResult(com.yourfinanceapp.app.R.string.steps_hidden, false))
     }
 
     /** BR-STA-018: hides a piece of advice for a while. */

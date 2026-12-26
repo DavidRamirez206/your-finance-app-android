@@ -95,6 +95,10 @@ interface LedgerDao {
     @Insert suspend fun insertTransactionRow(transaction: TransactionEntity)
     @Update suspend fun updateTransactionRow(transaction: TransactionEntity)
     @Query("select max(recordSeq) from `transaction`") suspend fun maxRecordSeq(): Long?
+    @Query("select exists (select 1 from `transaction` where not deleted and recordedBy is null)") suspend fun anyTransaction(): Boolean
+
+    /** BR-TRX-029: the last one of [type] the user recorded by hand. */
+    @Query("select * from `transaction` where type = :type and origin = 'manual' and recordedBy is null and not deleted order by recordedAt desc, recordSeq desc limit 1") suspend fun lastByHand(type: String): TransactionEntity?
     @Insert suspend fun insertTags(tags: List<TransactionTagEntity>)
 
     @Query("select * from `transaction` where id = :id") suspend fun transaction(id: String): TransactionEntity?

@@ -359,6 +359,11 @@ object AppModule {
     @Singleton
     fun tags(db: AppDatabase, outbox: Outbox, clock: ServerClock): TagUseCases = TagUseCases(db, outbox, clock)
 
+    /** FR-HOM-016. */
+    @Provides
+    @Singleton
+    fun firstSteps(@ApplicationContext context: Context, db: AppDatabase): com.yourfinanceapp.app.home.domain.FirstSteps = com.yourfinanceapp.app.home.domain.FirstSteps(context, db)
+
     /** ADR-0041: the widgets of the phone's home screen. */
     @Provides
     @Singleton

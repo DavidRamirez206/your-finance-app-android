@@ -482,6 +482,8 @@ fun NewTransactionRoute(
     LaunchedEffect(options.accounts, form.type) {
         // BR-ACC-019: an income is never recorded in a joint account.
         if (form.type == TransactionType.INCOME && form.account(options)?.joint == true) form.accountId = null
+        // BR-TRX-029: a new record starts with the account used the last time.
+        if (editId == null && form.accountId == null && form.type != TransactionType.TRANSFER) form.accountId = options.usualAccount(form.type)
         val card = form.account(options)
         if (form.type == TransactionType.TRANSFER && card?.type == com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && form.toAccountId == null) {
             form.toAccountId = options.accounts.firstOrNull { it.id != card.id && it.type != com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && it.currency == display.localCurrency }?.id

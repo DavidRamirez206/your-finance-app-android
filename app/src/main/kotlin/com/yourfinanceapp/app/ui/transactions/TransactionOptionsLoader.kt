@@ -8,6 +8,7 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.planned.domain.monthlyRate
 import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlinx.coroutines.flow.first
 
@@ -39,6 +40,10 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
         frequent = listOf(TransactionType.INCOME, TransactionType.EXPENSE).associateWith { t ->
             runCatching { categoryCases.observeChoices(t.code).first().mostFrequent.map { it.id } }.getOrDefault(emptyList())
         },
+        last = listOf(TransactionType.INCOME, TransactionType.EXPENSE).mapNotNull { t ->
+            val row = db.ledger().lastByHand(t.code) ?: return@mapNotNull null
+            row.accountId?.let { id -> t to LastUse(id, PaymentMethod.entries.firstOrNull { it.code == row.paymentMethod }) }
+        }.toMap(),
         people = db.counterparties().all().filter { it.kind == "person" && it.saved }
             .map { NamedOption(it.id, listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ")) }.sortedBy { it.name.lowercase() },
         names = db.counterparties().all().associate { it.id to listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") },

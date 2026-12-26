@@ -32,6 +32,9 @@ sealed interface Route : NavKey {
     @Serializable data object AppearanceSettings : Route
     @Serializable data object Rates : Route
     @Serializable data object About : Route
+
+    /** FR-XCT-013: the ideas about money behind the app. */
+    @Serializable data object Learn : Route
     /** FR-SET-007: a legal document, "terms" or "privacy". */
     @Serializable data class Legal(val document: String) : Route
 

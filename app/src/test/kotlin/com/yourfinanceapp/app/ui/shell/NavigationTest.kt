@@ -23,7 +23,7 @@ class NavigationTest {
         val all = MENU + MENU.flatMap { it.children } + MENU_SETTINGS
         assertTrue(all.all { it.icon in IconCatalog.allKeys })
         assertEquals(
-            listOf("nav_home", "nav_accounts", "nav_debts", "nav_records", "nav_statistics", "nav_planned_payments", "nav_budgets", "nav_goals", "nav_shopping_lists", "nav_warranties", "nav_group_sharing"),
+            listOf("nav_home", "nav_accounts", "nav_debts", "nav_records", "nav_statistics", "nav_planned_payments", "nav_budgets", "nav_goals", "nav_shopping_lists", "nav_warranties", "nav_group_sharing", "act_help"),
             MENU.map { it.icon },
         )
         assertEquals(StatisticsSection.entries.map { Route.Statistics(it) }, MENU.first { it.children.isNotEmpty() }.children.map { it.route })

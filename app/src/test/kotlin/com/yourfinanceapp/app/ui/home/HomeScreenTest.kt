@@ -226,7 +226,7 @@ class HomeScreenTest {
         show()
         tap("add-cards")
         // DEC-168: the catalog is searched, and every card shows an example of how it looks with data.
-        compose.onNodeWithTag("catalog-search").performTextInput("assets")
+        compose.onNodeWithTag("catalog-search").performTextInput("own and owe")
         compose.waitForIdle()
         compose.onNodeWithTag("catalog-cash_flow").assertDoesNotExist()
         compose.onAllNodesWithText("Example with data").assertCountEquals(1)
