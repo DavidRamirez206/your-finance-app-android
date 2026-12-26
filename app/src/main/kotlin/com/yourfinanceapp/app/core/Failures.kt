@@ -79,3 +79,11 @@ suspend fun <T> guardedSuspend(where: String, fallback: T, block: suspend () -> 
     Log.w("YourFinanceApp", "$where failed: ${e.javaClass.name}")
     fallback
 }
+
+/** [runCatching] for suspending work: the cancellation of this coroutine goes on, so a load that was given up is never shown as one that failed. */
+suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: Exception) {
+    currentCoroutineContext().ensureActive()
+    Result.failure(e)
+}
