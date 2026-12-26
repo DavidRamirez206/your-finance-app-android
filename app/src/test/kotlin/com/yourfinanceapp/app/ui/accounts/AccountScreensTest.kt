@@ -232,4 +232,56 @@ class AccountScreensTest {
         tap("acc-rate-mv")
         compose.onNodeWithText("each month", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
+
+    @Test
+    fun `AC-ACC-022-02 only a savings or checking account has a debit card in its form, and it needs a name`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA).apply { name = "Bank"; currency = "COP" }
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null, onDebitCard = { calls += "card" }) }
+        tap("acc-type-debit_card")
+        assertEquals(listOf("card"), calls)
+        for (type in AccountType.entries.filterNot { it == AccountType.LOAN || it == AccountType.MORTGAGE }) {
+            tap("acc-type-${type.code}")
+            compose.onNodeWithTag("acc-debit").run { if (type.acceptsDebitCard) assertExists() else assertDoesNotExist() }
+        }
+        tap("acc-type-savings")
+        assertNull((form.input() as RuleResult.Ok).value.debitCard)
+        tap("acc-debit")
+        compose.onNodeWithTag("acc-debit-name").performTextInput("Visa debit")
+        assertEquals("Visa debit", (form.input() as RuleResult.Ok).value.debitCard)
+        // Turned to another type, the card is not sent.
+        tap("acc-type-general")
+        assertNull((form.input() as RuleResult.Ok).value.debitCard)
+    }
+
+    @Test
+    fun `AC-ACC-002-03 each type of account says what it is for`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
+        val said = mutableSetOf<String>()
+        for (type in AccountType.entries.filterNot { it == AccountType.LOAN || it == AccountType.MORTGAGE }) {
+            tap("acc-type-${type.code}")
+            said += compose.onNodeWithTag("acc-type-meaning").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
+        }
+        assertEquals(8, said.size)
+        assertTrue(said.any { it.startsWith("The bank lends you up to a limit") })
+        // An older loan or mortgage account says it too.
+        val kept = listOf(AccountType.LOAN, AccountType.MORTGAGE).map { com.yourfinanceapp.app.ui.common.Labels.accountTypeMeaning(it) }
+        assertEquals(listOf(com.yourfinanceapp.app.R.string.acc_about_loan, com.yourfinanceapp.app.R.string.acc_about_mortgage), kept)
+    }
+
+    @Test
+    fun `AC-ACC-022-05 the card is seen in the list and in its account, and finds it`() {
+        val bank = account("a7", "Bank", "COP", 10_00).copy(type = "savings", debitCard = "Visa debit")
+        content { AccountsScreen(list + bank, onOpen = {}, onNew = {}) }
+        compose.onNodeWithText("Savings · Visa debit").assertExists()
+        compose.onNodeWithTag("accounts-search").performTextInput("visa")
+        compose.onNodeWithTag("account-row-a7").assertExists()
+        compose.onNodeWithTag("account-row-a1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-ACC-022-05 the detail of an account names its debit card`() {
+        content { AccountDetailScreen(AccountDetail(list[0].copy(type = "savings", debitCard = "Visa debit"), null, emptyList()), onEdit = {}, onNewTransaction = {}, onShowMore = {}) }
+        compose.onNodeWithText("Debit card: Visa debit").assertExists()
+    }
 }

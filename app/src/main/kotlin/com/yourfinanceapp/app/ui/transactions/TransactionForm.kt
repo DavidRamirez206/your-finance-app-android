@@ -18,7 +18,6 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
-import com.yourfinanceapp.rules.ledger.Transactions
 import com.yourfinanceapp.rules.money.AmountExpression
 import com.yourfinanceapp.rules.money.NumberFormat
 
@@ -30,7 +29,15 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val creditLimitMinor: Long? = null,
     /** BR-ACC-012: what a credit card charges each month for purchases and for cash advances. */
     val purchaseRate: java.math.BigDecimal? = null, val advanceRate: java.math.BigDecimal? = null,
+    /** DEC-235: the name of its debit card. */
+    val debitCard: String? = null,
 ) {
+    /** BR-ACC-027: whether the user can register its debit card: a savings or checking account of their own without one. */
+    val takesDebitCard: Boolean get() = mine && type.acceptsDebitCard && debitCard == null
+
+    /** DEC-235: what is suggested to pay from it: its debit card, for an expense. */
+    fun suggestedMethod(type: TransactionType): PaymentMethod? = PaymentMethod.DEBIT_CARD.takeIf { type == TransactionType.EXPENSE && debitCard != null }
+
     /** BR-ACC-004: what can still leave the account; null when it has no floor. */
     val availableMinor: Long? get() = when {
         !type.isDebt -> balanceMinor
@@ -117,7 +124,10 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     var note by mutableStateOf("")
     val tagIds = mutableStateListOf<String>()
     var personId by mutableStateOf<String?>(null)
-    var method by mutableStateOf<PaymentMethod?>(null)
+    val payment = MethodChoice()
+    var method: PaymentMethod? by payment::method
+    /** The method of the movement being edited, which it can go on with while it stays in its account. */
+    private var storedMethod by mutableStateOf<PaymentMethod?>(null)
     var warrantyMonths by mutableStateOf("")
     var warrantyProduct by mutableStateOf("")
     var installments by mutableIntStateOf(1)
@@ -177,26 +187,17 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun allowsInstallments(options: TransactionOptions): Boolean =
         (type == TransactionType.EXPENSE || type == TransactionType.TRANSFER) && account(options)?.type == AccountType.CREDIT_CARD
 
-    /** The method proposed for a cash advance: it stays until the user picks another. */
-    private var proposed by mutableStateOf<PaymentMethod?>(null)
+    /** How it can be paid from the chosen account. */
+    fun methods(options: TransactionOptions): List<PaymentMethod> = account(options).methods(type, storedMethod.takeIf { stored?.accountId == accountId })
 
     /**
-     * DEC-178, DEC-230: the method the account sets; for a cash advance, the one its destination suggests, cash into a
-     * cash account and bank transfer into any other, until the user picks another; none when the account does not offer
-     * the chosen one.
+     * DEC-178, DEC-230, DEC-235: the method follows the account. An expense suggests its debit card; a cash advance, what
+     * its destination takes: cash into a cash account and bank transfer into any other.
      */
     fun followAccounts(options: TransactionOptions) {
-        val from = account(options)?.type ?: return
+        val from = account(options) ?: return
         val to = toAccount(options)?.type.takeIf { isAdvance(options) }
-        val forced = Transactions.forcedMethod(type, from)
-        when {
-            forced != null -> method = forced
-            to != null && (method == null || method == proposed) -> {
-                proposed = if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER
-                method = proposed
-            }
-            method !in Transactions.paymentMethods(type, from) -> method = null
-        }
+        payment.follow(methods(options), if (to == null) from.suggestedMethod(type) else if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER)
     }
 
     /** FR-TRX-029: money a credit card lends, delivered in another account. */
@@ -237,6 +238,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         tagIds.clear(); tagIds.addAll(tags)
         personId = t.counterpartyId
         method = t.paymentMethod?.let { PaymentMethod.fromCode(it) }
+        storedMethod = method
         warrantyMonths = t.warrantyMonths?.toString().orEmpty()
         warrantyProduct = t.warrantyProduct.orEmpty()
         installments = t.installments

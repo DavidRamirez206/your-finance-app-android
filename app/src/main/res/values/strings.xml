@@ -614,7 +614,6 @@
     <string name="acc_description">Description (optional)</string>
     <string name="acc_description_hint">What the account is for, up to 500 characters</string>
     <string name="acc_type">Type</string>
-    <string name="acc_type_hint">Decides which transactions it accepts and whether it can go below zero</string>
     <string name="acc_locked_hint">Type, currency and initial balance cannot change once it has transactions</string>
     <string name="acc_currency">Currency</string>
     <string name="acc_initial_balance">Initial balance</string>
@@ -1854,4 +1853,29 @@
     <string name="sta_flow_others">Recorded by others in joint accounts</string>
     <string name="sta_flow_exchange">Change in the value of other currencies</string>
     <string name="sta_flow_on_credit">You bought %1$s with credit. It counts here when you pay it</string>
+    <string name="acc_debit_has">It has a debit card</string>
+    <string name="acc_debit_has_hint">What you buy with the card comes out of this account</string>
+    <string name="acc_debit_name">Card name</string>
+    <string name="acc_debit_name_hint">How you recognize it, up to 30 characters. For example: Visa debit</string>
+    <string name="acc_debit_what">It has no money of its own: what you buy with it comes out of a savings or checking account</string>
+    <string name="acc_debit_which">Which account does it use?</string>
+    <string name="acc_debit_choose">Choose which account the card uses</string>
+    <string name="acc_debit_new_savings">New savings account</string>
+    <string name="acc_debit_new_checking">New checking account</string>
+    <string name="acc_debit_confirm">Add this debit card?</string>
+    <string name="acc_debit_confirm_body">What you buy with it will come out of %1$s</string>
+    <string name="acc_debit_added">Debit card added</string>
+    <string name="msg_c_debit_card_missing">Type the name of the debit card</string>
+    <string name="msg_rule_acc_027">Only savings and checking accounts have a debit card</string>
+    <string name="msg_rule_trx_028">Only savings and checking accounts pay by debit card</string>
+    <string name="acc_about_general">Money that does not fit in another type</string>
+    <string name="acc_about_cash">The bills and coins you carry or keep at home</string>
+    <string name="acc_about_checking">A bank account to move money often. It can have a debit card</string>
+    <string name="acc_about_credit_card">The bank lends you up to a limit and you pay it back. What you buy with it is a debt, not your money</string>
+    <string name="acc_about_savings">A bank account to keep your money. It can have a debit card and be used in your goals</string>
+    <string name="acc_about_bonus">Bonuses and vouchers you can spend</string>
+    <string name="acc_about_insurance">What you have in an insurance policy</string>
+    <string name="acc_about_investment">Money put to grow: funds, term deposits, shares</string>
+    <string name="acc_about_loan">Money a bank lent you, paid in installments</string>
+    <string name="acc_about_mortgage">The loan of your home, paid in installments</string>
 </resources>

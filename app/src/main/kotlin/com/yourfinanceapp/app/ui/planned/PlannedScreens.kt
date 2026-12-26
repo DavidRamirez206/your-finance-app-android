@@ -331,7 +331,7 @@ private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, DATE, RECURRENCE, N
 @Composable
 fun EditPlannedScreen(
     form: PlannedForm, options: TransactionOptions, onSave: () -> Unit,
-    tags: com.yourfinanceapp.app.ui.catalog.TagMaker, people: com.yourfinanceapp.app.ui.catalog.PersonMaker,
+    tags: com.yourfinanceapp.app.ui.catalog.TagMaker, people: com.yourfinanceapp.app.ui.catalog.PersonMaker, cards: com.yourfinanceapp.app.ui.accounts.DebitCardMaker,
     members: List<PlanPerson> = emptyList(),
 ) {
     var choosing by rememberSaveable { mutableStateOf<PlanChoosing?>(null) }
@@ -383,20 +383,9 @@ fun EditPlannedScreen(
             }
         }
         AppCard(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.trx_method), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                // DEC-178: the account sets the method, or offers cash and bank transfer.
-                val accountType = options.accounts.firstOrNull { it.id == form.accountId }?.type
-                val methods = com.yourfinanceapp.rules.ledger.Transactions.paymentMethods(form.type, accountType)
-                val forced = com.yourfinanceapp.rules.ledger.Transactions.forcedMethod(form.type, accountType)
-                LaunchedEffect(form.type, accountType) { if (forced != null) form.method = forced else if (form.method !in methods) form.method = null }
-                methods.forEach { m ->
-                    AppChip(stringResource(methodLabel(m)), form.method == m, { if (forced == null) form.method = if (form.method == m) null else m }, Modifier.testTag("pln-method-${m.code}"))
-                }
-            }
-            if (com.yourfinanceapp.rules.ledger.Transactions.forcedMethod(form.type, options.accounts.firstOrNull { it.id == form.accountId }?.type) != null) {
-                Text(stringResource(R.string.trx_method_by_account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            val from = options.accounts.firstOrNull { it.id == form.accountId }
+            LaunchedEffect(form.type, from?.id, from?.type, from?.debitCard) { form.followAccount(options) }
+            com.yourfinanceapp.app.ui.transactions.MethodField(form.type, from, form.methods(options), form.payment, cards, tag = "pln-method")
             Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.names[form.personId], "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
             com.yourfinanceapp.app.ui.catalog.TagsField(stringResource(R.string.trx_tags), options.tags, form.tagIds, { form.tagIds.clear(); form.tagIds.addAll(it) }, tags)
         }
@@ -628,7 +617,7 @@ fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel())
             is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
         }
     },
-        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = com.yourfinanceapp.app.ui.catalog.rememberPersonMaker(),
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = com.yourfinanceapp.app.ui.catalog.rememberPersonMaker(), cards = com.yourfinanceapp.app.ui.accounts.rememberDebitCardMaker(),
     )
     confirming?.let { input ->
         ConfirmDialog(stringResource(if (editing) R.string.acc_confirm_edit else R.string.pln_confirm_new), stringResource(if (editing) R.string.pln_edit_body else R.string.pln_new_body),

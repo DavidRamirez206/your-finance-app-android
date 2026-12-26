@@ -167,4 +167,35 @@ class AccountUseCasesTest : DatabaseTest() {
         assertEquals("BR-ACC-009", rule(accounts.delete(budgetAccount)))
         assertEquals(listOf("CreateAccount", "CreateAccount"), outbox().map { it.type })
     }
+
+    @Test
+    fun `AC-ACC-022-01 registering the debit card changes nothing else of the account`() = runBlocking {
+        val id = ok(accounts.create(input().copy(minAlertEnabled = true, minAlertThresholdMinor = 5_000, excludedFromStatistics = true)))
+        income(id)
+        val before = db.ledger().account(id)!!
+        ok(accounts.setDebitCard(id, " Visa debit "))
+        assertEquals(before.copy(debitCard = "Visa debit"), db.ledger().account(id))
+        assertEquals("BR-ACC-027", rule(accounts.setDebitCard(id, " ")))
+        assertEquals("Visa debit", db.ledger().account(id)!!.debitCard)
+    }
+
+    @Test
+    fun `BR-ACC-027 no other type of account takes a debit card, and a deleted one neither`() = runBlocking {
+        val wallet = ok(accounts.create(input(name = "Wallet", type = AccountType.CASH)))
+        assertEquals("BR-ACC-027", rule(accounts.setDebitCard(wallet, "Visa debit")))
+        assertEquals("BR-XCT-008", rule(accounts.setDebitCard("gone", "Visa debit")))
+        val card = visa()
+        ok(accounts.update(db.ledger().account(card)!!.let { input(card, name = "Visa gold", type = AccountType.CREDIT_CARD).copy(creditLimitMinor = it.creditLimitMinor, interestRate = java.math.BigDecimal(it.interestRate!!),
+            rateType = com.yourfinanceapp.rules.interest.RateType.NAMV, debitCard = "Visa debit") }))
+        assertEquals(null, db.ledger().account(card)!!.debitCard)
+    }
+
+    @Test
+    fun `DEC-195 the debit card of a disabled account does not change`() = runBlocking {
+        val id = ok(accounts.create(input(initial = 0)))
+        ok(accounts.setDebitCard(id, "Visa debit"))
+        ok(accounts.disable(id))
+        assertEquals("BR-ACC-026", rule(accounts.setDebitCard(id, "Mastercard debit")))
+        assertEquals("Visa debit", db.ledger().account(id)!!.debitCard)
+    }
 }

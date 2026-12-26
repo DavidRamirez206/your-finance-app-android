@@ -231,7 +231,7 @@ class PlannedScreensTest {
     @Test
     fun `AC-PLN-001-09 a payment is planned in any currency and says what it would be today in the account's`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { accountId = "a1" }
-        content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople()) }
+        content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards()) }
         compose.onNodeWithTag("pln-converted").assertDoesNotExist()
         form.typeIn("COP", options)
         assertNull(form.typedIn)
@@ -247,7 +247,7 @@ class PlannedScreensTest {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { paymentDate = LocalDate.of(2026, 12, 14) }
         val people = com.yourfinanceapp.app.support.PlayedPeople()
         val tags = PlayedTags()
-        content { EditPlannedScreen(form, options, onSave = {}, tags = tags, people = people) }
+        content { EditPlannedScreen(form, options, onSave = {}, tags = tags, people = people, cards = com.yourfinanceapp.app.support.PlayedCards()) }
         tap("pln-person")
         tap("pln-person-new")
         compose.onNodeWithTag("person-first", useUnmergedTree = true).performTextInput("Ana")
@@ -267,7 +267,7 @@ class PlannedScreensTest {
     @Test
     fun `UI-PLN-001 the form switches type, and the weekly recurrence keeps at least one day`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
-        content { EditPlannedScreen(form, options, onSave = { calls += "save" }, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople()) }
+        content { EditPlannedScreen(form, options, onSave = { calls += "save" }, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards()) }
         tap("pln-type-income")
         assertNull(form.categoryId)
         tap("pln-recurring")
@@ -293,7 +293,7 @@ class PlannedScreensTest {
     @Test
     fun `DEC-206 up to three reminders are chosen, a fourth is refused with the hint, and none clears them`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
-        content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople()) }
+        content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards()) }
         listOf("one_week", "one_day", "same_day", "three_days").forEach { tap("pln-reminder-$it") }
         assertEquals(listOf("one_week", "one_day", "same_day"), form.reminders.toList())
         compose.onNodeWithText("Up to 3 reminders").assertExists()

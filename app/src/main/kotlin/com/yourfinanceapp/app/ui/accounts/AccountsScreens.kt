@@ -67,7 +67,7 @@ fun AccountsScreen(
     totals: AccountTotals? = null, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity> = emptyList(), onToggleCurrency: (String) -> Boolean = { true },
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(accounts, query) { Search.filter(accounts.orEmpty(), query) { listOf(it.name, it.description, it.currency) } }
+    val shown = remember(accounts, query) { Search.filter(accounts.orEmpty(), query) { listOf(it.name, it.description, it.currency, it.debitCard.orEmpty()) } }
     Box(Modifier.fillMaxSize().testTag("accounts")) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             item(key = "search") {
@@ -148,7 +148,7 @@ private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -
             Column(Modifier.weight(1f)) {
                 Text(account.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val joint = if (account.ownerId != null) " · ${stringResource(R.string.acc_joint)}" else ""
-                Text(stringResource(Labels.accountType(type)) + joint + if (account.disabled) " · " + stringResource(R.string.acc_disabled_label) else "",
+                Text(stringResource(Labels.accountType(type)) + joint + account.debitCard?.let { " · $it" }.orEmpty() + if (account.disabled) " · " + stringResource(R.string.acc_disabled_label) else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -181,6 +181,7 @@ fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransac
                 Column(Modifier.weight(1f)) {
                     Text(account.name, style = MaterialTheme.typography.titleLarge.merge(ink), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(stringResource(Labels.accountType(type)), style = MaterialTheme.typography.bodyMedium.merge(ink))
+                    account.debitCard?.let { Text("${stringResource(R.string.method_debit_card)}: $it", Modifier.testTag("account-debit-card"), style = MaterialTheme.typography.bodyMedium.merge(ink)) }
                 }
             }
             Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.headlineMedium.merge(ink), color = ink.color)

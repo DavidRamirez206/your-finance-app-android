@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
+import com.yourfinanceapp.app.ui.transactions.methods
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.PaymentMethod
@@ -75,7 +76,10 @@ class PlannedForm(private val format: NumberFormat) {
     var typedIn by mutableStateOf<String?>(null)
     var accountId by mutableStateOf<String?>(null)
     var categoryId by mutableStateOf<String?>(null)
-    var method by mutableStateOf<PaymentMethod?>(null)
+    val payment = com.yourfinanceapp.app.ui.transactions.MethodChoice()
+    var method: PaymentMethod? by payment::method
+    /** The account and the method of the payment being edited, which it can go on with while it stays in that account. */
+    private var stored by mutableStateOf<Pair<String, PaymentMethod?>?>(null)
     var personId by mutableStateOf<String?>(null)
     val tagIds = mutableStateListOf<String>()
     var paymentDate by mutableStateOf(LocalDate.now())
@@ -114,6 +118,13 @@ class PlannedForm(private val format: NumberFormat) {
 
     fun typeIn(currency: String, options: TransactionOptions) { typedIn = currency.takeIf { it != options.accounts.firstOrNull { a -> a.id == accountId }?.currency } }
 
+    private fun account(options: TransactionOptions) = options.accounts.firstOrNull { it.id == accountId }
+
+    /** How it can be paid from the chosen account (DEC-178, DEC-235). */
+    fun methods(options: TransactionOptions): List<PaymentMethod> = account(options).methods(type, stored?.takeIf { it.first == accountId }?.second)
+
+    fun followAccount(options: TransactionOptions) { account(options)?.let { payment.follow(methods(options), it.suggestedMethod(type)) } }
+
     /** Income or expense; a category that does not serve for it no longer applies (BR-CAT-008, BR-CAT-011). */
     fun choose(next: TransactionType, options: TransactionOptions) {
         if (next == type) return
@@ -125,7 +136,7 @@ class PlannedForm(private val format: NumberFormat) {
     fun fill(p: PlannedPaymentEntity, tags: List<String>) {
         id = p.id; type = TransactionType.fromCode(p.type); name = p.name; description = p.description.orEmpty()
         amount = format.format(p.amountMinor).replace(format.thousands.toString(), ""); accountId = p.accountId; typedIn = p.currency; categoryId = p.categoryId
-        method = PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }; personId = p.counterpartyId
+        method = PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }; stored = p.accountId to method; personId = p.counterpartyId
         tagIds.clear(); tagIds.addAll(tags); paymentDate = LocalDate.parse(p.paymentDate); reminder = p.reminder
         reminders.clear(); reminders.addAll(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" })
         recurring = p.recUnit != null

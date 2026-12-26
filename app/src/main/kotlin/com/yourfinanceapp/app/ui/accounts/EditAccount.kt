@@ -59,6 +59,7 @@ import com.yourfinanceapp.rules.money.NumberFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -85,6 +86,10 @@ class AccountForm(private val format: NumberFormat) {
     var maxThreshold by mutableStateOf("")
     var excluded by mutableStateOf(false)
 
+    /** DEC-235: whether a savings or checking account has a debit card, and its name. */
+    var hasDebitCard by mutableStateOf(false)
+    var debitCard by mutableStateOf("")
+
     /** Currency, type and initial balance cannot change once the account has transactions (BR-ACC-008). */
     var locked by mutableStateOf(false)
 
@@ -108,6 +113,7 @@ class AccountForm(private val format: NumberFormat) {
         minAlert = account.minAlertEnabled; minThreshold = account.minAlertThresholdMinor?.let(::text).orEmpty()
         maxAlert = account.maxAlertEnabled; maxThreshold = account.maxAlertThresholdMinor?.let(::text).orEmpty()
         excluded = account.excludedFromStatistics; this.locked = locked; disabled = account.disabled
+        hasDebitCard = account.debitCard != null; debitCard = account.debitCard.orEmpty()
     }
 
     private fun text(minor: Long): String = format.format(minor).replace(format.thousands.toString(), "")
@@ -138,6 +144,7 @@ class AccountForm(private val format: NumberFormat) {
                 minAlertEnabled = minAlert, minAlertThresholdMinor = if (minAlert) min else null,
                 maxAlertEnabled = maxAlert, maxAlertThresholdMinor = if (maxAlert) max else null,
                 creditLimitMinor = limit, interestRate = rateValue, rateType = if (hasRate) rateType else null, termMonths = termValue, cashAdvanceRate = advanceValue,
+                debitCard = debitCard.takeIf { hasDebitCard && type.acceptsDebitCard },
             ),
         )
     }
@@ -150,6 +157,12 @@ class EditAccountViewModel @Inject constructor(private val db: AppDatabase, priv
     /** FR-CUR-002: every currency, the user's first; one not added yet is added when chosen. */
     val currencies: StateFlow<List<com.yourfinanceapp.app.core.db.CurrencyEntity>> = db.currencies().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** DEC-235: the user's own savings and checking accounts that have no debit card yet. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val withoutDebitCard: StateFlow<List<com.yourfinanceapp.app.ui.transactions.AccountOption>> = db.ledger().observeAccounts()
+        .mapLatest { com.yourfinanceapp.app.ui.transactions.loadAccountOptions(db).filter { it.takesDebitCard } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** The account as it is stored, or the local currency for a new one. */
     suspend fun fill(form: AccountForm, accountId: String?) {
         if (accountId != null) db.ledger().account(accountId)?.let { form.fill(it, db.ledger().entryCount(it.id) > 0); form.goalLinked = db.ledger().goalLinks(it.id) > 0 }
@@ -192,6 +205,7 @@ fun EditAccountScreen(
     form: AccountForm, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity>, onSave: () -> Unit, onDelete: (() -> Unit)?,
     onToggleDisabled: (() -> Unit)? = null,
     onAddCurrency: (String, (Boolean) -> Unit) -> (() -> Unit) = { _, done -> done(false); {} },
+    onDebitCard: (() -> Unit)? = null,
 ) {
     var choosingCurrency by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -206,14 +220,17 @@ fun EditAccountScreen(
             if (form.disabled) Hint(R.string.acc_disabled_edit_hint)
             if (!form.disabled) {
             Text(stringResource(R.string.acc_type), style = MaterialTheme.typography.labelLarge)
-            Hint(if (form.locked) R.string.acc_locked_hint else if (form.goalLinked) R.string.acc_goal_locked_hint else R.string.acc_type_hint)
+            if (form.typeLocked) Hint(if (form.locked) R.string.acc_locked_hint else R.string.acc_goal_locked_hint)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 // BR-ACC-008: with transactions only the account's own type is shown, and it cannot change.
                 // DEC-172: loans and mortgages are debts with a bank now; an existing account keeps its own type.
                 AccountType.entries.filter { (!form.typeLocked || it == form.type) && (it !in setOf(AccountType.LOAN, AccountType.MORTGAGE) || it == form.type && form.id != null) }.forEach { t ->
                     AppChip(stringResource(Labels.accountType(t)), t == form.type, { if (!form.typeLocked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
                 }
+                // DEC-235: a debit card is not an account; it asks which one it takes the money from.
+                if (onDebitCard != null) AppChip(stringResource(R.string.method_debit_card), false, onDebitCard, Modifier.testTag("acc-type-debit_card"))
             }
+            Text(stringResource(Labels.accountTypeMeaning(form.type)), Modifier.testTag("acc-type-meaning"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SecondaryButton(
                 "${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}",
                 { if (!form.locked) choosingCurrency = true }, Modifier.fillMaxWidth().testTag("acc-currency"), icon = "act_currency", enabled = !form.locked,
@@ -237,6 +254,10 @@ fun EditAccountScreen(
                 com.yourfinanceapp.app.ui.components.RateTypes(form.rateType, { form.rateType = it }, "acc-rate")
                 if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
             }
+        }
+        if (!form.disabled && form.type.acceptsDebitCard) Section(R.string.method_debit_card) {
+            SwitchRow(stringResource(R.string.acc_debit_has), form.hasDebitCard, { form.hasDebitCard = it }, Modifier.testTag("acc-debit"), description = stringResource(R.string.acc_debit_has_hint))
+            if (form.hasDebitCard) DebitCardName(form.debitCard, { form.debitCard = it }, "acc-debit-name")
         }
         if (!form.disabled) Section(R.string.acc_section_notifications) {
             SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"), description = stringResource(R.string.acc_min_alert_hint))
@@ -286,6 +307,7 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
     var confirming by remember { mutableStateOf<AccountInput?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var toggling by remember { mutableStateOf(false) }
+    var debitCard by rememberSaveable { mutableStateOf(false) }
     val editing = accountId != null
     EditAccountScreen(
         form, currencies,
@@ -305,7 +327,14 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
             val cancel: () -> Unit = { job.cancel() }
             cancel
         },
+        // A form opened for the account that something needs, of one type, creates that one.
+        onDebitCard = if (editing || type != null) null else ({ debitCard = true }),
     )
+    if (debitCard) {
+        val accounts by model.withoutDebitCard.collectAsState()
+        DebitCardSheet(accounts, rememberDebitCardMaker(), onSaved = { debitCard = false; navigator.back() }, onDismiss = { debitCard = false },
+            onNewAccount = { t, name -> debitCard = false; form.type = t; form.hasDebitCard = true; form.debitCard = name })
+    }
     confirming?.let { input ->
         ConfirmDialog(
             stringResource(if (editing) R.string.acc_confirm_edit else R.string.acc_confirm_new), stringResource(R.string.acc_confirm_body),

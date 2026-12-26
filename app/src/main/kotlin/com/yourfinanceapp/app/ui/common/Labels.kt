@@ -75,6 +75,20 @@ object Labels {
         AccountType.MORTGAGE -> R.string.acc_type_mortgage
     }
 
+    /** What each type of account is for, in plain words, with what it can do in the app. */
+    @StringRes fun accountTypeMeaning(type: AccountType): Int = when (type) {
+        AccountType.GENERAL -> R.string.acc_about_general
+        AccountType.CASH -> R.string.acc_about_cash
+        AccountType.CHECKING -> R.string.acc_about_checking
+        AccountType.CREDIT_CARD -> R.string.acc_about_credit_card
+        AccountType.SAVINGS -> R.string.acc_about_savings
+        AccountType.BONUS -> R.string.acc_about_bonus
+        AccountType.INSURANCE -> R.string.acc_about_insurance
+        AccountType.INVESTMENT -> R.string.acc_about_investment
+        AccountType.LOAN -> R.string.acc_about_loan
+        AccountType.MORTGAGE -> R.string.acc_about_mortgage
+    }
+
     /** The icon key of an account type (ADR-0021). */
     fun accountIcon(type: String): String = "acc_type_$type"
 }

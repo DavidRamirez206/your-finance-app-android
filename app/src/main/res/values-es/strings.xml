@@ -613,7 +613,6 @@
     <string name="acc_description">Descripción (opcional)</string>
     <string name="acc_description_hint">Para qué es la cuenta, hasta 500 caracteres</string>
     <string name="acc_type">Tipo</string>
-    <string name="acc_type_hint">Define qué movimientos acepta y si puede quedar por debajo de cero</string>
     <string name="acc_locked_hint">Tipo, moneda y saldo inicial no cambian si ya tiene movimientos</string>
     <string name="acc_currency">Moneda</string>
     <string name="acc_initial_balance">Saldo inicial</string>
@@ -1855,4 +1854,29 @@
     <string name="sta_flow_others">Registrado por otros en cuentas conjuntas</string>
     <string name="sta_flow_exchange">Cambio de valor de otras monedas</string>
     <string name="sta_flow_on_credit">Compraste %1$s a crédito. Cuenta aquí cuando lo pagues</string>
+    <string name="acc_debit_has">Tiene tarjeta débito</string>
+    <string name="acc_debit_has_hint">Lo que compras con la tarjeta sale de esta cuenta</string>
+    <string name="acc_debit_name">Nombre de la tarjeta</string>
+    <string name="acc_debit_name_hint">Como la reconoces, hasta 30 caracteres. Por ejemplo: Débito Visa</string>
+    <string name="acc_debit_what">No tiene dinero propio: lo que compras con ella sale de una cuenta de ahorros o corriente</string>
+    <string name="acc_debit_which">¿De qué cuenta es?</string>
+    <string name="acc_debit_choose">Elige de qué cuenta es la tarjeta</string>
+    <string name="acc_debit_new_savings">Nueva cuenta de ahorros</string>
+    <string name="acc_debit_new_checking">Nueva cuenta corriente</string>
+    <string name="acc_debit_confirm">¿Agregar esta tarjeta débito?</string>
+    <string name="acc_debit_confirm_body">Lo que compres con ella saldrá de %1$s</string>
+    <string name="acc_debit_added">Tarjeta débito agregada</string>
+    <string name="msg_c_debit_card_missing">Escribe el nombre de la tarjeta débito</string>
+    <string name="msg_rule_acc_027">Solo las cuentas de ahorros y corrientes tienen tarjeta débito</string>
+    <string name="msg_rule_trx_028">Solo las cuentas de ahorros y corrientes pagan con tarjeta débito</string>
+    <string name="acc_about_general">Dinero que no encaja en otro tipo</string>
+    <string name="acc_about_cash">Los billetes y monedas que llevas contigo o guardas en casa</string>
+    <string name="acc_about_checking">Una cuenta del banco para mover dinero seguido. Puede tener tarjeta débito</string>
+    <string name="acc_about_credit_card">El banco te presta hasta un cupo y después se lo pagas. Lo que compras con ella es una deuda, no dinero tuyo</string>
+    <string name="acc_about_savings">Una cuenta del banco para guardar tu dinero. Puede tener tarjeta débito y usarse en tus metas</string>
+    <string name="acc_about_bonus">Bonos y vales que puedes gastar</string>
+    <string name="acc_about_insurance">Lo que tienes en un seguro</string>
+    <string name="acc_about_investment">Dinero puesto a crecer: fondos, CDT, acciones</string>
+    <string name="acc_about_loan">Dinero que te prestó un banco y pagas en cuotas</string>
+    <string name="acc_about_mortgage">El préstamo de tu vivienda, que pagas en cuotas</string>
 </resources>

@@ -54,6 +54,8 @@ data class AccountInput(
     val termMonths: Int? = null,
     /** DEC-173: a credit card's cash advance rate. */
     val cashAdvanceRate: BigDecimal? = null,
+    /** DEC-235: the name of the debit card of a savings or checking account. */
+    val debitCard: String? = null,
 )
 
 /**
@@ -109,7 +111,7 @@ class AccountUseCases(
             // DEC-195: while disabled only the name and the description change.
             val onlyText = input.type.code == current.type && input.currency == current.currency && input.color.equals(current.color, ignoreCase = true) &&
                 input.initialBalanceMinor == current.initialBalanceMinor && input.excludedFromStatistics == current.excludedFromStatistics &&
-                input.minAlertEnabled == current.minAlertEnabled && input.maxAlertEnabled == current.maxAlertEnabled && input.creditLimitMinor == current.creditLimitMinor
+                input.minAlertEnabled == current.minAlertEnabled && input.maxAlertEnabled == current.maxAlertEnabled && input.creditLimitMinor == current.creditLimitMinor && input.debitCard == current.debitCard
             if (current.disabled && !onlyText) {
                 return@withTransaction RuleResult.rejected("BR-ACC-026", "disabled")
             }
@@ -136,6 +138,13 @@ class AccountUseCases(
             outbox.enqueue("UpdateAccount", input.id, payload(input, definition), time)
             RuleResult.ok(input.id)
         }
+    }
+
+    /** FR-ACC-022: registers or renames the debit card of a savings or checking account; everything else stays as it is. */
+    suspend fun setDebitCard(id: String, name: String): RuleResult<String> = safely("accounts.debitCard") {
+        val account = db.ledger().account(id) ?: return RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+        if (!AccountType.fromCode(account.type).acceptsDebitCard) return RuleResult.rejected("BR-ACC-027", "not_offered")
+        return update(account.input().copy(debitCard = name))
     }
 
     /** BR-ACC-009: an account with transactions, even deleted ones, cannot be deleted. */
@@ -213,9 +222,17 @@ class AccountUseCases(
 
     private fun AccountInput.definition() = AccountDefinition(
         name = name, description = description, type = type, color = color, initialBalanceMinor = initialBalanceMinor,
-        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate,
+        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate, debitCard = debitCard,
         minAlertEnabled = minAlertEnabled, minAlertThresholdMinor = minAlertThresholdMinor,
         maxAlertEnabled = maxAlertEnabled, maxAlertThresholdMinor = maxAlertThresholdMinor,
+    )
+
+    /** The account as it is, to change one thing of it. */
+    private fun AccountEntity.input() = AccountInput(
+        id = id, name = name, description = description, type = AccountType.fromCode(type), currency = currency, color = color, initialBalanceMinor = initialBalanceMinor,
+        excludedFromStatistics = excludedFromStatistics, minAlertEnabled = minAlertEnabled, minAlertThresholdMinor = minAlertThresholdMinor, maxAlertEnabled = maxAlertEnabled,
+        maxAlertThresholdMinor = maxAlertThresholdMinor, creditLimitMinor = creditLimitMinor, interestRate = interestRate?.let(::BigDecimal),
+        rateType = rateType?.let { code -> RateType.entries.first { it.code == code } }, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate?.let(::BigDecimal), debitCard = debitCard,
     )
 
     private fun entity(input: AccountInput, d: AccountDefinition, balanceMinor: Long, lastSequence: Long, version: Long) = AccountEntity(
@@ -224,7 +241,7 @@ class AccountUseCases(
         excludedFromStatistics = input.excludedFromStatistics, minAlertEnabled = d.minAlertEnabled,
         minAlertThresholdMinor = d.minAlertThresholdMinor, maxAlertEnabled = d.maxAlertEnabled,
         maxAlertThresholdMinor = d.maxAlertThresholdMinor, creditLimitMinor = d.creditLimitMinor,
-        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths, cashAdvanceRate = d.cashAdvanceRate?.toPlainString(),
+        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths, cashAdvanceRate = d.cashAdvanceRate?.toPlainString(), debitCard = d.debitCard,
         lastSequence = lastSequence, version = version,
     )
 
@@ -245,6 +262,7 @@ class AccountUseCases(
         put("creditLimitMinor", d.creditLimitMinor)
         put("interestRate", d.interestRate?.toPlainString())
         put("cashAdvanceRate", d.cashAdvanceRate?.toPlainString())
+        put("debitCard", d.debitCard)
         put("rateType", d.rateType?.code)
         put("termMonths", d.termMonths)
     }

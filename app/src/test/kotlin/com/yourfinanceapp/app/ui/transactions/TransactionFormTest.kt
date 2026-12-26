@@ -258,4 +258,56 @@ class TransactionFormTest {
         form.accountId = null
         assertNull(form.installmentPlan(some, 125_00, dollars, today))
     }
+
+    private val bank = AccountOption("b", "Bank", AccountType.SAVINGS, "COP", "#1565c0", 0, debitCard = "Visa debit")
+    private val withCards = TransactionOptions(accounts = listOf(bank, AccountOption("p", "Payroll", AccountType.CHECKING, "COP", "#1565c0", 0, debitCard = "Payroll debit"),
+        AccountOption("s", "Savings", AccountType.SAVINGS, "COP", "#1565c0", 0), AccountOption("w", "Wallet", AccountType.CASH, "COP", "#1565c0", 0)))
+
+    @Test
+    fun `AC-TRX-008-05 the method follows the account until the user picks another one it offers`() {
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "b")
+        fun follow(account: String) = form.apply { accountId = account; followAccounts(withCards) }.method
+        assertEquals(PaymentMethod.DEBIT_CARD, follow("b"))
+        // What an account set or suggested is not carried to one that does not.
+        assertNull(follow("s"))
+        assertEquals(PaymentMethod.CASH, follow("w"))
+        assertNull(follow("s"))
+        assertEquals(PaymentMethod.DEBIT_CARD, follow("p"))
+        // What the user picks stays wherever it is offered.
+        form.method = PaymentMethod.BANK_TRANSFER
+        assertEquals(PaymentMethod.BANK_TRANSFER, follow("b"))
+        assertEquals(PaymentMethod.BANK_TRANSFER, follow("s"))
+        assertEquals(PaymentMethod.CASH, follow("w"))
+        // The card pays: an income has nothing suggested.
+        form.choose(TransactionType.INCOME)
+        assertNull(follow("b"))
+    }
+
+    @Test
+    fun `AC-TRX-008-06 a movement being edited goes on with its method while it stays in its account`() {
+        fun edit(method: String) = TransactionForm(NumberFormat.COMMA_DOT).apply {
+            fill(com.yourfinanceapp.app.core.db.TransactionEntity("t", "expense", 1_000, "COP", accountId = "s", sourceAccountId = null, destinationAccountId = null, destinationAmountMinor = null, effectiveRate = null,
+                categoryId = "c1", note = null, counterpartyId = null, paymentMethod = method, warrantyMonths = null, warrantyProduct = null, grossAmountMinor = null, installments = 1, origin = "manual",
+                originRef = null, recordedAt = 0, recordedZone = "UTC"), emptyList())
+            followAccounts(withCards)
+        }
+        // The card it was paid with is no longer registered, or the method is one that is not offered any more (DEC-178).
+        for (method in listOf(PaymentMethod.DEBIT_CARD, PaymentMethod.WEB_PAYMENT)) {
+            val form = edit(method.code)
+            assertEquals(method, form.method)
+            assertEquals(listOf(PaymentMethod.CASH, PaymentMethod.BANK_TRANSFER, method), form.methods(withCards))
+            form.accountId = "w"
+            form.followAccounts(withCards)
+            assertEquals(PaymentMethod.CASH, form.method)
+        }
+        val income = edit("web_payment").apply { choose(TransactionType.INCOME); followAccounts(withCards) }
+        assertEquals(listOf(PaymentMethod.CASH, PaymentMethod.BANK_TRANSFER), income.methods(withCards))
+        assertNull(income.method)
+    }
+
+    @Test
+    fun `BR-ACC-027 only an own savings or checking account without a card offers to register one`() {
+        assertEquals(listOf("s"), withCards.accounts.filter { it.takesDebitCard }.map { it.id })
+        assertEquals(false, withCards.accounts.first { it.id == "s" }.copy(mine = false).takesDebitCard)
+    }
 }

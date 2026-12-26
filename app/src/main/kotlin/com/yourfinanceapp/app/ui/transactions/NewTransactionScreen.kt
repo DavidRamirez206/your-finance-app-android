@@ -74,6 +74,7 @@ import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.inkOn
+import com.yourfinanceapp.app.ui.accounts.DebitCardMaker
 import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.components.CurrencyPill
 import com.yourfinanceapp.app.ui.currencies.ExchangeNote
@@ -103,7 +104,7 @@ private enum class Choosing { ACCOUNT, TO_ACCOUNT, CATEGORY, PERSON, NEW_PERSON 
 @Composable
 fun NewTransactionScreen(
     form: TransactionForm, options: TransactionOptions, onSave: () -> Unit, onNewAccount: (receives: Boolean) -> Unit,
-    tags: TagMaker, people: PersonMaker, startTyping: Boolean = true, exchange: Exchange? = null, today: LocalDate = LocalDate.now(),
+    tags: TagMaker, people: PersonMaker, cards: DebitCardMaker, startTyping: Boolean = true, exchange: Exchange? = null, today: LocalDate = LocalDate.now(),
 ) {
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
     var typing by rememberSaveable { mutableStateOf(startTyping) }
@@ -119,7 +120,7 @@ fun NewTransactionScreen(
             TypeSelector(form.type) { form.choose(it, options) }
             AmountDisplay(form, options, exchange, typing) { focus.clearFocus(); typing = true }
             Choices(form, options, onChoose = ::choose, onNewAccount = { onNewAccount(false) })
-            Method(form, options)
+            Method(form, options, cards)
             Installments(form, options, exchange, today)
             OptionalDetails(form, options, typing, onType = { focus.clearFocus(); typing = true }, onWrite = { typing = false }, onPerson = { choose(Choosing.PERSON) }, tags = tags)
         }
@@ -347,19 +348,12 @@ private fun Key(key: String, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** BR-TRX-003, DEC-178: how it is paid, beside the account that sets it or that lets the user choose between cash and bank transfer. */
+/** BR-TRX-003, DEC-178: how it is paid, beside the account that sets it or that lets the user choose. */
 @Composable
-private fun Method(form: TransactionForm, options: TransactionOptions) {
-    val account = form.account(options)?.type
-    val forced = Transactions.forcedMethod(form.type, account)
-    LaunchedEffect(form.type, account, form.toAccount(options)?.type) { form.followAccounts(options) }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Label(R.string.trx_method)
-        FlowChips(Transactions.paymentMethods(form.type, account).map { it.code to stringResource(methodLabel(it)) }, setOfNotNull(form.method?.code), tag = "method") { code ->
-            if (forced == null) form.method = PaymentMethod.fromCode(code).takeIf { it != form.method }
-        }
-        if (forced != null) Explanation(R.string.trx_method_by_account, "method-by-account")
-    }
+private fun Method(form: TransactionForm, options: TransactionOptions, cards: DebitCardMaker) {
+    val account = form.account(options)
+    LaunchedEffect(form.type, account?.id, account?.type, account?.debitCard, form.toAccount(options)?.type) { form.followAccounts(options) }
+    MethodField(form.type, account, form.methods(options), form.payment, cards, tag = "method")
 }
 
 /** The numbers of installments chosen at a touch; "−" and "+" give any other. */
@@ -517,7 +511,7 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
             }
         },
         onNewAccount = { receives = it; newAccount(null) },
-        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = rememberPersonMaker(), startTyping = editId == null, exchange = exchange,
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = rememberPersonMaker(), cards = com.yourfinanceapp.app.ui.accounts.rememberDebitCardMaker(), startTyping = editId == null, exchange = exchange,
     )
     tooLong?.let { (input, automatic) ->
         com.yourfinanceapp.app.ui.debts.NoteTooLongDialog(automatic, onUse = { tooLong = null; form.note = automatic; ownNote = true; notice.show(R.string.dbt_note_edit_then_save, false) },

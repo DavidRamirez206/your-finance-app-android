@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.support.PlayedCards
 import com.yourfinanceapp.app.support.PlayedPeople
 import com.yourfinanceapp.app.support.PlayedRates
 import com.yourfinanceapp.app.support.PlayedTags
@@ -56,12 +57,13 @@ class NewTransactionScreenTest {
     private val rates = PlayedRates("COP" to "4000")
     private val people = PlayedPeople()
     private val tags = PlayedTags()
+    private val cards = PlayedCards()
 
     private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form, startTyping: Boolean = true) = compose.setContent {
         Localized(language) {
             CompositionLocalProvider(LocalDisplay provides Display(format, hide, "COP", language), LocalRates provides rates) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
-                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccounts += it }, tags = tags, people = people, startTyping = startTyping, today = LocalDate.of(2026, 12, 10),
+                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccounts += it }, tags = tags, people = people, cards = cards, startTyping = startTyping, today = LocalDate.of(2026, 12, 10),
                         exchange = form.conversion(options)?.let { (from, to) -> rates.exchange(from, to) })
                 }
             }
@@ -319,7 +321,7 @@ tap("warranty-quick-24")
             Localized("en") {
                 CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", "en"), LocalRates provides rates) {
                     AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
-                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, tags = tags, people = people, startTyping = false, today = LocalDate.of(2026, 12, 10))
+                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, tags = tags, people = people, cards = cards, startTyping = false, today = LocalDate.of(2026, 12, 10))
                     }
                 }
             }

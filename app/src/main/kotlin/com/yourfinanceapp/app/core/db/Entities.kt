@@ -36,6 +36,8 @@ data class AccountEntity(
     val termMonths: Int? = null,
     /** DEC-173: a credit card's cash advance rate, decimal text. */
     val cashAdvanceRate: String? = null,
+    /** DEC-235: the name of the debit card of a savings or checking account. */
+    val debitCard: String? = null,
     /** DEC-177: a disabled account is not offered for new movements; it keeps its history. */
     val disabled: Boolean = false,
     /** Highest sequence used by this account's entries. */
