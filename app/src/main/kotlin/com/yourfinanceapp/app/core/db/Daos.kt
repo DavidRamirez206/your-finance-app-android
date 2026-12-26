@@ -113,6 +113,9 @@ interface LedgerDao {
 
     /** History order: newest first, ties by recording order (BR-TRX-025). */
     @Query("select * from `transaction` where not deleted order by recordedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
+
+    /** BR-ACC-028: the account the latest transfer to [accountId] came from. */
+    @Query("select sourceAccountId from `transaction` where destinationAccountId = :accountId and not deleted order by recordedAt desc, recordSeq desc limit 1") suspend fun lastPayer(accountId: String): String?
     @RawQuery(
         observedEntities = [
             TransactionEntity::class, CategoryEntity::class, AccountEntity::class, CounterpartyEntity::class, TransactionTagEntity::class,
@@ -167,6 +170,10 @@ interface PlanDao {
     @Query("select * from occurrence order by dueDate") fun observeOccurrences(): Flow<List<OccurrenceEntity>>
     @Query("select * from occurrence where state = 'pending' order by dueDate") suspend fun pending(): List<OccurrenceEntity>
     @Query("select * from planned_payment where accountId = :accountId order by name") suspend fun paymentsOfAccount(accountId: String): List<PlannedPaymentEntity>
+
+    /** BR-ACC-028: the principal of the installments of [accountId] still to be paid. */
+    @Query("select coalesce(sum(o.principalMinor), 0) from occurrence o join planned_payment p on p.id = o.plannedPaymentId where p.accountId = :accountId and p.installmentPlanId is not null and o.state = 'pending'")
+    suspend fun pendingPrincipal(accountId: String): Long
     @Query("select * from occurrence where id = :id") suspend fun occurrence(id: String): OccurrenceEntity?
     @Query("select * from occurrence where state = 'pending' and dueDate >= :from and dueDate <= :to order by dueDate") suspend fun pendingBetween(from: String, to: String): List<OccurrenceEntity>
     @Query("select * from occurrence where plannedPaymentId = :paymentId order by dueDate") suspend fun occurrencesOf(paymentId: String): List<OccurrenceEntity>

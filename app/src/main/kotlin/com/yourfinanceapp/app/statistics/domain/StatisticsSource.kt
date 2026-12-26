@@ -50,6 +50,8 @@ class OwnTransaction(
     val counterpartyId: String? = null,
     /** Recorded in a credit card, loan or mortgage account. */
     val onCredit: Boolean = false,
+    /** Bought with a credit card in more than one installment. */
+    val inInstallments: Boolean = false,
 )
 
 /** The everyday money (BR-STA-016) at the start and at the end of a period, and all that moved it, in the local currency. */
@@ -96,7 +98,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
                 currency = row.currency, storedLocalRate = row.localRate, accountId = row.accountId,
                 accountExcluded = accounts[row.accountId]?.excludedFromStatistics == true, categoryId = row.categoryId, topCategoryId = top?.id,
                 nature = nature(category, top), tagIds = tags[row.id].orEmpty().toSet(), counterpartyId = row.counterpartyId,
-                onCredit = accounts[row.accountId]?.let { AccountType.fromCode(it.type).isDebt } == true,
+                onCredit = accounts[row.accountId]?.let { AccountType.fromCode(it.type).isDebt } == true, inInstallments = row.installments > 1,
             )
         }
     }
@@ -115,7 +117,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             StatTransaction(
                 own.id, own.type, own.origin, deleted = false, accountExcluded = own.accountExcluded, date = own.date, amountMinor = own.amountMinor,
                 rateToLocal = rate, grossAmountMinor = own.grossAmountMinor, categoryId = own.categoryId, topCategoryId = own.topCategoryId, nature = own.nature,
-                tagIds = own.tagIds, counterpartyId = own.counterpartyId, onCredit = own.onCredit,
+                tagIds = own.tagIds, counterpartyId = own.counterpartyId, onCredit = own.onCredit, inInstallments = own.inInstallments,
             )
         }
     }

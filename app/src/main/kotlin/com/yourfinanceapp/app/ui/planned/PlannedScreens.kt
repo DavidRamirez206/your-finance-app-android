@@ -90,6 +90,8 @@ import com.yourfinanceapp.app.ui.transactions.AccountOption
 import com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.methodLabel
+import com.yourfinanceapp.rules.account.CreditCards
+import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -260,11 +262,13 @@ fun ConfirmOccurrenceSheet(occurrenceId: String, plannedMinor: Long, currency: S
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PayInstallmentSheet(occurrenceId: String, principalMinor: Long, interestMinor: Long, currency: String, accounts: List<AccountOption>, onConfirm: (OccurrencePayment) -> Unit, onDismiss: () -> Unit) {
+fun PayInstallmentSheet(
+    occurrenceId: String, principalMinor: Long, interestMinor: Long, currency: String, accounts: List<AccountOption>, onConfirm: (OccurrencePayment) -> Unit, onDismiss: () -> Unit,
+    lastPayer: String? = null,
+) {
     val display = LocalDisplay.current
     val total = principalMinor + interestMinor
-    // The first account that can pay it is proposed; without any, the first in the same currency.
-    var accountId by rememberSaveable { mutableStateOf((accounts.firstOrNull { it.currency == currency && it.balanceMinor >= total } ?: accounts.firstOrNull { it.currency == currency })?.id) }
+    var accountId by rememberSaveable { mutableStateOf(CreditCards.payer(accounts.map { PayingAccount(it.id, it.currency, it.balanceMinor) }, currency, total, lastPayer)) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val account = accounts.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(currency, account?.currency)
@@ -581,7 +585,7 @@ fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel
         // The sheet stays under the question: declining it, or a refusal, loses nothing typed.
         val accept: (OccurrencePayment) -> Unit = { paying = it }
         val principal = occurrence.principalMinor
-        if (d.payment.installmentPlanId != null && principal != null) PayInstallmentSheet(occurrence.id, principal, occurrence.interestMinor ?: 0, d.payment.currency, d.paying, accept, onDismiss = { confirming = null })
+        if (d.payment.installmentPlanId != null && principal != null) PayInstallmentSheet(occurrence.id, principal, occurrence.interestMinor ?: 0, d.payment.currency, d.paying, accept, onDismiss = { confirming = null }, lastPayer = d.lastPayer)
         else ConfirmOccurrenceSheet(occurrence.id, d.payment.amountMinor, d.payment.currency, d.accountCurrency, accept, onDismiss = { confirming = null })
     }
     paying?.let { payment ->

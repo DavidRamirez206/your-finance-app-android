@@ -63,8 +63,9 @@ data class PlannedDetail(
     val payment: PlannedPaymentEntity, val category: String?, val icon: String?, val account: String?, val person: String?, val tags: List<String>, val pending: List<OccurrenceEntity>,
     /** The currency of its account, which an amount planned in another one is converted to (BR-PLN-010). */
     val accountCurrency: String = payment.currency,
-    /** BR-ACC-016: the accounts an installment can be paid from. */
+    /** BR-ACC-016: the accounts an installment can be paid from, and the one that paid the same card or loan last. */
     val paying: List<AccountOption> = emptyList(),
+    val lastPayer: String? = null,
 )
 
 /**
@@ -97,7 +98,8 @@ class PlannedDetailViewModel @Inject constructor(
         val account = db.ledger().account(p.accountId)
         PlannedDetail(p, category?.let(names::nameOf), category?.icon, account?.name,
             p.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }, tagNames, pending,
-            accountCurrency = account?.currency ?: p.currency, paying = if (p.installmentPlanId == null) emptyList() else paying(p, account))
+            accountCurrency = account?.currency ?: p.currency, paying = if (p.installmentPlanId == null) emptyList() else paying(p, account),
+            lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _gone = MutableStateFlow(false)

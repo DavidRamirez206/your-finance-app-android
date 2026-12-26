@@ -47,7 +47,11 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
 }
 
 /** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name; [both] serves for income and expense. */
-data class CategoryOption(val id: String, val path: String, val type: TransactionType, val icon: String, val parentId: String? = null, val name: String = path, val both: Boolean = false) {
+data class CategoryOption(
+    val id: String, val path: String, val type: TransactionType, val icon: String, val parentId: String? = null, val name: String = path, val both: Boolean = false,
+    /** The default category of the interest of cards and loans, where paying the debt itself does not go (DEC-236). */
+    val interest: Boolean = false,
+) {
     /** BR-CAT-008, BR-CAT-011. */
     fun serves(wanted: TransactionType): Boolean = Categories.serves(wanted.code, type.code, both)
 }
@@ -200,6 +204,14 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         payment.follow(methods(options), if (to == null) from.suggestedMethod(type) else if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER)
     }
 
+    /** The amount the form opens with, which the user can change. */
+    fun propose(minor: Long) { amount = text(minor) }
+
+    private fun text(minor: Long) = format.format(minor).replace(format.thousands.toString(), "")
+
+    /** BR-STA-002, DEC-236: a transfer that pays what a card or a loan owes, which is no expense. */
+    fun paysDebt(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && !isAdvance(options) && toAccount(options)?.type?.isDebt == true
+
     /** FR-TRX-029: money a credit card lends, delivered in another account. */
     fun isAdvance(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && allowsInstallments(options)
 
@@ -224,7 +236,6 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
     fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>, operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()) {
-        fun text(minor: Long) = format.format(minor).replace(format.thousands.toString(), "")
         type = TransactionType.fromCode(t.type)
         val typed = t.originalAmountMinor ?: t.amountMinor
         amount = text(typed)

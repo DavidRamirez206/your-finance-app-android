@@ -278,10 +278,12 @@ private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose
                 ChoiceRow(stringResource(R.string.trx_to_account), form.toAccount(options)?.name, "nav_accounts", "choose-to-account", form.toAccount(options)?.nowText(receives = true)) { onChoose(Choosing.TO_ACCOUNT) }
             }
         }
+        if (form.paysDebt(options)) Explanation(R.string.trx_pays_debt, "pays-debt")
     } else {
         ChoiceRow(stringResource(R.string.trx_account), form.account(options)?.name, form.account(options)?.let { Labels.accountIcon(it.type.code) } ?: "nav_accounts", "choose-account", form.account(options)?.nowText()) { onChoose(Choosing.ACCOUNT) }
         val category = options.categories.firstOrNull { it.id == form.categoryId }
         ChoiceRow(stringResource(R.string.trx_category), category?.path, category?.icon ?: "nav_spending", "choose-category") { onChoose(Choosing.CATEGORY) }
+        if (category?.interest == true) Explanation(R.string.trx_only_interest, "only-interest")
     }
 }
 
@@ -457,13 +459,23 @@ fun methodLabel(method: PaymentMethod): Int = when (method) {
 
 /** The new transaction wired: check without writing, confirm (SRC L114), save, tell, and go back. */
 @Composable
-fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String? = null, model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
+fun NewTransactionRoute(
+    accountId: String?, type: String? = null, editId: String? = null, toAccountId: String? = null, amountMinor: Long? = null,
+    model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+) {
     val options by model.options.collectAsState()
     val display = LocalDisplay.current
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
     // FR-DBT-003: a borrowing from a loan or a card opens as a transfer from that account.
-    val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) { TransactionForm(display.format, accountId).also { f -> type?.let { f.choose(TransactionType.fromCode(it)) } } }
+    val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) {
+        TransactionForm(display.format, accountId).also { f ->
+            type?.let { f.choose(TransactionType.fromCode(it)) }
+            // FR-ACC-023: paying a card opens with the card and what it owes.
+            f.toAccountId = toAccountId
+            amountMinor?.let(f::propose)
+        }
+    }
     // FR-TRX-025: editing the latest transaction loads it and saves it in place.
     com.yourfinanceapp.app.ui.common.FillOnce(editId) { editId?.let { model.fill(it, form) } }
     // DEC-173: a cash advance arrives by default in an account of the local currency.
@@ -511,7 +523,7 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
             }
         },
         onNewAccount = { receives = it; newAccount(null) },
-        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = rememberPersonMaker(), cards = com.yourfinanceapp.app.ui.accounts.rememberDebitCardMaker(), startTyping = editId == null, exchange = exchange,
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = rememberPersonMaker(), cards = com.yourfinanceapp.app.ui.accounts.rememberDebitCardMaker(), startTyping = editId == null && amountMinor == null, exchange = exchange,
     )
     tooLong?.let { (input, automatic) ->
         com.yourfinanceapp.app.ui.debts.NoteTooLongDialog(automatic, onUse = { tooLong = null; form.note = automatic; ownNote = true; notice.show(R.string.dbt_note_edit_then_save, false) },

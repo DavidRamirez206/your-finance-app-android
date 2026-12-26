@@ -92,6 +92,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import kotlin.test.assertEquals
 import com.yourfinanceapp.app.ui.accounts.DebitCardViewModel
+import com.yourfinanceapp.app.ui.accounts.AccountDetailViewModel
 import com.yourfinanceapp.app.ui.accounts.EditAccountViewModel
 import com.yourfinanceapp.app.ui.catalog.NewCategoryViewModel
 import com.yourfinanceapp.app.ui.catalog.NewPersonViewModel
@@ -198,6 +199,7 @@ abstract class RouteTest : SharedThingsTest() {
         EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
         EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories)
         EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts)
+        AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names)
         DebitCardViewModel::class.java -> DebitCardViewModel(db, accounts)
         NewPersonViewModel::class.java -> NewPersonViewModel(people)
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))

@@ -925,7 +925,7 @@
     <string name="sta_explain_balance_by_currency">Your money in each currency, and its value in your local currency</string>
     <string name="sta_explain_planned_by_category">What your planned payments will cost in the period, by category</string>
     <string name="sta_explain_planned_timeline">Your next planned payments in date order, with the running total below each amount</string>
-    <string name="sta_explain_balance_forecast">Your balance today, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period</string>
+    <string name="sta_explain_balance_forecast">What you have today in cash, checking and savings, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period. What you buy in installments counts in its installments</string>
     <string name="sta_explain_cash_flow">What came in, what went out and what was left in the period</string>
     <string name="sta_explain_cash_flow_trend">Income and expenses of each part of the period; the line is what was left</string>
     <string name="sta_explain_period_comparison">How this period goes day by day, against the previous one and the same one last year</string>
@@ -1878,4 +1878,12 @@
     <string name="acc_about_investment">Money put to grow: funds, term deposits, shares</string>
     <string name="acc_about_loan">Money a bank lent you, paid in installments</string>
     <string name="acc_about_mortgage">The loan of your home, paid in installments</string>
+    <!-- DEC-236: a purchase with a credit card is one expense -->
+    <string name="acc_card_in_installments">In installments</string>
+    <string name="acc_card_without_installments">Without installments</string>
+    <string name="acc_card_once">Paying it is not an expense: what you bought with it is</string>
+    <string name="acc_card_pay">Pay the card</string>
+    <string name="acc_card_see_installments">See its installments</string>
+    <string name="trx_pays_debt">This pays what you owe: it is not a new expense</string>
+    <string name="trx_only_interest">Only interest goes here. To pay the debt itself, record a transfer to the card or loan</string>
 </resources>

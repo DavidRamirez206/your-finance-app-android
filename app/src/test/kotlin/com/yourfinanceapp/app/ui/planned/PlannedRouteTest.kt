@@ -59,6 +59,22 @@ class PlannedRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-ACC-023-03 the next installment proposes the account that paid the one before`() {
+        me()
+        val card = visa()
+        account("Checking", AccountType.CHECKING, 500_000_000)
+        val savings = account("Savings", AccountType.SAVINGS, 500_000_000)
+        val (plan, first) = installment(card)
+        later()
+        runBlocking { ok(planned.payInstallment(first, savings)) }
+        later()
+        val next = runBlocking { db.plans().occurrencesOf(plan).first { it.state == "pending" }.id }
+        show { PlannedDetailRoute(plan) }
+        tap("confirm-$next")
+        waitFor("the account proposed") { shown("Account that pays: Savings") }
+    }
+
+    @Test
     fun `AC-PLN-005-10 an installment paid from an account in another currency leaves it converted`() {
         me()
         currencies("USD" to "1", "COP" to "4000")

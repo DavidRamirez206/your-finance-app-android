@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
+import com.yourfinanceapp.app.accounts.domain.CardToPay
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -80,8 +81,8 @@ class AccountsViewModel @Inject constructor(
 data class AccountTotals(val local: String, val localMinor: Long, val missing: List<String>, val byCurrency: List<Pair<String, Long>>)
 
 
-/** UI-ACC-001: the account, its 30-day chart and its 5 newest transactions. */
-data class AccountDetail(val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>)
+/** UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; [card] is what a credit card owes (FR-ACC-023). */
+data class AccountDetail(val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val card: CardToPay? = null)
 
 @HiltViewModel
 class AccountDetailViewModel @Inject constructor(
@@ -111,7 +112,7 @@ class AccountDetailViewModel @Inject constructor(
                 val rows = TransactionRows.of(db, names)
                 val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
                     .map { rows.of(it, inAccount = accountId) }
-                _detail.value = AccountDetail(account, runCatching { accounts.chart(accountId) }.getOrNull(), latest)
+                _detail.value = AccountDetail(account, runCatching { accounts.chart(accountId) }.getOrNull(), latest, runCatching { accounts.cardToPay(accountId) }.getOrNull())
             }
         }
     }

@@ -924,7 +924,7 @@
     <string name="sta_explain_balance_by_currency">Tu dinero en cada moneda y su valor en tu moneda local</string>
     <string name="sta_explain_planned_by_category">Lo que costarán tus pagos planificados en el periodo, por categoría</string>
     <string name="sta_explain_planned_timeline">Tus próximos pagos planificados por fecha, con el total acumulado bajo cada monto</string>
-    <string name="sta_explain_balance_forecast">Tu saldo de hoy, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del periodo</string>
+    <string name="sta_explain_balance_forecast">Lo que tienes hoy en efectivo, cuenta corriente y ahorros, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del periodo. Lo que compras a cuotas cuenta en sus cuotas</string>
     <string name="sta_explain_cash_flow">Lo que entró, lo que salió y lo que quedó en el periodo</string>
     <string name="sta_explain_cash_flow_trend">Ingresos y gastos de cada parte del periodo; la línea es lo que quedó</string>
     <string name="sta_explain_period_comparison">Cómo va este periodo día a día, frente al anterior y al mismo del año pasado</string>
@@ -1879,4 +1879,12 @@
     <string name="acc_about_investment">Dinero puesto a crecer: fondos, CDT, acciones</string>
     <string name="acc_about_loan">Dinero que te prestó un banco y pagas en cuotas</string>
     <string name="acc_about_mortgage">El préstamo de tu vivienda, que pagas en cuotas</string>
+    <!-- DEC-236: a purchase with a credit card is one expense -->
+    <string name="acc_card_in_installments">A cuotas</string>
+    <string name="acc_card_without_installments">Sin cuotas</string>
+    <string name="acc_card_once">Pagarla no es un gasto: el gasto es lo que compraste con ella</string>
+    <string name="acc_card_pay">Pagar la tarjeta</string>
+    <string name="acc_card_see_installments">Ver sus cuotas</string>
+    <string name="trx_pays_debt">Esto paga lo que debes: no es un gasto nuevo</string>
+    <string name="trx_only_interest">Aquí solo van los intereses. Para pagar la deuda, registra una transferencia a la tarjeta o al préstamo</string>
 </resources>

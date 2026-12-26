@@ -349,6 +349,42 @@ tap("warranty-quick-24")
     }
 
     @Test
+    fun `DEC-236 a transfer that pays a card or a loan says it is no expense, and any other transfer says nothing`() {
+        val debts = options.copy(accounts = options.accounts + listOf(
+            AccountOption("v1", "Visa", AccountType.CREDIT_CARD, "COP", "#2e7d32", -60_000_000, creditLimitMinor = 200_000_000),
+            AccountOption("l1", "Car", AccountType.LOAN, "COP", "#2e7d32", -800_000_000),
+        ))
+        form.choose(TransactionType.TRANSFER, debts)
+        form.accountId = "a1"
+        form.toAccountId = "v1"
+        show(debts)
+        compose.onNodeWithTag("pays-debt").assertTextEquals("This pays what you owe: it is not a new expense")
+        form.toAccountId = "l1"
+        compose.waitForIdle()
+        compose.onNodeWithTag("pays-debt").assertExists()
+        form.toAccountId = "a2"
+        compose.waitForIdle()
+        compose.onNodeWithTag("pays-debt").assertDoesNotExist()
+        // Out of the card it is a cash advance, with its own explanation.
+        form.accountId = "v1"
+        form.toAccountId = "a1"
+        compose.waitForIdle()
+        compose.onNodeWithTag("pays-debt").assertDoesNotExist()
+        compose.onNodeWithTag("advance-hint").assertExists()
+    }
+
+    @Test
+    fun `DEC-236 an expense of interest says that paying the debt itself is a transfer`() {
+        val interest = options.copy(categories = options.categories + CategoryOption("c9", "Financial expenses › Loans, interest", TransactionType.EXPENSE, "cat_finance_loan_interest", interest = true))
+        form.categoryId = "c1"
+        show(interest, startTyping = false)
+        compose.onNodeWithTag("only-interest").assertDoesNotExist()
+        form.categoryId = "c9"
+        compose.waitForIdle()
+        compose.onNodeWithTag("only-interest").assertTextEquals("Only interest goes here. To pay the debt itself, record a transfer to the card or loan")
+    }
+
+    @Test
     fun `DEC-230 the method of a cash advance is proposed from where the money arrives, until another is picked`() {
         val savings = AccountOption("a3", "Savings", AccountType.SAVINGS, "COP", "#1565c0", 0)
         val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { choose(TransactionType.TRANSFER); toAccountId = "a1" }

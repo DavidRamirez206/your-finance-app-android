@@ -5,6 +5,7 @@ import kotlinx.coroutines.launch
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.planned.domain.monthlyRate
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -32,7 +33,7 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
         categories = categories.filter { it.type == "income" || it.type == "expense" }.mapNotNull { c ->
             val own = names.nameOf(c) ?: return@mapNotNull null
             val path = c.parentId?.let { parent -> name(parent)?.let { "$it › $own" } } ?: own
-            CategoryOption(c.id, path, TransactionType.fromCode(c.type), c.icon, c.parentId, own, both = c.bothTypes)
+            CategoryOption(c.id, path, TransactionType.fromCode(c.type), c.icon, c.parentId, own, both = c.bothTypes, interest = c.defaultKey == InstallmentSchedules.INTEREST_CATEGORY)
         }.sortedBy { it.path.lowercase() },
         tags = db.ledger().tags().map { NamedOption(it.id, it.name, it.color) },
         frequent = listOf(TransactionType.INCOME, TransactionType.EXPENSE).associateWith { t ->

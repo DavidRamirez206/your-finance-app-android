@@ -75,6 +75,28 @@ class StatisticsHistoryTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-STA-009-03 a purchase in installments counts once, in its installments`() = runBlocking {
+        me()
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        val card = visa(limit = 500_000_000)
+        suspend fun bought(amountMinor: Long, account: String, installments: Int = 1) {
+            later()
+            val method = if (account == card) PaymentMethod.CREDIT_CARD else PaymentMethod.BANK_TRANSFER
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amountMinor, accountId = account, categoryId = groceries, paymentMethod = method, installments = installments)))
+        }
+        bought(1_000_000, checking)
+        deviceNow = Instant.parse("2026-04-05T15:00:00Z")
+        bought(120_000_000, card, installments = 12)
+        bought(5_000_000, card)
+        bought(30_000_000, checking)
+        deviceNow = Instant.parse("2026-05-02T15:00:00Z")
+        val forecast = statistics.forecast(PeriodOption.NEXT_30_DAYS)
+        // The installment of May 5: 100,000.00 of principal and 2 % of 1,200,000.00.
+        assertEquals(listOf(12_400_000L, 35_000_000L), listOf(forecast.plannedExpensesMinor, forecast.expectedExpensesMinor))
+        assertEquals(469_000_000L - 12_400_000L - 35_000_000L, forecast.finalBalanceMinor)
+    }
+
+    @Test
     fun `AC-STA-016-03 without any record a day uses the current limit`() = runBlocking {
         me()
         val card = visa(limit = 200_000_000)

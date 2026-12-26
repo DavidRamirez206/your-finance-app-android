@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.accounts.domain.CardToPay
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalNavigator
@@ -164,7 +165,10 @@ fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").m
 
 /** UI-ACC-001: name, icon and type; the 30-day balance chart; the 5 newest transactions and "Show more". */
 @Composable
-fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {}, people: @Composable () -> Unit = {}) {
+fun AccountDetailScreen(
+    detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {},
+    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, people: @Composable () -> Unit = {},
+) {
     if (detail == null) return
     val account = detail.account
     val type = AccountType.fromCode(account.type)
@@ -197,6 +201,7 @@ fun AccountDetailScreen(detail: AccountDetail?, onEdit: () -> Unit, onNewTransac
             Text(stringResource(R.string.acc_enable_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SecondaryButton(stringResource(R.string.acc_enable), onEnable, Modifier.fillMaxWidth().testTag("account-enable"), icon = "act_add")
         }
+        detail.card?.let { CardOwed(it, account.currency, onPay = { onPay(it) }, onInstallments) }
         people()
         AppCard(Modifier.fillMaxWidth().testTag("account-chart")) {
             Text(stringResource(R.string.acc_chart), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -228,6 +233,26 @@ fun AccountsRoute(model: AccountsViewModel = viewModel()) {
         totals = totals, currencies = currencies, onToggleCurrency = model::toggle)
 }
 
+/** FR-ACC-023, DEC-236: what the card owes, what of it goes by installments, and the rest, paid by a transfer that is no expense. */
+@Composable
+private fun CardOwed(card: CardToPay, currency: String, onPay: () -> Unit, onInstallments: () -> Unit) = AppCard(Modifier.fillMaxWidth().testTag("card-owed")) {
+    Text(stringResource(R.string.dbt_you_owe), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Money(card.debt.owedMinor, currency, Modifier.testTag("card-owed-total"), style = MaterialTheme.typography.headlineSmall)
+    if (card.debt.inInstallmentsMinor > 0) {
+        Part(R.string.acc_card_in_installments, card.debt.inInstallmentsMinor, currency, "card-in-installments")
+        Part(R.string.acc_card_without_installments, card.debt.toPayMinor, currency, "card-to-pay")
+    }
+    Text(stringResource(R.string.acc_card_once), Modifier.testTag("card-once"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (card.debt.toPayMinor > 0) PrimaryButton(stringResource(R.string.acc_card_pay), onPay, Modifier.fillMaxWidth().testTag("card-pay"), icon = "act_check")
+    if (card.debt.inInstallmentsMinor > 0) SecondaryButton(stringResource(R.string.acc_card_see_installments), onInstallments, Modifier.fillMaxWidth().testTag("card-installments"), icon = "nav_planned_payments")
+}
+
+@Composable
+private fun Part(label: Int, minor: Long, currency: String, tag: String) = Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+    Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Money(minor, currency, style = MaterialTheme.typography.bodyMedium)
+}
+
 @Composable
 fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewModel()) {
     LaunchedEffect(accountId) { model.watch(accountId) }
@@ -244,6 +269,8 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
         onNewTransaction = { navigator.open(Route.NewTransaction(accountId)) },
         onShowMore = { navigator.open(Route.AccountHistory(accountId)) },
         onEnable = { enabling = true },
+        onPay = { navigator.open(Route.NewTransaction(it.payFrom, type = "transfer", toAccountId = accountId, amountMinor = it.amountMinor)) },
+        onInstallments = { navigator.open(Route.PlannedPayments) },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.ACCOUNT, accountId) },
     )
     if (enabling) {

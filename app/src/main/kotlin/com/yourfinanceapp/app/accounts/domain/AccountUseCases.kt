@@ -25,6 +25,9 @@ import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.AccountDefinition
 import com.yourfinanceapp.rules.account.Accounts
+import com.yourfinanceapp.rules.account.CardDebt
+import com.yourfinanceapp.rules.account.CreditCards
+import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.text.TextKey
@@ -57,6 +60,12 @@ data class AccountInput(
     /** DEC-235: the name of the debit card of a savings or checking account. */
     val debitCard: String? = null,
 )
+
+/**
+ * FR-ACC-023: what a credit card owes and the account proposed to pay it; [amountMinor] is what is proposed to be
+ * paid, null when that account is in another currency.
+ */
+data class CardToPay(val debt: CardDebt, val payFrom: String?, val amountMinor: Long?)
 
 /**
  * Account changes (FR-ACC-001, FR-ACC-009, FR-ACC-010). Each one is checked with the shared rules and
@@ -203,6 +212,15 @@ class AccountUseCases(
     }
 
     /** FR-ACC-008, BR-ACC-017: the account's balance at the end of each of the last 30 days, in the device's time zone. */
+    /** FR-ACC-023, BR-ACC-028: null for any other account and for a card that owes nothing. */
+    suspend fun cardToPay(accountId: String): CardToPay? {
+        val card = db.ledger().account(accountId)?.takeIf { it.type == AccountType.CREDIT_CARD.code } ?: return null
+        val debt = CreditCards.debt(card.balanceMinor, db.plans().pendingPrincipal(accountId)).takeIf { it.owedMinor > 0 } ?: return null
+        val able = db.ledger().observeAccountsOnce().filter { !it.disabled && !AccountType.fromCode(it.type).isDebt }.map { PayingAccount(it.id, it.currency, it.balanceMinor) }
+        val payer = CreditCards.payer(able, card.currency, debt.toPayMinor, db.ledger().lastPayer(accountId))
+        return CardToPay(debt, payer, debt.toPayMinor.takeIf { able.firstOrNull { it.id == payer }?.currency == card.currency })
+    }
+
     suspend fun chart(accountId: String): BalanceChart? {
         val account = db.ledger().account(accountId) ?: return null
         val now = clock.now()
