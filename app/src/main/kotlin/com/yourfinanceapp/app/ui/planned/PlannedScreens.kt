@@ -152,6 +152,7 @@ class PlannedDetailActions(
     val onDelete: () -> Unit = {},
     val onConfirm: (String) -> Unit = {},
     val onSkip: (String) -> Unit = {},
+    val onPrepay: () -> Unit = {},
 )
 
 /** What it is, how it repeats, and its pending occurrences, each confirmed or skipped (FR-PLN-005, FR-PLN-008). */
@@ -207,6 +208,8 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
                 }
             }
         }
+        // BR-ACC-029: once the rate of the plan is on the device; with one overdue, what to do first is said when asked.
+        if (installment && detail.pending.isNotEmpty() && p.planRate != null) SecondaryButton(stringResource(R.string.pre_title), actions.onPrepay, Modifier.fillMaxWidth().testTag("planned-prepay"), icon = "act_calendar")
         if (changeable) SecondaryButton(stringResource(R.string.pln_delete), actions.onDelete, Modifier.fillMaxWidth().testTag("planned-delete"), icon = "act_delete")
         else if (installment) Text(stringResource(R.string.pln_installment_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.navigationBarsPadding())
@@ -573,12 +576,18 @@ fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel
     var paying by remember { mutableStateOf<OccurrencePayment?>(null) }
     var skipping by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    var prepaying by rememberSaveable { mutableStateOf(false) }
+    var ahead by remember { mutableStateOf<PrepayRequest?>(null) }
     val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
     PlannedDetailScreen(detail, LocalDate.now(), PlannedDetailActions(
         onEdit = { navigator.open(Route.EditPlanned(planId)) },
         onDelete = { deleting = true },
         onConfirm = { confirming = it },
         onSkip = { skipping = it },
+        onPrepay = {
+            val refused = com.yourfinanceapp.rules.interest.Prepayment.check(detail?.installments().orEmpty(), 1, detail?.today ?: LocalDate.now()) as? RuleResult.Rejected
+            if (refused == null) prepaying = true else notice.show(UserMessages.refusal(refused.violation.ruleId, refused.violation.detail), true)
+        },
     ), shared = { SharedPlanRoute(planId, onSkip = { skipping = it }) })
     val asked = detail?.let { d -> d.pending.firstOrNull { it.id == confirming }?.let { d to it } }
     asked?.let { (d, occurrence) ->
@@ -591,6 +600,11 @@ fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel
     paying?.let { payment ->
         ConfirmDialog(stringResource(R.string.pln_confirm_title), stringResource(if (payment.payingAccountId == null) R.string.pln_confirm_body else R.string.pln_pay_body), stringResource(R.string.pln_confirm), stringResource(R.string.action_cancel),
             onConfirm = { paying = null; model.confirm(payment) { r -> if (!r.error) confirming = null; show(r) } }, onDismiss = { paying = null })
+    }
+    detail?.takeIf { prepaying && it.pending.isNotEmpty() }?.let { d -> PrepaySheet(d, onConfirm = { ahead = it }, onDismiss = { prepaying = false }) }
+    ahead?.let { request ->
+        ConfirmDialog(stringResource(R.string.pre_confirm_title), stringResource(R.string.pre_confirm_body), stringResource(R.string.pre_confirm), stringResource(R.string.action_cancel),
+            onConfirm = { ahead = null; model.prepay(planId, request) { r -> if (!r.error) prepaying = false; show(r) } }, onDismiss = { ahead = null })
     }
     skipping?.let { id ->
         ConfirmDialog(stringResource(R.string.pln_skip_title), stringResource(R.string.pln_skip_body), stringResource(R.string.pln_skip), stringResource(R.string.action_cancel),

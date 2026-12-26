@@ -2011,4 +2011,33 @@
     <string name="learn_net_worth">Your net worth</string>
     <string name="learn_net_worth_body">It is what you own minus what you owe. It shows whether you are really better off, although your available money goes up and down</string>
     <string name="learn_net_worth_example">Example: you have 2,000 and owe 500. Your net worth is 1,500</string>
+
+    <!-- FR-ACC-024: installments paid ahead -->
+    <string name="msg_done_pln_prepaid">Installments paid ahead</string>
+    <string name="msg_rule_acc_029">These installments cannot be paid ahead</string>
+    <string name="msg_c_prepay_nothing">No installments are pending</string>
+    <string name="msg_c_prepay_overdue">Pay the overdue installments first</string>
+    <string name="msg_c_prepay_above">It is more than what you owe in installments</string>
+    <string name="msg_c_prepay_connect">Connect to the internet and try again</string>
+    <string name="pre_title">Pay ahead</string>
+    <string name="pre_intro">It lowers your debt at once, so you pay less interest</string>
+    <string name="pre_amount">Amount to pay ahead</string>
+    <string name="pre_amount_hint">Besides your installment of the month</string>
+    <string name="pre_all">Everything I owe</string>
+    <string name="pre_fewer">Finish sooner</string>
+    <string name="pre_lower">Pay less each month</string>
+    <string name="pre_nothing_left">No installments left. You save %1$s in interest</string>
+    <string name="pre_and_saves">%1$s. You save %2$s in interest</string>
+    <string name="pre_confirm">Pay ahead</string>
+    <string name="pre_confirm_title">Pay ahead?</string>
+    <string name="pre_confirm_body">It leaves the account that pays, your debt goes down and the installments are calculated again. Your bank may use other dates or charges</string>
+    <string name="trx_pays_installments">Part of this debt is paid in installments, and a transfer does not change them. To pay them ahead, open them in Planned payments</string>
+    <plurals name="pre_owed">
+        <item quantity="one">You owe %2$s in %1$d installment, plus its interest</item>
+        <item quantity="other">You owe %2$s in %1$d installments, plus their interest</item>
+    </plurals>
+    <plurals name="pre_left">
+        <item quantity="one">%1$d installment left, of %2$s</item>
+        <item quantity="other">%1$d installments left, the next one of %2$s</item>
+    </plurals>
 </resources>

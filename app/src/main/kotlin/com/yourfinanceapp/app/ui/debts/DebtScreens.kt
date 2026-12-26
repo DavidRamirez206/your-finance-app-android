@@ -193,7 +193,7 @@ private fun DebtCard(e: DebtListEntry, today: LocalDate, modifier: Modifier, onO
             }
         }
         if (d.principalMinor > 0) LinearProgressIndicator({ (1f - d.outstandingMinor.toFloat() / d.principalMinor).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
-        if (onRecord != null) SecondaryButton(stringResource(R.string.dbt_add_record), onRecord, Modifier.fillMaxWidth().testTag("debt-record-${d.id}"), icon = "act_add")
+        if (onRecord != null) SecondaryButton(stringResource(if (e.installments == null) R.string.dbt_add_record else R.string.acc_card_see_installments), onRecord, Modifier.fillMaxWidth().testTag("debt-record-${d.id}"), icon = "act_add")
     }
 }
 
@@ -486,7 +486,8 @@ fun DebtsRoute(model: DebtsViewModel = viewModel()) {
     DebtsScreen(active, closed, filters, LocalDate.now(), DebtsActions(
         onFilters = { model.filters.value = it },
         onOpen = { navigator.open(Route.DebtDetail(it)) },
-        onRecord = { recordingId = it.id },
+        // BR-ACC-029: a bank loan is paid from its installments, so they always match what is owed.
+        onRecord = { debt -> active?.firstOrNull { it.debt.id == debt.id }?.installments?.let { navigator.open(Route.PlannedDetail(it)) } ?: run { recordingId = debt.id } },
         onLent = { navigator.open(Route.NewDebt(DebtKind.LENT.code)) },
         onBorrowed = { navigator.open(Route.BorrowChoice) },
         header = {

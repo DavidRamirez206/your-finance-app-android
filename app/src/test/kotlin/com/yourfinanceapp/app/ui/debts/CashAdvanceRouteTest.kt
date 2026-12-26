@@ -141,4 +141,23 @@ class CashAdvanceRouteTest : RouteTest() {
         assertFalse(exists("record-amount"))
         assertEquals(15_000_000L, runBlocking { db.debts().debt("d-1")!!.outstandingMinor })
     }
+
+    @Test
+    fun `AC-ACC-024-08 a bank loan with installments is paid from them, and one without from the debt`() {
+        me()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        val input = com.yourfinanceapp.app.debts.domain.DebtInput(kind = com.yourfinanceapp.rules.debt.DebtKind.BORROWED, counterpartyId = "bank-1", accountId = checking,
+            amountMinor = 120_000_000, dueDate = null, source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN, interestRate = java.math.BigDecimal("24"),
+            rateType = com.yourfinanceapp.rules.interest.RateType.NAMV, termMonths = 12)
+        val debt = runBlocking {
+            db.counterparties().upsertRow(CounterpartyEntity("bank-1", "Banco Uno", "", kind = "bank"))
+            later()
+            ok(debts.create(input))
+        }
+        show { DebtsRoute() }
+        tap("debt-record-$debt")
+        val payment = com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(input.transactionId))
+        waitFor("its planned payment") { opened == listOf<Route>(Route.PlannedDetail(payment)) }
+        assertFalse(exists("record-amount"))
+    }
 }

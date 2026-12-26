@@ -84,6 +84,7 @@ import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.theme.pressBounce
+import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -278,7 +279,14 @@ private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose
                 ChoiceRow(stringResource(R.string.trx_to_account), form.toAccount(options)?.name, "nav_accounts", "choose-to-account", form.toAccount(options)?.nowText(receives = true)) { onChoose(Choosing.TO_ACCOUNT) }
             }
         }
-        if (form.paysDebt(options)) Explanation(R.string.trx_pays_debt, "pays-debt")
+        if (form.paysDebt(options)) {
+            val debt = form.toAccount(options)
+            val typed = form.preview(form.shownAmount)
+            // BR-ACC-029: a transfer alone does not change the installments; paying them ahead does.
+            val touches = debt != null && typed != null && debt.inInstallmentsMinor > 0 && debt.currency == form.account(options)?.currency &&
+                typed > CreditCards.debt(debt.balanceMinor, debt.inInstallmentsMinor).toPayMinor
+            if (touches) Explanation(R.string.trx_pays_installments, "pays-installments") else Explanation(R.string.trx_pays_debt, "pays-debt")
+        }
     } else {
         ChoiceRow(stringResource(R.string.trx_account), form.account(options)?.name, form.account(options)?.let { Labels.accountIcon(it.type.code) } ?: "nav_accounts", "choose-account", form.account(options)?.nowText()) { onChoose(Choosing.ACCOUNT) }
         val category = options.categories.firstOrNull { it.id == form.categoryId }

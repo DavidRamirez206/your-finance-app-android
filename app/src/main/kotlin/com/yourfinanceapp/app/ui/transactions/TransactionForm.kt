@@ -31,6 +31,8 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val purchaseRate: java.math.BigDecimal? = null, val advanceRate: java.math.BigDecimal? = null,
     /** DEC-235: the name of its debit card. */
     val debitCard: String? = null,
+    /** BR-ACC-028: what of its debt is paid by installments still pending. */
+    val inInstallmentsMinor: Long = 0,
 ) {
     /** BR-ACC-027: whether the user can register its debit card: a savings or checking account of their own without one. */
     val takesDebitCard: Boolean get() = mine && type.acceptsDebitCard && debitCard == null

@@ -234,6 +234,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 authorKnown = !("author_id" in row && row.text("author_id") == null), groupId = row.text("group_id"),
                                 authorName = row.text("author_name"), rejectedRepayment = row.flag("rejected_repayment"),
                                 originalAmountMinor = row.number("original_amount_minor"), originalCurrency = row.text("original_currency")?.trim(),
+                                prepaidPlan = row.text("prepaid_plan"),
                             ),
                         )
                         ledger.deleteTags(id)
@@ -287,6 +288,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recCount = row.number("rec_count")?.toInt(), version = change.version,
                                 split = row.text("split"), perPerson = row["per_person"]?.takeIf { it !is JsonNull }?.toString(),
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
+                                planRate = row.text("plan_rate"), planMethod = row.text("plan_method"),
                             ),
                         )
                         plans.deleteTags(id)

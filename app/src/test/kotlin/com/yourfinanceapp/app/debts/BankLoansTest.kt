@@ -68,4 +68,34 @@ class BankLoansTest : DatabaseTest() {
         assertEquals("BR-DBT-007", rule(debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = person, accountId = checking, amountMinor = 100_00, dueDate = null,
             source = DebtSource.BANK_LOAN, interestRate = BigDecimal("10"), rateType = RateType.EA, termMonths = 6))))
     }
+
+    @Test
+    fun `AC-ACC-024-08 a bank loan paid ahead owes less and is due sooner, and its deletion undoes it`() = runBlocking {
+        db.ledger().upsertCategory(com.yourfinanceapp.app.core.db.CategoryEntity("cat-interest", null, "expense", null, "financial_expenses_loans_interest", "must", "cat_finance_loan_interest"))
+        val checking = account("Checking", AccountType.CHECKING)
+        val bank = ok(people.createBank("Banco Uno"))
+        later()
+        val input = DebtInput(kind = DebtKind.BORROWED, counterpartyId = bank, accountId = checking, amountMinor = 1_200_000_00, dueDate = null,
+            source = DebtSource.BANK_LOAN, interestRate = BigDecimal("24"), rateType = RateType.NAMV, termMonths = 12)
+        val id = ok(debts.create(input))
+        val paymentId = PlanIds.payment(PlanIds.forTransaction(input.transactionId))
+        suspend fun state() = listOf(db.debts().debt(id), db.plans().occurrencesOf(paymentId), db.plans().payment(paymentId), balance(checking))
+        val before = state()
+        // The debt leads to its installments.
+        assertEquals(paymentId, debts.observe(com.yourfinanceapp.rules.debt.DebtStatus.ACTIVE).first().single().installments)
+        later()
+        val paid = ok(transactions.prepayInstallments(paymentId, checking, 600_000_00, com.yourfinanceapp.rules.interest.PrepayMode.FEWER))
+        val left = db.plans().occurrencesOf(paymentId)
+        assertEquals(600_000_00L to 600_000_00L, db.debts().debt(id)!!.outstandingMinor to left.sumOf { it.principalMinor!! })
+        assertEquals(left.maxOf { it.dueDate }, db.debts().debt(id)!!.dueDate)
+        assertEquals(1, db.debts().records(id).size)
+        later()
+        ok(debts.deleteMovement(paid))
+        assertEquals(before, state())
+        // All of it closes the debt, which no longer leads to installments.
+        later()
+        ok(transactions.prepayInstallments(paymentId, checking, 1_200_000_00, com.yourfinanceapp.rules.interest.PrepayMode.LOWER))
+        assertEquals("closed", db.debts().debt(id)!!.status)
+        assertEquals(emptyList<com.yourfinanceapp.app.core.db.OccurrenceEntity>(), db.plans().occurrencesOf(paymentId))
+    }
 }

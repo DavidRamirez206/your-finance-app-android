@@ -2012,4 +2012,35 @@
     <string name="learn_net_worth">Tu patrimonio neto</string>
     <string name="learn_net_worth_body">Es lo que tienes menos lo que debes. Te dice si de verdad estás mejor, aunque tu dinero disponible suba y baje</string>
     <string name="learn_net_worth_example">Ejemplo: tienes 2.000 y debes 500. Tu patrimonio es 1.500</string>
+
+    <!-- FR-ACC-024: installments paid ahead -->
+    <string name="msg_done_pln_prepaid">Cuotas adelantadas</string>
+    <string name="msg_rule_acc_029">Estas cuotas no se pueden adelantar</string>
+    <string name="msg_c_prepay_nothing">No hay cuotas pendientes</string>
+    <string name="msg_c_prepay_overdue">Primero paga las cuotas vencidas</string>
+    <string name="msg_c_prepay_above">Es más de lo que debes en cuotas</string>
+    <string name="msg_c_prepay_connect">Conéctate a internet e inténtalo de nuevo</string>
+    <string name="pre_title">Adelantar cuotas</string>
+    <string name="pre_intro">Baja tu deuda de una vez, así que pagas menos intereses</string>
+    <string name="pre_amount">Monto para adelantar</string>
+    <string name="pre_amount_hint">Aparte de tu cuota del mes</string>
+    <string name="pre_all">Todo lo que debo</string>
+    <string name="pre_fewer">Terminar antes</string>
+    <string name="pre_lower">Pagar menos cada mes</string>
+    <string name="pre_nothing_left">No queda ninguna cuota. Ahorras %1$s en intereses</string>
+    <string name="pre_and_saves">%1$s. Ahorras %2$s en intereses</string>
+    <string name="pre_confirm">Adelantar</string>
+    <string name="pre_confirm_title">¿Adelantar cuotas?</string>
+    <string name="pre_confirm_body">Sale de la cuenta que paga, tu deuda baja y las cuotas se calculan de nuevo. Tu banco puede usar otras fechas o cobros</string>
+    <string name="trx_pays_installments">Una parte de esta deuda se paga a cuotas y una transferencia no las cambia. Para adelantarlas, ábrelas en Pagos planificados</string>
+    <plurals name="pre_owed">
+        <item quantity="one">Debes %2$s en %1$d cuota, más sus intereses</item>
+        <item quantity="many">Debes %2$s en %1$d cuotas, más sus intereses</item>
+        <item quantity="other">Debes %2$s en %1$d cuotas, más sus intereses</item>
+    </plurals>
+    <plurals name="pre_left">
+        <item quantity="one">Queda %1$d cuota, de %2$s</item>
+        <item quantity="many">Quedan %1$d cuotas, la próxima de %2$s</item>
+        <item quantity="other">Quedan %1$d cuotas, la próxima de %2$s</item>
+    </plurals>
 </resources>

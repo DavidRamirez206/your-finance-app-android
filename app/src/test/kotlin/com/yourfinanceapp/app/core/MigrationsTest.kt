@@ -240,4 +240,20 @@ class MigrationsTest {
         v39.prepare("select type, bothTypes, name from `category`").use { it.step(); assertEquals(listOf("income", "0", "Tutoring"), (0..2).map { i -> it.getText(i) }); assertEquals(false, it.step()) }
         v39.close()
     }
+
+    @Test
+    fun `DEC-241 41 to 42 keeps the installment plans and downloads their rate again`() {
+        helper.createDatabase(41).apply {
+            execSQL("INSERT INTO `planned_payment` (id, type, name, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, installmentPlanId, nameAuto, reminder, version) VALUES ('pp-1', '', 'Visa', '', 42400000, '', '', '', '', 'plan-1', 0, '', 0)")
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 0)")
+            close()
+        }
+        val v42 = helper.runMigrationsAndValidate(42, Migrations.ALL.toList())
+        v42.prepare("select name, amountMinor, planRate is null, planMethod is null from planned_payment").use {
+            it.step(); assertEquals(listOf("Visa", "42400000", "1", "1"), (0..3).map { i -> it.getText(i) }); assertEquals(false, it.step())
+        }
+        v42.prepare("select `cursor`, resyncNeeded from sync_state").use { it.step(); assertEquals("70" to "1", it.getText(0) to it.getText(1)) }
+        v42.prepare("select count(*) from pragma_table_info('transaction') where name = 'prepaidPlan'").use { it.step(); assertEquals("1", it.getText(0)) }
+        v42.close()
+    }
 }

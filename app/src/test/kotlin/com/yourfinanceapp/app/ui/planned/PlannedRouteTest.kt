@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.planned
 
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.db.CategoryEntity
@@ -142,5 +143,44 @@ class PlannedRouteTest : RouteTest() {
         confirm(Action.PLANNED_CREATED.done)
         val plan = runBlocking { db.plans().payments().single() }
         assertEquals(10_000L to "USD", plan.amountMinor to plan.currency)
+    }
+
+    @Test
+    fun `AC-ACC-024-09 paying ahead shows what each choice leaves, and asks before doing it`() {
+        me()
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        val (plan, _) = installment(card)
+        show { PlannedDetailRoute(plan) }
+        tap("planned-prepay")
+        node("prepay-owed").assertTextContains("3 installments", substring = true)
+        amount("prepay-amount", "600000")
+        node("prepay-fewer-body").assertTextContains("2 installments left", substring = true)
+        node("prepay-lower-body").assertTextContains("3 installments left", substring = true)
+        tap("prepay-lower")
+        tap("prepay-confirm")
+        confirm(Action.INSTALLMENTS_PREPAID.done)
+        assertEquals(40_000_000L to -60_000_000L, balance(checking) to balance(card))
+        runBlocking { assertEquals(listOf(20_000_000L, 20_000_000L, 20_000_000L), db.plans().occurrencesOf(plan).map { it.principalMinor }) }
+        waitFor("the sheet closed") { !exists("prepay") }
+    }
+
+    @Test
+    fun `AC-ACC-024-09 paying everything needs no choice, and what does not fit is said before`() {
+        me()
+        val card = visa()
+        account("Checking", AccountType.CHECKING, 100_000_000)
+        val (plan, _) = installment(card)
+        show { PlannedDetailRoute(plan) }
+        tap("planned-prepay")
+        amount("prepay-amount", "2000000")
+        node("prepay-problem")
+        tap("prepay-all")
+        node("prepay-nothing-left")
+        kotlin.test.assertFalse(exists("prepay-fewer"))
+        // 1,200,000.00 is more than the account has: nothing is asked.
+        node("prepay-short")
+        tap("prepay-confirm")
+        assertEquals(-120_000_000L, balance(card))
     }
 }

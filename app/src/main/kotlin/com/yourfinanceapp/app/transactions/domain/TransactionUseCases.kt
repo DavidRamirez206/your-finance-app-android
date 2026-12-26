@@ -34,6 +34,11 @@ import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.time.RecordedTime
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
+import com.yourfinanceapp.app.planned.domain.PendingInstallments
+import com.yourfinanceapp.rules.interest.PlanMethod
+import com.yourfinanceapp.rules.interest.PrepaidPlan
+import com.yourfinanceapp.rules.interest.PrepayMode
+import com.yourfinanceapp.rules.interest.Prepayment
 import com.yourfinanceapp.rules.interest.InstallmentPayment
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.currency.Conversion
@@ -53,6 +58,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 
@@ -95,6 +101,7 @@ class TransactionUseCases(
 ) {
     private val schedules = InstallmentSchedules(db, names)
     private val writer = LedgerWriter(db)
+    private val pendingInstallments = PendingInstallments(db)
 
 
     private fun <T> RuleResult<T>.orStop(): T = when (this) {
@@ -363,7 +370,7 @@ class TransactionUseCases(
     private suspend fun deleteHere(id: String): RuleResult<String> = change { now ->
         val current = stored(id)
         if (current.origin == TransactionOrigin.INSTALLMENT.code) {
-            deleteInstallment(current)
+            if (current.prepaidPlan != null) deletePrepayment(current) else deleteInstallment(current)
             outbox.enqueue("DeleteTransaction", id, buildJsonObject { put("id", id) }, now)
             return@change id
         }
@@ -450,7 +457,7 @@ class TransactionUseCases(
         if (occurrence.state != "pending" || principal == null || payment.installmentPlanId == null) stop("FR-PLN-005", "the occurrence is not pending")
         val paying = db.ledger().account(payingAccountId) ?: stop("BR-XCT-008", "the account no longer exists")
         // DEC-172: an installment of a bank loan repays the loan and pays its interest.
-        val loan = db.planning().debts().firstOrNull { it.source == DebtSource.BANK_LOAN.code && it.originTransactionId != null && PlanIds.forTransaction(it.originTransactionId) == payment.installmentPlanId }
+        val loan = pendingInstallments.loanOf(payment)
         if (loan != null) return@change confirmLoanInstallment(now, occurrenceId, occurrence.interestMinor ?: 0, principal, loan, paying, payment.categoryId)
         // BR-PLN-010: in another currency the caller gives the converted amounts, proposed with the current rate.
         val sameCurrency = paying.currency == payment.currency
@@ -498,6 +505,80 @@ class TransactionUseCases(
             time,
         )
         occurrenceId
+    }
+
+    /** BR-ACC-029: a payment ahead goes while it is the latest of both accounts, and the installments it replaced return. */
+    private suspend fun deletePrepayment(current: TransactionEntity) {
+        val old = db.ledger().activeEntries(current.id).associate { it.accountId to it.deltaMinor }
+        writer.requireLatest(current.id, old.keys)
+        writer.replaceEffects(current.id, current.recordedAt, old, emptyMap())
+        db.ledger().updateTransaction(current.copy(deleted = true, syncState = SyncState.PENDING))
+        PrepaidPlan.decode(current.prepaidPlan)?.let { pendingInstallments.restore(it) }
+    }
+
+    /**
+     * FR-ACC-024, BR-ACC-029: pays installments of [paymentId] ahead. [amountMinor], in the currency of the debt, goes
+     * whole to it, as a transfer to its account or a repayment of the bank loan; what is pending is calculated again,
+     * with fewer installments or lower ones. [paidMinor] is what leaves an account in another currency.
+     */
+    suspend fun prepayInstallments(paymentId: String, payingAccountId: String, amountMinor: Long, mode: PrepayMode, paidMinor: Long? = null): RuleResult<String> =
+        online.throughJoint(db, { listOf(payingAccountId, db.plans().payment(paymentId)?.accountId) }) { prepayHere(paymentId, payingAccountId, amountMinor, mode, paidMinor) }
+
+    private suspend fun prepayHere(paymentId: String, payingAccountId: String, amountMinor: Long, mode: PrepayMode, paidMinor: Long?): RuleResult<String> = change { now ->
+        val payment = db.plans().payment(paymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
+        val paying = db.ledger().account(payingAccountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        val pending = pendingInstallments.of(paymentId)
+        Prepayment.check(pending, amountMinor, now.instant.atZone(ZoneId.of(now.zone)).toLocalDate()).orStop()
+        val method = PlanMethod.fromCode(payment.planMethod)
+        val rate = payment.planRate?.let(::BigDecimal)
+        if (method == null || rate == null) stop(Prepayment.RULE, "not_downloaded")
+        val loan = pendingInstallments.loanOf(payment)
+        val id = UUID.randomUUID().toString()
+        val replaced = PrepaidPlan(paymentId, payment.amountMinor, pending).encode()
+        val sameCurrency = paying.currency == payment.currency
+        val time = if (loan != null) {
+            if (!sameCurrency) stop("BR-DBT-003", "currency")
+            val next = Debts.applyRecord(DebtState(loan.outstandingMinor, DebtStatus.fromCode(loan.status)), DebtAction.REPAY, amountMinor).orStop()
+            val time = writer.notBeforeLatest(now, listOf(paying.id))
+            val recordedAt = time.instant.toEpochMilli()
+            db.ledger().insertTransaction(
+                TransactionEntity(
+                    id = id, type = "expense", amountMinor = amountMinor, currency = paying.currency, accountId = paying.id, counterpartyId = loan.counterpartyId,
+                    paymentMethod = null, origin = TransactionOrigin.DEBT.code, originRef = loan.id, recordedAt = recordedAt, recordedZone = time.zone, prepaidPlan = replaced,
+                ),
+            )
+            writer.replaceEffects(id, recordedAt, emptyMap(), mapOf(paying.id to -amountMinor))
+            db.debts().upsertRecord(com.yourfinanceapp.app.core.db.DebtRecordEntity(id, loan.id, DebtAction.REPAY.code, paying.id, amountMinor, null, id, recordedAt))
+            db.debts().upsert(loan.copy(outstandingMinor = next.outstandingMinor, status = next.status.code))
+            time
+        } else {
+            val paid = InstallmentPayment.amounts(sameCurrency, amountMinor, 0, paidMinor, null).orStop()
+            val transfer = TransactionInput(
+                id = id, type = TransactionType.TRANSFER, amountMinor = paid.principalMinor, sourceAccountId = paying.id, destinationAccountId = payment.accountId,
+                destinationAmountMinor = amountMinor.takeIf { !sameCurrency }, paymentMethod = PaymentMethod.BANK_TRANSFER,
+            )
+            val prepared = prepare(transfer)
+            val time = writer.notBeforeLatest(now, listOf(paying.id, payment.accountId))
+            val recordedAt = time.instant.toEpochMilli()
+            db.ledger().insertTransaction(entity(transfer, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.INSTALLMENT.code, prepaidPlan = replaced))
+            writer.replaceEffects(id, recordedAt, emptyMap(), prepared.deltas)
+            time
+        }
+        val left = Prepayment.apply(pending, amountMinor, mode, method, rate).installments
+        pendingInstallments.replace(paymentId, left.firstOrNull()?.amountMinor ?: payment.amountMinor, left)
+        outbox.enqueue(
+            "PrepayOccurrences", id,
+            buildJsonObject {
+                put("plannedPaymentId", paymentId)
+                put("transactionId", id)
+                put("payingAccountId", paying.id)
+                put("amountMinor", amountMinor)
+                put("mode", mode.code)
+                if (!sameCurrency) put("paidMinor", paidMinor)
+            },
+            time,
+        )
+        id
     }
 
     /**

@@ -66,6 +66,8 @@ data class PlannedDetail(
     /** BR-ACC-016: the accounts an installment can be paid from, and the one that paid the same card or loan last. */
     val paying: List<AccountOption> = emptyList(),
     val lastPayer: String? = null,
+    /** Today by the time its payments are recorded with, which says what is overdue (BR-ACC-029). */
+    val today: LocalDate = LocalDate.now(),
 )
 
 /**
@@ -99,7 +101,7 @@ class PlannedDetailViewModel @Inject constructor(
         PlannedDetail(p, category?.let(names::nameOf), category?.icon, account?.name,
             p.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }, tagNames, pending,
             accountCurrency = account?.currency ?: p.currency, paying = if (p.installmentPlanId == null) emptyList() else paying(p, account),
-            lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) })
+            lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) }, today = plans.today())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _gone = MutableStateFlow(false)
@@ -119,6 +121,10 @@ class PlannedDetailViewModel @Inject constructor(
         done(outcome(Action.PLANNED_CONFIRMED,
             if (paying == null) plans.confirm(payment.occurrenceId, payment.amountMinor, payment.plannedMinor)
             else plans.payInstallment(payment.occurrenceId, paying, payment.principalMinor, payment.interestMinor)))
+    }
+
+    fun prepay(paymentId: String, request: PrepayRequest, done: (Outcome) -> Unit) = viewModelScope.launch {
+        done(outcome(Action.INSTALLMENTS_PREPAID, plans.prepay(paymentId, request.payingAccountId, request.amountMinor, request.mode, request.paidMinor)))
     }
 
     fun skip(occurrenceId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.PLANNED_SKIPPED, plans.skip(occurrenceId))) }

@@ -345,4 +345,10 @@ class PlannedPaymentUseCases(
     /** BR-ACC-016: an installment is confirmed with the account that pays it; the amounts only when that is in another currency. */
     suspend fun payInstallment(occurrenceId: String, payingAccountId: String, principalMinor: Long? = null, interestMinor: Long? = null): RuleResult<String> =
         transactions.confirmInstallment(occurrenceId, payingAccountId, principalMinor, interestMinor)
+
+    suspend fun today(): LocalDate = clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)).toLocalDate() }
+
+    /** FR-ACC-024: pays installments ahead, to end sooner or to pay less in each. */
+    suspend fun prepay(paymentId: String, payingAccountId: String, amountMinor: Long, mode: com.yourfinanceapp.rules.interest.PrepayMode, paidMinor: Long? = null): RuleResult<String> =
+        transactions.prepayInstallments(paymentId, payingAccountId, amountMinor, mode, paidMinor)
 }

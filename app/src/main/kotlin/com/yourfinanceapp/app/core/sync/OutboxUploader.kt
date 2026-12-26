@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.app.planned.domain.PendingInstallments
+import com.yourfinanceapp.rules.interest.PrepaidPlan
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.OutboxEntity
@@ -119,6 +121,17 @@ class OutboxUploader(
                     db.ledger().deleteEntriesOfTransaction(command.entityId)
                     db.ledger().deleteTags(command.entityId)
                     db.ledger().deleteTransactionRow(command.entityId)
+                }
+                "PrepayOccurrences" -> {
+                    val prepaid = PrepaidPlan.decode(db.ledger().transaction(command.entityId)?.prepaidPlan)
+                    for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
+                        val account = db.ledger().account(entry.accountId) ?: continue
+                        db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
+                    }
+                    db.ledger().deleteEntriesOfTransaction(command.entityId)
+                    db.ledger().deleteTransactionRow(command.entityId)
+                    db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
+                    prepaid?.let { PendingInstallments(db).restore(it) }
                 }
                 "ConfirmOccurrence" -> {
                     // In reverse order: the interest, then the transfer.

@@ -101,6 +101,14 @@ object Migrations {
         migration(39, 40, "ALTER TABLE `account` ADD COLUMN `debitCard` TEXT"),
         // DEC-237: up to how much an expense is small for the user.
         migration(40, 41, "ALTER TABLE `preferences` ADD COLUMN `smallExpenseMinor` INTEGER", "ALTER TABLE `preferences` ADD COLUMN `smallExpenseCurrency` TEXT"),
+        // DEC-241: installments paid ahead. The rate and method of the plans already on the device come with a new download.
+        migration(
+            41, 42,
+            "ALTER TABLE `transaction` ADD COLUMN `prepaidPlan` TEXT",
+            "ALTER TABLE `planned_payment` ADD COLUMN `planRate` TEXT",
+            "ALTER TABLE `planned_payment` ADD COLUMN `planMethod` TEXT",
+            "UPDATE `sync_state` SET `resyncNeeded` = 1 WHERE EXISTS (SELECT 1 FROM `planned_payment` WHERE `installmentPlanId` IS NOT NULL)",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

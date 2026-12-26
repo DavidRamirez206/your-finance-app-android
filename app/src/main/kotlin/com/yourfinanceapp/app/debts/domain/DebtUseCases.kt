@@ -86,7 +86,11 @@ data class DebtRecordInput(
 )
 
 /** A debt in the lists, with its person's name (FR-DBT-005, FR-DBT-006). */
-data class DebtListEntry(val debt: DebtEntity, val counterpartyName: String)
+data class DebtListEntry(
+    val debt: DebtEntity, val counterpartyName: String,
+    /** The planned payment of a bank loan with installments pending: it is paid there (BR-ACC-029). */
+    val installments: String? = null,
+)
 
 /**
  * Debts with persons on the device (FR-DBT-001 to FR-DBT-009). Every movement is a transaction of origin
@@ -139,7 +143,7 @@ class DebtUseCases(
             val byId = debts.associateBy { it.id }
             val items = debts.map { DebtListItem(it.id, DebtKind.fromCode(it.kind), DebtStatus.fromCode(it.status), localTime(it.createdAt)) }
             val listed = if (recentOnly && status == DebtStatus.ACTIVE) Debts.recentActive(items.filter { kind == null || it.kind == kind }) else Debts.filter(items, status, kind)
-            listed.map { DebtListEntry(byId.getValue(it.id), names[byId.getValue(it.id).counterpartyId].orEmpty()) }
+            listed.map { byId.getValue(it.id).let { debt -> DebtListEntry(debt, names[debt.counterpartyId].orEmpty(), installmentsOf(debt)) } }
         }
 
     private fun localTime(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
@@ -182,7 +186,8 @@ class DebtUseCases(
         // DEC-172: the installments of a bank loan, under the ids the server gives them too.
         if (schedule != null) {
             com.yourfinanceapp.app.planned.domain.InstallmentSchedules(db, com.yourfinanceapp.app.categories.domain.DefaultCategoryNames { null })
-                .writeForDebt(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(input.transactionId), account, party!!.firstName, schedule)
+                .writeForDebt(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(input.transactionId), account, party!!.firstName, schedule,
+                    com.yourfinanceapp.rules.interest.Rates.monthly(input.interestRate!!, input.rateType!!))
         }
         outbox.enqueue(
             "CreateDebt", input.transactionId,
@@ -268,6 +273,12 @@ class DebtUseCases(
         return input.id
     }
 
+    private suspend fun installmentsOf(debt: DebtEntity): String? {
+        if (debt.source != DebtSource.BANK_LOAN.code || debt.originTransactionId == null) return null
+        val payment = com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(debt.originTransactionId))
+        return payment.takeIf { com.yourfinanceapp.app.planned.domain.PendingInstallments(db).of(payment).isNotEmpty() }
+    }
+
     // ---- due date ----
 
     suspend fun checkExtend(debtId: String, dueDate: LocalDate): RuleResult<String> = run("debts.check", dryRun = true) { now -> extend(debtId, dueDate, now) }
@@ -320,6 +331,8 @@ class DebtUseCases(
             db.debts().deleteRecord(record.id)
             val reverted = Debts.revertRecord(DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status)), DebtAction.fromCode(record.action), record.amountMinor)
             db.debts().upsert(debt.copy(outstandingMinor = reverted.outstandingMinor, status = reverted.status.code))
+            // BR-ACC-029: one that paid installments of a bank loan ahead gives them back, with its due date.
+            com.yourfinanceapp.rules.interest.PrepaidPlan.decode(stored.prepaidPlan)?.let { com.yourfinanceapp.app.planned.domain.PendingInstallments(db).restore(it) }
         } else {
             db.debts().deleteDueDateChangesOf(debt.id)
             db.debts().delete(debt.id)

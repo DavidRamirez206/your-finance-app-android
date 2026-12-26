@@ -200,6 +200,8 @@ data class TransactionEntity(
     /** BR-TRX-027: what the user typed, when it was in another currency than the account's; both or none. */
     val originalAmountMinor: Long? = null,
     val originalCurrency: String? = null,
+    /** BR-ACC-029: the installments that a payment ahead replaced, as `PrepaidPlan` writes them. */
+    val prepaidPlan: String? = null,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
@@ -253,6 +255,9 @@ data class PlannedPaymentEntity(
     val perPerson: String? = null,
     /** The owner of a shared fixed expense the user is a member of; null for the user's own (BR-PLN-017). */
     val ownerId: String? = null,
+    /** Of an installment plan, the monthly rate and the method it was made with (BR-ACC-029); null until they are downloaded. */
+    val planRate: String? = null,
+    val planMethod: String? = null,
 )
 
 @Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])
