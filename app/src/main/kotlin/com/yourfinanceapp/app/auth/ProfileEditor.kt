@@ -6,6 +6,7 @@ import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.guardedSuspend
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.core.db.ProfileEntity
 import com.yourfinanceapp.app.core.net.ApiAnswer
 import com.yourfinanceapp.app.core.net.ApiClient
@@ -243,12 +244,13 @@ interface AccountTraces {
 /**
  * Signing out on this device only (FR-AUT-006): other devices stay signed in. Nothing of the account stays
  * on the device for the next one (DEC-159): the database is emptied and compacted, so its rows are not left
- * in free pages, and every other trace goes too. Changes still waiting are lost; with any, the user confirms first.
+ * in free pages, and every other trace goes too; only the language stays (DEC-222). Changes still waiting are
+ * lost; with any, the user confirms first.
  */
 class SignOut(
     private val db: AppDatabase,
     private val traces: AccountTraces = AccountTraces.NONE,
-    /** Where the slow cleaning goes on after the session ended (compacting, forgetting the Google account). */
+    /** Where the cleaning runs, whatever happens to the screen that asked (it also compacts and forgets the Google account). */
     private val background: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
     private val signOut: () -> Unit,
 ) {
@@ -266,11 +268,15 @@ class SignOut(
         // back once the tables are empty.
         guarded("signOut", Unit) { signOut() }
         // Room clears only off the main thread; doing it there failed and left the profile in place. The
-        // profile going away is what takes the app back to the entry, at once.
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        // profile going away is what takes the app back to the entry, at once; the screen that asked for this
+        // goes with it, so the cleaning runs apart and is finished even if nobody waits for it any more.
+        background.async {
+            // DEC-222: only the language stays, so the sign-in shows in the one the user reads.
+            val language = guardedSuspend("signOut.language", null) { db.preferences().get()?.language }
             guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
-        }
-        guarded("signOut.local", Unit) { traces.clearLocal() }
+            if (language != null) guardedSuspend("signOut.language", Unit) { db.preferences().upsert(PreferencesEntity(language = language)) }
+            guarded("signOut.local", Unit) { traces.clearLocal() }
+        }.await()
         // What may take long goes on after the user is already out.
         background.launch {
             guardedSuspend("signOut.credentials", Unit) { kotlinx.coroutines.withTimeoutOrNull(CREDENTIALS_WAIT_MS) { traces.forgetCredentials() } }

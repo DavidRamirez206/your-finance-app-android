@@ -136,7 +136,7 @@ class CaseMessagesTest {
             "BR-PLN-013" to "a confirmed installment is deleted only while its transactions are the latest of every affected account",
             "BR-SET-003" to "numberFormat",
             "BR-SET-004" to "1 to 31",
-            "BR-SET-005" to "4 to 6 digits",
+            "BR-SET-005" to "4 digits",
             "BR-SET-005" to "mismatch",
             "BR-SET-008" to "sign_in_again",
             "BR-SHP-001" to "at most 30 characters",

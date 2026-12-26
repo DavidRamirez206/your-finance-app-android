@@ -148,7 +148,7 @@ class ProfileViewModel @Inject constructor(
     fun delete(scope: DeletionScope, password: String?, activity: Activity?, done: (DeletionResult) -> Unit) = viewModelScope.launch {
         done(deletion.delete(scope) {
             when {
-                password != null -> if (identity.signInAgainWithPassword(password)) SignInAgain.OK else SignInAgain.WRONG_PASSWORD
+                password != null -> identity.signInAgainWithPassword(password)
                 activity != null -> identity.signInAgainWithGoogle(activity)
                 else -> SignInAgain.CANCELLED
             }
@@ -391,19 +391,36 @@ fun PrivacyRoute(model: ProfileViewModel = viewModel()) {
 fun SignOutAction(model: ProfileViewModel = viewModel()) {
     val notice = LocalNotice.current
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
-    var signingOut by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    PrimaryButton(stringResource(R.string.set_sign_out), { asking = true }, Modifier.fillMaxWidth().testTag("profile-sign-out"), icon = "act_logout")
+    if (asking) SignOutDialogs(
+        signOut = { confirmed, done -> model.signOut(confirmed, done) },
+        onDone = { asking = false; notice.show(ActionMessages.of(it), false) },
+        onDismiss = { asking = false },
+        onSeeChanges = { asking = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.PendingChanges) },
+    )
+}
+
+/**
+ * The questions of signing out, in the settings and on the lock screen: it is confirmed, and again when
+ * changes still to upload would be lost. [onSeeChanges] shows them, where the app is open.
+ */
+@Composable
+fun SignOutDialogs(signOut: (Boolean, (SignOutResult) -> Unit) -> Unit, onDone: (SignOutResult) -> Unit, onDismiss: () -> Unit, onSeeChanges: (() -> Unit)? = null) {
     var losing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    PrimaryButton(stringResource(R.string.set_sign_out), { signingOut = true }, Modifier.fillMaxWidth().testTag("profile-sign-out"), icon = "act_logout")
-    if (signingOut) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.set_sign_out_body), stringResource(R.string.set_sign_out), stringResource(R.string.action_cancel),
-        onConfirm = {
-            signingOut = false; leaving = true
-            model.signOut(false) { r -> leaving = false; if (r is SignOutResult.ConfirmLoss) losing = true else notice.show(ActionMessages.of(r), false) }
-        }, onDismiss = { signingOut = false })
-    if (losing) ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.msg_aut_sign_out_loses), stringResource(R.string.set_sign_out), stringResource(R.string.pending_title),
-        onConfirm = { losing = false; leaving = true; model.signOut(true) { r -> leaving = false; notice.show(ActionMessages.of(r), false) } },
-        onDismiss = { losing = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.PendingChanges) }, destructive = true)
-    if (leaving) SigningOutDialog()
+    fun leave(confirmed: Boolean) {
+        leaving = true
+        signOut(confirmed) { r -> leaving = false; if (r is SignOutResult.ConfirmLoss) losing = true else onDone(r) }
+    }
+    when {
+        leaving -> SigningOutDialog()
+        losing -> ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.msg_aut_sign_out_loses), stringResource(R.string.set_sign_out),
+            stringResource(if (onSeeChanges != null) R.string.pending_title else R.string.action_cancel),
+            onConfirm = { leave(true) }, onDismiss = onSeeChanges ?: onDismiss, destructive = true)
+        else -> ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.set_sign_out_body), stringResource(R.string.set_sign_out), stringResource(R.string.action_cancel),
+            onConfirm = { leave(false) }, onDismiss = onDismiss)
+    }
 }
 
 /** Shown while the sign-out runs; it cannot be dismissed, so nothing else is touched meanwhile. */

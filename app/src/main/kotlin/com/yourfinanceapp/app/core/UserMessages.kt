@@ -238,7 +238,7 @@ object UserMessages {
         "BR-PLN-010.this installment has no interest" to R.string.msg_c_no_interest,
         "BR-PLN-011.the amounts of an installment are fixed" to R.string.msg_c_installment_fixed,
         "BR-SET-003.numberFormat" to R.string.msg_c_number_format_missing,
-        "BR-SET-005.4 to 6 digits" to R.string.msg_c_pin_length,
+        "BR-SET-005.4 digits" to R.string.msg_c_pin_length,
         "BR-SET-005.mismatch" to R.string.msg_c_pin_mismatch,
         "BR-TAG-002.in_use" to R.string.msg_c_tag_in_use,
         "BR-TRX-001.amount must be at most 999,999,999.99" to R.string.msg_c_amount_max,

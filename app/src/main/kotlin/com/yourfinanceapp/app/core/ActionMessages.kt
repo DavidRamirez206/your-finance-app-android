@@ -9,6 +9,7 @@ import com.yourfinanceapp.app.auth.SignOutResult
 import com.yourfinanceapp.app.counterparties.domain.LinkResult
 import com.yourfinanceapp.app.currencies.domain.CurrencyChange
 import com.yourfinanceapp.app.settings.domain.DeletionResult
+import com.yourfinanceapp.app.settings.domain.SignInAgain
 import com.yourfinanceapp.rules.RuleResult
 
 /** The actions of the domains that end with a message to the user, with the text of their success. */
@@ -106,9 +107,18 @@ object ActionMessages {
     fun of(action: Action, deletion: DeletionResult): Int = when (deletion) {
         DeletionResult.Done -> action.done
         DeletionResult.Offline -> UserMessages.offline
-        is DeletionResult.NotSignedInAgain -> R.string.msg_set_not_signed_in_again
+        is DeletionResult.NotSignedInAgain -> if (deletion.outcome == SignInAgain.CANCELLED) R.string.msg_set_not_signed_in_again else of(deletion.outcome)
         DeletionResult.SignInExpired -> UserMessages.refusal("BR-SET-008", null)
         DeletionResult.Failed -> R.string.msg_set_deletion_failed
+    }
+
+    /** Why signing in again did not work; one that worked has nothing to say. */
+    @StringRes
+    fun of(signedIn: SignInAgain): Int = when (signedIn) {
+        SignInAgain.WRONG_PASSWORD -> R.string.msg_aut_wrong_password
+        SignInAgain.OTHER_ACCOUNT -> R.string.msg_aut_other_google
+        SignInAgain.OFFLINE -> UserMessages.offline
+        else -> R.string.msg_aut_not_completed
     }
 
     @StringRes

@@ -73,6 +73,7 @@ import com.yourfinanceapp.app.settings.domain.AppLanguage
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.tags.domain.TagUseCases
 import com.yourfinanceapp.app.settings.domain.DeviceLock
+import com.yourfinanceapp.app.settings.domain.LockRecovery
 import com.yourfinanceapp.app.settings.data.KeystoreSecretStore
 import com.yourfinanceapp.app.settings.data.PlatformBiometricSupport
 import com.yourfinanceapp.app.settings.domain.AccountDeletion
@@ -376,8 +377,12 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun accountDeletion(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader, identity: FirebaseIdentity, lock: DeviceLock): AccountDeletion =
-        AccountDeletion(db, HttpDeletionApi(api), { NetworkState.online(context) }, { downloader.download() }, { identity.signOut() }, lock)
+    fun accountDeletion(@ApplicationContext context: Context, api: ApiClient, signOut: SignOut): AccountDeletion =
+        AccountDeletion(HttpDeletionApi(api), { NetworkState.online(context) }, signOut)
+
+    @Provides
+    @Singleton
+    fun lockRecovery(@ApplicationContext context: Context, lock: DeviceLock): LockRecovery = LockRecovery(lock) { NetworkState.online(context) }
 
     @Provides
     @Singleton

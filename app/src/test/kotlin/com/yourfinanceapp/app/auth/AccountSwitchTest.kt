@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.auth
 
 import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.notifications.domain.DeviceMemo
@@ -65,6 +66,7 @@ class AccountSwitchTest : SharedThingsTest() {
     fun `AC-AUT-006-03 signing out leaves no trace of the first account`() = runBlocking {
         // Ana's data on the device: profile, accounts, transactions, notifications, filters.
         me("ana")
+        db.preferences().upsert(PreferencesEntity(language = "es", theme = "feminine", hideAmounts = true, monthStartDay = 15))
         val wallet = account("Wallet", balance = 10_000)
         later()
         ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 100, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
@@ -95,8 +97,9 @@ class AccountSwitchTest : SharedThingsTest() {
         assertEquals("DELETE /v1/devices/install-1", "${forget.method} ${forget.path}")
         assertEquals("Bearer ana-token", forget.getHeader("Authorization"))
         assertEquals(1, token.deleted)
-        // Nothing in any table, and the file compacted.
-        assertEquals(emptyMap(), rowsLeft())
+        // Nothing in any table but the language the app is read in (DEC-222), and the file compacted.
+        assertEquals(mapOf("preferences" to 1), rowsLeft())
+        assertEquals(PreferencesEntity(language = "es"), db.preferences().get())
         // Nothing outside the database.
         assertFalse(lock.enabled)
         assertNull(store.pendingRegistration)
@@ -109,7 +112,7 @@ class AccountSwitchTest : SharedThingsTest() {
         // Luis signs in next: he sees only what the server sends for him.
         me("luis")
         assertEquals("luis", db.profile().myId())
-        assertEquals(mapOf("profile" to 1, "currency" to 1), rowsLeft())
+        assertEquals(mapOf("preferences" to 1, "profile" to 1, "currency" to 1), rowsLeft())
     }
 
     @Test

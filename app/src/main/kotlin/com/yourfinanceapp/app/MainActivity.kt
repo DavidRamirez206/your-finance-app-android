@@ -41,11 +41,16 @@ import androidx.fragment.app.FragmentActivity
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.auth.SignOut
+import com.yourfinanceapp.app.settings.domain.AccountDeletion
+import com.yourfinanceapp.app.settings.domain.DeletionScope
 import com.yourfinanceapp.app.settings.domain.DeviceLock
+import com.yourfinanceapp.app.settings.domain.LockRecovery
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.shell.AppShell
 import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.shell.LockExits
 import com.yourfinanceapp.app.ui.shell.LockScreen
 import com.yourfinanceapp.app.ui.shell.LockState
 import com.yourfinanceapp.app.ui.shell.Route
@@ -69,6 +74,9 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var settings: SettingsUseCases
     @Inject lateinit var lock: DeviceLock
     @Inject lateinit var identity: FirebaseIdentity
+    @Inject lateinit var recovery: LockRecovery
+    @Inject lateinit var signOut: SignOut
+    @Inject lateinit var deletion: AccountDeletion
     @Inject lateinit var streakReporter: com.yourfinanceapp.app.streaks.domain.StreakReporter
     @Inject lateinit var online: com.yourfinanceapp.app.core.sync.OnlineCommands
     @Inject lateinit var goals: com.yourfinanceapp.app.goals.domain.GoalUseCases
@@ -152,7 +160,12 @@ class MainActivity : FragmentActivity() {
                 // DEC-158: signing in in the foreground is an opening of the day.
                 com.yourfinanceapp.app.core.guardedSuspend("streak sign-in", Unit) { streakReporter.signedIn() }
             }
-            else if (hadProfile) { hadProfile = false; entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn) }
+            else if (hadProfile) {
+                hadProfile = false
+                entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn)
+                // DEC-222: a deletion ends the session, so the sign-in is where it is told.
+                deletion.takeDeleted()?.let { entry.model.tell(if (it == DeletionScope.DATA) R.string.msg_done_set_data_deleted else R.string.msg_done_set_profile_deleted) }
+            }
         }
         val local by remember(db) { db.currencies().observeOwned() }.collectAsState(emptyList())
         val display = Display(
@@ -188,9 +201,11 @@ class MainActivity : FragmentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     when {
                         locked.value -> LockScreen(
-                            LockState(fingerprint = lock.fingerprintAllowed, needsSignIn = lock.needsSignIn),
+                            LockState(fingerprint = lock.fingerprintAllowed, needsSignIn = lock.needsSignIn, pinLength = lock.pinLength),
                             onPin = { pin -> lock.unlock(pin).also { if (it) locked.value = false } },
                             onFingerprint = ::askFingerprint,
+                            waitLeft = lock::waitLeft,
+                            exits = remember { lockExits() },
                         )
                         profile == null -> EntryScreen(
                             entry.model, prefs.language,
@@ -231,6 +246,16 @@ class MainActivity : FragmentActivity() {
         }
         }
     }
+
+    /** BR-SET-005, BR-SET-011: getting in without the PIN, by signing in again or signing out. */
+    private fun lockExits() = LockExits(
+        hasPassword = identity.hasPassword(),
+        offersFingerprint = lock.offersFingerprint,
+        signInAgain = { password -> recovery.open { if (password != null) identity.signInAgainWithPassword(password) else identity.signInAgainWithGoogle(this) } },
+        newPin = lock::turnOn,
+        signOut = { confirmed, done -> lifecycleScope.launch { done(signOut.request(confirmed)) } },
+        onOpen = { locked.value = lock.locked },
+    )
 
     /** BR-SET-005: the system's fingerprint prompt; cancelling it leaves the PIN. */
     private fun askFingerprint() {

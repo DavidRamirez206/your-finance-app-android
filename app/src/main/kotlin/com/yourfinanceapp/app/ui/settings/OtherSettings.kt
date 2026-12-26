@@ -206,7 +206,7 @@ fun lockAfterLabel(option: LockAfter): Int = when (option) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Unit, onDismiss: () -> Unit) {
+fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Unit, onDismiss: () -> Unit, error: Int? = null) {
     val keep = keepLanguage()
     var pin by rememberSaveable { mutableStateOf("") }
     var again by rememberSaveable { mutableStateOf("") }
@@ -215,8 +215,8 @@ fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Un
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_pin_title), style = MaterialTheme.typography.titleLarge)
-                AppTextField(pin, { if (it.length <= 6 && it.all(Char::isDigit)) pin = it }, stringResource(R.string.set_pin), Modifier.testTag("pin"), password = true, keyboard = KeyboardType.NumberPassword)
-                AppTextField(again, { if (it.length <= 6 && it.all(Char::isDigit)) again = it }, stringResource(R.string.set_pin_again), Modifier.testTag("pin-again"), password = true, keyboard = KeyboardType.NumberPassword)
+                AppTextField(pin, { if (it.length <= AppLock.PIN_LENGTH && it.all(Char::isDigit)) pin = it }, stringResource(R.string.set_pin), Modifier.testTag("pin"), password = true, keyboard = KeyboardType.NumberPassword)
+                AppTextField(again, { if (it.length <= AppLock.PIN_LENGTH && it.all(Char::isDigit)) again = it }, stringResource(R.string.set_pin_again), Modifier.testTag("pin-again"), error = error?.let { stringResource(it) }, password = true, keyboard = KeyboardType.NumberPassword)
                 if (offersFingerprint) SwitchRow(stringResource(R.string.set_fingerprint), fingerprint, { fingerprint = it }, Modifier.testTag("pin-fingerprint"), icon = "act_fingerprint")
                 PrimaryButton(stringResource(R.string.action_save), { onSave(pin, again, fingerprint) }, Modifier.fillMaxWidth().testTag("pin-save"), icon = "act_lock")
                 Spacer(Modifier.size(Spacing.l))

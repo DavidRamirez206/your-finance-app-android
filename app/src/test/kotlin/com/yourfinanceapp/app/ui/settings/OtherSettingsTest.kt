@@ -106,6 +106,8 @@ class OtherSettingsTest {
         compose.onNodeWithTag("pin").performTextInput("12a")
         compose.onNodeWithTag("pin").performTextInput("1234")
         compose.onNodeWithTag("pin-again").performTextInput("1234")
+        // DEC-221: a fifth digit is not taken.
+        compose.onNodeWithTag("pin").performTextInput("5")
         tap("pin-save")
         assertEquals(Triple("1234", "1234", false), saved)
     }

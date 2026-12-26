@@ -42,15 +42,19 @@ class FirebaseIdentity(private val context: Context) : TokenSource, PasswordAcco
      * BR-SET-008, ADR-0025: signs in again with the password before a deletion; the next token carries
      * the new sign-in time. A Google user signs in again with [signInWithGoogle].
      */
-    suspend fun signInAgainWithPassword(password: String): Boolean {
-        val user = auth()?.currentUser ?: return false
-        val email = user.email ?: return false
-        return try {
-            user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
-            user.getIdToken(true).await()
-            true
-        } catch (e: FirebaseException) {
-            false
+    suspend fun signInAgainWithPassword(password: String): SignInAgain {
+        val email = auth()?.currentUser?.email ?: return SignInAgain.FAILED
+        val outcome = attempt { auth ->
+            auth.currentUser?.run {
+                reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+                getIdToken(true).await()
+            }
+        }
+        return when (outcome) {
+            IdentityOutcome.OK -> SignInAgain.OK
+            IdentityOutcome.WRONG_CREDENTIALS -> SignInAgain.WRONG_PASSWORD
+            IdentityOutcome.OFFLINE -> SignInAgain.OFFLINE
+            else -> SignInAgain.FAILED
         }
     }
 
@@ -113,7 +117,8 @@ class FirebaseIdentity(private val context: Context) : TokenSource, PasswordAcco
         val user = auth()?.currentUser ?: return SignInAgain.CANCELLED
         val idToken = when (val choice = chooseGoogleAccount(activity)) {
             is GoogleChoice.Chosen -> choice.idToken
-            GoogleChoice.Cancelled, GoogleChoice.Unavailable -> return SignInAgain.CANCELLED
+            GoogleChoice.Cancelled -> return SignInAgain.CANCELLED
+            GoogleChoice.Unavailable -> return SignInAgain.FAILED
         }
         return try {
             user.reauthenticate(GoogleAuthProvider.getCredential(idToken, null)).await()
@@ -122,8 +127,10 @@ class FirebaseIdentity(private val context: Context) : TokenSource, PasswordAcco
         } catch (e: FirebaseAuthInvalidUserException) {
             // ERROR_USER_MISMATCH: the chosen Google account is another user.
             SignInAgain.OTHER_ACCOUNT
+        } catch (e: FirebaseNetworkException) {
+            SignInAgain.OFFLINE
         } catch (e: FirebaseException) {
-            SignInAgain.CANCELLED
+            SignInAgain.FAILED
         }
     }
 

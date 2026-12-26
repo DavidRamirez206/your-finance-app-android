@@ -6,7 +6,6 @@
     <string name="notification_unsynced_refused">Un cambio no fue aceptado. %1$s Abre la app para revisarlo; los cambios posteriores esperan hasta entonces</string>
     <string name="notification_data_restart_title">Datos descargados de nuevo</string>
     <string name="notification_data_restart_body">Los datos guardados en este celular ya no se podían abrir, así que se descargaron de nuevo de tu cuenta. Se perdieron los cambios que aún no se habían subido</string>
-    <string name="msg_set_lock_lost">Bloqueo desactivado: no se pudo leer tu PIN. Vuelve a activarlo</string>
     <string name="auth_password_replaced">Ahora entras con Google; tu contraseña anterior ya no funciona</string>
     <string name="auth_email_change_signs_out">Cuando confirmes el correo nuevo, se cerrará tu sesión en todos tus dispositivos</string>
 
@@ -126,7 +125,7 @@
     <string name="msg_rule_pln_017">Solo su propietario puede cambiarlo</string>
     <string name="msg_rule_set_003">Elige un formato de número</string>
     <string name="msg_rule_set_004">Elige un día del 1 al 31</string>
-    <string name="msg_rule_set_005">De 4 a 6 dígitos, iguales las dos veces</string>
+    <string name="msg_rule_set_005">4 dígitos, iguales las dos veces</string>
     <string name="msg_rule_set_008">Vuelve a iniciar sesión para continuar</string>
     <string name="msg_rule_set_009">Elige claro, oscuro o automático</string>
     <string name="msg_rule_set_010">Elige un tema</string>
@@ -190,7 +189,7 @@
     <string name="msg_done_aut_email_requested">Confirma el nuevo correo para terminar</string>
     <string name="msg_done_aut_photo_set">Foto de perfil actualizada</string>
     <string name="msg_done_aut_photo_removed">Foto de perfil quitada</string>
-    <string name="msg_done_set_data_deleted">Tus datos fueron borrados</string>
+    <string name="msg_done_set_data_deleted">Tus datos fueron borrados. Inicia sesión para empezar de nuevo</string>
     <string name="msg_done_set_profile_deleted">Perfil borrado</string>
     <string name="msg_done_aut_signed_out">Sesión cerrada</string>
     <string name="msg_cpt_link_waiting">Aún se está subiendo. Inténtalo en un momento</string>
@@ -267,11 +266,19 @@
     <string name="lock_title">Ingresa tu PIN</string>
     <string name="lock_wrong_pin">PIN incorrecto</string>
     <string name="lock_use_fingerprint">Usar huella</string>
-    <string name="lock_needs_sign_in">No se pudo leer tu PIN. Inicia sesión de nuevo</string>
     <string name="lock_delete_digit">Borrar dígito</string>
     <string name="lock_unlock">Desbloquear</string>
     <string name="lock_fingerprint_title">Desbloquear YourFinanceApp</string>
     <string name="lock_use_pin">Usar PIN</string>
+    <string name="lock_forgot">¿Olvidaste tu PIN?</string>
+    <string name="lock_forgot_body">Inicia sesión de nuevo para quitarlo. Tus datos siguen como están</string>
+    <string name="lock_sign_in_again">Iniciar sesión de nuevo</string>
+    <string name="lock_lost_title">Ya no se puede leer tu PIN</string>
+    <string name="lock_lost_body">El celular perdió la clave que lo protege. Inicia sesión de nuevo y elige otro. Tus datos siguen como están</string>
+    <string name="lock_wait">Demasiados intentos. Espera %1$s</string>
+    <string name="msg_aut_wrong_password">Contraseña incorrecta</string>
+    <string name="msg_aut_other_google">Esa no es la cuenta de Google de este perfil</string>
+    <string name="msg_aut_not_completed">No se completó el inicio de sesión. Inténtalo de nuevo</string>
     <!-- Fase 6: pantallas de entrada. -->
     <string name="field_show_password">Mostrar contraseña</string>
     <string name="field_hide_password">Ocultar contraseña</string>
@@ -429,7 +436,7 @@
     <string name="msg_c_no_interest">Esta cuota no tiene interés</string>
     <string name="msg_c_installment_fixed">Los montos de una cuota son fijos</string>
     <string name="msg_c_number_format_missing">Elige un formato de número</string>
-    <string name="msg_c_pin_length">Usa de 4 a 6 dígitos</string>
+    <string name="msg_c_pin_length">Usa 4 dígitos</string>
     <string name="msg_c_pin_mismatch">Los PIN no coinciden</string>
     <string name="msg_c_tag_in_use">Esta etiqueta está en uso. No se puede borrar</string>
     <string name="msg_c_amount_max">Máximo 999.999.999,99</string>
@@ -1000,7 +1007,7 @@
     <string name="set_lock">Bloqueo de la app</string>
     <string name="set_lock_hint">Pide tu PIN al abrir la app y tras un minuto fuera</string>
     <string name="set_pin_title">Elige un PIN</string>
-    <string name="set_pin">PIN de 4 a 6 dígitos</string>
+    <string name="set_pin">PIN de 4 dígitos</string>
     <string name="set_pin_again">Escríbelo de nuevo</string>
     <string name="set_fingerprint">Desbloquear también con huella</string>
     <string name="set_lock_off_confirm">¿Quitar el bloqueo de la app?</string>
