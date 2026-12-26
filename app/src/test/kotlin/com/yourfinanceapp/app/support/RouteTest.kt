@@ -109,6 +109,10 @@ import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.statistics.domain.AdviceUseCases
 import com.yourfinanceapp.app.statistics.domain.HiddenAdvice
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
+import com.yourfinanceapp.app.streaks.data.StreakApi
+import com.yourfinanceapp.app.streaks.domain.StreakReporter
+import com.yourfinanceapp.app.home.domain.FirstSteps
+import com.yourfinanceapp.app.ui.home.HomeViewModel
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice
 import com.yourfinanceapp.app.ui.statistics.StatCardLoader
@@ -217,11 +221,19 @@ abstract class RouteTest : SharedThingsTest() {
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts, advisor)
         SplitWithFriendsViewModel::class.java -> SplitWithFriendsViewModel(db, groups, http)
         SplitSharesViewModel::class.java -> SplitSharesViewModel(db, groups)
+        HomeViewModel::class.java -> HomeViewModel(
+            db, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), names, statistics, StatCardLoader(db, statistics, names),
+            // Nobody asks the server for the streak here.
+            StreakReporter(unanswered(), { false }, { null }, { false }), advisor,
+            FirstSteps(ApplicationProvider.getApplicationContext(), db),
+        )
         StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice(),
             SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), names), advisor)
         SharedPlanViewModel::class.java -> SharedPlanViewModel(db, plans, names, categories)
         else -> error("no model for ${type.name}")
     }
+
+    private fun unanswered(): StreakApi = java.lang.reflect.Proxy.newProxyInstance(StreakApi::class.java.classLoader, arrayOf(StreakApi::class.java)) { _, method, _ -> error("${method.name} is not asked") } as StreakApi
 
     private val owner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
         override val viewModelStore = ViewModelStore()
