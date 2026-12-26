@@ -158,8 +158,8 @@ class StatisticsScreenTest {
     @Test
     fun `AC-STA-001-02 AC-STA-002-02 eight sections, and a card shares but is not added to the home here`() {
         content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
-        listOf("gauges", "balance", "outlook", "cash_flow", "spending", "credit", "reports", "assets").forEach { compose.onNodeWithTag("sta-section-$it", useUnmergedTree = true).assertExists() }
-        assertEquals(8, StatisticsSection.entries.size)
+        listOf("gauges", "advice", "balance", "outlook", "cash_flow", "spending", "credit", "reports", "assets").forEach { compose.onNodeWithTag("sta-section-$it", useUnmergedTree = true).assertExists() }
+        assertEquals(9, StatisticsSection.entries.size)
         compose.onNodeWithTag("sta-share-cash_flow", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("add-cash_flow", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("Add to home", substring = true, useUnmergedTree = true).assertDoesNotExist()

@@ -10,11 +10,14 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.statistics.domain.CardUse
+import com.yourfinanceapp.app.statistics.domain.AdviceUseCases
+import com.yourfinanceapp.app.statistics.domain.AdviceView
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.ui.catalog.fullName
 import com.yourfinanceapp.app.ui.shell.StatisticsSection
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.home.CardKind
+import com.yourfinanceapp.rules.statistics.Advice
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.statistics.CashFlow
 import com.yourfinanceapp.rules.statistics.CashLine
@@ -98,6 +101,8 @@ data class StatCard(val kind: CardKind, val period: PeriodOption?, val content: 
 val SECTION_CARDS: Map<StatisticsSection, List<CardKind>> = mapOf(
     // The gauges are not cards: the section shows the seven of them with how each is computed.
     StatisticsSection.GAUGES to emptyList(),
+    // Neither is the advice: each piece has its own reason (FR-STA-027).
+    StatisticsSection.ADVICE to emptyList(),
     StatisticsSection.BALANCE to listOf(CardKind.BALANCE_TREND, CardKind.BALANCE_BY_ACCOUNT, CardKind.BALANCE_BY_CURRENCY),
     StatisticsSection.OUTLOOK to listOf(CardKind.BALANCE_FORECAST, CardKind.PLANNED_BY_CATEGORY, CardKind.PLANNED_TIMELINE),
     StatisticsSection.CASH_FLOW to listOf(CardKind.CASH_FLOW, CardKind.INCOME_BY_SOURCE, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON),
@@ -134,6 +139,7 @@ class StatisticsViewModel @Inject constructor(
     private val home: HomeUseCases,
     private val detailedFlow: DetailedFlowChoice,
     private val settings: SettingsUseCases,
+    private val advisor: AdviceUseCases,
 ) : ViewModel() {
     private val _section = MutableStateFlow(StatisticsSection.BALANCE)
     val section: StateFlow<StatisticsSection> = _section.asStateFlow()
@@ -160,6 +166,20 @@ class StatisticsViewModel @Inject constructor(
             }
         }
     }
+
+    /** Counts what the user hid or brought back, so the advice is computed again. */
+    private val hiding = MutableStateFlow(0)
+
+    /** FR-STA-027: null until it is known. */
+    val advice: StateFlow<AdviceView?> = combine(com.yourfinanceapp.app.core.db.DataChanges.observe(db), hiding) { _, n -> n }
+        .debounce(120).mapLatest { runCatching { advisor.view() }.getOrDefault(AdviceView()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun hideAdvice(advice: Advice, done: (text: Int, error: Boolean) -> Unit) {
+        viewModelScope.launch { advisor.hide(advice); hiding.value++; done(R.string.adv_hidden, false) }
+    }
+
+    fun showHiddenAdvice() { advisor.showAll(); hiding.value++ }
 
     /** The seven gauges (FR-STA-022), recomputed like the cards. */
     val gauges: StateFlow<List<com.yourfinanceapp.rules.statistics.Gauge>> = com.yourfinanceapp.app.core.db.DataChanges.observe(db)

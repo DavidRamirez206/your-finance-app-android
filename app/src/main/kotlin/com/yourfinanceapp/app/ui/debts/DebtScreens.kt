@@ -377,10 +377,11 @@ fun DueDateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: ()
 /** "I borrowed from someone": a person, or a bank loan or credit card (FR-DBT-003). */
 /** DEC-172: what the user borrowed from: a person, a bank, or a credit card as a cash advance. */
 @Composable
-fun BorrowChoiceScreen(options: TransactionOptions, onPerson: () -> Unit, onBank: () -> Unit, onCard: (String) -> Unit, onNewCard: () -> Unit) {
+fun BorrowChoiceScreen(options: TransactionOptions, onPerson: () -> Unit, onBank: () -> Unit, onCard: (String) -> Unit, onNewCard: () -> Unit, warning: com.yourfinanceapp.rules.statistics.Advice? = null, onAdvice: (Route) -> Unit = {}) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("borrow-choice"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("borrow-choice"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Text(stringResource(R.string.dbt_borrowed_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        if (warning != null) com.yourfinanceapp.app.ui.statistics.AdviceCard(warning, onAdvice)
         ChoiceCard("nav_profile", R.string.dbt_from_person, R.string.dbt_from_person_hint, "borrow-person", onPerson)
         ChoiceCard("acc_type_checking", R.string.dbt_from_bank_loan, R.string.dbt_from_bank_loan_hint, "borrow-bank", onBank)
         ChoiceCard("acc_type_credit_card", R.string.dbt_from_card, R.string.dbt_from_card_hint, "borrow-card") { choosing = true }
@@ -599,6 +600,7 @@ fun NoteTooLongDialog(automatic: String, onUse: () -> Unit, onKeepMine: () -> Un
 @Composable
 fun BorrowChoiceRoute(model: NewDebtViewModel = viewModel()) {
     val options by model.options.collectAsState()
+    val warning by model.warning.collectAsState()
     val navigator = LocalNavigator.current
     // FR-TRX-029: a cash advance is a transfer out of the card.
     val advance: (String) -> Unit = { navigator.open(Route.NewTransaction(it, type = "transfer")) }
@@ -607,7 +609,7 @@ fun BorrowChoiceRoute(model: NewDebtViewModel = viewModel()) {
     BorrowChoiceScreen(options,
         onPerson = { navigator.open(Route.NewDebt(DebtKind.BORROWED.code)) },
         onBank = { navigator.open(Route.NewBankLoan) },
-        onCard = advance, onNewCard = { newAccount(AccountType.CREDIT_CARD) })
+        onCard = advance, onNewCard = { newAccount(AccountType.CREDIT_CARD) }, warning = warning, onAdvice = navigator::open)
 }
 
 @Composable

@@ -33,6 +33,7 @@ class HomeViewModel @Inject constructor(
     private val statistics: com.yourfinanceapp.app.statistics.domain.StatisticsUseCases,
     private val cardsLoader: com.yourfinanceapp.app.ui.statistics.StatCardLoader,
     private val streaks: com.yourfinanceapp.app.streaks.domain.StreakReporter,
+    private val advisor: com.yourfinanceapp.app.statistics.domain.AdviceUseCases,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -93,6 +94,7 @@ class HomeViewModel @Inject constructor(
         return HomeState(
             loading = false,
             gauges = home.gauges(),
+            advice = runCatching { advisor.view().advice }.getOrDefault(emptyList()),
             accounts = home.shownAccounts(),
             ownAccounts = accounts.filter { it.ownerId == null }.sortedBy { it.nameKey },
             // DEC-185: the latest transactions card is fixed, never among the movable or addable ones.
@@ -113,6 +115,15 @@ class HomeViewModel @Inject constructor(
                 done(HomeResult(text, result is RuleResult.Rejected))
             }
             _state.value = runCatching { load() }.getOrElse { _state.value }
+        }
+    }
+
+    /** BR-STA-018: hides a piece of advice for a while. */
+    fun hide(advice: com.yourfinanceapp.rules.statistics.Advice, done: (HomeResult) -> Unit) {
+        viewModelScope.launch {
+            advisor.hide(advice)
+            done(HomeResult(com.yourfinanceapp.app.R.string.adv_hidden, false))
+            _state.value = _state.value.copy(advice = runCatching { advisor.view().advice }.getOrDefault(emptyList()))
         }
     }
 

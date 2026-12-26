@@ -1904,4 +1904,52 @@
     <string name="sta_small_limit_suggested">Usar el sugerido: %1$s</string>
     <string name="sta_small_limit_saved">Límite de gastos hormiga guardado</string>
     <string name="msg_rule_sta_017">Escribe un monto entre 0,01 y 999.999.999,99</string>
+    <!-- DEC-238: advice -->
+    <string name="menu_advice">Consejos</string>
+    <string name="adv_intro">Salen de lo que registras y se calculan en tu teléfono. Son una guía, no asesoría financiera profesional</string>
+    <string name="adv_none">Nada que corregir por ahora</string>
+    <string name="adv_soon">Con 30 días de movimientos habrá consejos sobre lo que ganas y gastas</string>
+    <string name="adv_hide">Ocultar por 30 días</string>
+    <string name="adv_hidden">Oculto por 30 días</string>
+    <string name="adv_show_hidden">Mostrar los ocultos (%1$d)</string>
+    <string name="adv_all">Ver todos los consejos (%1$d)</string>
+    <string name="adv_go_spending">Ver en qué gastas</string>
+    <string name="adv_go_small">Ver tus gastos hormiga</string>
+    <string name="adv_go_planned">Ver tus pagos planificados</string>
+    <string name="adv_go_credit">Ver tu crédito</string>
+    <string name="adv_go_budgets">Ver tus presupuestos</string>
+    <string name="adv_go_goals">Ver tus metas</string>
+    <string name="adv_go_income">Registrar un ingreso</string>
+    <string name="adv_borrowing">Pides prestado para cubrir tus gastos</string>
+    <string name="adv_borrowing_why">En los últimos %1$d días gastaste %2$s, ganaste %3$s y pediste prestado %4$s. Lo que pides también hay que devolverlo: antes de pedir otra vez, busca un gasto que puedas bajar</string>
+    <string name="adv_payments">No te alcanza para tus próximos pagos</string>
+    <string name="adv_payments_why">De aquí a 30 días tienes pagos por %1$s y cuentas con %2$s: te faltan %3$s. Si esperas un ingreso, agrégalo como pago planificado</string>
+    <string name="adv_overspending">Gastas más de lo que ganas</string>
+    <string name="adv_overspending_why">En los últimos %1$d días gastaste %2$s más de lo que ganaste. Si sigue así, se acabarán tus ahorros o tendrás que pedir prestado</string>
+    <string name="adv_debt_load">Tus deudas se llevan mucho de lo que ganas</string>
+    <string name="adv_debt_load_why">De cada 100 que ganas, %1$s se van en pagar deudas. Más de 43 es difícil de sostener: termina una antes de tomar otra</string>
+    <string name="adv_card_use">Usas mucho del cupo de tus tarjetas</string>
+    <string name="adv_card_use_why">Debes %1$s de un cupo de %2$s, el %3$s %%. Procura no pasar del 30 %% para que te quede cupo en una emergencia</string>
+    <string name="adv_budget_over">Te pasaste del presupuesto %1$s</string>
+    <string name="adv_budget_over_why">Llevas %1$s más de lo que te propusiste. Mira qué gastos pueden esperar al próximo periodo</string>
+    <string name="adv_budget_pace">A este ritmo te pasarás del presupuesto %1$s</string>
+    <string name="adv_cushion">Te falta un colchón para imprevistos</string>
+    <string name="adv_income">Registra también lo que ganas</string>
+    <string name="adv_income_why">Sin tus ingresos no se puede saber si tu dinero alcanza</string>
+    <string name="adv_wants">Se va mucho en lo que quieres</string>
+    <string name="adv_wants_why">El %1$s %% de lo que ganaste en los últimos %2$d días se fue en categorías marcadas como Quiero. Una guía común es no pasar del 30 %% y ahorrar el 20 %%</string>
+    <string name="adv_small">Tus gastos hormiga suman</string>
+    <string name="adv_small_why">En los últimos 30 días fueron %1$d y sumaron %2$s. A este ritmo son %3$s en un año: prueba a quitar la mitad</string>
+    <string name="adv_saving">Vas muy bien</string>
+    <string name="adv_saving_why">Te quedó el %1$s %% de lo que ganaste en los últimos %2$d días. Ponlo en una meta o paga una deuda antes de que se gaste</string>
+    <plurals name="adv_budget_pace_why">
+        <item quantity="one">Te quedan %1$s para %2$d día: unos %3$s</item>
+        <item quantity="many">Te quedan %1$s para %2$d días: unos %3$s por día</item>
+        <item quantity="other">Te quedan %1$s para %2$d días: unos %3$s por día</item>
+    </plurals>
+    <plurals name="adv_cushion_why">
+        <item quantity="one">Lo que tienes disponible cubre %1$d día de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
+        <item quantity="many">Lo que tienes disponible cubre %1$d días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
+        <item quantity="other">Lo que tienes disponible cubre %1$d días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
+    </plurals>
 </resources>

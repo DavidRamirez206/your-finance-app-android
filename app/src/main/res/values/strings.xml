@@ -1903,4 +1903,52 @@
     <string name="sta_small_limit_suggested">Use the suggested one: %1$s</string>
     <string name="sta_small_limit_saved">Small expenses limit saved</string>
     <string name="msg_rule_sta_017">Type an amount from 0.01 to 999,999,999.99</string>
+    <!-- DEC-238: advice -->
+    <string name="menu_advice">Advice</string>
+    <string name="adv_intro">From what you record, computed on your phone. It is a guide, not professional financial advice</string>
+    <string name="adv_none">Nothing to correct for now</string>
+    <string name="adv_soon">With 30 days of transactions there will be advice about what you earn and spend</string>
+    <string name="adv_hide">Hide for 30 days</string>
+    <string name="adv_hidden">Hidden for 30 days</string>
+    <string name="adv_show_hidden">Show the hidden ones (%1$d)</string>
+    <string name="adv_all">See all the advice (%1$d)</string>
+    <string name="adv_go_spending">See what you spend on</string>
+    <string name="adv_go_small">See your small expenses</string>
+    <string name="adv_go_planned">See your planned payments</string>
+    <string name="adv_go_credit">See your credit</string>
+    <string name="adv_go_budgets">See your budgets</string>
+    <string name="adv_go_goals">See your goals</string>
+    <string name="adv_go_income">Record an income</string>
+    <string name="adv_borrowing">You borrow to cover your expenses</string>
+    <string name="adv_borrowing_why">In the last %1$d days you spent %2$s, earned %3$s and borrowed %4$s. What you borrow also has to be paid back: before borrowing again, look for an expense you can lower</string>
+    <string name="adv_payments">You do not have enough for your next payments</string>
+    <string name="adv_payments_why">Up to 30 days from now you have payments for %1$s and can count on %2$s: %3$s are missing. If you expect an income, add it as a planned payment</string>
+    <string name="adv_overspending">You spend more than you earn</string>
+    <string name="adv_overspending_why">In the last %1$d days you spent %2$s more than you earned. If it goes on, you will use up your savings or have to borrow</string>
+    <string name="adv_debt_load">Your debts take much of what you earn</string>
+    <string name="adv_debt_load_why">Of every 100 you earn, %1$s go to paying debts. Above 43 it is hard to keep up: finish one before taking another</string>
+    <string name="adv_card_use">You use much of your credit limit</string>
+    <string name="adv_card_use_why">You owe %1$s of a limit of %2$s, %3$s %%. Try to stay under 30 %% to keep room for an emergency</string>
+    <string name="adv_budget_over">You went over the budget %1$s</string>
+    <string name="adv_budget_over_why">You have spent %1$s more than you set yourself. See which expenses can wait for the next period</string>
+    <string name="adv_budget_pace">At this pace you will go over the budget %1$s</string>
+    <string name="adv_cushion">You need a cushion for the unexpected</string>
+    <string name="adv_income">Record what you earn too</string>
+    <string name="adv_income_why">Without your income there is no way to tell whether your money is enough</string>
+    <string name="adv_wants">Much goes to what you want</string>
+    <string name="adv_wants_why">%1$s %% of what you earned in the last %2$d days went to categories marked as Want. A common guide is at most 30 %%, and 20 %% to savings</string>
+    <string name="adv_small">Your small expenses add up</string>
+    <string name="adv_small_why">In the last 30 days there were %1$d and they came to %2$s. At this pace that is %3$s in a year: try going without half of them</string>
+    <string name="adv_saving">You are doing well</string>
+    <string name="adv_saving_why">You kept %1$s %% of what you earned in the last %2$d days. Put it in a goal or pay off a debt before it gets spent</string>
+    <plurals name="adv_budget_pace_why">
+        <item quantity="one">You have %1$s left for %2$d day: about %3$s</item>
+        <item quantity="many">You have %1$s left for %2$d days: about %3$s a day</item>
+        <item quantity="other">You have %1$s left for %2$d days: about %3$s a day</item>
+    </plurals>
+    <plurals name="adv_cushion_why">
+        <item quantity="one">What you have available covers %1$d day of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
+        <item quantity="many">What you have available covers %1$d days of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
+        <item quantity="other">What you have available covers %1$d days of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
+    </plurals>
 </resources>

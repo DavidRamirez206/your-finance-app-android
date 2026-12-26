@@ -18,6 +18,8 @@ import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.warranties.domain.WarrantyUseCases
+import com.yourfinanceapp.app.statistics.domain.AdviceUseCases
+import com.yourfinanceapp.app.statistics.domain.HiddenAdvice
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.sharing.data.HttpSharingApi
@@ -300,6 +302,11 @@ object AppModule {
     @Singleton
     fun budgets(db: AppDatabase, outbox: Outbox, clock: ServerClock, rates: DeviceRates, source: StatisticsSource): BudgetUseCases =
         BudgetUseCases(db, outbox, clock, rates, source)
+
+    @Provides
+    @Singleton
+    fun advice(@ApplicationContext context: Context, source: StatisticsSource, statistics: StatisticsUseCases, budgets: BudgetUseCases): AdviceUseCases =
+        AdviceUseCases(source, statistics, budgets, HiddenAdvice(context))
 
     @Provides
     @Singleton

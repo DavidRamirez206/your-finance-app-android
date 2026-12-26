@@ -12,6 +12,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 
 import androidx.compose.ui.text.style.TextOverflow
+import com.yourfinanceapp.app.statistics.domain.AdviceView
 import com.yourfinanceapp.app.statistics.domain.CardUse
 import com.yourfinanceapp.app.ui.components.swipeSections
 
@@ -102,12 +103,17 @@ data class StatisticsActions(
     val onDetailed: ((Boolean) -> Unit)? = null,
     /** FR-STA-026: up to how much an expense is small, null for the suggested limit; null where it is only told. */
     val onSmallLimit: ((Long?) -> Unit)? = null,
+    /** FR-STA-027: follows a piece of advice, hides it for a while, and brings the hidden ones back. */
+    val onAdvice: (com.yourfinanceapp.app.ui.shell.Route) -> Unit = {},
+    val onHideAdvice: (com.yourfinanceapp.rules.statistics.Advice) -> Unit = {},
+    val onHiddenAdvice: () -> Unit = {},
     val onShare: (CardKind, GraphicsLayer) -> Unit = { _, _ -> },
 )
 
 @StringRes
 fun sectionLabel(section: StatisticsSection): Int = when (section) {
     StatisticsSection.GAUGES -> R.string.menu_gauges
+    StatisticsSection.ADVICE -> R.string.menu_advice
     StatisticsSection.BALANCE -> R.string.menu_balance
     StatisticsSection.OUTLOOK -> R.string.menu_outlook
     StatisticsSection.CASH_FLOW -> R.string.menu_cash_flow
@@ -165,7 +171,7 @@ private fun palette(): List<Color> = com.yourfinanceapp.app.ui.theme.LocalThemeC
 
 /** UI-STA-001: section chips over the cards of the chosen section, each with its period, explanation and share. */
 @Composable
-fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions: StatisticsActions, gauges: List<com.yourfinanceapp.rules.statistics.Gauge> = emptyList(), onGauge: (com.yourfinanceapp.rules.statistics.GaugeKind) -> Unit = {}) {
+fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions: StatisticsActions, gauges: List<com.yourfinanceapp.rules.statistics.Gauge> = emptyList(), onGauge: (com.yourfinanceapp.rules.statistics.GaugeKind) -> Unit = {}, advice: AdviceView? = null) {
     Column(Modifier.fillMaxSize().testTag("statistics")) {
         val chips = rememberScrollState()
         val sections = StatisticsSection.entries
@@ -182,6 +188,16 @@ fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions
             if (section == StatisticsSection.GAUGES) {
                 item(key = "gauges-intro") { Text(stringResource(R.string.sta_gauges_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(gauges, key = { it.kind.name }) { gauge -> GaugeCard(gauge, Modifier.animateItem()) { onGauge(gauge.kind) } }
+            }
+            if (section == StatisticsSection.ADVICE && advice != null) {
+                item(key = "advice-intro") { Text(stringResource(R.string.adv_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (advice.advice.isEmpty()) item(key = "advice-none") {
+                    Text(stringResource(if (advice.enoughDays) R.string.adv_none else R.string.adv_soon), Modifier.testTag("advice-none"), style = MaterialTheme.typography.bodyLarge)
+                }
+                items(advice.advice, key = { it.key }) { one -> AdviceCard(one, actions.onAdvice, Modifier.animateItem(), onHide = { actions.onHideAdvice(one) }) }
+                if (advice.hidden > 0) item(key = "advice-hidden") {
+                    QuietButton(stringResource(R.string.adv_show_hidden, advice.hidden), actions.onHiddenAdvice, Modifier.testTag("advice-show-hidden"))
+                }
             }
             items(cards.orEmpty(), key = { it.kind.code }) { card -> StatCardView(card, actions, Modifier.animateItem()) }
         }
@@ -660,6 +676,7 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     val current by model.section.collectAsState()
     val cards by model.cards.collectAsState()
     val gauges by model.gauges.collectAsState()
+    val advice by model.advice.collectAsState()
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
@@ -668,13 +685,15 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     StatisticsScreen(current, cards, StatisticsActions(
         onSection = model::open, onPeriod = model::period, onComparison = model::comparison, onByTag = model::byTag, onIncomeView = model::income, onDetailed = model::detailed,
         onSmallLimit = { model.smallLimit(it, notice::show) },
+        onAdvice = { route -> if (route is com.yourfinanceapp.app.ui.shell.Route.Statistics) model.open(route.section) else navigator.open(route) },
+        onHideAdvice = { model.hideAdvice(it, notice::show) }, onHiddenAdvice = model::showHiddenAdvice,
         onShare = { _, layer ->
             scope.launch {
                 val intent = runCatching { com.yourfinanceapp.app.ui.common.ShareImage.intent(context, layer.toImageBitmap().asAndroidBitmap(), share) }.getOrNull()
                 if (intent == null || runCatching { context.startActivity(intent) }.isFailure) notice.show(R.string.msg_c_share_failed, true)
             }
         },
-    ), gauges, onGauge = { navigator.open(com.yourfinanceapp.app.ui.home.gaugeRoute(it)) })
+    ), gauges, onGauge = { navigator.open(com.yourfinanceapp.app.ui.home.gaugeRoute(it)) }, advice = advice)
 }
 
 /**

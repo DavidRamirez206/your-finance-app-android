@@ -171,9 +171,14 @@ class NewDebtViewModel @Inject constructor(
     private val names: DefaultCategoryNames,
     private val categories: CategoryUseCases,
     private val linked: com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases,
+    private val advisor: com.yourfinanceapp.app.statistics.domain.AdviceUseCases,
 ) : ViewModel() {
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
+
+    /** FR-STA-027: what is worth knowing before borrowing; it warns and never stops. */
+    val warning: StateFlow<com.yourfinanceapp.rules.statistics.Advice?> = kotlinx.coroutines.flow.flow { emit(runCatching { advisor.beforeBorrowing() }.getOrNull()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         viewModelScope.launch { _options.value = runCatching { loadTransactionOptions(db, names, categories).withoutJoint() }.getOrDefault(TransactionOptions()) }

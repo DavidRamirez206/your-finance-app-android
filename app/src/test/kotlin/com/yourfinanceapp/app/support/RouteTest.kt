@@ -106,6 +106,8 @@ import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.settings.domain.AppLanguage
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
+import com.yourfinanceapp.app.statistics.domain.AdviceUseCases
+import com.yourfinanceapp.app.statistics.domain.HiddenAdvice
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice
@@ -160,6 +162,7 @@ abstract class RouteTest : SharedThingsTest() {
     private val linkedDebts by lazy { LinkedDebtUseCases(db, online, debts) }
     private val source by lazy { StatisticsSource(db, DeviceRates(db), clock) }
     private val statistics by lazy { StatisticsUseCases(source) }
+    protected val advisor by lazy { AdviceUseCases(source, statistics, budgets, HiddenAdvice(ApplicationProvider.getApplicationContext())) }
 
     /** What the device remembers of the detailed cash flow; each reader is a new opening of the app. */
     protected fun choice() = DetailedFlowChoice(ApplicationProvider.getApplicationContext())
@@ -211,11 +214,11 @@ abstract class RouteTest : SharedThingsTest() {
         HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories)
         DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts)
-        NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts)
+        NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts, advisor)
         SplitWithFriendsViewModel::class.java -> SplitWithFriendsViewModel(db, groups, http)
         SplitSharesViewModel::class.java -> SplitSharesViewModel(db, groups)
         StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice(),
-            SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), names))
+            SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), names), advisor)
         SharedPlanViewModel::class.java -> SharedPlanViewModel(db, plans, names, categories)
         else -> error("no model for ${type.name}")
     }

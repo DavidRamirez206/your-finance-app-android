@@ -128,6 +128,8 @@ class HomeActions(
     val onNewTransaction: () -> Unit = {},
     val onShowMore: (CardKind) -> Unit = {},
     val onGauge: (GaugeKind) -> Unit = {},
+    val onAdvice: (com.yourfinanceapp.app.ui.shell.Route) -> Unit = {},
+    val onHideAdvice: (com.yourfinanceapp.rules.statistics.Advice) -> Unit = {},
     val onBudgets: () -> Unit = {},
     val onGoals: () -> Unit = {},
     /** A touch on the streak shows its celebration again. */
@@ -226,7 +228,8 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().testTag("home-summary"), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         item(key = "net-worth") { NetWorthCard(state) }
-        item(key = "gauges") { GaugesCard(state.gauges, actions.onGauge) }
+        // The advice shares the place of the gauges: the cards below count the fixed ones above them.
+        item(key = "gauges") { Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) { TopAdvice(state.advice, actions); GaugesCard(state.gauges, actions.onGauge) } }
         item(key = "accounts") { AccountsCard(state, actions) }
         item(key = "latest") { LatestCard(state.latest, actions) }
         items(shown, key = { it.kind.code }) { card ->
@@ -358,6 +361,15 @@ private fun NetWorthCard(state: HomeState) {
 }
 
 // ---------------------------------------------------------------- gauges (UI-HOM-007, FR-HOM-014)
+
+/** UI-STA-002: only the most pressing advice; the others are one touch away. */
+@Composable
+private fun TopAdvice(advice: List<com.yourfinanceapp.rules.statistics.Advice>, actions: HomeActions) {
+    val top = advice.firstOrNull() ?: return
+    com.yourfinanceapp.app.ui.statistics.AdviceCard(top, actions.onAdvice, onHide = { actions.onHideAdvice(top) }) {
+        if (advice.size > 1) QuietButton(stringResource(R.string.adv_all, advice.size), { actions.onAdvice(com.yourfinanceapp.app.ui.shell.Route.Statistics(com.yourfinanceapp.app.ui.shell.StatisticsSection.ADVICE)) }, Modifier.testTag("advice-all"))
+    }
+}
 
 @Composable
 private fun GaugesCard(gauges: List<Gauge>, onGauge: (GaugeKind) -> Unit) {

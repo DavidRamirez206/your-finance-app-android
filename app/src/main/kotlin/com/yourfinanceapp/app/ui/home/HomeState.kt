@@ -9,6 +9,8 @@ import com.yourfinanceapp.rules.time.PeriodOption
 data class HomeState(
     val loading: Boolean = true,
     val gauges: List<Gauge> = emptyList(),
+    /** FR-STA-027: the advice for the user, the most pressing first; the home shows that one. */
+    val advice: List<com.yourfinanceapp.rules.statistics.Advice> = emptyList(),
     /** The 1 to 3 accounts of the accounts card (BR-HOM-001); empty when the user has none. */
     val accounts: List<AccountEntity> = emptyList(),
     /** Every own account, for choosing the ones shown (FR-HOM-008). */
