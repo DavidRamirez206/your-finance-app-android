@@ -231,4 +231,16 @@ class OtherSettingsTest {
         compose.onNodeWithText("Save").assertExists()
         compose.onNodeWithText("Guardar").assertDoesNotExist()
     }
+
+    @Test
+    fun `AC-HOM-015-05 the settings ask the phone to place a widget, or explain how to do it`() {
+        var byHand by androidx.compose.runtime.mutableStateOf(false)
+        content { androidx.compose.foundation.layout.Column { WidgetSection(if (byHand) null else { widget -> calls += widget.simpleName }) } }
+        listOf("widget-summary", "widget-record").forEach { compose.onNodeWithTag(it).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
+        assertEquals(listOf("SummaryWidget", "RecordWidget"), calls)
+        byHand = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("widget-summary").assertDoesNotExist()
+        compose.onNodeWithTag("widget-by-hand").assertExists()
+    }
 }

@@ -1951,4 +1951,14 @@
         <item quantity="many">What you have available covers %1$d days of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
         <item quantity="other">What you have available covers %1$d days of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
     </plurals>
+    <!-- DEC-239: widgets -->
+    <string name="widget_section">On your phone\'s home screen</string>
+    <string name="widget_by_hand">Press and hold an empty spot on your phone\'s home screen, choose Widgets and look for YourFinanceApp</string>
+    <string name="widget_summary_name">My money</string>
+    <string name="widget_summary_description">Your available money, what came in and went out this month, and the buttons to record</string>
+    <string name="widget_record_name">Record</string>
+    <string name="widget_record_description">Buttons to record an expense, an income or a transfer</string>
+    <string name="widget_signed_out">Sign in to see your money here</string>
+    <string name="widget_income">Income this month</string>
+    <string name="widget_expenses">Expenses this month</string>
 </resources>

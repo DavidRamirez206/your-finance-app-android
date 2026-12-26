@@ -359,6 +359,12 @@ object AppModule {
     @Singleton
     fun tags(db: AppDatabase, outbox: Outbox, clock: ServerClock): TagUseCases = TagUseCases(db, outbox, clock)
 
+    /** ADR-0041: the widgets of the phone's home screen. */
+    @Provides
+    @Singleton
+    fun widgets(@ApplicationContext context: Context, db: AppDatabase, statistics: StatisticsUseCases, lock: DeviceLock): com.yourfinanceapp.app.widget.MoneyWidgets =
+        com.yourfinanceapp.app.widget.MoneyWidgets(context, db, statistics, lock)
+
     /** One per process: the app starts locked when the lock is on (BR-SET-005). */
     @Provides
     @Singleton

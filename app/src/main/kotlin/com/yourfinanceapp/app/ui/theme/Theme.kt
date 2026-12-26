@@ -173,10 +173,13 @@ fun systemReducesMotion(): Boolean {
     return runCatching { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
 }
 
+/** The colors of a theme, also for what is drawn outside the app's screens (ADR-0041). */
+fun schemeOf(choice: ThemeChoice): ColorScheme = if (choice.feminine) feminineScheme(choice.dark, choice.darkIconColors) else neutralScheme(choice.dark)
+
 /** The app's theme (ADR-0032): Material 3 with our colors, type and shapes; nothing of Material's defaults shows. */
 @Composable
 fun AppTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
-    val scheme = if (choice.feminine) feminineScheme(choice.dark, choice.darkIconColors) else neutralScheme(choice.dark)
+    val scheme = schemeOf(choice)
     // The status and navigation bars draw dark icons on a light theme and light ones on a dark theme.
     val view = androidx.compose.ui.platform.LocalView.current
     if (!view.isInEditMode) {

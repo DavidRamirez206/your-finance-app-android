@@ -25,6 +25,7 @@ class YourFinanceApplication : Application(), Configuration.Provider {
     @Inject lateinit var streaks: dagger.Lazy<StreakReporter>
     @Inject lateinit var liveSocket: dagger.Lazy<com.yourfinanceapp.app.core.sync.LiveSocket>
     @Inject lateinit var database: dagger.Lazy<com.yourfinanceapp.app.core.db.AppDatabase>
+    @Inject lateinit var widgets: dagger.Lazy<com.yourfinanceapp.app.widget.MoneyWidgets>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -47,6 +48,8 @@ class YourFinanceApplication : Application(), Configuration.Provider {
         guarded("streak openings", Unit) { StreakOpenings.watch(this) { streaks.get() } }
         // ADR-0039: while the app is in the foreground, changes made by other people arrive at once.
         guarded("live socket", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(LiveSocketKeeper { liveSocket.get() }) }
+        // ADR-0041: the widgets show what changed as soon as the user leaves the app.
+        guarded("widgets", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.widget.WidgetKeeper { widgets.get() }) }
         // ADR-0035: the launcher icon of the theme in use, changed while the app is in the background.
         guarded("launcher icon", Unit) {
             ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.ui.theme.LauncherIconKeeper(this) { database.get().preferences().get()?.theme })

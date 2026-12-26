@@ -76,5 +76,9 @@ fun SettingsScreen(onOpen: (Route) -> Unit, footer: @Composable () -> Unit = {})
 @Composable
 fun SettingsRoute() {
     val navigator = LocalNavigator.current
-    SettingsScreen(onOpen = navigator::open) { SignOutAction() }
+    SettingsScreen(onOpen = navigator::open) {
+        WidgetSectionRoute()
+        Spacer(Modifier.padding(top = Spacing.s))
+        SignOutAction()
+    }
 }

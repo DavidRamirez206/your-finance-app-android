@@ -80,8 +80,8 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var rateRefresher: com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
     @Inject lateinit var notifications: com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 
-    /** FR-NOT-004: the inbox entry of the notification the app was opened from, until it is opened. */
-    private val opening = mutableStateOf<String?>(null)
+    /** What the app was opened for from a notification or a widget, until it is followed. */
+    private val openings = com.yourfinanceapp.app.ui.shell.Openings()
 
     private val entry: EntryViewModel by viewModels()
 
@@ -99,7 +99,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         feedback.preload()
-        opening.value = intent?.getStringExtra(com.yourfinanceapp.app.notifications.push.SystemNotifications.EXTRA_NOTIFICATION)
+        openings.start(intent, savedInstanceState)
         setContent { App() }
         // A change saved on this phone goes up at once when there is a connection: each new command in the
         // queue starts the upload (the counting is after the commit, so the upload always finds it).
@@ -122,7 +122,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(com.yourfinanceapp.app.notifications.push.SystemNotifications.EXTRA_NOTIFICATION)?.let { opening.value = it }
+        openings.take(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        openings.save(outState)
     }
 
     override fun onStart() {
@@ -181,13 +186,19 @@ class MainActivity : FragmentActivity() {
         // BR-SET-001: and so does what was being typed on them.
         val shown = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         // FR-NOT-004: a touched notification opens what it is about, once the app is unlocked and signed in.
-        val pendingOpen = opening.value
+        val pendingOpen = openings.notification
         androidx.compose.runtime.LaunchedEffect(pendingOpen, signedIn, locked.value) {
             if (pendingOpen == null || !signedIn || locked.value) return@LaunchedEffect
-            opening.value = null
-            val opened = notifications.open(pendingOpen) ?: return@LaunchedEffect
+            val opened = openings.takeNotification()?.let { notifications.open(it) } ?: return@LaunchedEffect
             val target = com.yourfinanceapp.app.ui.notifications.NotificationTargets.of(db, opened.targetType, opened.targetId)
             val route = (target as? com.yourfinanceapp.app.ui.notifications.Target.Open)?.route ?: com.yourfinanceapp.app.ui.shell.Route.Notifications
+            if (backStack.lastOrNull() != route) backStack.add(route)
+        }
+        // FR-HOM-015: and a button of a widget, a new transaction of its type; what was open stays under it.
+        val pendingRecord = openings.record
+        androidx.compose.runtime.LaunchedEffect(pendingRecord, signedIn, locked.value) {
+            if (pendingRecord == null || !signedIn || locked.value) return@LaunchedEffect
+            val route = Route.NewTransaction(type = openings.takeRecord()?.code)
             if (backStack.lastOrNull() != route) backStack.add(route)
         }
         androidx.compose.runtime.LaunchedEffect(signedIn) {

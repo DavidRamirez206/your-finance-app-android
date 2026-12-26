@@ -1952,4 +1952,14 @@
         <item quantity="many">Lo que tienes disponible cubre %1$d días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
         <item quantity="other">Lo que tienes disponible cubre %1$d días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
     </plurals>
+    <!-- DEC-239: widgets -->
+    <string name="widget_section">En la pantalla de inicio de tu teléfono</string>
+    <string name="widget_by_hand">Mantén presionado un espacio vacío de la pantalla de inicio de tu teléfono, elige Widgets y busca YourFinanceApp</string>
+    <string name="widget_summary_name">Mi dinero</string>
+    <string name="widget_summary_description">Tu dinero disponible, lo que entró y salió este mes, y los botones para registrar</string>
+    <string name="widget_record_name">Registrar</string>
+    <string name="widget_record_description">Botones para registrar un gasto, un ingreso o una transferencia</string>
+    <string name="widget_signed_out">Inicia sesión para ver tu dinero aquí</string>
+    <string name="widget_income">Ingresos del mes</string>
+    <string name="widget_expenses">Gastos del mes</string>
 </resources>
