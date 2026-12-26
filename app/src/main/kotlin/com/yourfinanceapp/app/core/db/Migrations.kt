@@ -99,6 +99,8 @@ object Migrations {
         migration(38, 39, "ALTER TABLE `category` ADD COLUMN `bothTypes` INTEGER NOT NULL DEFAULT 0"),
         // DEC-235: the debit card of a savings or checking account.
         migration(39, 40, "ALTER TABLE `account` ADD COLUMN `debitCard` TEXT"),
+        // DEC-237: up to how much an expense is small for the user.
+        migration(40, 41, "ALTER TABLE `preferences` ADD COLUMN `smallExpenseMinor` INTEGER", "ALTER TABLE `preferences` ADD COLUMN `smallExpenseCurrency` TEXT"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

@@ -17,6 +17,7 @@ import com.yourfinanceapp.rules.settings.Appearance
 import com.yourfinanceapp.rules.settings.AppearanceMode
 import com.yourfinanceapp.rules.settings.MonthStart
 import com.yourfinanceapp.rules.settings.Theme
+import com.yourfinanceapp.rules.statistics.SmallExpenses
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -129,6 +130,15 @@ class SettingsUseCases(
 
     /** FR-SET-008, BR-SET-006. */
     suspend fun setEmailOptOut(optOut: Boolean) = change({ copy(emailOptOut = optOut) }) { put("emailOptOut", optOut) }
+
+    /** FR-STA-026, BR-STA-017: up to how much an expense is small, in [currency]; null goes back to the suggested limit. */
+    suspend fun setSmallExpenseLimit(limitMinor: Long?, currency: String): RuleResult<String> {
+        if (limitMinor == null) return change({ copy(smallExpenseMinor = null, smallExpenseCurrency = null) }) { put("smallExpenseMinor", 0L) }
+        return when (val checked = SmallExpenses.checkLimit(limitMinor)) {
+            is RuleResult.Rejected -> checked
+            is RuleResult.Ok -> change({ copy(smallExpenseMinor = limitMinor, smallExpenseCurrency = currency) }) { put("smallExpenseMinor", limitMinor); put("smallExpenseCurrency", currency) }
+        }
+    }
 
     /** BR-CAT-007, BR-PLN-014: after the language changed, here or on another device. */
     suspend fun refreshNames() {

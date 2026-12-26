@@ -393,6 +393,9 @@ data class PreferencesEntity(
     val soundsEnabled: Boolean = true,
     /** DEC-161: the colors of the feminine icons in dark mode. */
     val darkIconColors: String = "orchid_lavender",
+    /** DEC-237: up to how much an expense is small for the user, in the currency they chose it in; null, the suggested limit. */
+    val smallExpenseMinor: Long? = null,
+    val smallExpenseCurrency: String? = null,
 )
 
 /** The signed-in user's profile (FR-AUT-008 to FR-AUT-014); one row, from the change feed. */

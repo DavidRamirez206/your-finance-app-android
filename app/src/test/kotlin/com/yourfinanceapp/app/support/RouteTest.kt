@@ -104,6 +104,8 @@ import com.yourfinanceapp.app.transactions.domain.TransactionHistory
 import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
 import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
 import com.yourfinanceapp.app.home.domain.HomeUseCases
+import com.yourfinanceapp.app.settings.domain.AppLanguage
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice
@@ -212,7 +214,8 @@ abstract class RouteTest : SharedThingsTest() {
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts)
         SplitWithFriendsViewModel::class.java -> SplitWithFriendsViewModel(db, groups, http)
         SplitSharesViewModel::class.java -> SplitSharesViewModel(db, groups)
-        StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice())
+        StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice(),
+            SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), names))
         SharedPlanViewModel::class.java -> SharedPlanViewModel(db, plans, names, categories)
         else -> error("no model for ${type.name}")
     }

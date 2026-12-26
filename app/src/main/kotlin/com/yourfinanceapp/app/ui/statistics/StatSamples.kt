@@ -15,6 +15,7 @@ import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.Nature
 import com.yourfinanceapp.rules.statistics.NetWorth
 import com.yourfinanceapp.rules.statistics.RatioIncome
+import com.yourfinanceapp.rules.statistics.SmallSpending
 import com.yourfinanceapp.rules.statistics.Utilization
 import com.yourfinanceapp.rules.time.Period
 import java.math.BigDecimal
@@ -52,6 +53,10 @@ object StatSamples {
             Named(label("Food"), 850_000_00), Named(label("Transport"), 420_000_00), Named(label("Home"), 380_000_00), Named(label("Fun"), 210_000_00), Named(label("Health"), 120_000_00),
         ))
         CardKind.SPENDING_BY_NATURE -> StatContent.Natures(mapOf(Nature.MUST to 1_300_000_00L, Nature.NEED to 700_000_00L, Nature.WANT to 450_000_00L))
+        CardKind.SMALL_EXPENSES -> StatContent.Small(
+            SmallSpending(limitMinor = 5_000_00, totalMinor = 110_000_00, count = 30, wantMinor = 40_000_00, spentMinor = 2_450_000_00, yearlyMinor = 1_295_161_29, groups = emptyList()),
+            listOf(SmallRow(Named(label("Transport"), 70_000_00), 20), SmallRow(Named(label("Food"), 40_000_00), 10)), suggestedMinor = null, chosen = false,
+        )
         CardKind.CREDIT_UTILIZATION -> StatContent.CreditUse(Utilization(BigDecimal("24"), 480_000_00, 2_000_000_00))
         CardKind.UTILIZATION_BY_CARD -> StatContent.Cards(listOf(CardUse("sample", label("Card"), CardUtilization(BigDecimal("18.5"), BigDecimal("32")), 480_000_00, 2_000_000_00, "COP")))
         CardKind.DEBT_TO_INCOME -> StatContent.Ratio(DebtToIncomeRatio(Period(today.withDayOfMonth(1), today), 960_000_00, RatioIncome(3_200_000_00, false), BigDecimal("30")))

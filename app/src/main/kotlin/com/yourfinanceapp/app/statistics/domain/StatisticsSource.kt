@@ -83,6 +83,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
 
     suspend fun localCurrency(): String? = db.currencies().local()?.code
 
+    /** BR-STA-017: the limit of small expenses the user chose; null while it is the suggested one or was chosen in another local currency. */
+    suspend fun smallExpenseLimit(): Long? = db.preferences().get()?.let { p -> p.smallExpenseMinor?.takeIf { p.smallExpenseCurrency == localCurrency() } }
+
     /** BR-ACC-023: the user's own transactions, deleted ones included (the rules leave them out). */
     suspend fun ownTransactions(): List<OwnTransaction> {
         val zone = zone()

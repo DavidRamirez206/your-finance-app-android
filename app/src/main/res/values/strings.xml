@@ -1886,4 +1886,21 @@
     <string name="acc_card_see_installments">See its installments</string>
     <string name="trx_pays_debt">This pays what you owe: it is not a new expense</string>
     <string name="trx_only_interest">Only interest goes here. To pay the debt itself, record a transfer to the card or loan</string>
+    <!-- DEC-237: small expenses -->
+    <string name="card_small_expenses">Small expenses</string>
+    <string name="sta_explain_small_expenses">Expenses so small that they go unnoticed until they add up. It counts what you record of up to the amount you choose, in cash or by card; planned payments and installments do not count. The year is what they would come to at this pace</string>
+    <string name="sta_small_count">How many</string>
+    <string name="sta_small_share">Of everything you spent</string>
+    <string name="sta_small_want">In categories marked as Want</string>
+    <string name="sta_small_year">In a year, at this pace</string>
+    <string name="sta_small_limit">Small is up to %1$s</string>
+    <string name="sta_small_none_yet">When you record your expenses, this says how much the small ones add up to</string>
+    <string name="sta_small_empty">No expense of up to %1$s in this period</string>
+    <string name="sta_small_limit_title">What is a small expense for you</string>
+    <string name="sta_small_limit_label">Up to</string>
+    <string name="sta_small_limit_hint">Every expense of this amount or less counts</string>
+    <string name="sta_small_limit_why">Suggested from your expenses: at least half of the latest ones are of this amount or less</string>
+    <string name="sta_small_limit_suggested">Use the suggested one: %1$s</string>
+    <string name="sta_small_limit_saved">Small expenses limit saved</string>
+    <string name="msg_rule_sta_017">Type an amount from 0.01 to 999,999,999.99</string>
 </resources>

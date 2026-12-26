@@ -59,7 +59,7 @@ fun HomeRoute(model: HomeViewModel = viewModel()) {
 fun showMore(kind: CardKind): Route = when (kind) {
     CardKind.LATEST_TRANSACTIONS -> Route.Records
     CardKind.UPCOMING_PLANNED_PAYMENTS -> Route.PlannedPayments
-    CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BY_NATURE -> Route.Statistics(StatisticsSection.SPENDING)
+    CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BY_NATURE, CardKind.SMALL_EXPENSES -> Route.Statistics(StatisticsSection.SPENDING)
     CardKind.BALANCE_TREND, CardKind.BALANCE_BY_ACCOUNT, CardKind.BALANCE_BY_CURRENCY -> Route.Statistics(StatisticsSection.BALANCE)
     CardKind.PLANNED_BY_CATEGORY, CardKind.PLANNED_TIMELINE, CardKind.BALANCE_FORECAST -> Route.Statistics(StatisticsSection.OUTLOOK)
     CardKind.CASH_FLOW, CardKind.INCOME_BY_SOURCE, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON -> Route.Statistics(StatisticsSection.CASH_FLOW)

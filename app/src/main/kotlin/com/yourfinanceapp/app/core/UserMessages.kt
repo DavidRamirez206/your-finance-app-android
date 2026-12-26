@@ -320,6 +320,7 @@ object UserMessages {
         "BR-ACC-021" to R.string.msg_rule_acc_021,
         "BR-ACC-026" to R.string.msg_rule_acc_026,
         "BR-ACC-027" to R.string.msg_rule_acc_027,
+        "BR-STA-017" to R.string.msg_rule_sta_017,
         "BR-GRP-001" to R.string.msg_rule_grp_001,
         "BR-GRP-002" to R.string.msg_rule_grp_002,
         "BR-GRP-003" to R.string.msg_rule_grp_003,

@@ -100,6 +100,8 @@ data class StatisticsActions(
     val onIncomeView: (IncomeView) -> Unit = {},
     /** FR-STA-025: turns the detailed cash flow on or off; null where only the simple one is shown. */
     val onDetailed: ((Boolean) -> Unit)? = null,
+    /** FR-STA-026: up to how much an expense is small, null for the suggested limit; null where it is only told. */
+    val onSmallLimit: ((Long?) -> Unit)? = null,
     val onShare: (CardKind, GraphicsLayer) -> Unit = { _, _ -> },
 )
 
@@ -132,6 +134,7 @@ fun explanation(kind: CardKind): Int = when (kind) {
     CardKind.PERIOD_COMPARISON -> R.string.sta_explain_period_comparison
     CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BREAKDOWN -> R.string.sta_explain_spending_by_category
     CardKind.SPENDING_BY_NATURE -> R.string.sta_explain_spending_by_nature
+    CardKind.SMALL_EXPENSES -> R.string.sta_explain_small_expenses
     CardKind.CREDIT_UTILIZATION -> R.string.sta_explain_credit_utilization
     CardKind.UTILIZATION_BY_CARD -> R.string.sta_explain_utilization_by_card
     CardKind.DEBT_TO_INCOME -> R.string.sta_explain_debt_to_income
@@ -274,6 +277,7 @@ private val TOUCHABLE = setOf(
     CardKind.BALANCE_TREND, CardKind.BALANCE_FORECAST, CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON,
     CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.ASSETS, CardKind.CREDIT_UTILIZATION,
     CardKind.DEBT_TO_INCOME, CardKind.RECURRING_DEBT_PAYMENTS, CardKind.BALANCE_BY_ACCOUNT, CardKind.PLANNED_BY_CATEGORY, CardKind.INCOME_BY_SOURCE,
+    CardKind.SMALL_EXPENSES,
 )
 
 @Composable
@@ -424,6 +428,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
         }
         is StatContent.Natures -> if (content.rows.values.all { it == 0L }) Empty() else
             HorizontalBars(colors = colors, rows = Nature.entries.mapNotNull { n -> content.rows[n]?.takeIf { it > 0 }?.let { BarRow(stringResource(natureLabel(n.code)), it, display.shown(it, local)) } })
+        is StatContent.Small -> SmallExpensesBody(content, colors, actions.onSmallLimit)
         is StatContent.CreditUse -> content.utilization?.let { u ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(u.percent.toFloat() / 100f, bandColor(Gauges.credit(u.percent).band),
@@ -662,6 +667,7 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     val share = stringResource(R.string.sta_share)
     StatisticsScreen(current, cards, StatisticsActions(
         onSection = model::open, onPeriod = model::period, onComparison = model::comparison, onByTag = model::byTag, onIncomeView = model::income, onDetailed = model::detailed,
+        onSmallLimit = { model.smallLimit(it, notice::show) },
         onShare = { _, layer ->
             scope.launch {
                 val intent = runCatching { com.yourfinanceapp.app.ui.common.ShareImage.intent(context, layer.toImageBitmap().asAndroidBitmap(), share) }.getOrNull()

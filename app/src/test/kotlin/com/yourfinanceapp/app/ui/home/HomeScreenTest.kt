@@ -280,6 +280,7 @@ class HomeScreenTest {
         assertEquals(listOf("more latest_transactions", "new transaction"), calls)
         assertEquals(Route.Records, showMore(CardKind.LATEST_TRANSACTIONS))
         assertEquals(Route.Statistics(StatisticsSection.ASSETS), showMore(CardKind.ASSETS))
+        assertEquals(Route.Statistics(StatisticsSection.SPENDING), showMore(CardKind.SMALL_EXPENSES))
     }
 
     @Test

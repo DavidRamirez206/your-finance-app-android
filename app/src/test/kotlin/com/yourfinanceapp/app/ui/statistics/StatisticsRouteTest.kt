@@ -3,6 +3,7 @@ package com.yourfinanceapp.app.ui.statistics
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
+import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
 import com.yourfinanceapp.app.core.db.upsert
 import com.yourfinanceapp.app.support.RouteTest
@@ -58,6 +59,38 @@ class StatisticsRouteTest : RouteTest() {
         waitFor("the period saved") { runBlocking { db.home().get()?.periods == "cash_flow=last_month" } }
         assertEquals("SetCardPeriod", outbox().last().type)
         waitFor("the card with its period") { shown("Last month") }
+    }
+
+    @Test
+    fun `AC-STA-026-04 the user chooses up to how much an expense is small and goes back to the suggested limit`() {
+        money()
+        runBlocking {
+            later()
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 350_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        }
+        show { StatisticsRoute(StatisticsSection.SPENDING) }
+        reach("sta-content", "sta-small-limit")
+        // Half of the two expenses are of 3,500.00 or less: 5,000.00.
+        waitFor("the suggested limit") { shown("Small is up to 5.000,00 COP") }
+        node("sta-small-total").assert(hasAnyDescendant(hasText("3.500,00 COP")))
+        tap("sta-small-limit")
+        assertFalse(exists("small-limit-suggested"))
+        amount("small-limit-amount", "0")
+        tap("small-limit-save")
+        node("amount-error").assert(hasText("Type an amount from 0.01 to 999,999,999.99"))
+        assertTrue(notices.isEmpty())
+        amount("small-limit-amount", "80000")
+        assertFalse(exists("amount-error"))
+        tap("small-limit-save")
+        told(R.string.sta_small_limit_saved, error = false)
+        waitFor("the chosen limit") { shown("Small is up to 80.000,00 COP") }
+        node("sta-small-total").assert(hasAnyDescendant(hasText("83.500,00 COP")))
+        assertEquals("UpdatePreferences", outbox().last().type)
+        tap("sta-small-limit")
+        assertTrue(shown("Use the suggested one: 5.000,00 COP"))
+        tap("small-limit-suggested")
+        waitFor("the suggested limit again") { shown("Small is up to 5.000,00 COP") }
+        assertEquals(listOf(R.string.sta_small_limit_saved to false, R.string.sta_small_limit_saved to false), notices)
     }
 
     @Test

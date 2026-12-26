@@ -351,6 +351,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 whiteText = row.flag("white_text"), soundsEnabled = row.text("sounds_enabled")?.toBoolean() ?: true,
                                 // Servers before DEC-161 do not send it: the default pair.
                                 darkIconColors = DarkIconColors.fromCode(row.text("dark_icon_colors")).code,
+                                smallExpenseMinor = row.number("small_expense_minor"), smallExpenseCurrency = row.text("small_expense_currency"),
                             ),
                         )
                         }

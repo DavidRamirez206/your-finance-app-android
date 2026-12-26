@@ -218,6 +218,19 @@ class MigrationsTest {
     }
 
     @Test
+    fun `DEC-237 40 to 41 keeps the preferences, with the suggested limit of small expenses`() {
+        helper.createDatabase(40).apply {
+            execSQL("insert into preferences (id, language, theme, appearanceMode, hideAmounts, numberFormat, monthStartDay, emailOptOut, version, whiteText, soundsEnabled, darkIconColors) values (0, 'es', 'feminine', 'dark', 1, 'dot_comma', 25, 0, 7, 0, 1, 'orchid_lavender')")
+            close()
+        }
+        val v41 = helper.runMigrationsAndValidate(41, Migrations.ALL.toList())
+        v41.prepare("select language, monthStartDay, smallExpenseMinor is null, smallExpenseCurrency is null from preferences").use {
+            it.step(); assertEquals(listOf("es", "25", "1", "1"), (0..3).map { i -> it.getText(i) }); assertEquals(false, it.step())
+        }
+        v41.close()
+    }
+
+    @Test
     fun `DEC-232 38 to 39 keeps every category with the one type it had`() {
         helper.createDatabase(38).apply {
             execSQL("INSERT INTO `category` (id, parentId, type, name, defaultKey, nature, icon, visible, version, nameKey) VALUES ('c-1', NULL, 'income', 'Tutoring', NULL, 'none', 'cat_other_other', 1, 4, 'tutoring')")

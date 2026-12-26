@@ -3,13 +3,17 @@ package com.yourfinanceapp.app.ui.statistics
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.home.domain.HomeUseCases
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.statistics.domain.CardUse
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.ui.catalog.fullName
 import com.yourfinanceapp.app.ui.shell.StatisticsSection
+import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.statistics.CashFlow
@@ -23,6 +27,7 @@ import com.yourfinanceapp.rules.statistics.IncomeView
 import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.Nature
 import com.yourfinanceapp.rules.statistics.NetWorth
+import com.yourfinanceapp.rules.statistics.SmallSpending
 import com.yourfinanceapp.rules.statistics.Utilization
 import com.yourfinanceapp.rules.time.Period
 import com.yourfinanceapp.rules.time.PeriodOption
@@ -68,6 +73,8 @@ sealed interface StatContent {
     data class Spending(val byTag: Boolean, val rows: List<Named>) : StatContent
     data class Income(val view: IncomeView, val rows: List<Named>) : StatContent
     data class Natures(val rows: Map<Nature, Long>) : StatContent
+    /** The small expenses and where they go; [spending] is null while the user has recorded none (FR-STA-026). */
+    data class Small(val spending: SmallSpending?, val rows: List<SmallRow>, val suggestedMinor: Long?, val chosen: Boolean) : StatContent
     data class CreditUse(val utilization: Utilization?) : StatContent
     data class Cards(val rows: List<CardUse>) : StatContent
     data class Ratio(val ratio: DebtToIncomeRatio) : StatContent
@@ -78,6 +85,9 @@ sealed interface StatContent {
 
 /** FR-STA-025: the detailed cash flow of [period], each line with the name of its category when it has one. */
 data class Statement(val period: Period, val cash: CashStatement, val lines: List<Pair<CashLine, Named>>)
+
+/** A category of the small expenses, with how many of them it has. */
+data class SmallRow(val category: Named, val count: Int)
 
 data class TimelineRow(val name: String, val dueDate: LocalDate, val amountMinor: Long, val runningMinor: Long, val overdue: Boolean)
 
@@ -91,7 +101,7 @@ val SECTION_CARDS: Map<StatisticsSection, List<CardKind>> = mapOf(
     StatisticsSection.BALANCE to listOf(CardKind.BALANCE_TREND, CardKind.BALANCE_BY_ACCOUNT, CardKind.BALANCE_BY_CURRENCY),
     StatisticsSection.OUTLOOK to listOf(CardKind.BALANCE_FORECAST, CardKind.PLANNED_BY_CATEGORY, CardKind.PLANNED_TIMELINE),
     StatisticsSection.CASH_FLOW to listOf(CardKind.CASH_FLOW, CardKind.INCOME_BY_SOURCE, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON),
-    StatisticsSection.SPENDING to listOf(CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BY_NATURE),
+    StatisticsSection.SPENDING to listOf(CardKind.SPENDING_BY_CATEGORY, CardKind.SMALL_EXPENSES, CardKind.SPENDING_BY_NATURE),
     StatisticsSection.CREDIT to listOf(CardKind.CREDIT_UTILIZATION, CardKind.UTILIZATION_BY_CARD, CardKind.DEBT_TO_INCOME, CardKind.RECURRING_DEBT_PAYMENTS),
     StatisticsSection.REPORTS to listOf(CardKind.MONEY_FLOW, CardKind.INCOME_EXPENSE_LEDGER),
     StatisticsSection.ASSETS to listOf(CardKind.ASSETS),
@@ -123,6 +133,7 @@ class StatisticsViewModel @Inject constructor(
     private val statistics: StatisticsUseCases,
     private val home: HomeUseCases,
     private val detailedFlow: DetailedFlowChoice,
+    private val settings: SettingsUseCases,
 ) : ViewModel() {
     private val _section = MutableStateFlow(StatisticsSection.BALANCE)
     val section: StateFlow<StatisticsSection> = _section.asStateFlow()
@@ -138,6 +149,16 @@ class StatisticsViewModel @Inject constructor(
     fun detailed(on: Boolean) {
         detailedFlow.on = on
         options.value = options.value.copy(detailed = on)
+    }
+
+    /** FR-STA-026: up to how much an expense is small, null for the suggested limit; it changes on every device of the user. */
+    fun smallLimit(limitMinor: Long?, done: (text: Int, error: Boolean) -> Unit) {
+        viewModelScope.launch {
+            when (val saved = settings.setSmallExpenseLimit(limitMinor, db.currencies().local()?.code ?: return@launch)) {
+                is RuleResult.Ok -> done(R.string.sta_small_limit_saved, false)
+                is RuleResult.Rejected -> done(UserMessages.refusal(saved.violation.ruleId, saved.violation.detail), true)
+            }
+        }
     }
 
     /** The seven gauges (FR-STA-022), recomputed like the cards. */
@@ -209,6 +230,9 @@ class StatCardLoader @Inject constructor(
                     StatContent.Spending(true, statistics.expensesByTag(period).map { Named(tags[it.key]?.name, it.amountMinor) })
                 } else StatContent.Spending(false, byCategory(statistics.expensesByCategory(period)))
             CardKind.SPENDING_BY_NATURE -> StatContent.Natures(statistics.expensesByNature(period))
+            CardKind.SMALL_EXPENSES -> statistics.smallExpenses(period).let { view ->
+                StatContent.Small(view.spending, view.spending?.groups.orEmpty().map { SmallRow(category(it.categoryId).copy(amountMinor = it.totalMinor), it.count) }, view.suggestedMinor, view.chosen)
+            }
             CardKind.CREDIT_UTILIZATION -> StatContent.CreditUse(statistics.creditUtilization())
             CardKind.UTILIZATION_BY_CARD -> StatContent.Cards(statistics.utilizationByCard(period))
             CardKind.DEBT_TO_INCOME -> StatContent.Ratio(statistics.debtToIncome())

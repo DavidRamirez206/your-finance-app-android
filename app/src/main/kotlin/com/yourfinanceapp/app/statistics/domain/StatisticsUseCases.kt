@@ -27,6 +27,8 @@ import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.Nature
 import com.yourfinanceapp.rules.statistics.NetWorth
 import com.yourfinanceapp.rules.statistics.Outlook
+import com.yourfinanceapp.rules.statistics.SmallExpenses
+import com.yourfinanceapp.rules.statistics.SmallSpending
 import com.yourfinanceapp.rules.statistics.TimelineEntry
 import com.yourfinanceapp.rules.statistics.Utilization
 import com.yourfinanceapp.rules.time.Period
@@ -40,7 +42,13 @@ data class CardUse(val id: String, val name: String, val period: CardUtilization
 }
 
 /**
- * Statistics on the device (FR-STA-004 to FR-STA-025): each card is computed by the shared rules from what
+ * FR-STA-026: the small expenses of a period, null while the user has recorded no expense; the limit [suggestedMinor] by
+ * their expenses, and whether they [chosen] another one.
+ */
+data class SmallExpensesView(val spending: SmallSpending?, val suggestedMinor: Long?, val chosen: Boolean)
+
+/**
+ * Statistics on the device (FR-STA-004 to FR-STA-026): each card is computed by the shared rules from what
  * the device holds, with or without a connection. Spending, cash flow and the tables count only the
  * user's own transactions (BR-ACC-023); balances count the user's accounts and the joint accounts they
  * are in, never what a group only shows.
@@ -115,6 +123,15 @@ class StatisticsUseCases(private val source: StatisticsSource) {
 
     /** FR-STA-014. */
     suspend fun expensesByNature(option: PeriodOption): Map<Nature, Long> = Flows.expensesByNature(source.transactions(), period(option))
+
+    /** FR-STA-026: the small expenses of the period, with the limit the user chose or the suggested one. */
+    suspend fun smallExpenses(option: PeriodOption): SmallExpensesView {
+        val transactions = source.transactions()
+        val today = source.today()
+        val chosen = source.smallExpenseLimit()
+        val suggested = SmallExpenses.suggestedLimit(transactions, today)
+        return SmallExpensesView((chosen ?: suggested)?.let { SmallExpenses.of(transactions, period(option), it, today) }, suggested, chosen != null)
+    }
 
     /** FR-STA-019. */
     suspend fun moneyFlowTable(option: PeriodOption): MoneyFlowTable = Flows.moneyFlowTable(source.transactions(), period(option))

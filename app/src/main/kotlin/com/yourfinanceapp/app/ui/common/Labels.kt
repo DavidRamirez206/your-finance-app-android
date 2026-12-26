@@ -25,6 +25,7 @@ object Labels {
         CardKind.PERIOD_COMPARISON -> R.string.card_period_comparison
         CardKind.SPENDING_BY_CATEGORY -> R.string.card_spending_by_category
         CardKind.SPENDING_BY_NATURE -> R.string.card_spending_by_nature
+        CardKind.SMALL_EXPENSES -> R.string.card_small_expenses
         CardKind.CREDIT_UTILIZATION -> R.string.card_credit_utilization
         CardKind.UTILIZATION_BY_CARD -> R.string.card_utilization_by_card
         CardKind.DEBT_TO_INCOME -> R.string.card_debt_to_income

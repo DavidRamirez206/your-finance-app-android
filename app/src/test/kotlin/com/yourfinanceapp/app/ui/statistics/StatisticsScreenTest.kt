@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,7 @@ import com.yourfinanceapp.rules.statistics.FlowSummary
 import com.yourfinanceapp.rules.statistics.IncomeView
 import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.RatioIncome
+import com.yourfinanceapp.rules.statistics.SmallSpending
 import com.yourfinanceapp.rules.statistics.Utilization
 import com.yourfinanceapp.rules.money.NumberFormat
 import com.yourfinanceapp.rules.time.Period
@@ -64,7 +66,7 @@ class StatisticsScreenTest {
     private val calls = mutableListOf<String>()
     private val actions = StatisticsActions(
         onSection = { calls += "section:$it" }, onPeriod = { k, p -> calls += "period:${k.code}:${p.code}" },
-        onComparison = { calls += "view:$it" }, onByTag = { calls += "tag:$it" }, onIncomeView = { calls += "income:$it" }, onDetailed = { calls += "detailed:$it" }, onShare = { k, _ -> calls += "share:${k.code}" },
+        onComparison = { calls += "view:$it" }, onByTag = { calls += "tag:$it" }, onIncomeView = { calls += "income:$it" }, onDetailed = { calls += "detailed:$it" }, onSmallLimit = { calls += "small:$it" }, onShare = { k, _ -> calls += "share:${k.code}" },
     )
     private val march = Period(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31))
 
@@ -394,6 +396,84 @@ class StatisticsScreenTest {
         view = IncomeView.TAG
         compose.waitForIdle()
         compose.onAllNodesWithText("Untagged", useUnmergedTree = true).onFirst().assertExists()
+    }
+
+    /** March: 20 rides, 10 coffees and what [others] adds, of 400,000.00 spent. */
+    private fun small(others: List<SmallRow> = emptyList(), suggestedMinor: Long? = 5_000_00, chosen: Boolean = false, yearly: Long? = 1_295_161_29, want: Long = 40_000_00) = StatContent.Small(
+        SmallSpending(limitMinor = 5_000_00, totalMinor = 110_000_00, count = 30, wantMinor = want, spentMinor = 400_000_00, yearlyMinor = yearly, groups = emptyList()),
+        listOf(SmallRow(Named("Transport", 70_000_00), 20), SmallRow(Named(null, 40_000_00), 10)) + others, suggestedMinor, chosen,
+    )
+    private fun has(tag: String, text: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).assert(hasAnyDescendant(hasText(text)))
+
+    @Test
+    fun `AC-STA-026-01 the small expenses card tells how much they add up to, how many, their part and where they go`() {
+        content { StatisticsScreen(StatisticsSection.SPENDING, listOf(StatCard(CardKind.SMALL_EXPENSES, PeriodOption.THIS_MONTH, small())), actions) }
+        has("sta-small-total", "110.000,00 COP")
+        has("sta-small-count", "30")
+        has("sta-small-share", "27,5 %")
+        has("sta-small-want", "40.000,00 COP")
+        has("sta-small-year", "1.295.161,29 COP")
+        has("bar-row-0", "Transport × 20")
+        has("bar-row-0", "70.000,00 COP")
+        has("bar-row-1", "No category × 10")
+        tap("bar-row-0")
+        compose.onNodeWithText("Transport: 70.000,00 COP (63,6 %)", useUnmergedTree = true).assertExists()
+        tap("sta-explain-small_expenses")
+        compose.onNodeWithText("planned payments and installments do not count", substring = true).assertExists()
+    }
+
+    @Test
+    fun `AC-STA-026-01 the five largest categories have a bar and the others go together`() {
+        val others = listOf(5, 4, 3, 2, 1).map { SmallRow(Named("C$it", it * 1_000_00L), it) }
+        content { androidx.compose.foundation.layout.Column { StatCardBody(small(others)) } }
+        has("bar-row-4", "C3 × 3")
+        has("bar-row-5", "Other × 3")
+        has("bar-row-5", "3.000,00 COP")
+        compose.onNodeWithTag("bar-row-6", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-STA-026-05 without enough days there is no year, and without wants no line of them`() {
+        content { androidx.compose.foundation.layout.Column { StatCardBody(small(yearly = null, want = 0)) } }
+        listOf("sta-small-year", "sta-small-want").forEach { compose.onNodeWithTag(it, useUnmergedTree = true).assertDoesNotExist() }
+    }
+
+    @Test
+    fun `AC-STA-026-06 without small expenses the card says so with its limit, and without any expense what it is for`() {
+        var shown by androidx.compose.runtime.mutableStateOf(StatContent.Small(SmallSpending(5_000_00, 0, 0, 0, 0, null, emptyList()), emptyList(), 5_000_00, false))
+        content { androidx.compose.foundation.layout.Column { StatCardBody(shown, actions) } }
+        compose.onNodeWithText("No expense of up to 5.000,00 COP in this period", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("sta-small-limit", useUnmergedTree = true).assertExists()
+        shown = StatContent.Small(null, emptyList(), null, false)
+        compose.waitForIdle()
+        compose.onNodeWithText("When you record your expenses, this says how much the small ones add up to", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("sta-small-limit", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-STA-026-07 with amounts hidden the small expenses show neither what they add up to nor the limit`() {
+        content(hide = true) { androidx.compose.foundation.layout.Column { StatCardBody(small(), actions) } }
+        compose.onNodeWithText("Transport × 20", useUnmergedTree = true).assertExists()
+        listOf("000,00", "161,29", "COP").forEach { compose.onAllNodesWithText(it, substring = true, useUnmergedTree = true).assertCountEquals(0) }
+        // Not even while touching a bar.
+        tap("bar-row-0")
+        compose.onAllNodesWithText("000,00", substring = true, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `AC-STA-026-04 the limit is chosen in the statistics and only told on the home`() {
+        var home by androidx.compose.runtime.mutableStateOf(true)
+        content { androidx.compose.foundation.layout.Column { StatCardBody(small(), if (home) StatisticsActions() else actions) } }
+        compose.onNodeWithText("Small is up to 5.000,00 COP", useUnmergedTree = true).assertExists()
+        compose.onAllNodes(hasClickAction() and hasText("Small is up to", substring = true)).assertCountEquals(0)
+        home = false
+        compose.waitForIdle()
+        tap("sta-small-limit")
+        // The amount starts with the limit in force, and says where the suggested one comes from.
+        compose.onNodeWithText("Suggested from your expenses", substring = true, useUnmergedTree = true).assertExists()
+        has("small-limit-amount", "5.000,00")
+        tap("small-limit-save")
+        assertEquals(listOf("small:500000"), calls)
     }
 
     @Test
