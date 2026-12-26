@@ -101,7 +101,12 @@ import com.yourfinanceapp.app.ui.planning.EditBudgetViewModel
 import com.yourfinanceapp.app.transactions.domain.TransactionHistory
 import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
 import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
+import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
+import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
+import com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice
+import com.yourfinanceapp.app.ui.statistics.StatCardLoader
+import com.yourfinanceapp.app.ui.statistics.StatisticsViewModel
 
 private val BOGOTA: java.time.ZoneId = java.time.ZoneId.of("America/Bogota")
 
@@ -144,11 +149,16 @@ abstract class RouteTest : SharedThingsTest() {
     protected val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online) }
     protected val shopping by lazy { ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline } }
     protected val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
-    protected val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), StatisticsSource(db, DeviceRates(db), clock)) }
+    protected val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), source) }
     private val plans by lazy { SharedPlanUseCases(db, online, planned) }
 
     protected val debts by lazy { DebtUseCases(db, Outbox(db.outbox()), clock) }
     private val linkedDebts by lazy { LinkedDebtUseCases(db, online, debts) }
+    private val source by lazy { StatisticsSource(db, DeviceRates(db), clock) }
+    private val statistics by lazy { StatisticsUseCases(source) }
+
+    /** What the device remembers of the detailed cash flow; each reader is a new opening of the app. */
+    protected fun choice() = DetailedFlowChoice(ApplicationProvider.getApplicationContext())
     protected val categories by lazy { CategoryUseCases(db, Outbox(db.outbox()), clock, names) }
 
     /** What the server answers when it is asked for the currencies and their rates; null while it cannot be reached. */
@@ -198,6 +208,7 @@ abstract class RouteTest : SharedThingsTest() {
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts)
         SplitWithFriendsViewModel::class.java -> SplitWithFriendsViewModel(db, groups, http)
         SplitSharesViewModel::class.java -> SplitSharesViewModel(db, groups)
+        StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice())
         SharedPlanViewModel::class.java -> SharedPlanViewModel(db, plans, names, categories)
         else -> error("no model for ${type.name}")
     }

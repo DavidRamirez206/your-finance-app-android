@@ -43,6 +43,7 @@ fun HomeRoute(model: HomeViewModel = viewModel()) {
             onByTag = model::byTag,
             onAllAccounts = { navigator.open(Route.Accounts) },
             onComparison = model::comparison,
+            onIncomeView = model::income,
             onShare = { _, layer ->
                 scope.launch {
                     val bitmap = runCatching { layer.toImageBitmap().asAndroidBitmap() }.getOrNull()
@@ -61,7 +62,7 @@ fun showMore(kind: CardKind): Route = when (kind) {
     CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BY_NATURE -> Route.Statistics(StatisticsSection.SPENDING)
     CardKind.BALANCE_TREND, CardKind.BALANCE_BY_ACCOUNT, CardKind.BALANCE_BY_CURRENCY -> Route.Statistics(StatisticsSection.BALANCE)
     CardKind.PLANNED_BY_CATEGORY, CardKind.PLANNED_TIMELINE, CardKind.BALANCE_FORECAST -> Route.Statistics(StatisticsSection.OUTLOOK)
-    CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON -> Route.Statistics(StatisticsSection.CASH_FLOW)
+    CardKind.CASH_FLOW, CardKind.INCOME_BY_SOURCE, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON -> Route.Statistics(StatisticsSection.CASH_FLOW)
     CardKind.CREDIT_UTILIZATION, CardKind.UTILIZATION_BY_CARD, CardKind.DEBT_TO_INCOME, CardKind.RECURRING_DEBT_PAYMENTS -> Route.Statistics(StatisticsSection.CREDIT)
     CardKind.MONEY_FLOW, CardKind.INCOME_EXPENSE_LEDGER -> Route.Statistics(StatisticsSection.REPORTS)
     CardKind.ASSETS -> Route.Statistics(StatisticsSection.ASSETS)

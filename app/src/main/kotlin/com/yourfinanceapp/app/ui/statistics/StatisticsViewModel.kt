@@ -1,19 +1,25 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.statistics.domain.CardUse
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
+import com.yourfinanceapp.app.ui.catalog.fullName
 import com.yourfinanceapp.app.ui.shell.StatisticsSection
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.statistics.CashFlow
+import com.yourfinanceapp.rules.statistics.CashLine
+import com.yourfinanceapp.rules.statistics.CashStatement
 import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.CurrencyBalance
 import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
 import com.yourfinanceapp.rules.statistics.Forecast
+import com.yourfinanceapp.rules.statistics.IncomeView
 import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.Nature
 import com.yourfinanceapp.rules.statistics.NetWorth
@@ -21,6 +27,7 @@ import com.yourfinanceapp.rules.statistics.Utilization
 import com.yourfinanceapp.rules.time.Period
 import com.yourfinanceapp.rules.time.PeriodOption
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.math.BigDecimal
 import java.time.LocalDate
 import javax.inject.Inject
@@ -34,6 +41,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** A labelled amount: a category, an account, a currency, a tag or a plan. */
 data class Named(val name: String?, val amountMinor: Long, val icon: String? = null, val color: String? = null)
@@ -53,10 +61,12 @@ sealed interface StatContent {
     data class Currencies(val rows: List<CurrencyBalance>) : StatContent
     data class Timeline(val rows: List<TimelineRow>) : StatContent
     data class ForecastBars(val forecast: Forecast) : StatContent
-    data class Flow(val flow: CashFlow, val previousNetMinor: Long? = null, val topDay: Pair<LocalDate, Long>? = null) : StatContent
+    /** The cash flow; with a [statement], the detailed one is active and is what the card shows (FR-STA-025). */
+    data class Flow(val flow: CashFlow, val previousNetMinor: Long? = null, val topDay: Pair<LocalDate, Long>? = null, val statement: Statement? = null) : StatContent
     data class FlowTrend(val points: List<Pair<Period, CashFlow>>) : StatContent
     data class Comparison(val view: ComparisonView, val lines: List<List<Long>>) : StatContent
     data class Spending(val byTag: Boolean, val rows: List<Named>) : StatContent
+    data class Income(val view: IncomeView, val rows: List<Named>) : StatContent
     data class Natures(val rows: Map<Nature, Long>) : StatContent
     data class CreditUse(val utilization: Utilization?) : StatContent
     data class Cards(val rows: List<CardUse>) : StatContent
@@ -65,6 +75,9 @@ sealed interface StatContent {
     data class Ledger(val incomeMinor: Long, val income: List<Named>, val expensesMinor: Long, val expenses: List<Named>) : StatContent
     data class Assets(val worth: NetWorth, val trend: List<TrendPoint>, val byType: List<Pair<AccountType, Long>>, val liquidity: BigDecimal?) : StatContent
 }
+
+/** FR-STA-025: the detailed cash flow of [period], each line with the name of its category when it has one. */
+data class Statement(val period: Period, val cash: CashStatement, val lines: List<Pair<CashLine, Named>>)
 
 data class TimelineRow(val name: String, val dueDate: LocalDate, val amountMinor: Long, val runningMinor: Long, val overdue: Boolean)
 
@@ -77,15 +90,30 @@ val SECTION_CARDS: Map<StatisticsSection, List<CardKind>> = mapOf(
     StatisticsSection.GAUGES to emptyList(),
     StatisticsSection.BALANCE to listOf(CardKind.BALANCE_TREND, CardKind.BALANCE_BY_ACCOUNT, CardKind.BALANCE_BY_CURRENCY),
     StatisticsSection.OUTLOOK to listOf(CardKind.BALANCE_FORECAST, CardKind.PLANNED_BY_CATEGORY, CardKind.PLANNED_TIMELINE),
-    StatisticsSection.CASH_FLOW to listOf(CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON),
+    StatisticsSection.CASH_FLOW to listOf(CardKind.CASH_FLOW, CardKind.INCOME_BY_SOURCE, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON),
     StatisticsSection.SPENDING to listOf(CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BY_NATURE),
     StatisticsSection.CREDIT to listOf(CardKind.CREDIT_UTILIZATION, CardKind.UTILIZATION_BY_CARD, CardKind.DEBT_TO_INCOME, CardKind.RECURRING_DEBT_PAYMENTS),
     StatisticsSection.REPORTS to listOf(CardKind.MONEY_FLOW, CardKind.INCOME_EXPENSE_LEDGER),
     StatisticsSection.ASSETS to listOf(CardKind.ASSETS),
 )
 
-/** What the user chose on a card beyond its period: the comparison view and spending by tag. */
-data class CardOptions(val periods: Map<CardKind, PeriodOption> = emptyMap(), val comparison: ComparisonView = ComparisonView.CASH_FLOW, val byTag: Boolean = false)
+/** What the user chose on a card beyond its period: the comparison view, spending by tag, how income is grouped and the detailed cash flow. */
+data class CardOptions(
+    val comparison: ComparisonView = ComparisonView.CASH_FLOW, val byTag: Boolean = false, val income: IncomeView = IncomeView.CATEGORY, val detailed: Boolean = false,
+)
+
+/** FR-STA-025: whether the user activated the detailed cash flow; it stays on this device until they turn it off. */
+class DetailedFlowChoice @Inject constructor(@ApplicationContext context: Context) {
+    private val prefs = context.getSharedPreferences("statistics", Context.MODE_PRIVATE)
+
+    var on: Boolean
+        get() = prefs.getBoolean(KEY, false)
+        set(value) = prefs.edit().putBoolean(KEY, value).apply()
+
+    private companion object {
+        const val KEY = "detailed_cash_flow"
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -93,15 +121,24 @@ class StatisticsViewModel @Inject constructor(
     private val db: AppDatabase,
     private val loader: StatCardLoader,
     private val statistics: StatisticsUseCases,
+    private val home: HomeUseCases,
+    private val detailedFlow: DetailedFlowChoice,
 ) : ViewModel() {
     private val _section = MutableStateFlow(StatisticsSection.BALANCE)
     val section: StateFlow<StatisticsSection> = _section.asStateFlow()
-    private val options = MutableStateFlow(CardOptions())
+    private val options = MutableStateFlow(CardOptions(detailed = detailedFlow.on))
 
     fun open(section: StatisticsSection) { _section.value = section }
-    fun period(kind: CardKind, option: PeriodOption) { options.value = options.value.copy(periods = options.value.periods + (kind to option)) }
+
+    /** FR-STA-023, DEC-153: the period stays with the card, here and on the home; saving it computes the card again. */
+    fun period(kind: CardKind, option: PeriodOption) { viewModelScope.launch { home.setPeriod(kind, option) } }
     fun comparison(view: ComparisonView) { options.value = options.value.copy(comparison = view) }
     fun byTag(on: Boolean) { options.value = options.value.copy(byTag = on) }
+    fun income(view: IncomeView) { options.value = options.value.copy(income = view) }
+    fun detailed(on: Boolean) {
+        detailedFlow.on = on
+        options.value = options.value.copy(detailed = on)
+    }
 
     /** The seven gauges (FR-STA-022), recomputed like the cards. */
     val gauges: StateFlow<List<com.yourfinanceapp.rules.statistics.Gauge>> = com.yourfinanceapp.app.core.db.DataChanges.observe(db)
@@ -115,7 +152,7 @@ class StatisticsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private suspend fun load(kind: CardKind, choice: CardOptions): StatCard {
-        val period = choice.periods[kind] ?: kind.defaultPeriod
+        val period = home.period(kind)
         val content = runCatching { loader.content(kind, period ?: PeriodOption.THIS_MONTH, choice) }.getOrNull()
         return StatCard(kind, period, content)
     }
@@ -151,7 +188,19 @@ class StatCardLoader @Inject constructor(
                 })
             }
             CardKind.BALANCE_FORECAST -> StatContent.ForecastBars(statistics.forecast(period))
-            CardKind.CASH_FLOW -> statistics.cashFlowExtras(period).let { (previous, top) -> StatContent.Flow(statistics.cashFlow(period), previous, top) }
+            CardKind.CASH_FLOW -> statistics.cashFlowExtras(period).let { (previous, top) ->
+                val statement = if (choice.detailed) statistics.cashStatement(period).let { (days, cash) ->
+                    Statement(days, cash, cash.lines.map { it.line to category(it.categoryId).copy(amountMinor = it.amountMinor) })
+                } else null
+                StatContent.Flow(statistics.cashFlow(period), previous, top, statement)
+            }
+            CardKind.INCOME_BY_SOURCE -> statistics.incomeBySource(period, choice.income).let { rows ->
+                StatContent.Income(choice.income, when (choice.income) {
+                    IncomeView.CATEGORY -> byCategory(rows)
+                    IncomeView.PAYER -> db.counterparties().all().associateBy { it.id }.let { people -> rows.map { Named(people[it.key]?.let(::fullName), it.amountMinor) } }
+                    IncomeView.TAG -> db.ledger().tags().associateBy { it.id }.let { tags -> rows.map { Named(tags[it.key]?.name, it.amountMinor) } }
+                })
+            }
             CardKind.CASH_FLOW_TREND -> StatContent.FlowTrend(statistics.cashFlowTrend(period))
             CardKind.PERIOD_COMPARISON -> StatContent.Comparison(choice.comparison, statistics.comparisonLines(period, choice.comparison))
             CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BREAKDOWN ->

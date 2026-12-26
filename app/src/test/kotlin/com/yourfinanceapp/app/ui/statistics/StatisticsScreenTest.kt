@@ -1,12 +1,17 @@
 package com.yourfinanceapp.app.ui.statistics
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -28,9 +33,13 @@ import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.home.CardPeriods
 import com.yourfinanceapp.rules.statistics.CardUtilization
 import com.yourfinanceapp.rules.statistics.CashFlow
+import com.yourfinanceapp.rules.statistics.CashLine
+import com.yourfinanceapp.rules.statistics.CashLineAmount
+import com.yourfinanceapp.rules.statistics.CashStatement
 import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
 import com.yourfinanceapp.rules.statistics.FlowSummary
+import com.yourfinanceapp.rules.statistics.IncomeView
 import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.RatioIncome
 import com.yourfinanceapp.rules.statistics.Utilization
@@ -55,7 +64,7 @@ class StatisticsScreenTest {
     private val calls = mutableListOf<String>()
     private val actions = StatisticsActions(
         onSection = { calls += "section:$it" }, onPeriod = { k, p -> calls += "period:${k.code}:${p.code}" },
-        onComparison = { calls += "view:$it" }, onByTag = { calls += "tag:$it" }, onShare = { k, _ -> calls += "share:${k.code}" },
+        onComparison = { calls += "view:$it" }, onByTag = { calls += "tag:$it" }, onIncomeView = { calls += "income:$it" }, onDetailed = { calls += "detailed:$it" }, onShare = { k, _ -> calls += "share:${k.code}" },
     )
     private val march = Period(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31))
 
@@ -292,5 +301,106 @@ class StatisticsScreenTest {
         content(hide = true) { StatCardBody(StatContent.Cards(listOf(CardUse("v", "Visa", CardUtilization(BigDecimal("4.25"), BigDecimal("5")), 100_000_00, 2_000_000_00, "COP")))) }
         compose.onAllNodesWithText("100.000", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("2.000.000", substring = true).assertCountEquals(0)
+    }
+
+    /** March of the data set S1 (FR-STA-025), with the restaurant paid with the Visa. */
+    private fun statement(added: Long = 0, others: Long = 0, onCredit: Long = 400_000_00) = listOf(
+        CashLineAmount(CashLine.INCOME, "salary", 6_000_000_00), CashLineAmount(CashLine.EXPENSE, "food", -2_400_000_00), CashLineAmount(CashLine.EXPENSE, null, -24_000_00),
+        CashLineAmount(CashLine.LENT, null, -300_000_00), CashLineAmount(CashLine.LENT_RETURNED, null, 50_000_00),
+        CashLineAmount(CashLine.PUT_ASIDE, null, -60_000_00), CashLineAmount(CashLine.TAKEN_BACK, null, 10_000_00),
+        CashLineAmount(CashLine.BORROWED, null, 70_000_00), CashLineAmount(CashLine.BORROWED_PAID, null, -20_000_00),
+        CashLineAmount(CashLine.CREDIT_TAKEN, null, 90_000_00), CashLineAmount(CashLine.CREDIT_PAID, null, -800_000_00),
+    ).let { lines ->
+        val cash = CashStatement(8_274_000_00, lines, added, others, 8_274_000_00 + added + others + 50_000_00 + lines.sumOf { it.amountMinor }, onCredit)
+        val names = mapOf("salary" to "Salary", "food" to "Food")
+        StatContent.Flow(CashFlow(6_000_000_00, 2_824_000_00), statement = Statement(march, cash, lines.map { it.line to Named(names[it.categoryId], it.amountMinor) }))
+    }
+
+    @Test
+    fun `AC-STA-025-01 the detailed cash flow names each activity as companies do and in plain words, with its lines`() {
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow.copy(content = statement())), actions) }
+        listOf(
+            "Operating activities" to "What you earn and spend day to day", "Investing activities" to "What you set aside or lend", "Financing activities" to "What you borrow and what you pay back",
+        ).forEach { (name, plain) -> listOf(name, plain).forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() } }
+        listOf(
+            "Salary" to "6.000.000,00 COP", "Food" to "-2.400.000,00 COP", "Expenses without category" to "-24.000,00 COP", "You lent" to "-300.000,00 COP", "Paid back to you" to "50.000,00 COP",
+            "Moved to investments and other accounts" to "-60.000,00 COP", "Brought from investments and other accounts" to "10.000,00 COP", "You borrowed" to "70.000,00 COP",
+            "Debts you paid" to "-20.000,00 COP", "Cash advances and loans received" to "90.000,00 COP", "Cards and loans you paid" to "-800.000,00 COP",
+        ).forEach { (name, amount) ->
+            compose.onNodeWithText(name, useUnmergedTree = true).assertExists()
+            compose.onAllNodesWithText(amount, useUnmergedTree = true).onFirst().assertExists()
+        }
+        compose.onNodeWithText("Change in the value of other currencies", useUnmergedTree = true).assertExists()
+        // What did not happen has no line.
+        compose.onNodeWithText("Already in the accounts you added", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Recorded by others in joint accounts", useUnmergedTree = true).assertDoesNotExist()
+        // The explanation is the one of the detailed cash flow.
+        tap("sta-explain-cash_flow")
+        compose.onNodeWithText("as companies report it", substring = true).assertExists()
+    }
+
+    @Test
+    fun `AC-STA-025-02 the detailed cash flow tells what was bought with credit, only when there is some`() {
+        var shown by androidx.compose.runtime.mutableStateOf(statement(added = 1_00, others = -2_00))
+        content { androidx.compose.foundation.layout.Column { StatCardBody(shown) } }
+        compose.onNodeWithText("You bought 400.000,00 COP with credit. It counts here when you pay it", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Already in the accounts you added", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Recorded by others in joint accounts", useUnmergedTree = true).assertExists()
+        shown = statement(onCredit = 0)
+        compose.waitForIdle()
+        compose.onNodeWithTag("sta-statement-credit", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-STA-025-04 the user goes from the simple to the detailed cash flow and back on the card, and the home shows the simple one`() {
+        var shown by androidx.compose.runtime.mutableStateOf<StatContent>(flow.content!!)
+        var home by androidx.compose.runtime.mutableStateOf(false)
+        content { androidx.compose.foundation.layout.Column { StatCardBody(shown, if (home) StatisticsActions() else actions) } }
+        compose.onNodeWithTag("sta-net", useUnmergedTree = true).assertExists()
+        tap("sta-flow-detailed")
+        shown = statement()
+        compose.waitForIdle()
+        compose.onNodeWithTag("sta-net", useUnmergedTree = true).assertDoesNotExist()
+        tap("sta-flow-simple")
+        assertEquals(listOf("detailed:true", "detailed:false"), calls)
+        home = true
+        shown = flow.content!!
+        compose.waitForIdle()
+        compose.onNodeWithTag("sta-flow-detailed", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-STA-025-05 with hidden amounts the detailed cash flow shows its lines and no figure`() {
+        content(hide = true) { androidx.compose.foundation.layout.Column { StatCardBody(statement()) } }
+        compose.onNodeWithText("Cards and loans you paid", useUnmergedTree = true).assertExists()
+        listOf("000,00", "COP").forEach { compose.onAllNodesWithText(it, substring = true, useUnmergedTree = true).assertCountEquals(0) }
+    }
+
+    @Test
+    fun `AC-STA-024-01 the income card shows each source with its amount and the total, and its views`() {
+        val rows = listOf(Named("Sale", 1_000_000_00), Named("Salary", 5_000_000_00), Named(null, 100_00))
+        var view by androidx.compose.runtime.mutableStateOf(IncomeView.CATEGORY)
+        content { androidx.compose.foundation.layout.Column { StatCardBody(StatContent.Income(view, rows), actions) } }
+        compose.onNodeWithTag("sta-income-total", useUnmergedTree = true).assert(hasAnyDescendant(hasText("6.000.100,00 COP")))
+        // The largest source goes first.
+        compose.onNodeWithTag("bar-row-0", useUnmergedTree = true).assert(hasAnyDescendant(hasText("Salary")))
+        compose.onAllNodesWithText("No category", useUnmergedTree = true).onFirst().assertExists()
+        tap("sta-income-payer")
+        tap("sta-income-tag")
+        assertEquals(listOf("income:PAYER", "income:TAG"), calls)
+        view = IncomeView.PAYER
+        compose.waitForIdle()
+        compose.onAllNodesWithText("No payer", useUnmergedTree = true).onFirst().assertExists()
+        view = IncomeView.TAG
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Untagged", useUnmergedTree = true).onFirst().assertExists()
+    }
+
+    @Test
+    fun `AC-STA-024-06 without income the card says how to see where it comes from`() {
+        content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(StatCard(CardKind.INCOME_BY_SOURCE, PeriodOption.THIS_MONTH, StatContent.Income(IncomeView.CATEGORY, emptyList()))), actions) }
+        compose.onNodeWithTag("sta-income-empty", useUnmergedTree = true).assertExists()
+        tap("sta-explain-income_by_source")
+        compose.onNodeWithText("Loans and transfers between your accounts are not income", substring = true).assertExists()
     }
 }

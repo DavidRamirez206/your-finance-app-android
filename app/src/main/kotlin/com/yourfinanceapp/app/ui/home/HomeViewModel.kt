@@ -37,11 +37,12 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
-    /** The choices inside the statistics cards of the home (by tag, comparison view), as in the statistics area. */
+    /** The choices inside the statistics cards of the home (by tag, comparison view, how income is grouped), as in the statistics area. */
     private val choice = MutableStateFlow(com.yourfinanceapp.app.ui.statistics.CardOptions())
 
     fun byTag(on: Boolean) { choice.value = choice.value.copy(byTag = on) }
     fun comparison(view: com.yourfinanceapp.rules.statistics.ComparisonView) { choice.value = choice.value.copy(comparison = view) }
+    fun income(view: com.yourfinanceapp.rules.statistics.IncomeView) { choice.value = choice.value.copy(income = view) }
 
     init {
         viewModelScope.launch {

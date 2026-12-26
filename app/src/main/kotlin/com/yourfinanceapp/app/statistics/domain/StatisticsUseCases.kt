@@ -10,6 +10,8 @@ import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.CardUtilization
 import com.yourfinanceapp.rules.statistics.SubPeriods
 import com.yourfinanceapp.rules.statistics.CashFlow
+import com.yourfinanceapp.rules.statistics.CashStatement
+import com.yourfinanceapp.rules.statistics.CashStatements
 import com.yourfinanceapp.rules.statistics.Comparison
 import com.yourfinanceapp.rules.statistics.ComparisonPeriods
 import com.yourfinanceapp.rules.statistics.Credit
@@ -19,6 +21,7 @@ import com.yourfinanceapp.rules.statistics.Forecast
 import com.yourfinanceapp.rules.statistics.Gauge
 import com.yourfinanceapp.rules.statistics.Gauges
 import com.yourfinanceapp.rules.statistics.IncomeExpenseLedger
+import com.yourfinanceapp.rules.statistics.IncomeView
 import com.yourfinanceapp.rules.statistics.KeyAmount
 import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.Nature
@@ -37,7 +40,7 @@ data class CardUse(val id: String, val name: String, val period: CardUtilization
 }
 
 /**
- * Statistics on the device (FR-STA-004 to FR-STA-023): each card is computed by the shared rules from what
+ * Statistics on the device (FR-STA-004 to FR-STA-025): each card is computed by the shared rules from what
  * the device holds, with or without a connection. Spending, cash flow and the tables count only the
  * user's own transactions (BR-ACC-023); balances count the user's accounts and the joint accounts they
  * are in, never what a group only shows.
@@ -95,6 +98,20 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     suspend fun expensesByCategory(option: PeriodOption): List<KeyAmount> = Flows.expensesByCategory(source.transactions(), period(option))
 
     suspend fun expensesByTag(option: PeriodOption): List<KeyAmount> = Flows.expensesByTag(source.transactions(), period(option))
+
+    /** FR-STA-024: where the income of the period came from: by category, by who paid it or by tag. */
+    suspend fun incomeBySource(option: PeriodOption, view: IncomeView): List<KeyAmount> = Flows.incomeBySource(source.transactions(), period(option), view)
+
+    /**
+     * FR-STA-025: the period as a company reports its cash flow, over the everyday money. A period still running ends
+     * today: nothing is known of the days to come.
+     */
+    suspend fun cashStatement(option: PeriodOption): Pair<Period, CashStatement> {
+        val whole = period(option)
+        val period = Period(whole.start, minOf(whole.end, source.today()))
+        val money = source.everydayMoney(period)
+        return period to CashStatements.of(period, money.openingMinor, money.addedMinor, money.closingMinor, money.moves, Flows.expensesOnCredit(source.transactions(), period))
+    }
 
     /** FR-STA-014. */
     suspend fun expensesByNature(option: PeriodOption): Map<Nature, Long> = Flows.expensesByNature(source.transactions(), period(option))

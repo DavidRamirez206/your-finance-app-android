@@ -84,6 +84,10 @@ interface PlanningDao {
 
     /** BR-ACC-023: the user's own transactions, never what others recorded in a joint account. */
     @Query("select * from `transaction` where recordedBy is null") suspend fun ownTransactions(): List<TransactionEntity>
+
+    /** FR-STA-025: every transaction that moved an account since [from], also what others recorded in a joint one. */
+    @Query("select * from `transaction` where id in (select transactionId from account_entry where not deleted and recordedAt >= :from)")
+    suspend fun transactionsSince(from: Long): List<TransactionEntity>
     @Query("select * from transaction_tag") suspend fun transactionTags(): List<TransactionTagEntity>
     @Query("select * from account") suspend fun accounts(): List<AccountEntity>
     @Query("select * from occurrence") suspend fun occurrences(): List<OccurrenceEntity>

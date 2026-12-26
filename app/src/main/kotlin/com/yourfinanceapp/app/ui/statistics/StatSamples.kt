@@ -10,6 +10,7 @@ import com.yourfinanceapp.rules.statistics.CurrencyBalance
 import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
 import com.yourfinanceapp.rules.statistics.FlowSummary
 import com.yourfinanceapp.rules.statistics.Forecast
+import com.yourfinanceapp.rules.statistics.IncomeView
 import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.Nature
 import com.yourfinanceapp.rules.statistics.NetWorth
@@ -42,6 +43,7 @@ object StatSamples {
         ))
         CardKind.BALANCE_FORECAST -> StatContent.ForecastBars(Forecast(2_500_000_00, 1_300_000_00, 3_000_000_00, 900_000_00, 200_000_00, true))
         CardKind.CASH_FLOW -> StatContent.Flow(CashFlow(3_200_000_00, 2_450_000_00))
+        CardKind.INCOME_BY_SOURCE -> StatContent.Income(IncomeView.CATEGORY, listOf(Named(label("Salary"), 2_600_000_00), Named(label("Services"), 450_000_00), Named(label("Other"), 150_000_00)))
         CardKind.CASH_FLOW_TREND -> StatContent.FlowTrend(months(4).zip(listOf(CashFlow(3_000_000_00, 2_600_000_00), CashFlow(3_100_000_00, 2_900_000_00), CashFlow(3_000_000_00, 2_300_000_00), CashFlow(3_200_000_00, 2_450_000_00))))
         CardKind.PERIOD_COMPARISON -> StatContent.Comparison(ComparisonView.CASH_FLOW, listOf(
             listOf(0L, 400_000_00, 300_000_00, 900_000_00, 750_000_00), listOf(0L, 200_000_00, 350_000_00, 500_000_00, 600_000_00), listOf(0L, 100_000_00, 150_000_00, 300_000_00, 420_000_00),

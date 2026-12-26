@@ -20,6 +20,7 @@ object Labels {
         CardKind.PLANNED_TIMELINE -> R.string.card_planned_timeline
         CardKind.BALANCE_FORECAST -> R.string.card_balance_forecast
         CardKind.CASH_FLOW -> R.string.card_cash_flow
+        CardKind.INCOME_BY_SOURCE -> R.string.card_income_by_source
         CardKind.CASH_FLOW_TREND -> R.string.card_cash_flow_trend
         CardKind.PERIOD_COMPARISON -> R.string.card_period_comparison
         CardKind.SPENDING_BY_CATEGORY -> R.string.card_spending_by_category
@@ -37,6 +38,7 @@ object Labels {
         PeriodOption.TODAY -> R.string.period_today
         PeriodOption.THIS_WEEK -> R.string.period_this_week
         PeriodOption.THIS_MONTH -> R.string.period_this_month
+        PeriodOption.LAST_MONTH -> R.string.period_last_month
         PeriodOption.THIS_YEAR -> R.string.period_this_year
         PeriodOption.LAST_7_DAYS -> R.string.period_last_7_days
         PeriodOption.LAST_30_DAYS -> R.string.period_last_30_days

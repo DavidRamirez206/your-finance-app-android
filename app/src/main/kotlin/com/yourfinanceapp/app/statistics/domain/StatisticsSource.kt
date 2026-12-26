@@ -1,8 +1,12 @@
 package com.yourfinanceapp.app.statistics.domain
 
 import com.yourfinanceapp.rules.statistics.CardDay
+import com.yourfinanceapp.rules.statistics.CashMove
+import com.yourfinanceapp.rules.statistics.CashStatements
 import com.yourfinanceapp.rules.currency.Conversion
+import com.yourfinanceapp.rules.money.Money
 import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtKind
 import com.yourfinanceapp.rules.statistics.DebtHistory
 import com.yourfinanceapp.rules.statistics.DebtDelta
 import com.yourfinanceapp.rules.statistics.CreditLimits
@@ -20,6 +24,7 @@ import com.yourfinanceapp.rules.statistics.OccurrenceState
 import com.yourfinanceapp.rules.statistics.PlannedOccurrence
 import com.yourfinanceapp.rules.statistics.StatAccount
 import com.yourfinanceapp.rules.statistics.StatTransaction
+import com.yourfinanceapp.rules.time.Period
 import com.yourfinanceapp.rules.time.PeriodCalculator
 import java.math.BigDecimal
 import java.time.Instant
@@ -42,7 +47,13 @@ class OwnTransaction(
     val topCategoryId: String?,
     val nature: Nature,
     val tagIds: Set<String>,
+    val counterpartyId: String? = null,
+    /** Recorded in a credit card, loan or mortgage account. */
+    val onCredit: Boolean = false,
 )
+
+/** The everyday money (BR-STA-016) at the start and at the end of a period, and all that moved it, in the local currency. */
+class EverydayMoney(val openingMinor: Long, val addedMinor: Long, val closingMinor: Long, val moves: List<CashMove>)
 
 /** The user's debts still outstanding, in the local currency. */
 class DebtTotals(val lentMinor: Long, val overdueLentMinor: Long, val borrowedMinor: Long)
@@ -84,7 +95,8 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
                 date = Instant.ofEpochMilli(row.recordedAt).atZone(zone).toLocalDate(), amountMinor = row.amountMinor, grossAmountMinor = row.grossAmountMinor,
                 currency = row.currency, storedLocalRate = row.localRate, accountId = row.accountId,
                 accountExcluded = accounts[row.accountId]?.excludedFromStatistics == true, categoryId = row.categoryId, topCategoryId = top?.id,
-                nature = nature(category, top), tagIds = tags[row.id].orEmpty().toSet(),
+                nature = nature(category, top), tagIds = tags[row.id].orEmpty().toSet(), counterpartyId = row.counterpartyId,
+                onCredit = accounts[row.accountId]?.let { AccountType.fromCode(it.type).isDebt } == true,
             )
         }
     }
@@ -103,9 +115,63 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             StatTransaction(
                 own.id, own.type, own.origin, deleted = false, accountExcluded = own.accountExcluded, date = own.date, amountMinor = own.amountMinor,
                 rateToLocal = rate, grossAmountMinor = own.grossAmountMinor, categoryId = own.categoryId, topCategoryId = own.topCategoryId, nature = own.nature,
-                tagIds = own.tagIds,
+                tagIds = own.tagIds, counterpartyId = own.counterpartyId, onCredit = own.onCredit,
             )
         }
+    }
+
+    /**
+     * FR-STA-025, BR-STA-016: the balances of the everyday accounts, included in statistics, at the end of the day before
+     * [period] and at its last day, each at the rate of its day (BR-CUR-006), and what every transaction of the period added
+     * to them or took from them. An account created in the period adds what it had then. An account without a rate at
+     * those days is left out whole.
+     */
+    suspend fun everydayMoney(period: Period): EverydayMoney {
+        val local = localCurrency() ?: return EverydayMoney(0, 0, 0, emptyList())
+        val zone = zone()
+        fun dayOf(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        val before = period.start.minusDays(1)
+        val accounts = db.planning().accounts().associateBy { it.id }
+        val everyday = accounts.values.filter { !it.excludedFromStatistics && CashStatements.isEveryday(AccountType.fromCode(it.type)) }.associateBy { it.id }
+        val rows = db.planning().transactionsSince(period.start.atStartOfDay(zone).toInstant().toEpochMilli()).associateBy { it.id }
+        val categories = db.ledger().categories().associateBy { it.id }
+        val debts = db.planning().debts().associate { it.id to DebtKind.fromCode(it.kind) }
+        var opening = BigDecimal.ZERO
+        var added = BigDecimal.ZERO
+        var closing = BigDecimal.ZERO
+        val moves = mutableListOf<CashMove>()
+        for (account in everyday.values) {
+            val created = account.createdAt?.let(::dayOf)
+            if (created?.isAfter(period.end) == true) continue
+            val isNew = created?.isAfter(before) == true
+            val first = rates.rateOfDay(account.currency, local, if (isNew) created!! else before)?.rate ?: continue
+            val last = rates.rateOfDay(account.currency, local, period.end)?.rate ?: continue
+            val later = db.ledger().entries(account.id).filter { !it.deleted && dayOf(it.recordedAt).isAfter(before) }
+            val (inside, after) = later.partition { !dayOf(it.recordedAt).isAfter(period.end) }
+            val atEnd = account.balanceMinor - after.sumOf { it.deltaMinor }
+            val atStart = Conversion.convertExact(atEnd - inside.sumOf { it.deltaMinor }, first)
+            if (isNew) added += atStart else opening += atStart
+            closing += Conversion.convertExact(atEnd, last)
+            inside.mapTo(moves) { entry ->
+                val day = dayOf(entry.recordedAt)
+                val row = rows[entry.transactionId]
+                val category = categories[row?.categoryId]
+                val stored = row?.localRate?.takeIf { row.currency == account.currency }?.let(::BigDecimal)
+                val otherId = if (row?.sourceAccountId == account.id) row.destinationAccountId else row?.sourceAccountId
+                CashMove(
+                    day, entry.deltaMinor, row?.let { TransactionType.fromCode(it.type) } ?: TransactionType.EXPENSE,
+                    stored ?: rates.rateOfDay(account.currency, local, day)?.rate ?: last,
+                    row?.let { TransactionOrigin.fromCode(it.origin) } ?: TransactionOrigin.MANUAL,
+                    // An income keeps the category chosen; an expense counts under its top-level one, as in the other cards.
+                    categoryId = if (row?.type == TransactionType.EXPENSE.code) category?.parentId ?: category?.id else category?.id,
+                    debt = debts[row?.originRef],
+                    // An account the user no longer sees is just another account.
+                    other = if (otherId in everyday) null else accounts[otherId]?.let { AccountType.fromCode(it.type) } ?: AccountType.GENERAL,
+                    byOthers = row == null || row.recordedBy != null,
+                )
+            }
+        }
+        return EverydayMoney(Money.toMinor(opening), Money.toMinor(added), Money.toMinor(closing), moves)
     }
 
     /**
