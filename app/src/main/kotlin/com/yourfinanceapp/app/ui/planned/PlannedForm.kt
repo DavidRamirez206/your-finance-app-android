@@ -114,11 +114,11 @@ class PlannedForm(private val format: NumberFormat) {
 
     fun typeIn(currency: String, options: TransactionOptions) { typedIn = currency.takeIf { it != options.accounts.firstOrNull { a -> a.id == accountId }?.currency } }
 
-    /** Income or expense; a category of the other type no longer applies (BR-CAT-008). */
+    /** Income or expense; a category that does not serve for it no longer applies (BR-CAT-008, BR-CAT-011). */
     fun choose(next: TransactionType, options: TransactionOptions) {
         if (next == type) return
         type = next
-        if (options.categories.firstOrNull { it.id == categoryId }?.type != next) categoryId = null
+        if (options.categories.firstOrNull { it.id == categoryId }?.serves(next) != true) categoryId = null
         if (method != null && !method!!.allowedFor(next)) method = null
     }
 

@@ -216,4 +216,15 @@ class MigrationsTest {
         }
         v38.close()
     }
+
+    @Test
+    fun `DEC-232 38 to 39 keeps every category with the one type it had`() {
+        helper.createDatabase(38).apply {
+            execSQL("INSERT INTO `category` (id, parentId, type, name, defaultKey, nature, icon, visible, version, nameKey) VALUES ('c-1', NULL, 'income', 'Tutoring', NULL, 'none', 'cat_other_other', 1, 4, 'tutoring')")
+            close()
+        }
+        val v39 = helper.runMigrationsAndValidate(39, Migrations.ALL.toList())
+        v39.prepare("select type, bothTypes, name from `category`").use { it.step(); assertEquals(listOf("income", "0", "Tutoring"), (0..2).map { i -> it.getText(i) }); assertEquals(false, it.step()) }
+        v39.close()
+    }
 }

@@ -32,7 +32,7 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
         categories = categories.filter { it.type == "income" || it.type == "expense" }.mapNotNull { c ->
             val own = names.nameOf(c) ?: return@mapNotNull null
             val path = c.parentId?.let { parent -> name(parent)?.let { "$it › $own" } } ?: own
-            CategoryOption(c.id, path, TransactionType.fromCode(c.type), c.icon, c.parentId, own)
+            CategoryOption(c.id, path, TransactionType.fromCode(c.type), c.icon, c.parentId, own, both = c.bothTypes)
         }.sortedBy { it.path.lowercase() },
         tags = db.ledger().tags().map { NamedOption(it.id, it.name, it.color) },
         frequent = listOf(TransactionType.INCOME, TransactionType.EXPENSE).associateWith { t ->

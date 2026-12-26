@@ -678,6 +678,13 @@
     <string name="cat_under">En %1$s</string>
     <string name="cat_default_hint">Una categoría predeterminada conserva su nombre y naturaleza; puedes cambiar su icono</string>
     <string name="cat_name_hint">Hasta 30 caracteres</string>
+    <string name="cat_serves">Úsala para</string>
+    <string name="cat_serves_both">Ambos</string>
+    <string name="cat_serves_hint">Con ambos, la misma categoría recibe lo que gastas y lo que te entra</string>
+    <string name="cat_both">Gasto e ingreso</string>
+    <string name="cat_pick_income_hint">De dónde viene el dinero. Si ninguna sirve, crea la tuya</string>
+    <string name="cat_pick_expense_hint">En qué se fue el dinero. Si ninguna sirve, crea la tuya</string>
+    <string name="msg_c_category_other_type">Se usa en registros del otro tipo, así que elige ambos</string>
     <string name="cat_nature">Naturaleza</string>
     <string name="cat_nature_hint">Debo, necesito o quiero; la usan las estadísticas de gastos</string>
     <string name="cat_confirm_new">¿Crear esta categoría?</string>

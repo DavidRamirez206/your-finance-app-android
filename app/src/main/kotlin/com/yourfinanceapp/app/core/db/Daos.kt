@@ -70,10 +70,23 @@ interface LedgerDao {
     /** BR-CAT-004: deleted transactions count too. */
     @Query("select count(*) from `transaction` where categoryId = :id") suspend fun transactionsWithCategory(id: String): Long
     @Query("select count(*) from planned_payment where categoryId = :id") suspend fun plannedPaymentsWithCategory(id: String): Long
-    /** BR-CAT-005: category and time of the transactions recorded since [since], deleted ones left out. */
-    @Query("select categoryId, recordedAt from `transaction` where not deleted and categoryId is not null and recordedAt >= :since") suspend fun categoryUses(since: Long): List<CategoryUseRow>
+    /** BR-CAT-005: category and time of the transactions of [type] recorded since [since], deleted ones left out. */
+    @Query("select categoryId, recordedAt from `transaction` where not deleted and type = :type and categoryId is not null and recordedAt >= :since")
+    suspend fun categoryUses(type: String, since: Long): List<CategoryUseRow>
+    /** BR-CAT-011: the types of the records with the category [id] or one of its subcategories; a budget and a share of a plan are expenses. */
+    @Query(
+        """with family as (select id from category where id = :id or parentId = :id)
+        select type from `transaction` where categoryId in family
+        union select type from planned_payment where categoryId in family
+        union select 'expense' from budget_scope where kind = 'category' and refId in family
+        union select 'expense' from plan_member where categoryId in family""",
+    )
+    suspend fun typesUsingCategory(id: String): List<String>
+    @Query("update category set type = :type, bothTypes = :both where parentId = :parentId") suspend fun setSubcategoriesType(parentId: String, type: String, both: Boolean)
     @RawQuery(observedEntities = [CategoryEntity::class, TransactionEntity::class]) fun observeCategoryQuery(query: SupportSQLiteQuery): Flow<List<CategoryEntity>>
-    @Query("select * from category where id <> :id and type = :type and parentId is :parentId") suspend fun siblings(id: String, type: String, parentId: String?): List<CategoryEntity>
+    /** BR-CAT-003: the other categories at the level of [parentId] that serve for [type], or every one for [both]. */
+    @Query("select * from category where id <> :id and (:both or bothTypes or type = :type) and parentId is :parentId")
+    suspend fun siblings(id: String, type: String, both: Boolean, parentId: String?): List<CategoryEntity>
     @Query("select * from `transaction` where id in (:ids)") suspend fun transactions(ids: List<String>): List<TransactionEntity>
     @Query("select count(*) from tag where id in (:ids)") suspend fun tagsFound(ids: List<String>): Int
 

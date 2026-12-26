@@ -72,7 +72,7 @@ class FormsTest {
         },
         { DebtForm(DebtKind.LENT) } to DebtForm(DebtKind.LENT).apply { personId = "p"; amount = "20"; dueDate = null; automaticNote = false },
         { BankLoanForm() } to BankLoanForm().apply { bankId = "b"; rateType = RateType.MV; term = "12" },
-        { CategoryForm(id = "c", type = "income") } to CategoryForm(id = "c", type = "income").apply { name = "Tutoring"; nature = "need"; icon = "cat_income_salary" },
+        { CategoryForm(id = "c", type = "income") } to CategoryForm(id = "c", type = "income").apply { name = "Tutoring"; nature = "need"; icon = "cat_income_salary"; serveForBoth() },
     )
 
     @Test

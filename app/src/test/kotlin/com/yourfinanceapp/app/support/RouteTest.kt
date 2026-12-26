@@ -92,6 +92,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import kotlin.test.assertEquals
 import com.yourfinanceapp.app.ui.accounts.EditAccountViewModel
+import com.yourfinanceapp.app.ui.catalog.NewCategoryViewModel
 import com.yourfinanceapp.app.ui.catalog.NewPersonViewModel
 import com.yourfinanceapp.app.ui.catalog.NewTagViewModel
 import com.yourfinanceapp.app.ui.transactions.NewTransactionViewModel
@@ -148,7 +149,7 @@ abstract class RouteTest : SharedThingsTest() {
 
     protected val debts by lazy { DebtUseCases(db, Outbox(db.outbox()), clock) }
     private val linkedDebts by lazy { LinkedDebtUseCases(db, online, debts) }
-    private val categories by lazy { CategoryUseCases(db, Outbox(db.outbox()), clock, names) }
+    protected val categories by lazy { CategoryUseCases(db, Outbox(db.outbox()), clock, names) }
 
     /** What the server answers when it is asked for the currencies and their rates; null while it cannot be reached. */
     protected var snapshot: CurrencySnapshot? = null
@@ -188,6 +189,7 @@ abstract class RouteTest : SharedThingsTest() {
         EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts)
         NewPersonViewModel::class.java -> NewPersonViewModel(people)
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
+        NewCategoryViewModel::class.java -> NewCategoryViewModel(categories)
         NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
         HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories)

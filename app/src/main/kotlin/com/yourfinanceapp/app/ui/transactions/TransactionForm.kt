@@ -10,6 +10,7 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.app.currencies.domain.DatedRate
 import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.currencies.domain.between
+import com.yourfinanceapp.rules.category.Categories
 import com.yourfinanceapp.rules.currency.Conversion
 import com.yourfinanceapp.rules.interest.Amortization
 import com.yourfinanceapp.rules.interest.Installment
@@ -38,8 +39,11 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     }
 }
 
-/** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name. */
-data class CategoryOption(val id: String, val path: String, val type: TransactionType, val icon: String, val parentId: String? = null, val name: String = path)
+/** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name; [both] serves for income and expense. */
+data class CategoryOption(val id: String, val path: String, val type: TransactionType, val icon: String, val parentId: String? = null, val name: String = path, val both: Boolean = false) {
+    /** BR-CAT-008, BR-CAT-011. */
+    fun serves(wanted: TransactionType): Boolean = Categories.serves(wanted.code, type.code, both)
+}
 
 data class NamedOption(val id: String, val name: String, val color: String? = null)
 
@@ -131,11 +135,11 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
 
     val decimal: Char get() = format.decimal
 
-    fun choose(newType: TransactionType) {
+    fun choose(newType: TransactionType, options: TransactionOptions = TransactionOptions()) {
         if (newType == type) return
         type = newType
-        // A category of the other type, a method the type does not allow, or a transfer's second account no longer apply.
-        categoryId = null
+        // A category that does not serve for the type, a method it does not allow, or a transfer's second account no longer apply.
+        if (options.categories.firstOrNull { it.id == categoryId }?.serves(newType) != true) categoryId = null
         if (method?.allowedFor(newType) == false) method = null
         if (newType != TransactionType.TRANSFER) toAccountId = null else typedIn = null
         if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }

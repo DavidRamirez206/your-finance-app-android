@@ -115,7 +115,7 @@ class PlannedPaymentUseCases(
         return PlannedPayments.check(
             PlannedDraft(
                 type = input.type, name = input.name, description = input.description, amountMinor = input.amountMinor,
-                accountType = AccountType.fromCode(account.type), categoryType = TransactionType.fromCode(category.type),
+                accountType = AccountType.fromCode(account.type), categoryType = category.typeIn(input.type),
                 paymentMethod = input.paymentMethod, tagIds = input.tagIds, hasCounterparty = input.counterpartyId != null,
                 paymentDate = input.paymentDate, reminder = input.reminder, recurrence = input.recurrence, reminders = input.reminders,
             ),
@@ -269,7 +269,7 @@ class PlannedPaymentUseCases(
             if (locked) stop("BR-PLN-011", "amount, account and schedule of an installment are fixed")
             val category = db.ledger().category(input.categoryId) ?: stop("BR-XCT-008", "the category no longer exists")
             val (name, description) = PlannedPayments.checkInstallmentEdit(
-                input.name, input.description, TransactionType.fromCode(category.type), input.reminder, input.tagIds,
+                input.name, input.description, category.typeIn(TransactionType.EXPENSE), input.reminder, input.tagIds,
             ).orStop()
             val changed = current.copy(
                 name = name, nameAuto = current.nameAuto && name == current.name, description = description,

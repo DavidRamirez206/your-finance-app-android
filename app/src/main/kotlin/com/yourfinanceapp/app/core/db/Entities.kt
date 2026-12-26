@@ -3,6 +3,8 @@ package com.yourfinanceapp.app.core.db
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.yourfinanceapp.rules.category.Categories
+import com.yourfinanceapp.rules.ledger.TransactionType
 
 /** Where a local row stands against the server (ADR-0002). */
 enum class SyncState { PENDING, SYNCED, FAILED }
@@ -66,7 +68,12 @@ data class CategoryEntity(
     val version: Long = 0,
     /** Search key of the name shown in the current language (BR-XCT-012); kept by the DAO writes. */
     val nameKey: String? = null,
-)
+    /** BR-CAT-011: it serves for income and expense at once; [type] is then the one it was created for. */
+    val bothTypes: Boolean = false,
+) {
+    /** BR-CAT-011: the type it has in a record of [wanted]: that one when it serves for both, its own otherwise. */
+    fun typeIn(wanted: TransactionType): TransactionType = TransactionType.fromCode(Categories.typeIn(wanted.code, type, bothTypes))
+}
 
 /** A payer, payee or debt party (FR-CPT-001); [linkedUsername] is the user it links, if any (FR-CPT-005). */
 @Entity(tableName = "counterparty")

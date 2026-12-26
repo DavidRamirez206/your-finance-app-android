@@ -63,19 +63,30 @@ import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.category.Categories
 import com.yourfinanceapp.rules.icon.IconCatalog
 import com.yourfinanceapp.rules.text.Search
 
-/** A category being created or edited (FR-CAT-002 to FR-CAT-004, FR-CAT-009). */
+/** A category being created or edited (FR-CAT-002 to FR-CAT-004, FR-CAT-009); a subcategory serves for what its category does. */
 class CategoryForm(
     val id: String? = null,
     val parentId: String? = null,
-    val type: String = "expense",
+    type: String = "expense",
     val isDefault: Boolean = false,
+    both: Boolean = false,
 ) {
     var name by mutableStateOf("")
     var nature by mutableStateOf("none")
-    var icon by mutableStateOf("cat_other_other")
+    var icon by mutableStateOf(NEW_ICON)
+
+    /** BR-CAT-011: income, expense or both. */
+    var type by mutableStateOf(type)
+        private set
+    var both by mutableStateOf(both)
+        private set
+
+    fun serveFor(only: String) { type = only; both = false }
+    fun serveForBoth() { both = true }
 
     /** A default category keeps its name, given by the app in each language (BR-CAT-007). */
     fun nameOrNull(): String? = if (isDefault) null else name
@@ -83,7 +94,8 @@ class CategoryForm(
     fun action(): Action = if (id == null) Action.CATEGORY_CREATED else Action.CATEGORY_UPDATED
 
     companion object {
-        fun of(item: CategoryItem) = CategoryForm(item.id, item.parentId, item.type, item.isDefault).apply { name = item.name; nature = item.nature; icon = item.icon }
+        const val NEW_ICON = "cat_other_other"
+        fun of(item: CategoryItem) = CategoryForm(item.id, item.parentId, item.type, item.isDefault, item.both).apply { name = item.name; nature = item.nature; icon = item.icon }
     }
 }
 
@@ -91,14 +103,17 @@ val NATURES = listOf("none" to R.string.nature_none, "must" to R.string.nature_m
 
 fun natureLabel(code: String): Int = NATURES.firstOrNull { it.first == code }?.second ?: R.string.nature_none
 
+/** BR-CAT-011: what a category serves for. */
+private fun servesLabel(type: String, both: Boolean): Int = when { both -> R.string.cat_both; type == "income" -> R.string.trx_income; else -> R.string.trx_expense }
+
 // ---------------------------------------------------------------- list
 
-/** Categories of one type, each with its subcategories under it; hidden ones are marked, never left out. */
+/** Categories that serve for one type, each with its subcategories under it; hidden ones are marked, never left out. */
 @Composable
 fun CategoriesScreen(items: List<CategoryItem>?, onOpen: (String) -> Unit, onNew: (String) -> Unit) {
     var type by rememberSaveable { mutableStateOf("expense") }
     var query by rememberSaveable { mutableStateOf("") }
-    val all = items.orEmpty().filter { it.type == type }
+    val all = items.orEmpty().filter { Categories.serves(type, it.type, it.both) }
     val parents = all.filter { it.parentId == null }
     val shown = remember(all, query) {
         if (Search.fragments(query).isEmpty()) parents.flatMap { p -> listOf(p) + all.filter { it.parentId == p.id } }
@@ -135,7 +150,8 @@ private fun CategoryRow(c: CategoryItem, modifier: Modifier, onClick: () -> Unit
             Column(Modifier.weight(1f)) {
                 Text(c.name, style = if (sub) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, fontWeight = if (sub) null else FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (c.visible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (c.nature != "none") Text(stringResource(natureLabel(c.nature)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val about = listOfNotNull(R.string.cat_both.takeIf { c.both && !sub }, natureLabel(c.nature).takeIf { c.nature != "none" }).map { stringResource(it) }
+                if (about.isNotEmpty()) Text(about.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!c.visible) AppIcon("act_hide", stringResource(R.string.cat_hidden), Modifier.testTag("category-hidden-${c.id}"), size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -166,7 +182,7 @@ fun CategoryDetailScreen(category: CategoryItem?, children: List<CategoryItem>, 
                 Spacer(Modifier.width(Spacing.m))
                 Column(Modifier.weight(1f)) {
                     Text(category.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(if (category.type == "income") R.string.trx_income else R.string.trx_expense) + " · " + stringResource(natureLabel(category.nature)),
+                    Text(stringResource(servesLabel(category.type, category.both)) + " · " + stringResource(natureLabel(category.nature)),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 // DEC-176: a default category is never edited nor deleted; it can be hidden and take subcategories.
@@ -190,38 +206,54 @@ fun CategoryDetailScreen(category: CategoryItem?, children: List<CategoryItem>, 
 
 // ---------------------------------------------------------------- form
 
-/** Name and nature (fixed for a default category) and the icon, chosen by theme (FR-CAT-009). */
+/** Name, what it serves for and nature (fixed for a default category), and the icon, chosen by theme (FR-CAT-009). */
 @Composable
 fun EditCategoryScreen(form: CategoryForm, parentName: String?, onSave: () -> Unit) {
-    var choosingIcon by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-category"),
         verticalArrangement = Arrangement.spacedBy(Spacing.l),
     ) {
-        AppCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(form.icon, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.size(56.dp))
-                Spacer(Modifier.width(Spacing.m))
-                SecondaryButton(stringResource(R.string.cat_choose_icon), { choosingIcon = true }, Modifier.weight(1f).testTag("cat-icon"), icon = "act_icon_choice")
+        AppCard(Modifier.fillMaxWidth()) { CategoryFields(form, parentName) }
+        PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("cat-save"), icon = "act_save")
+        Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/** What a category is made of, the same wherever one is created or edited; [nature] is left out for an income created while recording it. */
+@Composable
+fun CategoryFields(form: CategoryForm, parentName: String?, nature: Boolean = true) {
+    var choosingIcon by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(form.icon, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.size(56.dp))
+            Spacer(Modifier.width(Spacing.m))
+            SecondaryButton(stringResource(R.string.cat_choose_icon), { choosingIcon = true }, Modifier.weight(1f).testTag("cat-icon"), icon = "act_icon_choice")
+        }
+        if (form.isDefault) {
+            Text(form.name, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.cat_default_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            AppTextField(form.name, { form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("cat-name"), hint = stringResource(R.string.cat_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
+        }
+        if (form.isDefault || form.parentId != null) {
+            Text(stringResource(servesLabel(form.type, form.both)) + (parentName?.let { " · ${stringResource(R.string.cat_under, it)}" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("cat-serves-fixed"))
+        } else {
+            Text(stringResource(R.string.cat_serves), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                AppChip(stringResource(R.string.trx_expense), !form.both && form.type == "expense", { form.serveFor("expense") }, Modifier.testTag("cat-serves-expense"))
+                AppChip(stringResource(R.string.trx_income), !form.both && form.type == "income", { form.serveFor("income") }, Modifier.testTag("cat-serves-income"))
+                AppChip(stringResource(R.string.cat_serves_both), form.both, form::serveForBoth, Modifier.testTag("cat-serves-both"))
             }
-            Text(
-                stringResource(if (form.type == "income") R.string.trx_income else R.string.trx_expense) + (parentName?.let { " · ${stringResource(R.string.cat_under, it)}" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (form.isDefault) {
-                Text(form.name, style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.cat_default_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                AppTextField(form.name, { form.name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("cat-name"), hint = stringResource(R.string.cat_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
-            }
+            Text(stringResource(R.string.cat_serves_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (nature) {
             Text(stringResource(R.string.cat_nature), style = MaterialTheme.typography.labelLarge)
             Text(stringResource(R.string.cat_nature_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 NATURES.forEach { (code, label) -> AppChip(stringResource(label), form.nature == code, { if (!form.isDefault) form.nature = code }, Modifier.testTag("cat-nature-$code")) }
             }
         }
-        PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("cat-save"), icon = "act_save")
-        Spacer(Modifier.navigationBarsPadding())
     }
     if (choosingIcon) IconPickerSheet(form.icon, onPick = { form.icon = it; choosingIcon = false }, onDismiss = { choosingIcon = false })
 }
@@ -305,7 +337,7 @@ fun EditCategoryRoute(categoryId: String?, parentId: String?, type: String?, mod
     val loaded = items ?: return
     val parent = (parentId ?: loaded.firstOrNull { it.id == categoryId }?.parentId)?.let { p -> loaded.firstOrNull { it.id == p } }
     val form = com.yourfinanceapp.app.ui.common.rememberForm(loaded.isNotEmpty()) {
-        loaded.firstOrNull { it.id == categoryId }?.let(CategoryForm::of) ?: CategoryForm(parentId = parentId, type = parent?.type ?: type ?: "expense")
+        loaded.firstOrNull { it.id == categoryId }?.let(CategoryForm::of) ?: CategoryForm(parentId = parentId, type = parent?.type ?: type ?: "expense", both = parent?.both == true)
     }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     var confirming by remember { mutableStateOf(false) }

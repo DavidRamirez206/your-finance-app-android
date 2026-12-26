@@ -152,7 +152,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         CategoryEntity(
                             id = row.text("id")!!, parentId = row.text("parent_id"), type = row.text("type")!!, name = row.text("name"),
                             defaultKey = row.text("default_key"), nature = row.text("nature") ?: "none", icon = row.text("icon")!!,
-                            visible = row.flag("visible"), version = change.version,
+                            visible = row.flag("visible"), version = change.version, bothTypes = row.flag("both_types"),
                         ),
                     )
                     "counterparty" -> db.counterparties().upsert(

@@ -85,6 +85,7 @@ class CaseMessagesTest {
             "BR-CAT-008" to "a subcategory has the type of its category",
             "BR-CAT-008" to "an installment is an expense",
             "BR-CAT-008" to "income or expense",
+            "BR-CAT-011" to "used_in_other_type",
             "BR-CAT-008" to "the category type must match the transaction type",
             "BR-CPT-001" to "first_name at most 50 characters",
             "BR-CPT-001" to "first_name required",

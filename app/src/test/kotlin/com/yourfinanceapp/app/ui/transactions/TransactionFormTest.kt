@@ -98,6 +98,13 @@ class TransactionFormTest {
         form.warrantyMonths = "6"
         form.choose(TransactionType.INCOME)
         assertNull(form.categoryId)
+        // AC-CAT-008-03: one that serves for both stays.
+        val both = options.copy(categories = listOf(CategoryOption("c9", "Side job", TransactionType.INCOME, "cat_other_other", both = true)))
+        form.categoryId = "c9"
+        form.choose(TransactionType.EXPENSE, both)
+        form.choose(TransactionType.INCOME, both)
+        assertEquals("c9", form.categoryId)
+        form.categoryId = null
         assertNull(form.method)
         assertEquals("", form.warrantyMonths)
         form.target = AmountTarget.GROSS

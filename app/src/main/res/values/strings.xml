@@ -679,6 +679,13 @@
     <string name="cat_under">In %1$s</string>
     <string name="cat_default_hint">A default category keeps its name and nature; you can change its icon</string>
     <string name="cat_name_hint">Up to 30 characters</string>
+    <string name="cat_serves">Use it for</string>
+    <string name="cat_serves_both">Both</string>
+    <string name="cat_serves_hint">With both, the same category takes what you spend and what you receive</string>
+    <string name="cat_both">Expense and income</string>
+    <string name="cat_pick_income_hint">What the money is from. If none fits, create yours</string>
+    <string name="cat_pick_expense_hint">What the money was for. If none fits, create yours</string>
+    <string name="msg_c_category_other_type">It is used in records of the other type, so choose both</string>
     <string name="cat_nature">Nature</string>
     <string name="cat_nature_hint">Must, need or want; used by the spending statistics</string>
     <string name="cat_confirm_new">Create this category?</string>

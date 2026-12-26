@@ -116,7 +116,7 @@ fun NewTransactionScreen(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            TypeSelector(form.type, form::choose)
+            TypeSelector(form.type) { form.choose(it, options) }
             AmountDisplay(form, options, exchange, typing) { focus.clearFocus(); typing = true }
             Choices(form, options, onChoose = ::choose, onNewAccount = { onNewAccount(false) })
             Method(form, options)

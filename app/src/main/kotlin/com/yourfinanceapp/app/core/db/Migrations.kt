@@ -95,6 +95,8 @@ object Migrations {
         ),
         // DEC-227: a transaction keeps the amount and the currency the user typed.
         migration(37, 38, "ALTER TABLE `transaction` ADD COLUMN `originalAmountMinor` INTEGER", "ALTER TABLE `transaction` ADD COLUMN `originalCurrency` TEXT"),
+        // DEC-232: a category may serve for income and expense at once.
+        migration(38, 39, "ALTER TABLE `category` ADD COLUMN `bothTypes` INTEGER NOT NULL DEFAULT 0"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

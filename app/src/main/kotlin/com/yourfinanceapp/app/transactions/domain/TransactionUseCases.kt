@@ -133,9 +133,7 @@ class TransactionUseCases(
         val account = if (transfer) null else input.accountId?.let(accounts::get)
         val source = if (transfer) input.sourceAccountId?.let(accounts::get) else null
         val destination = if (transfer) input.destinationAccountId?.let(accounts::get) else null
-        val categoryType = input.categoryId?.let { id ->
-            TransactionType.fromCode((db.ledger().category(id) ?: stop("BR-XCT-008", "the category no longer exists")).type)
-        }
+        val categoryType = input.categoryId?.let { id -> (db.ledger().category(id) ?: stop("BR-XCT-008", "the category no longer exists")).typeIn(input.type) }
         val tags = input.tagIds.distinct()
         if (tags.isNotEmpty() && db.ledger().tagsFound(tags) != tags.size) stop("BR-XCT-008", "a tag no longer exists")
 
@@ -337,10 +335,11 @@ class TransactionUseCases(
 
     private suspend fun reclassifyHere(id: String, note: String?, categoryId: String?, tagIds: List<String>): RuleResult<String> = change { now ->
         val current = stored(id)
-        val categoryType = categoryId?.let { TransactionType.fromCode((db.ledger().category(it) ?: stop("BR-XCT-008", "the category no longer exists")).type) }
+        val type = TransactionType.fromCode(current.type)
+        val categoryType = categoryId?.let { (db.ledger().category(it) ?: stop("BR-XCT-008", "the category no longer exists")).typeIn(type) }
         val wanted = tagIds.distinct()
         if (wanted.isNotEmpty() && db.ledger().tagsFound(wanted) != wanted.size) stop("BR-XCT-008", "a tag no longer exists")
-        val (cleanNote, tags) = Transactions.checkReclassification(TransactionType.fromCode(current.type), categoryType, note, tagIds, TransactionOrigin.fromCode(current.origin)).orStop()
+        val (cleanNote, tags) = Transactions.checkReclassification(type, categoryType, note, tagIds, TransactionOrigin.fromCode(current.origin)).orStop()
         val changed = current.copy(note = cleanNote, categoryId = categoryId, syncState = SyncState.PENDING)
         db.ledger().updateTransaction(changed)
         replaceTags(id, tags)
