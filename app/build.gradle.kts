@@ -21,6 +21,34 @@ if (file("google-services.json").exists()) {
     apply(plugin = "com.google.firebase.crashlytics")
 }
 
+// The preview build is another app for the phone, com.yourfinanceapp.test, and the Firebase file names only the
+// real one: this writes a copy that names both. Signing in with Google also needs that app in the Firebase
+// console (README); email and password do not.
+val PREVIEW_SUFFIX = ".test"
+val previewGoogleServices by tasks.registering {
+    val source = file("google-services.json")
+    val copy = file("src/preview/google-services.json")
+    onlyIf { source.exists() }
+    inputs.files(source)
+    outputs.file(copy)
+    doLast {
+        @Suppress("UNCHECKED_CAST")
+        val json = groovy.json.JsonSlurper().parse(source) as MutableMap<String, Any>
+        val suffix = ".test"
+        fun name(client: Map<*, *>) = ((client["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] as String
+        val clients = (json["client"] as List<*>).map { it as Map<*, *> }
+        if (clients.none { name(it).endsWith(suffix) }) {
+            json["client"] = clients + clients.map { client ->
+                val info = client["client_info"] as Map<*, *>
+                client + ("client_info" to info + ("android_client_info" to mapOf("package_name" to name(client) + suffix)))
+            }
+        }
+        copy.parentFile.mkdirs()
+        copy.writeText(groovy.json.JsonOutput.toJson(json))
+    }
+}
+tasks.matching { it.name == "processPreviewGoogleServices" }.configureEach { dependsOn(previewGoogleServices) }
+
 // Configuration: .env of the repository root, overridden by environment variables (see .env.example).
 val env = Properties().apply {
     val file = rootProject.file(".env")
@@ -115,6 +143,9 @@ android {
         // animations and transitions (phase 6). Same backend, components page and signing key as debug.
         create("preview") {
             initWith(getByName("debug"))
+            // An app of its own on the phone: it is installed beside the one of Google Play and never replaces it.
+            applicationIdSuffix = PREVIEW_SUFFIX
+            resValue("string", "app_name", "YourFinanceApp Test")
             isDebuggable = false
             enableUnitTestCoverage = false
             enableAndroidTestCoverage = false
@@ -139,6 +170,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
     compileOptions {

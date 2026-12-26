@@ -215,9 +215,19 @@ light, dark and automatic mode, the contrast report and every icon. A debuggable
 times slower than a phone does in production, so animations and theme changes stutter there. To judge them,
 install the `preview` build: the same code, backend and components page as debug, without the debugger.
 
+It is an app of its own, "YourFinanceApp Test" (`com.yourfinanceapp.test`), so it can be next to the one from Google
+Play without touching it or its data:
+
 ```bash
-./gradlew :app:installPreview
+YFA_LOCAL_API_URL=http://localhost:8080 ./gradlew :app:packagePreview   # assemblePreview also runs the static analysis
+adb install -r app/build/outputs/apk/preview/app-preview.apk
 ```
+
+With the server of `scripts/local-server.sh start`, its `usb` option forwards the port of the phone. The build writes
+the Firebase configuration of the test app from the one of `app/google-services.json` (git ignores both). Email and
+password work at once; Google sign-in needs the Android app `com.yourfinanceapp.test` with the SHA-1 of the debug key
+in the Firebase project, and its new `google-services.json`. Both apps share the Firebase accounts: deleting a profile
+in one deletes the sign-in of the other.
 
 ## Release build and R8
 
