@@ -11,10 +11,13 @@ import com.yourfinanceapp.app.currencies.domain.DatedRate
 import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.currencies.domain.between
 import com.yourfinanceapp.rules.currency.Conversion
+import com.yourfinanceapp.rules.interest.Amortization
+import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.ledger.Transactions
 import com.yourfinanceapp.rules.money.AmountExpression
 import com.yourfinanceapp.rules.money.NumberFormat
 
@@ -24,6 +27,8 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val joint: Boolean = false, val mine: Boolean = true,
     /** The limit of a credit card. */
     val creditLimitMinor: Long? = null,
+    /** BR-ACC-012: what a credit card charges each month for purchases and for cash advances. */
+    val purchaseRate: java.math.BigDecimal? = null, val advanceRate: java.math.BigDecimal? = null,
 ) {
     /** BR-ACC-004: what can still leave the account; null when it has no floor. */
     val availableMinor: Long? get() = when {
@@ -164,9 +169,53 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun account(options: TransactionOptions): AccountOption? = options.accounts.firstOrNull { it.id == accountId }
     fun toAccount(options: TransactionOptions): AccountOption? = options.accounts.firstOrNull { it.id == toAccountId }
 
-    /** Installments only on credit card expenses (BR-TRX-022). */
+    /** Installments only on credit card expenses and cash advances (BR-TRX-022). */
     fun allowsInstallments(options: TransactionOptions): Boolean =
         (type == TransactionType.EXPENSE || type == TransactionType.TRANSFER) && account(options)?.type == AccountType.CREDIT_CARD
+
+    /** The method proposed for a cash advance: it stays until the user picks another. */
+    private var proposed by mutableStateOf<PaymentMethod?>(null)
+
+    /**
+     * DEC-178, DEC-230: the method the account sets; for a cash advance, the one its destination suggests, cash into a
+     * cash account and bank transfer into any other, until the user picks another; none when the account does not offer
+     * the chosen one.
+     */
+    fun followAccounts(options: TransactionOptions) {
+        val from = account(options)?.type ?: return
+        val to = toAccount(options)?.type.takeIf { isAdvance(options) }
+        val forced = Transactions.forcedMethod(type, from)
+        when {
+            forced != null -> method = forced
+            to != null && (method == null || method == proposed) -> {
+                proposed = if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER
+                method = proposed
+            }
+            method !in Transactions.paymentMethods(type, from) -> method = null
+        }
+    }
+
+    /** FR-TRX-029: money a credit card lends, delivered in another account. */
+    fun isAdvance(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && allowsInstallments(options)
+
+    /** What [typedMinor] is in the account: itself, or what it is recorded as when it was typed in another currency. */
+    fun inAccount(options: TransactionOptions, typedMinor: Long?, current: Exchange?): Long? {
+        val exchange = exchange(options, typedMinor, current).takeIf { type != TransactionType.TRANSFER } ?: return typedMinor
+        return typedMinor?.let(exchange::convert)
+    }
+
+    /** The monthly rate of the chosen card for what is being recorded; null when its account has none. */
+    fun cardRate(options: TransactionOptions): java.math.BigDecimal? = account(options)?.let { if (isAdvance(options)) it.advanceRate else it.purchaseRate }
+
+    /**
+     * BR-ACC-013, DEC-230: the installments a card purchase or a cash advance will have, to show them before it is
+     * recorded; null with only one, and while the amount or the rate of the card is missing.
+     */
+    fun installmentPlan(options: TransactionOptions, typedMinor: Long?, current: Exchange?, today: java.time.LocalDate): List<Installment>? {
+        if (!allowsInstallments(options) || installments <= 1) return null
+        val principal = inAccount(options, typedMinor, current)?.takeIf { it > 0 } ?: return null
+        return Amortization.constantPrincipal(principal, installments, cardRate(options) ?: return null, stored?.date ?: today)
+    }
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
     fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>, operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()) {

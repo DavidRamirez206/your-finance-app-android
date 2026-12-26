@@ -4,7 +4,6 @@ import com.yourfinanceapp.app.ui.components.AmountField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,9 +48,7 @@ import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.ColorPicker
 import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.PrimaryButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
@@ -62,7 +59,6 @@ import com.yourfinanceapp.rules.money.NumberFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -131,8 +127,8 @@ class AccountForm(private val format: NumberFormat) {
         val max = when (val r = amount(maxThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         val rateValue: BigDecimal? = if (hasRate && rate.isNotBlank()) format.parse(rate) ?: return RuleResult.rejected("BR-ACC-010", "interest rate must be between 0 and 100 with two decimals") else null
         val card = type == AccountType.CREDIT_CARD
-        if (card && advanceRate.isBlank()) return RuleResult.rejected("BR-ACC-010", "cash advance rate must be between 1 and 100 with two decimals")
-        val advanceValue: BigDecimal? = if (card) format.parse(advanceRate) ?: return RuleResult.rejected("BR-ACC-010", "cash advance rate must be between 1 and 100 with two decimals") else null
+        // DEC-230: left out, the advances use the card's interest rate.
+        val advanceValue: BigDecimal? = if (card && advanceRate.isNotBlank()) format.parse(advanceRate) ?: return RuleResult.rejected("BR-ACC-010", "cash advance rate must be between 1 and 100 with two decimals") else null
         val termValue = if (hasTerm && term.isNotBlank()) term.toIntOrNull() ?: return RuleResult.rejected("BR-ACC-011", "term must be between 1 and 480 months") else null
         return RuleResult.ok(
             AccountInput(
@@ -233,14 +229,12 @@ fun EditAccountScreen(
                 // DEC-173: rates are typed with the user's decimal separator; the "%" stays fixed.
                 val format = LocalDisplay.current.format
                 AppTextField(form.rate, { form.rate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.acc_rate), Modifier.fillMaxWidth().testTag("acc-rate"),
-                    keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_rate_hint), suffix = "%",
+                    keyboard = KeyboardType.Decimal, hint = com.yourfinanceapp.app.ui.components.monthlyRateHint(form.rate, form.rateType) ?: stringResource(R.string.acc_rate_hint), suffix = "%",
                     error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.rate, format)?.let { stringResource(it) })
                 if (form.type == AccountType.CREDIT_CARD) AppTextField(form.advanceRate, { form.advanceRate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.acc_advance_rate),
-                    Modifier.fillMaxWidth().testTag("acc-advance-rate"), keyboard = KeyboardType.Decimal, hint = stringResource(R.string.acc_advance_rate_hint), suffix = "%",
+                    Modifier.fillMaxWidth().testTag("acc-advance-rate"), keyboard = KeyboardType.Decimal, hint = com.yourfinanceapp.app.ui.components.monthlyRateHint(form.advanceRate, form.rateType) ?: stringResource(R.string.acc_advance_rate_hint), suffix = "%",
                     error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.advanceRate, format, java.math.BigDecimal.ONE)?.let { stringResource(it) })
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    RateType.entries.forEach { r -> AppChip(r.name, r == form.rateType, { form.rateType = r }, Modifier.testTag("acc-rate-${r.code}")) }
-                }
+                com.yourfinanceapp.app.ui.components.RateTypes(form.rateType, { form.rateType = it }, "acc-rate")
                 if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
             }
         }
@@ -278,11 +272,11 @@ private fun Section(title: Int, content: @Composable () -> Unit) {
 @Composable
 private fun Hint(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/** New or edited account: check without writing, confirm (SRC L60), save, tell, go back. */
+/** New or edited account: check without writing, confirm (SRC L60), save, tell, go back. A new one can come with its [type] chosen. */
 @Composable
-fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel()) {
+fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccountViewModel = viewModel()) {
     val display = LocalDisplay.current
-    val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) { AccountForm(display.format) }
+    val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) { AccountForm(display.format).also { f -> type?.let { f.type = AccountType.fromCode(it) } } }
     com.yourfinanceapp.app.ui.common.FillOnce(accountId) { model.fill(form, accountId) }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val currencies by model.currencies.collectAsState()

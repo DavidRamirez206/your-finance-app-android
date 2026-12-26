@@ -30,6 +30,12 @@ import com.yourfinanceapp.rules.time.Period
 import com.yourfinanceapp.rules.time.PeriodOption
 import java.time.temporal.ChronoUnit
 
+/** One credit card (FR-STA-016): its use in the period, and what it owes now of its limit, in its own currency. */
+data class CardUse(val id: String, val name: String, val period: CardUtilization, val debtMinor: Long, val limitMinor: Long, val currency: String) {
+    /** The percentage of the limit owed now. */
+    val now: java.math.BigDecimal get() = Credit.cardUtilization(listOf(com.yourfinanceapp.rules.statistics.CardDay(debtMinor, limitMinor)))!!.average
+}
+
 /**
  * Statistics on the device (FR-STA-004 to FR-STA-023): each card is computed by the shared rules from what
  * the device holds, with or without a connection. Spending, cash flow and the tables count only the
@@ -131,13 +137,14 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     /** FR-STA-015: what the credit cards owe of their limits; null without a card. */
     suspend fun creditUtilization(): Utilization? = Credit.utilization(source.accounts())
 
-    /** FR-STA-016: per credit card, its name with the average and maximum daily utilization up to today. */
-    suspend fun utilizationByCard(option: PeriodOption): List<Triple<String, String, CardUtilization>> {
+    /** FR-STA-016: per credit card, what it owes now and its average and maximum daily utilization up to today, the most used first. */
+    suspend fun utilizationByCard(option: PeriodOption): List<CardUse> {
         val today = source.today()
         val period = period(option)
         val days = generateSequence(period.start) { it.plusDays(1) }.takeWhile { !it.isAfter(period.end) && !it.isAfter(today) }.toList()
-        return source.cardDays(days).mapNotNull { (id, card) -> Credit.cardUtilization(card.second)?.let { Triple(id, card.first, it) } }
-            .sortedByDescending { it.third.average }
+        return source.cardDays(days).mapNotNull { (card, daily) ->
+            Credit.cardUtilization(daily)?.let { CardUse(card.id, card.name, it, maxOf(0, -card.balanceMinor), card.creditLimitMinor!!, card.currency) }
+        }.sortedByDescending { it.period.average }
     }
 
     /** FR-STA-018: the recurring debt payments due in the period, by plan, with its name, largest first. */

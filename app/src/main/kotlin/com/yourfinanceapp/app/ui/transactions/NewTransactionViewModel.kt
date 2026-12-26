@@ -4,16 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
-import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
-import kotlinx.coroutines.flow.first
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.RuleResult
-import com.yourfinanceapp.rules.ledger.AccountType
-import com.yourfinanceapp.rules.ledger.TransactionType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,17 +26,14 @@ class NewTransactionViewModel @Inject constructor(
     private val transactions: TransactionUseCases,
     private val names: DefaultCategoryNames,
     private val categoryCases: CategoryUseCases,
-    private val people: CounterpartyUseCases,
 ) : ViewModel() {
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
 
     init {
-        reload()
+        viewModelScope.launch { _options.value = runCatching { load() }.getOrDefault(TransactionOptions()) }
         viewModelScope.keepOptionsFresh(db, _options) { load() }
     }
-
-    private fun reload(then: () -> Unit = {}) = viewModelScope.launch { _options.value = runCatching { load() }.getOrDefault(TransactionOptions()); then() }
 
     private suspend fun load(): TransactionOptions = loadTransactionOptions(db, names, categoryCases)
 
@@ -76,15 +69,5 @@ class NewTransactionViewModel @Inject constructor(
             val r = transactions.record(input)
             onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_RECORDED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
         }
-    }
-
-    /** UI-CPT-001: a person registered from the transaction; chosen at once. */
-    fun checkPerson(first: String, last: String): SaveResult? =
-        (people.check(first, last) as? RuleResult.Rejected)?.let { SaveResult(ActionMessages.of(Action.COUNTERPARTY_CREATED, it), true, false) }
-
-    fun createPerson(first: String, last: String, saved: Boolean = true, done: (SaveResult, String?) -> Unit) = viewModelScope.launch {
-        val r = people.create(first, last, saved = saved)
-        val result = SaveResult(ActionMessages.of(Action.COUNTERPARTY_CREATED, r), r is RuleResult.Rejected, r is RuleResult.Ok)
-        if (r is RuleResult.Ok) reload { done(result, r.value) } else done(result, null)
     }
 }

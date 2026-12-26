@@ -49,7 +49,8 @@ data class SheetRow(
 
 /**
  * A list to choose from in a sheet, with the app's search (DEC-092): fragments at spaces, any order, any field,
- * without case or accents, updated while typing. [footer] is shown under the list (a "create" action).
+ * without case or accents, updated while typing. [footer] is shown under the list (a "create" action), and [empty]
+ * instead of the search while there is nothing to choose from.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +61,7 @@ fun SearchSheet(
     onDismiss: () -> Unit,
     tag: String = "sheet",
     footer: (@Composable () -> Unit)? = null,
+    empty: String? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(rows, query) { Search.filter(rows, query) { listOf(it.title, it.detail) } }
@@ -68,8 +70,9 @@ fun SearchSheet(
         keep {
             Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
-                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("$tag-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
-                if (shown.isEmpty()) {
+                if (rows.isEmpty() && empty != null) Text(empty, Modifier.testTag("$tag-empty"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("$tag-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
+                if (shown.isEmpty() && (rows.isNotEmpty() || empty == null)) {
                     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.l).testTag("$tag-none"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         AppIcon("act_search", null, size = 40.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(stringResource(R.string.search_none), style = MaterialTheme.typography.titleMedium)

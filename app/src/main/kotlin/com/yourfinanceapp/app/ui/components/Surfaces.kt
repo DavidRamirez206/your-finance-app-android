@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,7 +94,7 @@ fun AppChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modi
     Row(
         modifier.pressBounce(interaction).clip(CircleShape).background(container)
             .border(if (selected) 0.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-            .clickable(interaction, null, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+            .clickable(interaction, null, onClick = onClick).semantics { this.selected = selected }.padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         dot?.let { Box(Modifier.size(10.dp).clip(CircleShape).background(it)) }

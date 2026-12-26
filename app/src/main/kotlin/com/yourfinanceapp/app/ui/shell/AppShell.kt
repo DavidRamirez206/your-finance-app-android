@@ -87,7 +87,6 @@ data class ShellState(
     val profileIcon: String,
     val unreadNotifications: Int,
     val dark: Boolean,
-    val feminine: Boolean,
     val hideAmounts: Boolean,
     /** 6.1: the user's photo shows instead of the icon when there is one (DEC-134). */
     val userId: String = "",
@@ -98,7 +97,6 @@ data class ShellState(
 /** The switches of the side menu (SRC L262-L264): each one changes a preference, without restarting anything. */
 class ShellActions(
     val onDark: (Boolean) -> Unit,
-    val onFeminine: (Boolean) -> Unit,
     val onHideAmounts: (Boolean) -> Unit,
 )
 
@@ -195,6 +193,7 @@ private fun ShellContent(
         object : Navigator {
             override fun open(route: Route) = replace(Navigation.push(backStack.filterIsInstance<Route>(), route))
             override fun back() = replace(Navigation.back(backStack.filterIsInstance<Route>()))
+            override fun finish() = replace(Navigation.finish(backStack.filterIsInstance<Route>()))
         }
     }
     val notice = remember(context) {
@@ -283,7 +282,7 @@ private fun backward(reduce: Boolean): ContentTransform =
     else (slideInHorizontally(tween(320)) { -it / 4 } + fadeIn(tween(220))) togetherWith
         (slideOutHorizontally(tween(320)) { it } + scaleOut(tween(320), targetScale = 0.94f) + fadeOut(tween(220)))
 
-/** UI-XCT-003: profile on top, then every option with its icon, the three switches, and Settings. */
+/** UI-XCT-003: profile on top, then every option with its icon, the two switches, and Settings. */
 @Composable
 private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, onOpen: (Route) -> Unit) {
     var statisticsOpen by rememberSaveable { mutableStateOf(current is Route.Statistics) }
@@ -312,7 +311,6 @@ private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, o
             }
             HorizontalDivider(Modifier.padding(vertical = Spacing.m))
             SwitchRow(stringResource(R.string.menu_dark_mode), state.dark, actions.onDark, Modifier.padding(horizontal = Spacing.s).testTag("switch-dark"), icon = "nav_appearance")
-            SwitchRow(stringResource(R.string.menu_feminine_theme), state.feminine, actions.onFeminine, Modifier.padding(horizontal = Spacing.s).testTag("switch-feminine"), icon = "nav_theme")
             SwitchRow(stringResource(R.string.menu_hide_amounts), state.hideAmounts, actions.onHideAmounts, Modifier.padding(horizontal = Spacing.s).testTag("switch-hide"), icon = "nav_hide_amounts")
             HorizontalDivider(Modifier.padding(vertical = Spacing.m))
             MenuRow(MENU_SETTINGS, selected = current == Route.Settings) { onOpen(Route.Settings) }

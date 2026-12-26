@@ -165,4 +165,25 @@ class SplitScreensTest {
         compose.onNodeWithTag("share-accept-sh-1", useUnmergedTree = true).assertIsNotEnabled()
         compose.onNodeWithTag("share-decline-sh-1", useUnmergedTree = true).assertIsNotEnabled()
     }
+
+    @Test
+    fun `BR-SET-001 turning the phone keeps the friends, the way to split and the amounts of a split`() {
+        val drafts = mutableListOf<SplitDraft>()
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        tester.setContent {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", "en")) {
+                AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
+                    SplitWithFriendsSheet(listOf(friend("u-luis", "Luis"), friend("u-ana", "Ana")), 100_000_00, "COP", onSplit = { drafts += it }, onDismiss = {})
+                }
+            }
+        }
+        tap("split-friend-u-luis")
+        tap("split-mode-amounts")
+        typeAmount("split-value-u-luis", "60000")
+        tester.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        tap("split-save")
+        assertEquals(listOf("u-luis") to SplitMode.AMOUNTS, drafts.single().let { it.friends to it.mode })
+        assertEquals(setOf("u-luis"), drafts.single().values.keys)
+    }
 }

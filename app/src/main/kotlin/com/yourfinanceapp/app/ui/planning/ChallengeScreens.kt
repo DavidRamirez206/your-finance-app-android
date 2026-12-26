@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -194,11 +195,11 @@ private fun ChallengeCard(v: ChallengeView, actions: ChallengeActions, api: com.
 @Composable
 fun NewChallengeSheet(goals: List<GoalChoice>, friends: List<FriendEntity>, today: LocalDate, onCreate: (String, LocalDate, String, List<String>) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    var name by remember { mutableStateOf("") }
-    var endsOn by remember { mutableStateOf(today.plusMonths(1)) }
-    var goal by remember { mutableStateOf(goals.firstOrNull()?.id) }
-    var chosen by remember { mutableStateOf(listOf<String>()) }
-    var choosing by remember { mutableStateOf<String?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var endsOn by rememberSaveable { mutableStateOf(today.plusMonths(1)) }
+    var goal by rememberSaveable { mutableStateOf(goals.firstOrNull()?.id) }
+    var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     FormSheet(onDismiss, dirty = name.isNotEmpty() || chosen.isNotEmpty()) {
         keep {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("new-challenge")) {
@@ -249,18 +250,18 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
     val notice = LocalNotice.current
     val show: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
     var form by remember { mutableStateOf<Triple<List<GoalChoice>, List<FriendEntity>, LocalDate>?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    var creating by rememberSaveable { mutableStateOf(false) }
     var accepting by remember { mutableStateOf<InvitationEntity?>(null) }
     var needGoal by remember { mutableStateOf(false) }
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     var confirm by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
-    var renaming by remember { mutableStateOf<ChallengeView?>(null) }
+    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(creating, accepting) { if (creating || accepting != null) model.load { g, f, t -> form = Triple(g, f, t) } }
     ChallengesScreen(views, invitations, ChallengeActions(
         onNew = { creating = true },
         onAccept = { accepting = it },
         onDecline = { inv -> confirm = R.string.chl_confirm_decline to { model.decline(inv, show) } },
-        onRename = { renaming = it },
+        onRename = { renaming = it.challenge.id },
         onCancel = { v -> confirm = R.string.chl_confirm_cancel to { model.cancel(v.challenge.id, show) } },
         onLeave = { v -> confirm = R.string.chl_confirm_leave to { model.leave(v.challenge.id, show) } },
     ), model.api)
@@ -279,14 +280,17 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
             else GoalPicker(loaded.first, null, onPick = { goal -> accepting = null; confirm = R.string.chl_confirm_join to { model.join(inv, goal, show) } }, onDismiss = { accepting = null })
         }
     }
-    renaming?.let { v ->
-        var name by remember(v) { mutableStateOf(v.challenge.name) }
+    views.orEmpty().firstOrNull { it.challenge.id == renaming }?.let { v ->
+        var name by rememberSaveable(v.challenge.id) { mutableStateOf(v.challenge.name) }
         FormSheet({ renaming = null }, dirty = name != v.challenge.name) {
             keepLanguage()({
                 Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     AppTextField(name, { name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("challenge-rename-name"),
                         hint = stringResource(R.string.chl_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
-                    PrimaryButton(stringResource(R.string.action_save), { renaming = null; model.rename(v.challenge.id, name, show) }, Modifier.fillMaxWidth().testTag("challenge-rename-save"))
+                    PrimaryButton(stringResource(R.string.action_save), {
+                        // BR-XCT-010: asked like any other change; the sheet stays under the question.
+                        confirm = R.string.chl_confirm_rename to { model.rename(v.challenge.id, name) { text, error -> show(text, error); if (!error) renaming = null } }
+                    }, Modifier.fillMaxWidth().testTag("challenge-rename-save"))
                 }
             })
         }

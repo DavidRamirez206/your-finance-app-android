@@ -20,6 +20,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** BR-ACC-012, DEC-173: what the account charges each month, for purchases or for cash advances; null without a rate or its type. */
+fun AccountEntity.monthlyRate(advance: Boolean = false): BigDecimal? {
+    val rate = interestRate?.let(::BigDecimal)?.let { com.yourfinanceapp.rules.account.Accounts.cardRate(it, cashAdvanceRate?.let(::BigDecimal), advance) } ?: return null
+    return Rates.monthly(rate, RateType.entries.firstOrNull { it.code == rateType } ?: return null)
+}
+
 /**
  * The planned payment and occurrences of an installment plan, calculated on the device exactly as the
  * server does (FR-ACC-014, FR-ACC-015, BR-PLN-011, BR-PLN-014), so they exist while offline. Callers run
@@ -35,7 +41,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         val card = db.ledger().account((transaction.accountId ?: transaction.sourceAccountId)!!) ?: return
         // DEC-173: a cash advance uses the card's cash advance rate when it has one.
         val advance = transaction.type == "transfer"
-        val monthlyRate = monthlyRate(card, advance) ?: return
+        val monthlyRate = card.monthlyRate(advance) ?: return
         val start = Instant.ofEpochMilli(transaction.recordedAt).atZone(ZoneId.of(transaction.recordedZone)).toLocalDate()
         write(planId, card, name(card, transaction), Amortization.constantPrincipal(transaction.amountMinor, transaction.installments, monthlyRate, start))
     }
@@ -58,17 +64,11 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         val type = AccountType.fromCode(account.type)
         val debt = -account.initialBalanceMinor
         if (type != AccountType.LOAN && type != AccountType.MORTGAGE || debt <= 0) return
-        val monthlyRate = monthlyRate(account) ?: return
+        val monthlyRate = account.monthlyRate() ?: return
         write(planId, account, PlanNames.of(account.name), Amortization.fixedInstallment(debt, account.termMonths ?: return, monthlyRate, since))
     }
 
     suspend fun removeForAccount(accountId: String) = remove(PlanIds.forAccount(accountId))
-
-    private fun monthlyRate(account: AccountEntity, advance: Boolean = false): BigDecimal? {
-        val rate = account.interestRate?.let(::BigDecimal)?.let { com.yourfinanceapp.rules.account.Accounts.cardRate(it, account.cashAdvanceRate?.let(::BigDecimal), advance) } ?: return null
-        val type = RateType.entries.firstOrNull { it.code == account.rateType } ?: return null
-        return Rates.monthly(rate, type)
-    }
 
     /** The note or, without one, the name of the category: the catalog's in the current language for a default one. */
     private suspend fun name(card: AccountEntity, transaction: TransactionEntity): String =

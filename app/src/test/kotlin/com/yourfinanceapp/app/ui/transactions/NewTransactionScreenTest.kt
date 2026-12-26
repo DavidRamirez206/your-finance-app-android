@@ -1,14 +1,20 @@
 package com.yourfinanceapp.app.ui.transactions
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.support.PlayedPeople
 import com.yourfinanceapp.app.support.PlayedRates
 import com.yourfinanceapp.app.support.PlayedTags
 import com.yourfinanceapp.app.ui.common.Display
@@ -21,6 +27,8 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.money.NumberFormat
+import java.math.BigDecimal
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -42,17 +50,18 @@ class NewTransactionScreenTest {
     )
     private val form = TransactionForm(NumberFormat.DOT_COMMA)
     private var saves = 0
-    private var newAccount = 0
+    /** The accounts asked for, with whether each was the one that receives. */
+    private val newAccounts = mutableListOf<Boolean>()
 
     private val rates = PlayedRates("COP" to "4000")
-    private val created = mutableListOf<Any>()
+    private val people = PlayedPeople()
     private val tags = PlayedTags()
 
     private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form, startTyping: Boolean = true) = compose.setContent {
         Localized(language) {
             CompositionLocalProvider(LocalDisplay provides Display(format, hide, "COP", language), LocalRates provides rates) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
-                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ }, tags = tags, onCreatePerson = { created += it }, startTyping = startTyping,
+                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccounts += it }, tags = tags, people = people, startTyping = startTyping, today = LocalDate.of(2026, 12, 10),
                         exchange = form.conversion(options)?.let { (from, to) -> rates.exchange(from, to) })
                 }
             }
@@ -164,7 +173,17 @@ tap("warranty-quick-24")
     fun `FR-TRX-001 without accounts the form offers to create one`() {
         show(TransactionOptions())
         tap("choose-account")
-        assertEquals(1, newAccount)
+        assertEquals(listOf(false), newAccounts)
+    }
+
+    @Test
+    fun `FR-TRX-003 with a single account a transfer says that another one is missing and offers to create it`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "a1").apply { choose(TransactionType.TRANSFER) }
+        show(options.copy(accounts = options.accounts.take(1)), form = form)
+        tap("choose-to-account")
+        compose.onNodeWithTag("to-account-empty").assertTextEquals("You have no other account to choose. Create one to go on")
+        tap("account-new")
+        assertEquals(listOf(true), newAccounts)
     }
 
     @Test
@@ -215,7 +234,12 @@ tap("warranty-quick-24")
         compose.onNodeWithTag("person-first").performTextInput("Luis")
         compose.onNodeWithTag("person-last").performTextInput("Pérez")
         tap("person-sheet-save")
-        assertEquals(listOf<Any>(com.yourfinanceapp.app.ui.catalog.PersonDraft(null, "Luis", "Pérez")), created)
+        // The sheet stays under the question until the person exists.
+        compose.onNodeWithTag("person-first").assertExists()
+        tap("contact-save")
+        assertEquals(listOf(com.yourfinanceapp.app.ui.catalog.PersonDraft(null, "Luis", "Pérez") to true), people.created)
+        assertEquals("person-1", form.personId)
+        compose.onNodeWithTag("person-first").assertDoesNotExist()
     }
 
     @Test
@@ -259,5 +283,98 @@ tap("warranty-quick-24")
         "90".forEach { tap("key-$it") }
         assertEquals("90", form.gross)
         assertEquals("", form.amount)
+    }
+
+    /** "Visa" with a limit of 2,000,000.00 at 2 % monthly, 3 % for cash advances, and 300,000.00 owed on it. */
+    private val visa = AccountOption("v", "Visa", AccountType.CREDIT_CARD, "COP", "#000000", -300_000_00, creditLimitMinor = 2_000_000_00, purchaseRate = BigDecimal("0.02"), advanceRate = BigDecimal("0.03"))
+    private val withCard = options.copy(accounts = options.accounts + visa)
+
+    private fun line(tag: String) = compose.onNodeWithTag(tag).onChildren().fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString("") }
+
+    @Test
+    fun `AC-TRX-029-03 a cash advance says what it is and shows its installments before it is recorded`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { choose(TransactionType.TRANSFER); toAccountId = "a1" }
+        show(withCard, form = form, startTyping = false)
+        compose.onNodeWithTag("advance-hint").assertExists()
+        compose.onNodeWithTag("installments-one").assertExists()
+        // The amount, 500,000.00, in 2 installments at the rate of the advances.
+        "500000".forEach { form.key("$it") }
+        tap("installments-more")
+        assertEquals(listOf("First, Jan 10, 2027", "265.000,00 COP"), line("installments-first"))
+        assertEquals(listOf("Last, Feb 10, 2027", "257.500,00 COP"), line("installments-last"))
+        assertEquals(listOf("Interest in total", "22.500,00 COP"), line("installments-interest"))
+        compose.onNodeWithTag("installments-why").assertExists()
+        compose.onNodeWithTag("installments-one").assertDoesNotExist()
+        tap("installments-12")
+        compose.onNodeWithTag("installments").assertTextEquals("12")
+        tap("installments-less")
+        assertEquals(11, form.installments)
+    }
+
+    @Test
+    fun `DEC-230 a card purchase uses the rate of the purchases, and without a rate says what is missing`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { installments = 2 }
+        var options by mutableStateOf(withCard)
+        compose.setContent {
+            Localized("en") {
+                CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", "en"), LocalRates provides rates) {
+                    AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
+                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, tags = tags, people = people, startTyping = false, today = LocalDate.of(2026, 12, 10))
+                    }
+                }
+            }
+        }
+        // Without an amount there is nothing to divide yet.
+        compose.onNodeWithTag("installments-first").assertDoesNotExist()
+        compose.onNodeWithTag("installments-no-rate").assertDoesNotExist()
+        "500000".forEach { form.key("$it") }
+        compose.waitForIdle()
+        assertEquals(listOf("First, Jan 10, 2027", "260.000,00 COP"), line("installments-first"))
+        assertEquals(listOf("Interest in total", "15.000,00 COP"), line("installments-interest"))
+        compose.onNodeWithTag("advance-hint").assertDoesNotExist()
+        options = options.copy(accounts = options.accounts.map { if (it.id == "v") it.copy(purchaseRate = null) else it })
+        compose.waitForIdle()
+        compose.onNodeWithTag("installments-no-rate").assertExists()
+        compose.onNodeWithTag("installments-first").assertDoesNotExist()
+        // A purchase in one installment says nothing about interest: it has none.
+        tap("installments-1")
+        compose.onNodeWithTag("installments-no-rate").assertDoesNotExist()
+        compose.onNodeWithTag("installments-one").assertDoesNotExist()
+        // Another account has no installments.
+        tap("choose-account")
+        tap("account-a1")
+        compose.onNodeWithTag("installments-card").assertDoesNotExist()
+    }
+
+    @Test
+    fun `DEC-230 the method of a cash advance is proposed from where the money arrives, until another is picked`() {
+        val savings = AccountOption("a3", "Savings", AccountType.SAVINGS, "COP", "#1565c0", 0)
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { choose(TransactionType.TRANSFER); toAccountId = "a1" }
+        show(withCard.copy(accounts = withCard.accounts + savings), form = form, startTyping = false)
+        assertEquals(PaymentMethod.CASH, form.method)
+        form.toAccountId = "a3"
+        compose.waitForIdle()
+        assertEquals(PaymentMethod.BANK_TRANSFER, form.method)
+        tap("method-cash")
+        form.toAccountId = "a2"
+        compose.waitForIdle()
+        assertEquals(PaymentMethod.CASH, form.method)
+        // Any other transfer from an account that leaves the choice to the user has nothing proposed.
+        form.accountId = "a3"; form.method = null
+        compose.waitForIdle()
+        assertEquals(null, form.method)
+    }
+
+    @Test
+    fun `DEC-230 a card says what can still be taken from it, and what is owed when it receives money`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { choose(TransactionType.TRANSFER); toAccountId = "a1" }
+        show(withCard, form = form, startTyping = false)
+        compose.onNodeWithText("From the card").assertExists()
+        compose.onNodeWithText("Available credit: 1.700.000,00 COP").assertExists()
+        form.accountId = "a1"; form.toAccountId = "v"
+        compose.waitForIdle()
+        compose.onNodeWithText("From account").assertExists()
+        compose.onNodeWithText("You owe on it: 300.000,00 COP").assertExists()
+        compose.onNodeWithTag("installments-card").assertDoesNotExist()
     }
 }

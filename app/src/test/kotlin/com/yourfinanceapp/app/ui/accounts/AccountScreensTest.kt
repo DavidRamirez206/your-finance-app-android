@@ -161,8 +161,10 @@ class AccountScreensTest {
         val form = AccountForm(NumberFormat.DOT_COMMA)
         form.name = "Visa"; form.type = AccountType.CREDIT_CARD; form.currency = "COP"
         form.initial = "1.250,5"; form.creditLimit = "3000000"; form.rate = "2,5"; form.rateType = RateType.MV
-        // DEC-173: a card asks its cash advance rate.
-        assertEquals("BR-ACC-010", (form.input() as RuleResult.Rejected).violation.ruleId)
+        // DEC-230: a card asks its cash advance rate; without one, its advances use the interest rate.
+        assertNull((form.input() as RuleResult.Ok).value.cashAdvanceRate)
+        form.advanceRate = "abc"
+        assertEquals("cash advance rate must be between 1 and 100 with two decimals", (form.input() as RuleResult.Rejected).violation.detail)
         form.advanceRate = "3,1"
         form.minAlert = false; form.minThreshold = "10"
         val input = (form.input() as RuleResult.Ok).value
@@ -212,5 +214,22 @@ class AccountScreensTest {
         compose.onNodeWithTag("acc-initial").assertDoesNotExist()
         compose.onNodeWithTag("acc-excluded").assertDoesNotExist()
     }
-}
 
+    @Test
+    fun `DEC-230 the rate of a card is chosen by the words of the statement and says what it is each month`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA).apply { type = AccountType.CREDIT_CARD }
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
+        compose.onNodeWithText("These letters are next to the rate on your statement or contract").assertExists()
+        listOf("Effective annual · EA", "Monthly · MV", "Nominal annual · NAMV").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithTag("acc-rate").performTextInput("24")
+        tap("acc-rate-namv")
+        assertEquals(com.yourfinanceapp.rules.interest.RateType.NAMV, form.rateType)
+        compose.onNodeWithText("It is 2,00 % each month", useUnmergedTree = true).assertExists()
+        // 24 % effective each year is 1.81 % each month.
+        tap("acc-rate-ea")
+        compose.onNodeWithText("It is 1,81 % each month", useUnmergedTree = true).assertExists()
+        // A monthly rate has nothing to convert.
+        tap("acc-rate-mv")
+        compose.onNodeWithText("each month", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+}

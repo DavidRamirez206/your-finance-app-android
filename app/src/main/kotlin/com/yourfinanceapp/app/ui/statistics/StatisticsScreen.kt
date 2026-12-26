@@ -11,6 +11,8 @@ import androidx.compose.ui.layout.positionInParent
 
 import androidx.compose.ui.layout.onGloballyPositioned
 
+import androidx.compose.ui.text.style.TextOverflow
+import com.yourfinanceapp.app.statistics.domain.CardUse
 import com.yourfinanceapp.app.ui.components.swipeSections
 
 import androidx.compose.animation.AnimatedVisibility
@@ -232,10 +234,33 @@ private fun Empty() = Text(stringResource(R.string.sta_no_data), style = Materia
 
 private fun percentText(value: BigDecimal?, decimal: (BigDecimal) -> String): String = value?.let { "${decimal(it)} %" } ?: "–"
 
+/**
+ * FR-STA-016, DEC-231: each card by itself, its bar going from nothing to its whole limit: what it owes now, in words
+ * and in its own currency, and below its use in the period.
+ */
+@Composable
+private fun CardUses(rows: List<CardUse>) {
+    val display = LocalDisplay.current
+    Column(Modifier.fillMaxWidth().testTag("sta-cards"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        rows.forEach { card ->
+            Column(Modifier.fillMaxWidth().testTag("sta-card-${card.id}"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(card.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.sta_card_now, percentText(card.now, display::decimal)), Modifier.testTag("sta-card-now-${card.id}"), style = MaterialTheme.typography.titleSmall)
+                }
+                LinearProgressIndicator({ (card.now.toFloat() / 100f).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().testTag("sta-card-bar-${card.id}"), color = bandColor(Gauges.credit(card.now).band), drawStopIndicator = {})
+                Text(stringResource(R.string.sta_card_owed, display.shown(card.debtMinor, card.currency), display.shown(card.limitMinor, card.currency)), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.sta_card_period, percentText(card.period.average, display::decimal), percentText(card.period.maximum, display::decimal)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 /** The cards whose chart answers a touch with its detail (the "i" says so). */
 private val TOUCHABLE = setOf(
     CardKind.BALANCE_TREND, CardKind.BALANCE_FORECAST, CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON,
-    CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.ASSETS, CardKind.CREDIT_UTILIZATION, CardKind.UTILIZATION_BY_CARD,
+    CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.ASSETS, CardKind.CREDIT_UTILIZATION,
     CardKind.DEBT_TO_INCOME, CardKind.RECURRING_DEBT_PAYMENTS, CardKind.BALANCE_BY_ACCOUNT, CardKind.PLANNED_BY_CATEGORY,
 )
 
@@ -403,15 +428,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 }
             }
         } ?: Empty()
-        is StatContent.Cards -> if (content.rows.isEmpty()) Empty() else {
-            // One bar per card, as long as its highest use; a touch gives its average and its highest.
-            val avg = stringResource(R.string.sta_average); val top = stringResource(R.string.sta_maximum)
-            val tips = content.rows.map { (name, u) -> "$name\n$avg ${percentText(u.average, display::decimal)} · $top ${percentText(u.maximum, display::decimal)}" }
-            HorizontalBars(colors = colors, rows = content.rows.map { (name, u) ->
-                val max = u.maximum
-                BarRow(name, ((max ?: BigDecimal.ZERO) * BigDecimal(100)).toLong(), percentText(max, display::decimal), max?.let { bandColor(Gauges.credit(it).band) })
-            }, tip = { tips[it] })
-        }
+        is StatContent.Cards -> if (content.rows.isEmpty()) Empty() else CardUses(content.rows)
         is StatContent.Ratio -> {
             val r = content.ratio
             Row(verticalAlignment = Alignment.CenterVertically) {

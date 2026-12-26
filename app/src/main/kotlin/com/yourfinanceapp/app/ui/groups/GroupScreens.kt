@@ -355,7 +355,8 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
     var attaching by rememberSaveable { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Pair<SharedAccountEntity, List<GroupExpense>>?>(null) }
     var openAccount by remember { mutableStateOf<SharedAccountEntity?>(null) }
-    var splitting by remember { mutableStateOf<GroupExpense?>(null) }
+    // Its id, amount and currency: what the split needs, kept when the phone turns.
+    var splitting by rememberSaveable { mutableStateOf<Triple<String, Long, String>?>(null) }
     val shown: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
     fun text(id: Int, vararg args: Any) = context.getString(id, *args)
     LaunchedEffect(openAccount) { viewing = openAccount?.let { it to model.movements(it.id) } }
@@ -370,7 +371,7 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
         onOpenBudget = { navigator.open(Route.EditGroupBudget(groupId, it.id)) },
         onAttach = { if (s?.attachable.isNullOrEmpty()) notice.show(R.string.grp_attach_none, true) else attaching = true },
         onDetach = { e -> asked = Asked(text(R.string.grp_detach_confirm), text(R.string.grp_detach_body), text(R.string.grp_detach), true) { model.detach(e.id, shown) } },
-        onSplit = { splitting = it },
+        onSplit = { splitting = Triple(it.id, it.amountMinor, it.currency) },
         onCancelSplit = { split -> model.checkCancelSplit(split.id) { refused ->
             if (refused != null) notice.show(refused, true)
             else asked = Asked(text(R.string.grp_split_cancel_confirm), text(R.string.grp_split_cancel_body), text(R.string.grp_split_cancel), true) { model.cancelSplit(split.id, shown) }
@@ -395,7 +396,7 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
         asked = Asked(text(R.string.grp_attach_confirm), text(R.string.grp_attach_body), text(R.string.grp_attach), false) { model.attach(id, shown) }
     }, onDismiss = { attaching = false }, tag = "group-attach-list")
     viewing?.let { (account, movements) -> SharedAccountSheet(account, s.names[account.ownerId].orEmpty(), movements, onDismiss = { viewing = null; openAccount = null }) }
-    splitting?.let { e -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(e.id, e.amountMinor, e.currency, onDone = { splitting = null }, groupId = groupId) }
+    splitting?.let { (expense, amount, currency) -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(expense, amount, currency, onDone = { splitting = null }, groupId = groupId) }
     asked?.let { a ->
         ConfirmDialog(a.title, a.body, a.button, stringResource(R.string.action_cancel), onConfirm = { asked = null; a.run() }, onDismiss = { asked = null }, destructive = a.destructive)
     }

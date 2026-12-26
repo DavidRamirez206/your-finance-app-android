@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.shell
 
+import com.yourfinanceapp.app.R
 import com.yourfinanceapp.rules.icon.IconCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,5 +31,17 @@ class NavigationTest {
             assertTrue(titleOf(route) != 0)
             assertTrue(iconOf(route) in IconCatalog.allKeys)
         }
+    }
+
+    @Test
+    fun `DEC-230 a form that did its work leaves with the screen that only served to choose it`() {
+        val debts = Navigation.fromMenu(Route.Debts)
+        val advance = debts + Route.BorrowChoice + Route.NewTransaction("v", type = "transfer")
+        assertEquals(debts, Navigation.finish(advance))
+        assertEquals(debts, Navigation.finish(debts + Route.NewDebt("lent")))
+        // Back without having recorded anything returns to the choice.
+        assertEquals(debts + Route.BorrowChoice, Navigation.back(advance))
+        assertEquals("credit card", R.string.acc_new_card_title, titleOf(Route.EditAccount(type = "credit_card")))
+        assertEquals(R.string.acc_new_title, titleOf(Route.EditAccount()))
     }
 }

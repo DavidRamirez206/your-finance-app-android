@@ -44,7 +44,7 @@ fun titleOf(route: Route): Int = when (route) {
     is Route.Statistics -> R.string.menu_statistics
     Route.Notifications -> R.string.menu_notifications
     is Route.NewTransaction -> R.string.trx_new_title
-    is Route.EditAccount -> if (route.accountId == null) R.string.acc_new_title else R.string.acc_edit_title
+    is Route.EditAccount -> if (route.accountId != null) R.string.acc_edit_title else if (route.type == "credit_card") R.string.acc_new_card_title else R.string.acc_new_title
     is Route.AccountDetail -> R.string.acc_detail_title
     is Route.ShoppingListDetail -> R.string.shp_detail_title
     is Route.AccountHistory -> R.string.menu_records

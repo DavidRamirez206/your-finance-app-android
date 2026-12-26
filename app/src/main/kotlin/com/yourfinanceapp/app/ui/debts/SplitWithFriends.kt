@@ -22,9 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -126,9 +126,9 @@ fun SplitWithFriends(transactionId: String, amountMinor: Long, currency: String,
 fun SplitWithFriendsSheet(friends: List<FriendEntity>, amountMinor: Long, currency: String, onSplit: (SplitDraft) -> Unit, onDismiss: () -> Unit, api: com.yourfinanceapp.app.core.net.ApiClient? = null) {
     val keep = keepLanguage()
     val display = LocalDisplay.current
-    val chosen = remember { mutableStateOf(listOf<String>()) }
-    var mode by remember { mutableStateOf(SplitMode.EQUAL) }
-    val values = remember { mutableStateMapOf<String, String>() }
+    val chosen = rememberSaveable { mutableStateOf(listOf<String>()) }
+    var mode by rememberSaveable { mutableStateOf(SplitMode.EQUAL) }
+    var values by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     FormSheet(onDismiss, dirty = chosen.value.isNotEmpty()) {
         keep {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("split-friends")) {
@@ -142,7 +142,7 @@ fun SplitWithFriendsSheet(friends: List<FriendEntity>, amountMinor: Long, curren
                 Text(stringResource(R.string.split_hint), style = MaterialTheme.typography.bodySmall,
                     color = if (chosen.value.size >= Groups.MAX_FRIENDS_IN_SPLIT) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 // The friends, searched like any list (BR-XCT-003); the chosen ones first, each with a check.
-                var query by remember { mutableStateOf("") }
+                var query by rememberSaveable { mutableStateOf("") }
                 if (friends.size > 5) AppTextField(query, { query = it }, stringResource(R.string.split_search_friends), Modifier.fillMaxWidth().testTag("split-search"),
                     icon = "act_search", hint = stringResource(R.string.soc_search_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.query())
                 val shown = friends.filter { com.yourfinanceapp.rules.text.Search.matches(query, listOf(it.firstName, it.lastName, it.username)) }
@@ -184,12 +184,12 @@ fun SplitWithFriendsSheet(friends: List<FriendEntity>, amountMinor: Long, curren
                     (listOf(ME) + chosen.value).forEach { p ->
                         val who = if (p == ME) stringResource(R.string.split_me) else names[p].orEmpty()
                         val label = if (mode == SplitMode.AMOUNTS) "$who ($currency)" else "$who (%)"
-                        AmountField(values[p].orEmpty(), { values[p] = it }, label, Modifier.fillMaxWidth().testTag("split-value-$p"),
+                        AmountField(values[p].orEmpty(), { values = values + (p to it) }, label, Modifier.fillMaxWidth().testTag("split-value-$p"),
                             hint = stringResource(if (mode == SplitMode.AMOUNTS) R.string.split_amount_hint else R.string.split_percent_hint))
                     }
                 }
                 PrimaryButton(stringResource(R.string.split_action), {
-                    onSplit(SplitDraft(chosen.value, mode, values.toMap()))
+                    onSplit(SplitDraft(chosen.value, mode, values))
                 }, Modifier.fillMaxWidth().testTag("split-save"), enabled = chosen.value.isNotEmpty())
             }
         }

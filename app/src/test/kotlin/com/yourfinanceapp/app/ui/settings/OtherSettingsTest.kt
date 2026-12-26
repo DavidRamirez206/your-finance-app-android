@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -194,8 +196,7 @@ class OtherSettingsTest {
     fun `DEC-181 the feminine variants are listed one per row with the chosen one selected`() {
         val rosa = com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY; val lila = com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN; val orq = com.yourfinanceapp.rules.settings.DarkIconColors.ORCHID_LAVENDER
         content {
-            AppearanceSettingsScreen(com.yourfinanceapp.rules.settings.AppearanceMode.DARK, feminine = true, dark = true, variant = lila, whiteText = false, sounds = true,
-                onMode = {}, onFeminine = {}, onVariant = { calls += it.code }, onWhiteText = {}, onSounds = {})
+            FeminineThemeCard(feminine = true, dark = true, variant = lila, whiteText = false, onFeminine = { calls += "feminine $it" }, onVariant = { calls += it.code }, onWhiteText = { calls += "white $it" })
         }
         compose.onNodeWithTag("variant-${lila.code}").assertIsSelected()
         compose.onNodeWithTag("variant-${rosa.code}").assertIsNotSelected()
@@ -204,7 +205,19 @@ class OtherSettingsTest {
         assertTrue(lilac.top >= rose.bottom)
         assertEquals(rose.width, lilac.width)
         tap("variant-${orq.code}")
-        assertEquals(listOf(orq.code), calls)
+        tap("appearance-white-text")
+        tap("switch-feminine")
+        assertEquals(listOf(orq.code, "white true", "feminine false"), calls)
+    }
+
+    @Test
+    fun `DEC-181 DEC-229 the neutral theme shows no variants, and the light mode no color for the texts`() {
+        var feminine by androidx.compose.runtime.mutableStateOf(false)
+        content { FeminineThemeCard(feminine, dark = false, variant = com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY, whiteText = false, onFeminine = { feminine = it }, onVariant = {}, onWhiteText = {}) }
+        compose.onNodeWithTag("variant-rose_honey").assertDoesNotExist()
+        tap("switch-feminine")
+        compose.onNodeWithTag("variant-rose_honey").assertExists()
+        compose.onNodeWithTag("appearance-white-text").assertDoesNotExist()
     }
 
     @Test

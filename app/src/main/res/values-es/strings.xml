@@ -262,7 +262,6 @@
     <string name="menu_open">Abrir el menú</string>
     <string name="action_back">Atrás</string>
     <string name="screen_planned">Esta pantalla se está construyendo</string>
-    <string name="screen_signed_out">Inicia sesión para ver tus finanzas</string>
     <string name="lock_title">Ingresa tu PIN</string>
     <string name="lock_wrong_pin">PIN incorrecto</string>
     <string name="lock_use_fingerprint">Usar huella</string>
@@ -344,7 +343,6 @@
     <string name="msg_c_max_30">Máximo 30 caracteres</string>
     <string name="msg_c_max_50">Máximo 50 caracteres</string>
     <string name="msg_c_max_500">Máximo 500 caracteres</string>
-    <string name="msg_c_max_1000">Máximo 1.000 caracteres</string>
     <string name="msg_c_description_missing">Escribe una descripción</string>
     <string name="msg_c_first_name_missing">Escribe el nombre</string>
     <string name="msg_c_last_name_missing">Escribe el apellido</string>
@@ -362,6 +360,12 @@
     <string name="msg_c_credit_limit_missing">Escribe el cupo</string>
     <string name="msg_c_rate_range">La tasa debe estar entre 0 y 100, con hasta 2 decimales</string>
     <string name="msg_c_rate_missing">Escribe la tasa de interés</string>
+    <string name="msg_c_advance_rate_range">La tasa de avances debe estar entre 1 y 100, con hasta 2 decimales</string>
+    <string name="msg_c_costs_max">Hasta 20 costos operativos</string>
+    <string name="msg_c_cost_concept">Ponle nombre a cada costo operativo, hasta 50 caracteres</string>
+    <string name="msg_c_costs_reach_gross">Los costos operativos deben sumar menos que el valor bruto</string>
+    <string name="msg_c_reminder_repeated">Elige cada recordatorio una sola vez</string>
+    <string name="msg_c_reminders_max">Hasta 3 recordatorios</string>
     <string name="msg_c_rate_type_missing">Elige el tipo de tasa</string>
     <string name="msg_c_term_range">El plazo debe estar entre 1 y 480 meses</string>
     <string name="msg_c_term_missing">Escribe el plazo</string>
@@ -392,7 +396,6 @@
     <string name="msg_c_subcategory_type">Una subcategoría tiene el tipo de su categoría</string>
     <string name="msg_c_choose_income_expense">Elige ingreso o gasto</string>
     <string name="msg_c_category_type_mismatch">Elige una categoría del mismo tipo</string>
-    <string name="msg_c_choose_friend">Elige al menos una amistad</string>
     <string name="msg_c_person_in_use">Este contacto está en uso. No se puede borrar</string>
     <string name="msg_c_due_before_creation">El vencimiento no puede ser anterior a la creación</string>
     <string name="msg_c_due_not_later">Elige una fecha posterior al vencimiento actual</string>
@@ -535,8 +538,6 @@
     <string name="acc_new_title">Nueva cuenta</string>
     <string name="acc_edit_title">Editar cuenta</string>
     <string name="acc_detail_title">Cuenta</string>
-    <string name="home_main">Resumen</string>
-    <string name="home_plans">Presupuestos y metas</string>
     <string name="home_gauges">Tus finanzas</string>
     <string name="home_accounts">Cuentas</string>
     <string name="home_add_account">Agregar cuenta</string>
@@ -564,21 +565,8 @@
     <string name="home_spending_empty">Sin gastos en este período</string>
     <string name="home_latest_empty">Aún no hay movimientos</string>
     <string name="home_upcoming_empty">Nada planificado en este período</string>
-    <string name="home_statistic_hint">Míralo en estadísticas</string>
     <string name="home_no_accounts_title">Aún no tienes cuentas</string>
     <string name="home_no_accounts_body">Crea una para empezar a registrar</string>
-    <string name="home_budgets">Presupuestos</string>
-    <string name="home_goals">Metas</string>
-    <string name="home_budgets_empty_title">Planea tus gastos</string>
-    <string name="home_budgets_empty_body">Un presupuesto te dice cuánto te queda</string>
-    <string name="home_goals_empty_title">Ahorra para lo importante</string>
-    <string name="home_goals_empty_body">Una meta sigue lo que llevas ahorrado</string>
-    <string name="home_new_budget">Nuevo presupuesto</string>
-    <string name="home_new_goal">Nueva meta</string>
-    <string name="home_left">Quedan %1$s</string>
-    <string name="home_over">%1$s de más</string>
-    <string name="home_saved_of">%1$s de %2$s</string>
-    <string name="home_by">Para el %1$s</string>
     <string name="home_new_transaction">Nuevo movimiento</string>
     <string name="trx_transfer">Transferencia</string>
     <string name="trx_debt">Deuda</string>
@@ -603,8 +591,6 @@
     <string name="trx_note">Nota</string>
     <string name="trx_tags">Etiquetas, hasta 3</string>
     <string name="trx_method">Medio de pago</string>
-    <string name="trx_warranty_months">Garantía, meses</string>
-    <string name="trx_warranty_product">Producto</string>
     <string name="trx_installments">Cuotas</string>
     <string name="trx_confirm_title">¿Guardar este movimiento?</string>
     <string name="trx_confirm_body">Solo el movimiento más reciente de una cuenta se puede cambiar por completo</string>
@@ -857,8 +843,6 @@
     <string name="dbt_borrowed_title">Me prestó alguien</string>
     <string name="dbt_from_person">Una persona</string>
     <string name="dbt_from_person_hint">Un amigo, un familiar o cualquier otra persona</string>
-    <string name="dbt_from_bank">Préstamos bancarios, tarjeta de crédito</string>
-    <string name="dbt_from_bank_hint">Se registra como transferencia desde esa cuenta</string>
     <string name="dbt_confirm_record">¿Guardar este registro?</string>
     <string name="dbt_confirm_record_body">Cambia la deuda y la cuenta</string>
     <string name="dbt_confirm_extend">¿Extender el vencimiento?</string>
@@ -941,7 +925,7 @@
     <string name="sta_explain_spending_by_category">A dónde se fue tu dinero: las cinco categorías o etiquetas más grandes del periodo</string>
     <string name="sta_explain_spending_by_nature">Tus gastos divididos en lo que debes, necesitas y quieres pagar</string>
     <string name="sta_explain_credit_utilization">Cuánto de los cupos de tus tarjetas debes hoy. Menos del 30 % es sano</string>
-    <string name="sta_explain_utilization_by_card">El uso promedio y el más alto del cupo de cada tarjeta en el periodo</string>
+    <string name="sta_explain_utilization_by_card">Cuánto del cupo de cada tarjeta debes ahora y cuánto usaste en el periodo. Menos del 30 % es sano; más del 50 %, alto</string>
     <string name="sta_explain_debt_to_income">Tus pagos recurrentes de deudas del mes frente a tus ingresos de ese mes</string>
     <string name="sta_explain_recurring_debt_payments">Las cuotas y pagos de préstamos que vencen en el periodo</string>
     <string name="sta_explain_money_flow">Cuántos movimientos registraste y sus promedios por día y por registro</string>
@@ -965,8 +949,6 @@
     <string name="sta_by_tag">Por etiqueta</string>
     <string name="sta_debt">Deuda</string>
     <string name="sta_limit">Cupo total</string>
-    <string name="sta_average">Promedio</string>
-    <string name="sta_maximum">Máximo</string>
     <string name="sta_payments">Pagos de deudas</string>
     <string name="sta_quick_summary">Resumen rápido</string>
     <string name="sta_count">Cantidad</string>
@@ -1025,7 +1007,7 @@
     <string name="msg_done_aut_profile_saved">Perfil guardado</string>
     <string name="action_confirm">Confirmar</string>
     <string name="set_profile">Tu perfil</string>
-    <string name="set_profile_hint">Nombre, usuario, correo, ícono e idioma</string>
+    <string name="set_profile_hint">Nombre, usuario, correo, ícono, idioma y tema</string>
     <string name="set_privacy">Datos personales y privacidad</string>
     <string name="set_privacy_hint">Correos y borrar tus datos</string>
     <string name="set_first_name">Nombre</string>
@@ -1125,11 +1107,10 @@
     <string name="dbt_bank_name">Nombre del banco</string>
     <string name="dbt_bank_name_hint">Se guarda para tus próximos préstamos</string>
     <string name="dbt_bank_confirm">¿Guardar %1$s como banco?</string>
-    <string name="dbt_bank_confirm_body">Podrás elegirlo en tus próximos préstamos</string>
     <string name="dbt_bank_loan_confirm">¿Registrar este préstamo?</string>
     <string name="dbt_bank_loan_confirm_body">Sus cuotas quedan planificadas desde el próximo mes</string>
     <string name="acc_advance_rate">Tasa de avances</string>
-    <string name="acc_advance_rate_hint">De 1 a 100, del mismo tipo de tasa; se usa en los avances</string>
+    <string name="acc_advance_rate_hint">Se usa en los avances. Déjala vacía si es la misma tasa de interés</string>
     <string name="msg_rule_dbt_015">Revisa la tasa, su tipo y el plazo</string>
     <string name="amount_too_big">Máximo 999.999.999,99</string>
     <string name="amount_division_by_zero">No se puede dividir entre cero</string>
@@ -1152,7 +1133,6 @@
     <string name="pending_empty_title">Todo está subido</string>
     <string name="pending_empty_body">Tus cambios están en el servidor</string>
     <string name="pending_waiting">Esperando para subir</string>
-    <string name="pending_upload_failed">No se pudo subir</string>
     <string name="pending_retry">Enviar de nuevo</string>
     <string name="pending_discard">Descartar</string>
     <string name="pending_discard_confirm">¿Descartar este cambio?</string>
@@ -1258,7 +1238,7 @@
     <string name="cat_default_fixed">Categoría predeterminada: no se puede editar ni eliminar. Puedes ocultarla o agregarle subcategorías</string>
     <string name="acc_disabled_edit_hint">La cuenta está deshabilitada: solo se pueden cambiar su nombre y su descripción</string>
     <string name="set_appearance">Apariencia</string>
-    <string name="set_appearance_hint">Modo claro u oscuro, tema y sonidos</string>
+    <string name="set_appearance_hint">Modo claro u oscuro, y sonidos</string>
     <string name="set_mode">Modo</string>
     <string name="set_mode_hint">Automático sigue el modo claro u oscuro de tu celular</string>
     <string name="set_mode_light">Claro</string>
@@ -1271,11 +1251,9 @@
     <string name="set_variant_orchid_lavender">Orquídea y lavanda</string>
     <string name="set_white_text">Texto blanco</string>
     <string name="set_white_text_hint">Muestra la mayoría de los textos en blanco; desactivado, se muestran en negro</string>
-    <string name="set_variant_dark_only">Las variantes y el color del texto se eligen en modo oscuro</string>
     <string name="set_sounds">Sonidos</string>
     <string name="set_sounds_hint">Sonidos al tocar, guardar, cumplir una meta o subir tu racha</string>
     <string name="set_photo">Foto de perfil</string>
-    <string name="set_photo_hint">Eliges qué se ve en el círculo antes de guardar. Requiere conexión</string>
     <string name="set_photo_camera">Tomar foto</string>
     <string name="set_photo_gallery">Galería</string>
     <string name="set_photo_file">Archivo</string>
@@ -1812,4 +1790,31 @@
     <string name="pln_pay_hint">El capital baja la deuda. Los intereses son un gasto</string>
     <string name="pln_pay_body">Sale de la cuenta que paga y la deuda baja</string>
     <string name="pln_pay_no_account">Primero crea una cuenta que no sea de deuda</string>
+
+    <!-- Cash advances, rates in words and card usage (DEC-230, DEC-231) -->
+    <string name="acc_new_card_title">Nueva tarjeta de crédito</string>
+    <string name="rate_type">Cómo da la tasa el banco</string>
+    <string name="rate_type_hint">Estas letras están junto a la tasa en tu extracto o contrato</string>
+    <string name="rate_ea">Efectiva anual · EA</string>
+    <string name="rate_mv">Mes vencido · MV</string>
+    <string name="rate_namv">Nominal anual · NAMV</string>
+    <string name="rate_monthly">Equivale al %1$s %% cada mes</string>
+    <string name="trx_from_card">Desde la tarjeta</string>
+    <string name="trx_available_credit">Cupo disponible: %1$s</string>
+    <string name="trx_card_debt">Debes en ella: %1$s</string>
+    <string name="trx_no_other_account">No tienes otra cuenta para elegir. Crea una para continuar</string>
+    <string name="trx_advance_hint">La tarjeta te presta este dinero: su deuda sube en este valor y lo pagas en cuotas, desde Pagos planificados</string>
+    <string name="trx_installments_first">Primera, %1$s</string>
+    <string name="trx_installments_last">Última, %1$s</string>
+    <string name="trx_installments_interest">Intereses en total</string>
+    <string name="trx_installments_why">Cada una es un poco menor que la anterior: los intereses se cobran solo sobre lo que aún debes</string>
+    <string name="trx_installments_no_rate">Agrega la tasa de interés en la cuenta de la tarjeta para planear sus cuotas</string>
+    <string name="trx_installments_one">Con una sola cuota la app no suma intereses, pero tu banco podría cobrarlos</string>
+    <string name="dbt_no_cards">Aún no tienes tarjetas de crédito. Crea una con su cupo y sus tasas y continúa con el avance</string>
+    <string name="dbt_cards_title">Lo que debes en tarjetas</string>
+    <string name="dbt_cards_hint">Compras y avances. Sus cuotas están en Pagos planificados</string>
+    <string name="sta_card_now">%1$s usado</string>
+    <string name="sta_card_owed">Debes %1$s de %2$s</string>
+    <string name="sta_card_period">En el periodo: %1$s en promedio y %2$s como máximo</string>
+    <string name="chl_confirm_rename">¿Cambiar el nombre?</string>
 </resources>

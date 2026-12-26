@@ -38,7 +38,8 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     var opened by remember(id) { mutableStateOf<OpenedTransaction?>(null) }
-    var splitting by remember { mutableStateOf<OpenedTransaction?>(null) }
+    // Its id, amount and currency: what the split needs, kept when the phone turns.
+    var splitting by rememberSaveable { mutableStateOf<Triple<String, Long, String>?>(null) }
     LaunchedEffect(id) { if (id != null) model.open(id) { if (it == null) onClose() else opened = it } }
     opened?.let { o ->
         TransactionDialog(o, options, rememberTagMaker(),
@@ -46,7 +47,7 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
             onDelete = { onClose(); model.delete(o.row.id) { notice.show(it.text, it.error) } },
             onClose = onClose,
             onFullEdit = { onClose(); navigator.open(Route.EditTransaction(o.row.id)) },
-            onSplit = if (Features.social) ({ onClose(); splitting = o }) else null)
+            onSplit = if (Features.social) ({ onClose(); splitting = Triple(o.row.id, o.row.amountMinor, o.row.currency) }) else null)
     }
-    splitting?.let { o -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(o.row.id, o.row.amountMinor, o.row.currency, onDone = { splitting = null }) }
+    splitting?.let { (expense, amount, currency) -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(expense, amount, currency, onDone = { splitting = null }) }
 }

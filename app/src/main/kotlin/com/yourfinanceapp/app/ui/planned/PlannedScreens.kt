@@ -52,7 +52,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -332,7 +331,7 @@ private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, DATE, RECURRENCE, N
 @Composable
 fun EditPlannedScreen(
     form: PlannedForm, options: TransactionOptions, onSave: () -> Unit,
-    tags: com.yourfinanceapp.app.ui.catalog.TagMaker, onCreatePerson: (com.yourfinanceapp.app.ui.catalog.PersonDraft) -> Unit = {},
+    tags: com.yourfinanceapp.app.ui.catalog.TagMaker, people: com.yourfinanceapp.app.ui.catalog.PersonMaker,
     members: List<PlanPerson> = emptyList(),
 ) {
     var choosing by rememberSaveable { mutableStateOf<PlanChoosing?>(null) }
@@ -412,7 +411,7 @@ fun EditPlannedScreen(
             options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
             onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-people",
             footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = PlanChoosing.NEW_PERSON }, Modifier.fillMaxWidth().testTag("pln-person-new"), icon = "act_add") })
-        PlanChoosing.NEW_PERSON -> com.yourfinanceapp.app.ui.catalog.PersonSheet(com.yourfinanceapp.app.ui.catalog.PersonDraft(null, "", ""), onSave = { choosing = null; onCreatePerson(it) }, onDelete = null, onDismiss = { choosing = null })
+        PlanChoosing.NEW_PERSON -> com.yourfinanceapp.app.ui.catalog.NewPerson(people, onCreated = { form.personId = it }, onClose = { choosing = null })
         PlanChoosing.DATE -> DateDialog(form.paymentDate, onPick = { form.paymentDate = it; choosing = null }, onDismiss = { choosing = null })
         PlanChoosing.RECURRENCE -> RecurrenceSheet(form.recurrence) { choosing = null }
         null -> Unit
@@ -621,7 +620,6 @@ fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel())
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<PlannedPaymentInput?>(null) }
     val editing = planId != null
-    var newPerson by remember { mutableStateOf<com.yourfinanceapp.app.ui.catalog.PersonDraft?>(null) }
     var members by remember { mutableStateOf(emptyList<PlanPerson>()) }
     LaunchedEffect(form.accountId, options) { members = model.members(form.accountId) }
     EditPlannedScreen(form, options, members = members, onSave = {
@@ -630,14 +628,8 @@ fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel())
             is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
         }
     },
-        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(),
-        onCreatePerson = { d -> val refused = model.checkPerson(d.first, d.last); if (refused != null) notice.show(refused.text, true) else newPerson = d },
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = com.yourfinanceapp.app.ui.catalog.rememberPersonMaker(),
     )
-    newPerson?.let { d ->
-        fun create(saved: Boolean) { newPerson = null; model.createPerson(d.first, d.last, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }
-        com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.contact_save_title, "${d.first} ${d.last}"), stringResource(R.string.contact_save_body),
-            onSave = { create(true) }, onOnlyOnce = { create(false) }, onCancel = { newPerson = null })
-    }
     confirming?.let { input ->
         ConfirmDialog(stringResource(if (editing) R.string.acc_confirm_edit else R.string.pln_confirm_new), stringResource(if (editing) R.string.pln_edit_body else R.string.pln_new_body),
             stringResource(R.string.action_save), stringResource(R.string.action_cancel),

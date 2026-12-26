@@ -55,7 +55,7 @@ class StatisticsHistoryTest : SharedThingsTest() {
         assertEquals(listOf(200_000_000L, 100_000_000L), rows.map { it.limitMinor })
         assertEquals(listOf(created, lowered).map { CreditLimits.changeId(card, it) }, rows.map { it.id })
         // The day ended with 500,000.00 owed of 1,000,000.00.
-        assertEquals(0, BigDecimal("50").compareTo(statistics.utilizationByCard(PeriodOption.THIS_MONTH).single().third.maximum))
+        assertEquals(0, BigDecimal("50").compareTo(statistics.utilizationByCard(PeriodOption.THIS_MONTH).single().period.maximum))
     }
 
     @Test
@@ -70,7 +70,7 @@ class StatisticsHistoryTest : SharedThingsTest() {
         assertEquals(1, db.creditLimits().of(card).size)
         // A record from before the card existed is never used for a day the card did not exist.
         db.creditLimits().upsert(CreditLimitChangeEntity("old", card, 100_000_000, ms("2026-02-01T15:00:00Z")))
-        val days = source.cardDays(listOf(d("2026-03-09"), d("2026-03-10"))).getValue(card).second
+        val days = source.cardDays(listOf(d("2026-03-09"), d("2026-03-10"))).entries.single { it.key.id == card }.value
         assertEquals(listOf(200_000_000L), days.map { it.limitMinor })
     }
 
@@ -79,7 +79,7 @@ class StatisticsHistoryTest : SharedThingsTest() {
         me()
         val card = visa(limit = 200_000_000)
         db.creditLimits().deleteOf(card)
-        val days = source.cardDays(listOf(d("2026-03-10"))).getValue(card).second
+        val days = source.cardDays(listOf(d("2026-03-10"))).entries.single { it.key.id == card }.value
         assertEquals(listOf(200_000_000L), days.map { it.limitMinor })
     }
 

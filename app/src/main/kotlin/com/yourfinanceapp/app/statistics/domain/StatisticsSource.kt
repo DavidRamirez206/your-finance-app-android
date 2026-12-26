@@ -186,16 +186,16 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
      * BR-STA-009, DEC-164: what each credit card owed at the end of each day of [days], with the limit in
      * force at the end of that day; days before the card's first recorded limit use its current limit.
      */
-    suspend fun cardDays(days: List<LocalDate>): Map<String, Pair<String, List<CardDay>>> {
+    suspend fun cardDays(days: List<LocalDate>): Map<com.yourfinanceapp.app.core.db.AccountEntity, List<CardDay>> {
         val zone = zone()
         fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
         return db.planning().accounts().filter { it.type == AccountType.CREDIT_CARD.code && !it.excludedFromStatistics && (it.creditLimitMinor ?: 0) > 0 }.associate { card ->
             val entries = db.ledger().entries(card.id).filter { !it.deleted }.map { dayOf(it.recordedAt) to it.deltaMinor }
             val limits = db.creditLimits().of(card.id).map { LimitChange(java.time.Instant.ofEpochMilli(it.effectiveAt), it.limitMinor) }
             val created = card.createdAt?.let(::dayOf)
-            card.id to (card.name to days.filter { created == null || !it.isBefore(created) }.map { day ->
+            card to days.filter { created == null || !it.isBefore(created) }.map { day ->
                 CardDay(-(card.balanceMinor - entries.filter { it.first.isAfter(day) }.sumOf { it.second }), CreditLimits.limitOn(day, zone, limits, card.creditLimitMinor!!))
-            })
+            }
         }
     }
 

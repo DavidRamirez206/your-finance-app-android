@@ -263,7 +263,6 @@
     <string name="menu_open">Open the menu</string>
     <string name="action_back">Back</string>
     <string name="screen_planned">This screen is being built</string>
-    <string name="screen_signed_out">Sign in to see your finances</string>
     <string name="lock_title">Enter your PIN</string>
     <string name="lock_wrong_pin">Wrong PIN</string>
     <string name="lock_use_fingerprint">Use fingerprint</string>
@@ -345,7 +344,6 @@
     <string name="msg_c_max_30">30 characters at most</string>
     <string name="msg_c_max_50">50 characters at most</string>
     <string name="msg_c_max_500">500 characters at most</string>
-    <string name="msg_c_max_1000">1,000 characters at most</string>
     <string name="msg_c_description_missing">Type a description</string>
     <string name="msg_c_first_name_missing">Type the first name</string>
     <string name="msg_c_last_name_missing">Type the last name</string>
@@ -363,6 +361,12 @@
     <string name="msg_c_credit_limit_missing">Type the credit limit</string>
     <string name="msg_c_rate_range">The rate must be 0 to 100, with up to 2 decimals</string>
     <string name="msg_c_rate_missing">Type the interest rate</string>
+    <string name="msg_c_advance_rate_range">The cash advance rate must be 1 to 100, with up to 2 decimals</string>
+    <string name="msg_c_costs_max">Up to 20 operating costs</string>
+    <string name="msg_c_cost_concept">Name each operating cost, 50 characters at most</string>
+    <string name="msg_c_costs_reach_gross">The operating costs must add up to less than the gross amount</string>
+    <string name="msg_c_reminder_repeated">Choose each reminder once</string>
+    <string name="msg_c_reminders_max">Up to 3 reminders</string>
     <string name="msg_c_rate_type_missing">Choose the rate type</string>
     <string name="msg_c_term_range">The term must be 1 to 480 months</string>
     <string name="msg_c_term_missing">Type the term</string>
@@ -393,7 +397,6 @@
     <string name="msg_c_subcategory_type">A subcategory has the type of its category</string>
     <string name="msg_c_choose_income_expense">Choose income or expense</string>
     <string name="msg_c_category_type_mismatch">Choose a category of the same type</string>
-    <string name="msg_c_choose_friend">Choose at least one friend</string>
     <string name="msg_c_person_in_use">This contact is in use and cannot be deleted</string>
     <string name="msg_c_due_before_creation">The due date cannot be before the creation date</string>
     <string name="msg_c_due_not_later">Choose a date after the current due date</string>
@@ -536,8 +539,6 @@
     <string name="acc_new_title">New account</string>
     <string name="acc_edit_title">Edit account</string>
     <string name="acc_detail_title">Account</string>
-    <string name="home_main">Summary</string>
-    <string name="home_plans">Budgets and goals</string>
     <string name="home_gauges">Your finances</string>
     <string name="home_accounts">Accounts</string>
     <string name="home_add_account">Add account</string>
@@ -565,21 +566,8 @@
     <string name="home_spending_empty">No expenses in this period</string>
     <string name="home_latest_empty">No transactions yet</string>
     <string name="home_upcoming_empty">Nothing planned in this period</string>
-    <string name="home_statistic_hint">See it in statistics</string>
     <string name="home_no_accounts_title">No accounts yet</string>
     <string name="home_no_accounts_body">Create one to start recording</string>
-    <string name="home_budgets">Budgets</string>
-    <string name="home_goals">Goals</string>
-    <string name="home_budgets_empty_title">Plan your spending</string>
-    <string name="home_budgets_empty_body">A budget tells you how much is left</string>
-    <string name="home_goals_empty_title">Save for what matters</string>
-    <string name="home_goals_empty_body">A goal follows what you have saved</string>
-    <string name="home_new_budget">New budget</string>
-    <string name="home_new_goal">New goal</string>
-    <string name="home_left">%1$s left</string>
-    <string name="home_over">%1$s over</string>
-    <string name="home_saved_of">%1$s of %2$s</string>
-    <string name="home_by">By %1$s</string>
     <string name="home_new_transaction">New transaction</string>
     <string name="trx_transfer">Transfer</string>
     <string name="trx_debt">Debt</string>
@@ -604,8 +592,6 @@
     <string name="trx_note">Note</string>
     <string name="trx_tags">Tags, up to 3</string>
     <string name="trx_method">Payment method</string>
-    <string name="trx_warranty_months">Warranty, months</string>
-    <string name="trx_warranty_product">Product</string>
     <string name="trx_installments">Installments</string>
     <string name="trx_confirm_title">Save this transaction?</string>
     <string name="trx_confirm_body">Only the latest transaction of an account can be changed in full</string>
@@ -858,8 +844,6 @@
     <string name="dbt_borrowed_title">I borrowed from someone</string>
     <string name="dbt_from_person">A person</string>
     <string name="dbt_from_person_hint">A friend, a relative or anyone else</string>
-    <string name="dbt_from_bank">Bank loans, credit card</string>
-    <string name="dbt_from_bank_hint">Recorded as a transfer from that account</string>
     <string name="dbt_confirm_record">Save this record?</string>
     <string name="dbt_confirm_record_body">It changes the debt and the account</string>
     <string name="dbt_confirm_extend">Extend the due date?</string>
@@ -942,7 +926,7 @@
     <string name="sta_explain_spending_by_category">Where your money went: the five largest categories or tags of the period</string>
     <string name="sta_explain_spending_by_nature">Your expenses split into what you must, need and want to pay</string>
     <string name="sta_explain_credit_utilization">How much of your credit card limits you owe today. Below 30 % is healthy</string>
-    <string name="sta_explain_utilization_by_card">The average and the highest share of each card\'s limit you used in the period</string>
+    <string name="sta_explain_utilization_by_card">How much of each card\'s limit you owe now, and how much you used in the period. Below 30 % is healthy; above 50 %, high</string>
     <string name="sta_explain_debt_to_income">Your recurring debt payments of the month against your income of that month</string>
     <string name="sta_explain_recurring_debt_payments">The installments and loan payments due in the period</string>
     <string name="sta_explain_money_flow">How many transactions you recorded and their averages per day and per record</string>
@@ -966,8 +950,6 @@
     <string name="sta_by_tag">By tag</string>
     <string name="sta_debt">Owed</string>
     <string name="sta_limit">Total limit</string>
-    <string name="sta_average">Average</string>
-    <string name="sta_maximum">Highest</string>
     <string name="sta_payments">Debt payments</string>
     <string name="sta_quick_summary">Quick summary</string>
     <string name="sta_count">Count</string>
@@ -1026,7 +1008,7 @@
     <string name="msg_done_aut_profile_saved">Profile saved</string>
     <string name="action_confirm">Confirm</string>
     <string name="set_profile">Your profile</string>
-    <string name="set_profile_hint">Name, username, email, icon and language</string>
+    <string name="set_profile_hint">Name, username, email, icon, language and theme</string>
     <string name="set_privacy">Personal data and privacy</string>
     <string name="set_privacy_hint">Emails and deleting your data</string>
     <string name="set_first_name">Name</string>
@@ -1126,11 +1108,10 @@
     <string name="dbt_bank_name">Bank name</string>
     <string name="dbt_bank_name_hint">Saved for your next loans</string>
     <string name="dbt_bank_confirm">Save %1$s as a bank?</string>
-    <string name="dbt_bank_confirm_body">You can choose it for your next loans</string>
     <string name="dbt_bank_loan_confirm">Record this loan?</string>
     <string name="dbt_bank_loan_confirm_body">Its installments are planned from next month</string>
     <string name="acc_advance_rate">Cash advance rate</string>
-    <string name="acc_advance_rate_hint">From 1 to 100, of the same rate type; used for cash advances</string>
+    <string name="acc_advance_rate_hint">Used for cash advances. Leave it empty if it is the same as the interest rate</string>
     <string name="msg_rule_dbt_015">Check the rate, its type and the term</string>
     <string name="amount_too_big">At most 999.999.999,99</string>
     <string name="amount_division_by_zero">It cannot be divided by zero</string>
@@ -1153,7 +1134,6 @@
     <string name="pending_empty_title">Everything is uploaded</string>
     <string name="pending_empty_body">Your changes are on the server</string>
     <string name="pending_waiting">Waiting to upload</string>
-    <string name="pending_upload_failed">It could not be uploaded</string>
     <string name="pending_retry">Send again</string>
     <string name="pending_discard">Give up</string>
     <string name="pending_discard_confirm">Give up this change?</string>
@@ -1257,7 +1237,7 @@
     <string name="cat_default_fixed">Default category: it cannot be edited or deleted. You can hide it or add subcategories to it</string>
     <string name="acc_disabled_edit_hint">The account is disabled: only its name and description can be changed</string>
     <string name="set_appearance">Appearance</string>
-    <string name="set_appearance_hint">Light or dark mode, theme and sounds</string>
+    <string name="set_appearance_hint">Light or dark mode, and sounds</string>
     <string name="set_mode">Mode</string>
     <string name="set_mode_hint">Automatic follows the light or dark mode of your phone</string>
     <string name="set_mode_light">Light</string>
@@ -1270,11 +1250,9 @@
     <string name="set_variant_orchid_lavender">Orchid and lavender</string>
     <string name="set_white_text">White text</string>
     <string name="set_white_text_hint">Shows most texts in white; turned off, they are shown in black</string>
-    <string name="set_variant_dark_only">The variants and the text color are chosen in dark mode</string>
     <string name="set_sounds">Sounds</string>
     <string name="set_sounds_hint">Sounds when touching, saving, reaching a goal or raising your streak</string>
     <string name="set_photo">Profile photo</string>
-    <string name="set_photo_hint">Choose what shows in the circle before saving. A connection is required</string>
     <string name="set_photo_camera">Take photo</string>
     <string name="set_photo_gallery">Gallery</string>
     <string name="set_photo_file">File</string>
@@ -1811,4 +1789,31 @@
     <string name="pln_pay_hint">The principal lowers the debt. The interest is an expense</string>
     <string name="pln_pay_body">It leaves the account that pays and the debt goes down</string>
     <string name="pln_pay_no_account">Create first an account that is not a debt</string>
+
+    <!-- Cash advances, rates in words and card usage (DEC-230, DEC-231) -->
+    <string name="acc_new_card_title">New credit card</string>
+    <string name="rate_type">How the bank gives the rate</string>
+    <string name="rate_type_hint">These letters are next to the rate on your statement or contract</string>
+    <string name="rate_ea">Effective annual · EA</string>
+    <string name="rate_mv">Monthly · MV</string>
+    <string name="rate_namv">Nominal annual · NAMV</string>
+    <string name="rate_monthly">It is %1$s %% each month</string>
+    <string name="trx_from_card">From the card</string>
+    <string name="trx_available_credit">Available credit: %1$s</string>
+    <string name="trx_card_debt">You owe on it: %1$s</string>
+    <string name="trx_no_other_account">You have no other account to choose. Create one to go on</string>
+    <string name="trx_advance_hint">The card lends you this money: its debt grows by this amount and you pay it back in installments, from Planned payments</string>
+    <string name="trx_installments_first">First, %1$s</string>
+    <string name="trx_installments_last">Last, %1$s</string>
+    <string name="trx_installments_interest">Interest in total</string>
+    <string name="trx_installments_why">Each one is a little lower than the one before: interest is charged only on what you still owe</string>
+    <string name="trx_installments_no_rate">Add the interest rate to the card\'s account to plan its installments</string>
+    <string name="trx_installments_one">With one installment the app adds no interest, but your bank may charge it</string>
+    <string name="dbt_no_cards">You have no credit cards yet. Create one with its limit and rates and go on with the cash advance</string>
+    <string name="dbt_cards_title">What you owe on cards</string>
+    <string name="dbt_cards_hint">Purchases and cash advances. Their installments are in Planned payments</string>
+    <string name="sta_card_now">%1$s used</string>
+    <string name="sta_card_owed">You owe %1$s of %2$s</string>
+    <string name="sta_card_period">In the period: %1$s on average, %2$s at most</string>
+    <string name="chl_confirm_rename">Change the name?</string>
 </resources>

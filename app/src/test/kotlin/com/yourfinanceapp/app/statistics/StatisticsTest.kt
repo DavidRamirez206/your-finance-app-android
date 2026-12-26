@@ -169,9 +169,13 @@ class StatisticsTest : SharedThingsTest() {
         db.plans().upsertOccurrence(OccurrenceEntity("o-inst", "p-inst", "2026-03-28", principalMinor = 100_000, interestMinor = 20_000))
         // The card owes 500,000.00 of 2,000,000.00 at most: 25 %.
         val card = statistics.utilizationByCard(PeriodOption.THIS_MONTH).single()
-        assertEquals("Visa", card.second)
-        assertEquals(0, BigDecimal("25").compareTo(card.third.maximum))
-        assertTrue(card.third.average <= card.third.maximum)
+        assertEquals("Visa", card.name)
+        assertEquals(0, BigDecimal("25").compareTo(card.period.maximum))
+        assertTrue(card.period.average <= card.period.maximum)
+        // DEC-231: and what it owes now, of its whole limit.
+        assertEquals(listOf(50_000_000L, 200_000_000L), listOf(card.debtMinor, card.limitMinor))
+        assertEquals("COP", card.currency)
+        assertEquals(0, BigDecimal("25").compareTo(card.now))
         assertEquals(listOf("Phone" to 120_000L), statistics.recurringDebtPayments(PeriodOption.THIS_MONTH))
     }
 

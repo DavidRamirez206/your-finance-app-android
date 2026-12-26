@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -508,8 +509,8 @@ private fun Stat(label: String, value: Int, modifier: Modifier, icon: @Composabl
 /** BR-SOC-006: a reason and an optional text of up to 500 characters. */
 @Composable
 fun ReportSheet(onSend: (String?, String) -> Unit, onDismiss: () -> Unit) {
-    var reason by remember { mutableStateOf<String?>(null) }
-    var text by remember { mutableStateOf("") }
+    var reason by rememberSaveable { mutableStateOf<String?>(null) }
+    var text by rememberSaveable { mutableStateOf("") }
     val keep = keepLanguage()
     FormSheet(onDismiss, dirty = reason != null || text.isNotEmpty()) {
         keep {
@@ -543,7 +544,7 @@ fun UserProfileRoute(userId: String, model: UserProfileViewModel = viewModel(key
     val problem by model.problem.collectAsState()
     LaunchedEffect(userId) { model.load(userId) }
     var confirming by remember { mutableStateOf<SocialAction?>(null) }
-    var reporting by remember { mutableStateOf(false) }
+    var reporting by rememberSaveable { mutableStateOf(false) }
     var offerBlock by remember { mutableStateOf(false) }
     val together by model.together.collectAsState()
     val busy by model.busy.collectAsState()

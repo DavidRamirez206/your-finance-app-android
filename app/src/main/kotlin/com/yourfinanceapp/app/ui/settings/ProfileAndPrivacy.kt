@@ -173,9 +173,9 @@ data class ProfileActions(
     val api: com.yourfinanceapp.app.core.net.ApiClient? = null,
 )
 
-/** UI-SET-001, "General": name, last name, username, email, profile icon and language (FR-AUT-008 to FR-AUT-011). */
+/** UI-SET-001, "General": name, last name, username, email, profile icon and language (FR-AUT-008 to FR-AUT-011), and [theme], the feminine theme (DEC-229). */
 @Composable
-fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActions) {
+fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActions, theme: @Composable () -> Unit = {}) {
     var first by rememberSaveable(profile.firstName) { mutableStateOf(profile.firstName) }
     var last by rememberSaveable(profile.lastName) { mutableStateOf(profile.lastName) }
     var username by rememberSaveable(profile.username) { mutableStateOf(profile.username) }
@@ -216,6 +216,7 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
                 Languages.all(language).forEach { l -> AppChip(l.native, l.code == language, { if (l.code != language) actions.onLanguage(l.code) }, Modifier.testTag("profile-language-${l.code}")) }
             }
         }
+        theme()
         Spacer(Modifier.navigationBarsPadding())
     }
     asking?.let { (title, action) ->
@@ -326,7 +327,7 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
         onFile = { photoAsked = PhotoFrom.FILE },
         onRemovePhoto = { removing = true },
         api = model.api,
-    ))
+    )) { FeminineThemeSetting() }
     val context = androidx.compose.ui.platform.LocalContext.current
     val use: (android.net.Uri?) -> Unit = { uri -> if (uri != null) model.preparePhoto(context.contentResolver, uri, ready = { placing = it }, refused = { notice.show(it, true) }) }
     val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok -> if (ok) use(cameraUri) }

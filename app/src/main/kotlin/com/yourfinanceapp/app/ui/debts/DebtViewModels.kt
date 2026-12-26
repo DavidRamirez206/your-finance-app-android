@@ -175,10 +175,9 @@ class NewDebtViewModel @Inject constructor(
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
 
-    init { reload(); viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories).withoutJoint() } }
-
-    private fun reload(then: () -> Unit = {}) = viewModelScope.launch {
-        _options.value = runCatching { loadTransactionOptions(db, names, categories).withoutJoint() }.getOrDefault(TransactionOptions()); then()
+    init {
+        viewModelScope.launch { _options.value = runCatching { loadTransactionOptions(db, names, categories).withoutJoint() }.getOrDefault(TransactionOptions()) }
+        viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories).withoutJoint() }
     }
 
     fun check(input: DebtInput, done: (Outcome?) -> Unit) = viewModelScope.launch {
@@ -204,17 +203,8 @@ class NewDebtViewModel @Inject constructor(
         val r = people.createBank(name, saved = saved)
         done(outcome(Action.COUNTERPARTY_CREATED, r), (r as? RuleResult.Ok)?.value)
     }
-
-    fun checkPerson(first: String, last: String): Outcome? = (people.check(first, last) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
-
-    fun createPerson(first: String, last: String, saved: Boolean = true, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
-        val r = people.create(first, last, saved = saved)
-        val o = outcome(Action.COUNTERPARTY_CREATED, r)
-        if (r is RuleResult.Ok) reload { done(o, r.value) } else done(o, null)
-    }
 }
 
-/** A repayment or increase being filled for one debt (FR-DBT-004). */
 /** DEC-172: a bank loan as its form fills it: the bank, where the money arrived, the amount and the terms. */
 class BankLoanForm {
     var bankId by mutableStateOf<String?>(null)

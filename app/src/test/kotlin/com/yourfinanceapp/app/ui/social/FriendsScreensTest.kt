@@ -200,4 +200,17 @@ class FriendsScreensTest {
         compose.onNodeWithTag("profile-busy", useUnmergedTree = true).assertExists()
         listOf("profile-add", "profile-block", "profile-report").forEach { compose.onNodeWithTag(it, useUnmergedTree = true).assertIsNotEnabled() }
     }
+
+    @Test
+    fun `BR-SET-001 turning the phone keeps the reason and the text of a report`() {
+        var sent: Pair<String?, String>? = null
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        tester.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { ReportSheet(onSend = { r, t -> sent = r to t }, onDismiss = {}) } }
+        tap("reason-spam")
+        compose.onNodeWithTag("report-text").performTextInput("Sells things")
+        tester.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        tap("report-send")
+        assertEquals("spam" to "Sells things", sent)
+    }
 }

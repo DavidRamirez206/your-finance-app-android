@@ -45,8 +45,8 @@ sealed interface Route : NavKey {
     /** FR-TRX-025: the latest transaction of its accounts, edited in every field. */
     @Serializable data class EditTransaction(val transactionId: String) : Route
 
-    /** FR-ACC-001: a new account, or the edition of [accountId]. */
-    @Serializable data class EditAccount(val accountId: String? = null) : Route
+    /** FR-ACC-001: a new account, of [type] when it is asked for from somewhere that needs one (FR-DBT-003), or the edition of [accountId]. */
+    @Serializable data class EditAccount(val accountId: String? = null, val type: String? = null) : Route
 
     /** FR-ACC-010: an account, its balance and its transactions. */
     @Serializable data class AccountDetail(val accountId: String) : Route
@@ -110,4 +110,7 @@ object Navigation {
 
     /** Back: the top screen leaves; Home stays. */
     fun back(stack: List<Route>): List<Route> = if (stack.size > 1) stack.dropLast(1) else stack
+
+    /** A form that did its work leaves, and with it the screen that only served to choose that form. */
+    fun finish(stack: List<Route>): List<Route> = back(stack).let { if (it.last() == Route.BorrowChoice) back(it) else it }
 }

@@ -5,13 +5,18 @@ import kotlinx.coroutines.launch
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.planned.domain.monthlyRate
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlinx.coroutines.flow.first
 
 /** The accounts the user records in, with what each holds. */
 suspend fun loadAccountOptions(db: AppDatabase, disabled: Boolean = false): List<AccountOption> = db.ledger().observeAccountsOnce().filter { disabled || !it.disabled }
-    .map { AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, creditLimitMinor = it.creditLimitMinor) }
+    .map {
+        val card = it.type == AccountType.CREDIT_CARD.code
+        AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, creditLimitMinor = it.creditLimitMinor,
+            purchaseRate = if (card) it.monthlyRate() else null, advanceRate = if (card) it.monthlyRate(advance = true) else null)
+    }
 
 /**
  * The accounts the user records in, the joint ones of others included (BR-ACC-020), visible categories with their

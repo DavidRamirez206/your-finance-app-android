@@ -130,7 +130,6 @@ class EditPlannedViewModel @Inject constructor(
     private val plans: PlannedPaymentUseCases,
     private val names: DefaultCategoryNames,
     private val categories: CategoryUseCases,
-    private val people: com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases,
 ) : ViewModel() {
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
@@ -153,18 +152,6 @@ class EditPlannedViewModel @Inject constructor(
     }
 
     private fun action(editing: Boolean) = if (editing) Action.PLANNED_UPDATED else Action.PLANNED_CREATED
-
-    private fun reload(then: () -> Unit) = viewModelScope.launch {
-        _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(_options.value); then()
-    }
-
-    /** UI-CPT-001: a person registered from the planned payment; chosen at once. */
-    fun checkPerson(first: String, last: String): Outcome? = (people.check(first, last) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
-
-    fun createPerson(first: String, last: String, saved: Boolean, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
-        val r = people.create(first, last, saved = saved)
-        if (r is RuleResult.Ok) reload { done(outcome(Action.COUNTERPARTY_CREATED, r), r.value) } else done(outcome(Action.COUNTERPARTY_CREATED, r), null)
-    }
 
     fun check(input: PlannedPaymentInput, editing: Boolean, done: (Outcome?) -> Unit) = viewModelScope.launch {
         val r = db.dryRun { if (editing) plans.update(input) else plans.create(input) }

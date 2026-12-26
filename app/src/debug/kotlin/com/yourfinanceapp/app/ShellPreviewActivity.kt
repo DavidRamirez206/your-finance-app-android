@@ -36,7 +36,7 @@ class ShellPreviewActivity : ComponentActivity() {
         val language = intent.getStringExtra("language") ?: "en"
         setContent {
             var dark by remember { mutableStateOf<Boolean?>(null) }
-            var feminine by remember { mutableStateOf(false) }
+            val feminine = remember { intent.getBooleanExtra("feminine", false) }
             var hide by remember { mutableStateOf(false) }
             var locked by remember { mutableStateOf(true) }
             val systemDark = isSystemInDarkTheme()
@@ -48,8 +48,8 @@ class ShellPreviewActivity : ComponentActivity() {
                             LockScreen(LockState(fingerprint = false, needsSignIn = false), onPin = { (it == "2468").also { ok -> if (ok) locked = false } }, onFingerprint = {})
                         } else {
                             AppShell(
-                                ShellState("Ana Pérez", if (feminine) "avatar_cat" else "avatar_fox", unreadNotifications = 3, dark = choice.dark, feminine = feminine, hideAmounts = hide),
-                                ShellActions({ dark = it }, { feminine = it }, { hide = it }),
+                                ShellState("Ana Pérez", if (feminine) "avatar_cat" else "avatar_fox", unreadNotifications = 3, dark = choice.dark, hideAmounts = hide),
+                                ShellActions({ dark = it }, { hide = it }),
                                 rememberNavBackStack(Route.Home),
                             )
                         }

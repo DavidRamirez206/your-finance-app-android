@@ -155,9 +155,15 @@ object UserMessages {
         "BR-ACC-011.interest rate must be between 0 and 100 with two decimals" to R.string.msg_c_rate_range,
         "BR-ACC-010.interest rate required" to R.string.msg_c_rate_missing,
         "BR-ACC-011.interest rate required" to R.string.msg_c_rate_missing,
+        "BR-ACC-010.cash advance rate must be between 1 and 100 with two decimals" to R.string.msg_c_advance_rate_range,
         "BR-ACC-010.rate type required" to R.string.msg_c_rate_type_missing,
         "BR-ACC-011.rate type required" to R.string.msg_c_rate_type_missing,
         "BR-ACC-011.term_range" to R.string.msg_c_term_range,
+        "BR-ACC-026.balance_not_zero" to R.string.acc_disable_balance,
+        "BR-ACC-026.disabled" to R.string.acc_disabled_edit_hint,
+        "BR-DBT-015.rate" to R.string.msg_c_rate_range,
+        "BR-DBT-015.rate_type" to R.string.msg_c_rate_type_missing,
+        "BR-DBT-015.term" to R.string.msg_c_term_range,
         "BR-ACC-011.term required" to R.string.msg_c_term_missing,
         "BR-AUT-002.email" to R.string.msg_c_email_too_long,
         "BR-AUT-004.digit" to R.string.msg_c_password_digit,
@@ -232,6 +238,8 @@ object UserMessages {
         "BR-PLN-005.the end date is required" to R.string.msg_c_end_date_missing,
         "BR-PLN-005.the number of occurrences is required" to R.string.msg_c_count_missing,
         "BR-PLN-006.unknown reminder" to R.string.msg_c_reminder_missing,
+        "BR-PLN-006.a reminder is chosen once" to R.string.msg_c_reminder_repeated,
+        "BR-PLN-006.max_reminders" to R.string.msg_c_reminders_max,
         "BR-CUR-004.account" to R.string.msg_c_currency_account,
         "BR-CUR-004.planned_payment" to R.string.msg_c_currency_planned,
         "BR-CUR-004.budget" to R.string.msg_c_currency_budget,
@@ -272,6 +280,10 @@ object UserMessages {
         "BR-TRX-022.installments only on credit card expenses and cash advances" to R.string.msg_c_installments_card_only,
         "BR-TRX-023.gross amount cannot be below the net amount" to R.string.msg_c_gross_below_net,
         "BR-TRX-023.only income has a gross amount" to R.string.msg_c_gross_income_only,
+        "BR-TRX-023.at most 20 operating costs" to R.string.msg_c_costs_max,
+        "BR-TRX-023.concept of 1 to 50 characters" to R.string.msg_c_cost_concept,
+        "BR-TRX-023.operating cost must be greater than 0" to R.string.msg_c_amount_positive,
+        "BR-TRX-023.operating costs reach the gross amount" to R.string.msg_c_costs_reach_gross,
         "BR-TRX-024.transfers have no category" to R.string.msg_c_transfer_no_category,
         "BR-TRX-026.credit card method only and always on credit card accounts" to R.string.msg_c_card_method,
         "BR-WAR-001.only expenses have a warranty" to R.string.msg_c_warranty_expense_only,
@@ -428,6 +440,7 @@ object UserMessages {
             r.startsWith("malformed expression") -> "malformed"
             Regex("^at most \\d+ accounts are shown$").matches(r) -> "max_accounts"
             Regex("^at most \\d+ tags$").matches(r) -> "max_tags"
+            Regex("^at most \\d+ reminders$").matches(r) -> "max_reminders"
             Regex("^term must be between 1 and \\d+ months$").matches(r) -> "term_range"
             Regex("^1 to \\d+ installments$").matches(r) -> "installments_range"
             Regex("^warranty is 1 to \\d+ months$").matches(r) -> "warranty_range"

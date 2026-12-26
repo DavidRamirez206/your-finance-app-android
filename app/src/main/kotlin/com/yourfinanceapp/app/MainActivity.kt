@@ -21,12 +21,7 @@ import com.yourfinanceapp.app.ui.feedback.SoundEvent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -38,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -50,7 +44,6 @@ import com.yourfinanceapp.app.settings.domain.DeletionScope
 import com.yourfinanceapp.app.settings.domain.DeviceLock
 import com.yourfinanceapp.app.settings.domain.LockRecovery
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
-import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.shell.AppShell
 import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.shell.LockExits
@@ -65,7 +58,6 @@ import com.yourfinanceapp.app.ui.theme.systemReducesMotion
 import com.yourfinanceapp.rules.currency.RateTable
 import com.yourfinanceapp.rules.settings.AppearanceMode
 import com.yourfinanceapp.rules.auth.ProfileIcons
-import com.yourfinanceapp.rules.settings.Theme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.combine
@@ -228,7 +220,6 @@ class MainActivity : FragmentActivity() {
                                 profileIcon = profile.profileIcon.ifBlank { ProfileIcons.DEFAULT },
                                 unreadNotifications = unread,
                                 dark = choice.dark,
-                                feminine = choice.feminine,
                                 hideAmounts = prefs.hideAmounts,
                                 userId = profile.userId,
                                 photoVersion = profile.photoVersion,
@@ -237,7 +228,6 @@ class MainActivity : FragmentActivity() {
                             ShellActions(
                                 // The menu's switch picks light or dark; "automatic" is offered again in Settings.
                                 onDark = { on -> scope.launch { settings.setAppearanceMode(if (on) AppearanceMode.DARK else AppearanceMode.LIGHT) } },
-                                onFeminine = { on -> scope.launch { settings.setTheme(if (on) Theme.FEMININE else Theme.NEUTRAL) } },
                                 onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
                             ),
                             backStack,

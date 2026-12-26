@@ -231,4 +231,24 @@ class TransactionFormTest {
         form.type("8", "0", "0", "0")
         assertEquals(200L, (form.input(options, current) as RuleResult.Ok).value.amountMinor)
     }
+
+    @Test
+    fun `BR-ACC-013 the installments shown before recording follow the amount in the card's currency and the day of the purchase`() {
+        val card = AccountOption("v", "Visa", AccountType.CREDIT_CARD, "COP", "#000000", 0, creditLimitMinor = 2_000_000_00, purchaseRate = java.math.BigDecimal("0.02"))
+        val some = TransactionOptions(accounts = listOf(card))
+        val today = java.time.LocalDate.of(2026, 12, 10)
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "v")
+        assertNull(form.installmentPlan(some, 500_000_00, null, today))
+        form.installments = 2
+        assertNull(form.installmentPlan(some, null, null, today))
+        assertNull(form.installmentPlan(some, 0, null, today))
+        assertEquals(listOf(260_000_00L to today.plusMonths(1), 255_000_00L to today.plusMonths(2)), form.installmentPlan(some, 500_000_00, null, today)!!.map { it.amountMinor to it.dueDate })
+        // Typed in dollars: 125.00 at 4,000 is the same purchase.
+        val dollars = com.yourfinanceapp.app.currencies.domain.Exchange("USD", "COP", com.yourfinanceapp.app.currencies.domain.DatedRate(java.math.BigDecimal("4000"), today))
+        form.typedIn = "USD"
+        assertEquals(listOf(260_000_00L, 255_000_00L), form.installmentPlan(some, 125_00, dollars, today)!!.map { it.amountMinor })
+        assertNull(form.installmentPlan(TransactionOptions(accounts = listOf(card.copy(purchaseRate = null))), 125_00, dollars, today))
+        form.accountId = null
+        assertNull(form.installmentPlan(some, 125_00, dollars, today))
+    }
 }

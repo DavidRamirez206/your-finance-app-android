@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import com.yourfinanceapp.app.statistics.domain.CardUse
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.statistics.CardUtilization
@@ -50,7 +51,7 @@ object StatSamples {
         ))
         CardKind.SPENDING_BY_NATURE -> StatContent.Natures(mapOf(Nature.MUST to 1_300_000_00L, Nature.NEED to 700_000_00L, Nature.WANT to 450_000_00L))
         CardKind.CREDIT_UTILIZATION -> StatContent.CreditUse(Utilization(BigDecimal("24"), 480_000_00, 2_000_000_00))
-        CardKind.UTILIZATION_BY_CARD -> StatContent.Cards(listOf(label("Card") to CardUtilization(BigDecimal("18.5"), BigDecimal("32"))))
+        CardKind.UTILIZATION_BY_CARD -> StatContent.Cards(listOf(CardUse("sample", label("Card"), CardUtilization(BigDecimal("18.5"), BigDecimal("32")), 480_000_00, 2_000_000_00, "COP")))
         CardKind.DEBT_TO_INCOME -> StatContent.Ratio(DebtToIncomeRatio(Period(today.withDayOfMonth(1), today), 960_000_00, RatioIncome(3_200_000_00, false), BigDecimal("30")))
         CardKind.MONEY_FLOW -> StatContent.Table(MoneyFlowTable(FlowSummary(3, 3_200_000_00, 103_225_80, 1_066_666_67), FlowSummary(42, 2_450_000_00, 79_032_26, 58_333_33)), 31)
         CardKind.INCOME_EXPENSE_LEDGER -> StatContent.Ledger(3_200_000_00, listOf(Named(label("Salary"), 3_000_000_00), Named(label("Other"), 200_000_00)),

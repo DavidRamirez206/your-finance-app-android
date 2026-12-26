@@ -1,9 +1,8 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import com.yourfinanceapp.app.statistics.domain.CardUse
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.shell.Localized
@@ -26,6 +26,7 @@ import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.home.CardPeriods
+import com.yourfinanceapp.rules.statistics.CardUtilization
 import com.yourfinanceapp.rules.statistics.CashFlow
 import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
@@ -273,5 +274,23 @@ class StatisticsScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag("bar-row-1", useUnmergedTree = true).assertExists()
     }
-}
 
+    @Test
+    fun `AC-STA-016-04 each card fills its bar with what it owes of its own limit, also when it is the most used`() {
+        fun use(id: String, name: String, debt: Long, average: String, maximum: String) = CardUse(id, name, CardUtilization(BigDecimal(average), BigDecimal(maximum)), debt, 2_000_000_00, "COP")
+        content { StatCardBody(StatContent.Cards(listOf(use("v", "Visa", 100_000_00, "4.25", "5"), use("m", "Master", 0, "0", "0")))) }
+        fun filled(id: String) = compose.onNodeWithTag("sta-card-bar-$id", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        assertEquals(0.05f, filled("v"), 0.0001f)
+        assertEquals(0f, filled("m"), 0f)
+        compose.onNodeWithText("5,0 % used").assertExists()
+        compose.onNodeWithText("You owe 100.000,00 COP of 2.000.000,00 COP").assertExists()
+        compose.onNodeWithText("In the period: 4,3 % on average, 5,0 % at most").assertExists()
+    }
+
+    @Test
+    fun `BR-SET-002 with amounts hidden the use of a card shows neither its debt nor its limit`() {
+        content(hide = true) { StatCardBody(StatContent.Cards(listOf(CardUse("v", "Visa", CardUtilization(BigDecimal("4.25"), BigDecimal("5")), 100_000_00, 2_000_000_00, "COP")))) }
+        compose.onAllNodesWithText("100.000", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("2.000.000", substring = true).assertCountEquals(0)
+    }
+}

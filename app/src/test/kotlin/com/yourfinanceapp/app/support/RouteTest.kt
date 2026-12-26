@@ -86,10 +86,13 @@ import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import com.yourfinanceapp.rules.money.NumberFormat
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import org.junit.After
 import org.junit.Rule
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import kotlin.test.assertEquals
+import com.yourfinanceapp.app.ui.accounts.EditAccountViewModel
+import com.yourfinanceapp.app.ui.catalog.NewPersonViewModel
 import com.yourfinanceapp.app.ui.catalog.NewTagViewModel
 import com.yourfinanceapp.app.ui.transactions.NewTransactionViewModel
 import com.yourfinanceapp.app.ui.transactions.HistoryViewModel
@@ -181,9 +184,11 @@ abstract class RouteTest : SharedThingsTest() {
         LinkedDebtsViewModel::class.java -> LinkedDebtsViewModel(db, linkedDebts)
         ShoppingViewModel::class.java -> ShoppingViewModel(db, shopping)
         EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
-        EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories, people)
+        EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories)
+        EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts)
+        NewPersonViewModel::class.java -> NewPersonViewModel(people)
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
-        NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories, people)
+        NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
         HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories)
@@ -202,6 +207,10 @@ abstract class RouteTest : SharedThingsTest() {
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T = model(modelClass) as T
         }
     }
+
+    /** The screen is left before the database closes, as in the app: its view models stop reading. */
+    @After
+    fun leave() = owner.viewModelStore.clear()
 
     private val navigator = object : Navigator {
         override fun open(route: Route) { opened += route }

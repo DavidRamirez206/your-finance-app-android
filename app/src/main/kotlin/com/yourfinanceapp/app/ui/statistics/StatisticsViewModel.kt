@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.statistics.domain.CardUse
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.ui.shell.StatisticsSection
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.ledger.AccountType
-import com.yourfinanceapp.rules.statistics.CardUtilization
 import com.yourfinanceapp.rules.statistics.CashFlow
 import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.CurrencyBalance
@@ -59,7 +59,7 @@ sealed interface StatContent {
     data class Spending(val byTag: Boolean, val rows: List<Named>) : StatContent
     data class Natures(val rows: Map<Nature, Long>) : StatContent
     data class CreditUse(val utilization: Utilization?) : StatContent
-    data class Cards(val rows: List<Pair<String, CardUtilization>>) : StatContent
+    data class Cards(val rows: List<CardUse>) : StatContent
     data class Ratio(val ratio: DebtToIncomeRatio) : StatContent
     data class Table(val table: MoneyFlowTable, val days: Int) : StatContent
     data class Ledger(val incomeMinor: Long, val income: List<Named>, val expensesMinor: Long, val expenses: List<Named>) : StatContent
@@ -161,7 +161,7 @@ class StatCardLoader @Inject constructor(
                 } else StatContent.Spending(false, byCategory(statistics.expensesByCategory(period)))
             CardKind.SPENDING_BY_NATURE -> StatContent.Natures(statistics.expensesByNature(period))
             CardKind.CREDIT_UTILIZATION -> StatContent.CreditUse(statistics.creditUtilization())
-            CardKind.UTILIZATION_BY_CARD -> StatContent.Cards(statistics.utilizationByCard(period).map { it.second to it.third })
+            CardKind.UTILIZATION_BY_CARD -> StatContent.Cards(statistics.utilizationByCard(period))
             CardKind.DEBT_TO_INCOME -> StatContent.Ratio(statistics.debtToIncome())
             CardKind.RECURRING_DEBT_PAYMENTS -> StatContent.Amounts(statistics.recurringDebtPayments(period).map { Named(it.first, it.second) })
             CardKind.MONEY_FLOW -> statistics.period(period).let { p ->
