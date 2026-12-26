@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.yourfinanceapp.app.support.PlayedTags
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -137,12 +138,13 @@ class HistoryScreenTest {
     fun `BR-TRX-011 an older transaction offers editing note, category and tags but not deleting`() {
         val saved = mutableListOf<Triple<String?, String?, List<String>>>()
         content {
-            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false)), options,
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false)), options, PlayedTags(),
                 onReclassify = { n, c, t -> saved += Triple(n, c, t) }, onDelete = {}, onClose = {})
         }
         compose.onNodeWithTag("transaction-delete").assertDoesNotExist()
         tap("transaction-edit")
-        tap("reclassify-tag-g1")
+        tap("add-tag")
+        tap("tags-g1")
         tap("reclassify-save")
         tap("confirm-yes")
         assertEquals(listOf(Triple<String?, String?, List<String>>("November", null, listOf("g1"))), saved)
@@ -152,7 +154,7 @@ class HistoryScreenTest {
     fun `BR-TRX-010 the latest transaction can be deleted after confirming`() {
         var deleted = false
         content {
-            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options,
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options, PlayedTags(),
                 onReclassify = { _, _, _ -> }, onDelete = { deleted = true }, onClose = {})
         }
         tap("transaction-delete")
@@ -164,7 +166,7 @@ class HistoryScreenTest {
     fun `DEC-209 an own expense not split yet offers splitting it with friends`() {
         var split = false
         content {
-            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true), TransactionFacts(splittable = true)), options,
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true), TransactionFacts(splittable = true)), options, PlayedTags(),
                 onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onSplit = { split = true })
         }
         tap("transaction-split")
@@ -174,7 +176,7 @@ class HistoryScreenTest {
     @Test
     fun `DEC-209 a transaction that cannot be split does not offer it`() {
         content {
-            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options,
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options, PlayedTags(),
                 onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onSplit = {})
         }
         compose.onNodeWithTag("transaction-split").assertDoesNotExist()
@@ -184,7 +186,7 @@ class HistoryScreenTest {
     fun `FR-TRX-025 the latest transaction is edited in every field, in the full form`() {
         var full = false
         content {
-            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options,
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options, PlayedTags(),
                 onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onFullEdit = { full = true })
         }
         tap("transaction-edit")
@@ -196,7 +198,7 @@ class HistoryScreenTest {
     fun `DEC-190 an income with operating costs shows its gross amount and opens its costs one by one`() {
         val facts = TransactionFacts(grossMinor = 1_200_00, operatingCosts = listOf("Fuel" to 150_00L, "Fees" to 50_00L))
         content {
-            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options,
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options, PlayedTags(),
                 onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
         }
         tap("transaction-costs")
@@ -211,7 +213,7 @@ class HistoryScreenTest {
     fun `FR-TRX-024 the detail shows who, how, where it came from and whether it is uploaded`() {
         val facts = TransactionFacts(person = "Luis Prueba", method = "cash", installments = 3, warrantyMonths = 12, warrantyProduct = "Phone", origin = "planned_payment", pending = true)
         content {
-            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options,
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), facts), options, PlayedTags(),
                 onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
         }
         listOf("Luis Prueba", "Cash", "3", "Phone · 12 months", "Planned payment", "Pending synchronization").forEach { compose.onNodeWithText(it).assertExists() }

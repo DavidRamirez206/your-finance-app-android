@@ -107,12 +107,15 @@ private fun EditSheet(title: Int, tag: String, onSave: () -> Unit, onDelete: (()
 
 // ---------------------------------------------------------------- tags
 
+/** The color a new tag starts with. */
+const val NEW_TAG_COLOR = "#1565c0"
+
 /** A tag being created ([id] null) or edited: name and color (FR-TAG-001, FR-TAG-003). */
 data class TagDraft(val id: String?, val name: String, val color: String)
 
 @Composable
 fun TagsScreen(tags: List<TagEntity>?, query: String, onQuery: (String) -> Unit, onEdit: (TagDraft) -> Unit) {
-    CatalogList("tags", query, onQuery, tags, { it.id }, R.string.tag_empty_title to R.string.tag_empty_body, R.string.tag_new_title, { onEdit(TagDraft(null, "", "#1565c0")) }) { t, modifier ->
+    CatalogList("tags", query, onQuery, tags, { it.id }, R.string.tag_empty_title to R.string.tag_empty_body, R.string.tag_new_title, { onEdit(TagDraft(null, "", NEW_TAG_COLOR)) }) { t, modifier ->
         val color = colorOf(t.color, MaterialTheme.colorScheme.primary)
         AppCard(modifier.fillMaxWidth().testTag("tag-${t.id}"), onClick = { onEdit(TagDraft(t.id, t.name, t.color)) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {

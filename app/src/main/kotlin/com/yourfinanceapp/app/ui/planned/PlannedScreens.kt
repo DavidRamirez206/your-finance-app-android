@@ -267,13 +267,13 @@ fun reminderLabel(code: String): Int = when (code) {
     "three_days" -> R.string.pln_reminder_three_days; "one_week" -> R.string.pln_reminder_one_week; else -> R.string.pln_reminder_none
 }
 
-private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, TAGS, DATE, RECURRENCE, NEW_PERSON, NEW_TAG }
+private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, DATE, RECURRENCE, NEW_PERSON }
 
 /** Divided into containers; the first is the income or expense selector (UI-PLN-001). */
 @Composable
 fun EditPlannedScreen(
     form: PlannedForm, options: TransactionOptions, onSave: () -> Unit,
-    onCreateTag: (com.yourfinanceapp.app.ui.catalog.TagDraft) -> Unit = {}, onCreatePerson: (com.yourfinanceapp.app.ui.catalog.PersonDraft) -> Unit = {},
+    tags: com.yourfinanceapp.app.ui.catalog.TagMaker, onCreatePerson: (com.yourfinanceapp.app.ui.catalog.PersonDraft) -> Unit = {},
     members: List<PlanPerson> = emptyList(),
 ) {
     var choosing by rememberSaveable { mutableStateOf<PlanChoosing?>(null) }
@@ -337,7 +337,7 @@ fun EditPlannedScreen(
                 Text(stringResource(R.string.trx_method_by_account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.names[form.personId], "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
-            Pick(R.string.trx_tags, options.tags.filter { it.id in form.tagIds }.joinToString { it.name }.ifEmpty { null }, "act_tag", "pln-tags") { choosing = PlanChoosing.TAGS }
+            com.yourfinanceapp.app.ui.catalog.TagsField(stringResource(R.string.trx_tags), options.tags, form.tagIds, { form.tagIds.clear(); form.tagIds.addAll(it) }, tags)
         }
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("pln-save"), icon = "act_save")
         Spacer(Modifier.navigationBarsPadding())
@@ -350,10 +350,6 @@ fun EditPlannedScreen(
             options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
             onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-people",
             footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = PlanChoosing.NEW_PERSON }, Modifier.fillMaxWidth().testTag("pln-person-new"), icon = "act_add") })
-        PlanChoosing.TAGS -> SearchSheet(stringResource(R.string.trx_tags), options.tags.map { SheetRow(it.id, it.name, selected = it.id in form.tagIds) },
-            onPick = { id -> if (id in form.tagIds) form.tagIds.remove(id) else if (form.tagIds.size < 3) form.tagIds.add(id) }, onDismiss = { choosing = null }, tag = "pln-tag-list",
-            footer = { SecondaryButton(stringResource(R.string.tag_new_title), { choosing = PlanChoosing.NEW_TAG }, Modifier.fillMaxWidth().testTag("pln-tag-new"), icon = "act_add") })
-        PlanChoosing.NEW_TAG -> com.yourfinanceapp.app.ui.catalog.TagSheet(com.yourfinanceapp.app.ui.catalog.TagDraft(null, "", "#1565c0"), onSave = { choosing = null; onCreateTag(it) }, onDelete = null, onDismiss = { choosing = null })
         PlanChoosing.NEW_PERSON -> com.yourfinanceapp.app.ui.catalog.PersonSheet(com.yourfinanceapp.app.ui.catalog.PersonDraft(null, "", ""), onSave = { choosing = null; onCreatePerson(it) }, onDelete = null, onDismiss = { choosing = null })
         PlanChoosing.DATE -> DateDialog(form.paymentDate, onPick = { form.paymentDate = it; choosing = null }, onDismiss = { choosing = null })
         PlanChoosing.RECURRENCE -> RecurrenceSheet(form.recurrence) { choosing = null }
@@ -550,15 +546,14 @@ fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel
 @Composable
 fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel()) {
     val display = LocalDisplay.current
-    val form = remember(display.format) { PlannedForm(display.format) }
-    LaunchedEffect(planId) { model.load(form, planId) }
+    val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) { PlannedForm(display.format) }
+    com.yourfinanceapp.app.ui.common.FillOnce(planId) { model.fill(form, planId) }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val options by model.options.collectAsState()
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<PlannedPaymentInput?>(null) }
     val editing = planId != null
-    var newTag by remember { mutableStateOf<com.yourfinanceapp.app.ui.catalog.TagDraft?>(null) }
     var newPerson by remember { mutableStateOf<com.yourfinanceapp.app.ui.catalog.PersonDraft?>(null) }
     var members by remember { mutableStateOf(emptyList<PlanPerson>()) }
     LaunchedEffect(form.accountId, options) { members = model.members(form.accountId) }
@@ -568,14 +563,9 @@ fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel())
             is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
         }
     },
-        onCreateTag = { d -> model.checkTag(d.name, d.color) { refused -> if (refused != null) notice.show(refused.text, true) else newTag = d } },
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(),
         onCreatePerson = { d -> val refused = model.checkPerson(d.first, d.last); if (refused != null) notice.show(refused.text, true) else newPerson = d },
     )
-    newTag?.let { d ->
-        ConfirmDialog(stringResource(R.string.tag_confirm_new), stringResource(R.string.tag_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { newTag = null; model.createTag(d.name, d.color) { r, id -> notice.show(r.text, r.error); if (id != null && form.tagIds.size < 3) form.tagIds.add(id) } },
-            onDismiss = { newTag = null })
-    }
     newPerson?.let { d ->
         fun create(saved: Boolean) { newPerson = null; model.createPerson(d.first, d.last, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }
         com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.contact_save_title, "${d.first} ${d.last}"), stringResource(R.string.contact_save_body),

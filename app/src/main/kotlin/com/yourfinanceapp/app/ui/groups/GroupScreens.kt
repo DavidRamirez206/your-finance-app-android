@@ -406,8 +406,8 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
 fun EditGroupBudgetRoute(groupId: String, budgetId: String?, model: GroupViewModel = viewModel(key = "group-$groupId")) {
     LaunchedEffect(groupId) { model.watch(groupId) }
     val display = LocalDisplay.current
-    val form = remember(display.format) { BudgetForm(display.format).also { it.currency = display.localCurrency } }
-    LaunchedEffect(budgetId) { budgetId?.let { model.budget(it) }?.let(form::fill) }
+    val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) { BudgetForm(display.format).also { it.currency = display.localCurrency } }
+    com.yourfinanceapp.app.ui.common.FillOnce(budgetId) { budgetId?.let { model.budget(it) }?.let(form::fill) }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val currencies by model.currencies.collectAsState()
     val busy by model.busy.collectAsState()
@@ -424,7 +424,7 @@ fun EditGroupBudgetRoute(groupId: String, budgetId: String?, model: GroupViewMod
                 if (!busy) model.checkBudget(budget) { refused -> if (refused != null) notice.show(refused, true) else confirming = budget }
             }
         }
-    }, onDelete = budgetId?.let { { deleting = true } }, scoped = false)
+    }, onDelete = budgetId?.let { { deleting = true } }, tags = null)
     confirming?.let { input ->
         ConfirmDialog(stringResource(if (budgetId == null) R.string.bud_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.grp_confirm_edit_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { confirming = null; model.saveBudget(budgetId, input) { text, error -> notice.show(text, error); if (!error) navigator.back() } }, onDismiss = { confirming = null })

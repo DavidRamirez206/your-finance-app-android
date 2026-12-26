@@ -180,6 +180,8 @@ class MainActivity : FragmentActivity() {
         // 5.2: the screens the user was on survive the lock (it only covers them); signing out starts again at home.
         val backStack = rememberNavBackStack(Route.Home)
         val signedIn = profile != null
+        // BR-SET-001: and so does what was being typed on them.
+        val shown = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         // FR-NOT-004: a touched notification opens what it is about, once the app is unlocked and signed in.
         val pendingOpen = opening.value
         androidx.compose.runtime.LaunchedEffect(pendingOpen, signedIn, locked.value) {
@@ -191,6 +193,7 @@ class MainActivity : FragmentActivity() {
             if (backStack.lastOrNull() != route) backStack.add(route)
         }
         androidx.compose.runtime.LaunchedEffect(signedIn) {
+            if (!signedIn) shown.removeState(SHELL)
             if (!signedIn && (backStack.size != 1 || backStack.firstOrNull() != Route.Home)) { backStack.clear(); backStack.add(Route.Home) }
         }
         // The language layer replaces the context: the screens find the activity's result registry (camera,
@@ -212,7 +215,7 @@ class MainActivity : FragmentActivity() {
                             chooseGoogleAccount = { identity.signInWithGoogle(this@MainActivity) },
                             onError = { feedback.play(SoundEvent.ERROR) },
                         )
-                        else -> AppShell(
+                        else -> shown.SaveableStateProvider(SHELL) { AppShell(
                             ShellState(
                                 name = listOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { profile.username },
                                 profileIcon = profile.profileIcon.ifBlank { ProfileIcons.DEFAULT },
@@ -239,7 +242,7 @@ class MainActivity : FragmentActivity() {
                             onRetryOnline = online::retry,
                             onGiveUpOnline = online::giveUp,
                             screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
-                        )
+                        ) }
                     }
                 }
             }
@@ -271,5 +274,9 @@ class MainActivity : FragmentActivity() {
             .setNegativeButtonText(getString(R.string.lock_use_pin))
             .build()
         runCatching { prompt.authenticate(info) }
+    }
+
+    private companion object {
+        const val SHELL = "shell"
     }
 }

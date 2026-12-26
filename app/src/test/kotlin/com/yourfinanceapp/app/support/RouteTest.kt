@@ -77,6 +77,14 @@ import org.junit.Rule
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import kotlin.test.assertEquals
+import com.yourfinanceapp.app.ui.catalog.NewTagViewModel
+import com.yourfinanceapp.app.ui.transactions.NewTransactionViewModel
+import com.yourfinanceapp.app.ui.transactions.HistoryViewModel
+import com.yourfinanceapp.app.ui.planning.EditBudgetViewModel
+import com.yourfinanceapp.app.transactions.domain.TransactionHistory
+import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
+import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
+import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 
 /**
  * Whole journeys of the shared screens: the wired screen, its view model and the use cases over a real
@@ -114,6 +122,7 @@ abstract class RouteTest : SharedThingsTest() {
     private val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online) }
     protected val shopping by lazy { ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline } }
     protected val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
+    protected val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), StatisticsSource(db, DeviceRates(db), clock)) }
     private val plans by lazy { SharedPlanUseCases(db, online, planned) }
 
     protected val debts by lazy { DebtUseCases(db, Outbox(db.outbox()), clock) }
@@ -132,7 +141,11 @@ abstract class RouteTest : SharedThingsTest() {
         LinkedDebtsViewModel::class.java -> LinkedDebtsViewModel(db, linkedDebts)
         ShoppingViewModel::class.java -> ShoppingViewModel(db, shopping)
         EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
-        EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories, TagUseCases(db, Outbox(db.outbox()), clock), people)
+        EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories, people)
+        NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
+        NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories, people)
+        EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
+        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db), HistoryFilterState(), transactions, names, debts, categories)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories)
         DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts)
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts)

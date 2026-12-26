@@ -102,22 +102,21 @@ class EditPlannedViewModel @Inject constructor(
     private val plans: PlannedPaymentUseCases,
     private val names: DefaultCategoryNames,
     private val categories: CategoryUseCases,
-    private val tags: com.yourfinanceapp.app.tags.domain.TagUseCases,
     private val people: com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases,
 ) : ViewModel() {
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
-    private var loaded = false
-
-    fun load(form: PlannedForm, planId: String?) {
-        if (loaded) return
-        loaded = true
+    init {
         viewModelScope.launch {
             _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions())
             viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) }
-            if (planId != null) db.plans().payment(planId)?.let { form.fill(it, db.plans().tagsOf(it.id)) }
-            else _options.value.accounts.firstOrNull()?.let { form.accountId = it.id }
         }
+    }
+
+    /** The planned payment as it is stored, or the first account for a new one. */
+    suspend fun fill(form: PlannedForm, planId: String?) {
+        if (planId != null) db.plans().payment(planId)?.let { form.fill(it, db.plans().tagsOf(it.id)) }
+        else loadTransactionOptions(db, names, categories).accounts.firstOrNull()?.let { form.accountId = it.id }
     }
 
     /** The members of the joint account the expense is charged to, the owner first by date (FR-PLN-009). */
@@ -129,17 +128,6 @@ class EditPlannedViewModel @Inject constructor(
 
     private fun reload(then: () -> Unit) = viewModelScope.launch {
         _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(_options.value); then()
-    }
-
-    /** UI-TAG-001: a tag created from the planned payment; offered at once, chosen. */
-    fun checkTag(name: String, color: String, done: (Outcome?) -> Unit) = viewModelScope.launch {
-        val r = tags.checkCreate(name, color)
-        done(if (r is RuleResult.Rejected) outcome(Action.TAG_CREATED, r) else null)
-    }
-
-    fun createTag(name: String, color: String, done: (Outcome, String?) -> Unit) = viewModelScope.launch {
-        val r = tags.create(name, color)
-        if (r is RuleResult.Ok) reload { done(outcome(Action.TAG_CREATED, r), r.value) } else done(outcome(Action.TAG_CREATED, r), null)
     }
 
     /** UI-CPT-001: a person registered from the planned payment; chosen at once. */

@@ -67,6 +67,7 @@ import com.yourfinanceapp.app.ui.components.ChartTip
 import com.yourfinanceapp.app.ui.components.BarGroup
 import com.yourfinanceapp.app.ui.components.BarRow
 import com.yourfinanceapp.app.ui.components.DonutChart
+import com.yourfinanceapp.app.ui.components.FittingText
 import com.yourfinanceapp.app.ui.components.HorizontalBars
 import com.yourfinanceapp.app.ui.components.LegendItem
 import com.yourfinanceapp.app.ui.components.LineChart
@@ -373,12 +374,16 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 ChartTip(slice?.let { i -> "${sliceNames[i]}: ${display.shown(sliceValues[i], local)} (${display.decimal(java.math.BigDecimal(sliceValues[i] * 100).divide(java.math.BigDecimal(total), 1, java.math.RoundingMode.HALF_UP))} %)" })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DonutChart(sliceValues, colors, size = 120.dp, onPick = { slice = it }, picked = slice) {
-                        Text(display.shown(top.sumOf { it.amountMinor }, local).substringBefore(' '), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                        FittingText(display.shorter(top.sumOf { it.amountMinor }), Modifier.testTag("sta-donut-total"), MaterialTheme.typography.titleSmall)
                     }
                     Spacer(Modifier.width(Spacing.m))
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         top.take(5).forEachIndexed { i, row -> LegendItem(colors[i % colors.size], row.name ?: none) }
                     }
+                }
+                Row {
+                    Text(stringResource(R.string.sta_total), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Money(top.sumOf { it.amountMinor }, local, Modifier.testTag("sta-spending-total"), style = MaterialTheme.typography.bodyLarge)
                 }
                 HorizontalBars(colors = colors, rows = top.take(5).mapIndexed { i, it -> BarRow(it.name ?: none, it.amountMinor, display.shown(it.amountMinor, local), colors[i % colors.size]) })
             }
@@ -389,7 +394,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(u.percent.toFloat() / 100f, bandColor(Gauges.credit(u.percent).band),
                     tip = stringResource(R.string.sta_tip_credit, display.shown(u.debtMinor, local), display.shown(u.limitMinor, local), percentText(u.percent, display::decimal))) {
-                    Text(percentText(u.percent, display::decimal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("sta-credit-percent"))
+                    FittingText(listOf(percentText(u.percent, display::decimal), percentText(u.percent) { display.decimal(it, 0) }), Modifier.testTag("sta-credit-percent"))
                 }
                 Spacer(Modifier.width(Spacing.l))
                 Column {
@@ -412,8 +417,8 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge((r.percent?.toFloat() ?: 0f) / 100f, bandColor(Gauges.payables(r.percent).band),
                     tip = if (r.noIncome) null else stringResource(R.string.sta_tip_ratio, display.shown(r.paymentsMinor, local), display.shown(r.income.amountMinor, local), percentText(r.percent, display::decimal))) {
-                    Text(if (r.noIncome) stringResource(R.string.sta_no_income_yet) else percentText(r.percent, display::decimal), style = MaterialTheme.typography.labelLarge,
-                        textAlign = TextAlign.Center, modifier = Modifier.padding(Spacing.s).testTag("sta-ratio"))
+                    if (r.noIncome) Text(stringResource(R.string.sta_no_income_yet), Modifier.testTag("sta-ratio"), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                    else FittingText(listOf(percentText(r.percent, display::decimal), percentText(r.percent) { display.decimal(it, 0) }), Modifier.testTag("sta-ratio"))
                 }
                 Spacer(Modifier.width(Spacing.l))
                 Column {

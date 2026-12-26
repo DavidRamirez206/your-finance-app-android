@@ -26,6 +26,9 @@ data class Display(
     /** [money] inside a sentence, masked while amounts are hidden (BR-SET-002). */
     fun shown(minor: Long, currency: String): String = if (hideAmounts) HIDDEN_AMOUNT else money(minor, currency)
 
+    /** BR-XCT-022: the figure alone, whole and then ever shorter, for where there is little room; masked while amounts are hidden. */
+    fun shorter(minor: Long): List<String> = if (hideAmounts) listOf(HIDDEN_AMOUNT) else format.shorter(minor)
+
     /** A decimal rounded half away from zero only to show it (ADR-0003), with the user's decimal separator. */
     fun decimal(value: BigDecimal, places: Int = 1): String =
         value.setScale(places, RoundingMode.HALF_UP).toPlainString().replace('.', format.decimal)

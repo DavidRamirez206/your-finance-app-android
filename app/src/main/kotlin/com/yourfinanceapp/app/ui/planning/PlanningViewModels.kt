@@ -106,18 +106,18 @@ class EditBudgetViewModel @Inject constructor(
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
     val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { l -> l.sortedByDescending { it.isLocal }.map { it.code } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private var loaded = false
-
-    fun load(form: BudgetForm, id: String?) {
-        if (loaded) return
-        loaded = true
+    init {
         viewModelScope.launch {
             _options.value = runCatching { loadTransactionOptions(db, names, categories) }.getOrDefault(TransactionOptions())
             viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) }
-            val budget = id?.let { db.planning().budget(it) }
-            if (budget != null) budgets.scopeOf(budget.id).let { scope -> form.fill(budget, scope.categoryIds.toList(), scope.accountIds.toList(), scope.tagIds.toList()) }
-            else db.currencies().local()?.let { form.currency = it.code }
         }
+    }
+
+    /** The budget as it is stored, or the local currency for a new one. */
+    suspend fun fill(form: BudgetForm, id: String?) {
+        val budget = id?.let { db.planning().budget(it) }
+        if (budget != null) budgets.scopeOf(budget.id).let { scope -> form.fill(budget, scope.categoryIds.toList(), scope.accountIds.toList(), scope.tagIds.toList()) }
+        else db.currencies().local()?.let { form.currency = it.code }
     }
 
     fun check(id: String?, input: BudgetInput, done: (Outcome?) -> Unit) = viewModelScope.launch {
@@ -190,20 +190,20 @@ class EditGoalViewModel @Inject constructor(private val db: AppDatabase, private
 
     /** BR-GOL-006: a shared goal of someone else is only seen. */
     val readOnly: StateFlow<Boolean> = _readOnly.asStateFlow()
-    private var loaded = false
-
-    fun load(form: GoalForm, id: String?) {
-        if (loaded) return
-        loaded = true
-        viewModelScope.launch {
-            _linkable.value = goals.linkableAccounts(id)
-            val goal = id?.let { db.planning().goal(it) }
-            id?.let { goalId -> db.planning().jointAccountOf(goalId) }?.let { db.ledger().account(it) }?.let { account ->
-                _shared.value = SharedGoalState(goals.contributions(id), account.currency, db.profile().myId())
-            }
-            if (goal != null) { form.fill(goal, db.planning().goalAccounts(goal.id)); _readOnly.value = goal.ownerId != null }
-            else db.currencies().local()?.let { form.currency = it.code }
+    /** What the screen of the goal shows besides the form: the accounts to link and who contributed. */
+    fun watch(id: String?) = viewModelScope.launch {
+        _linkable.value = goals.linkableAccounts(id)
+        _readOnly.value = id?.let { db.planning().goal(it) }?.ownerId != null
+        id?.let { goalId -> db.planning().jointAccountOf(goalId) }?.let { db.ledger().account(it) }?.let { account ->
+            _shared.value = SharedGoalState(goals.contributions(id), account.currency, db.profile().myId())
         }
+    }
+
+    /** The goal as it is stored, or the local currency for a new one. */
+    suspend fun fill(form: GoalForm, id: String?) {
+        val goal = id?.let { db.planning().goal(it) }
+        if (goal != null) form.fill(goal, db.planning().goalAccounts(goal.id))
+        else db.currencies().local()?.let { form.currency = it.code }
     }
 
     fun check(id: String?, input: GoalInput, done: (Outcome?) -> Unit) = viewModelScope.launch {

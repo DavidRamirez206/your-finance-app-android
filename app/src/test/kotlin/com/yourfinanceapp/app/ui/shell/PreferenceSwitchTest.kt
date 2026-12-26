@@ -63,7 +63,7 @@ class PreferenceSwitchTest {
                                     // The form lives in the screen, as in the app: losing the screen would lose it.
                                     is Route.NewTransaction -> {
                                         val form = remember { TransactionForm(NumberFormat.DOT_COMMA) }
-                                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, onCreateTag = {}, onCreatePerson = {})
+                                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, tags = com.yourfinanceapp.app.support.PlayedTags(), onCreatePerson = {})
                                     }
                                     else -> Text("screen $route")
                                 }

@@ -492,6 +492,11 @@
     <string name="card_money_flow">Money flow</string>
     <string name="card_income_expense_ledger">Income and expense ledger</string>
     <string name="card_assets">Assets</string>
+    <string name="rolling_days_7">7D</string>
+    <string name="rolling_days_30">30D</string>
+    <string name="rolling_weeks_12">12W</string>
+    <string name="rolling_months_6">6M</string>
+    <string name="rolling_year_1">1Y</string>
     <string name="period_today">Today</string>
     <string name="period_this_week">This week</string>
     <string name="period_this_month">This month</string>
@@ -738,6 +743,7 @@
     <string name="set_people">Contacts</string>
     <string name="set_people_hint">Payers and payees</string>
     <string name="trx_add_tag">Add tag</string>
+    <string name="trx_detail_tags">Tags</string>
     <string name="trx_remove_tag">Remove this tag?</string>
     <string name="trx_remove_tag_body">The tag itself is kept</string>
     <string name="cat_most_frequent">Most frequent</string>

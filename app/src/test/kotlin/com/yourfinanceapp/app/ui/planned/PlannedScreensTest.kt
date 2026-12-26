@@ -36,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.yourfinanceapp.app.support.PlayedTags
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -121,24 +122,26 @@ class PlannedScreensTest {
     fun `UI-CPT-001 UI-TAG-001 a person and a tag can be created from the planned payment form`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { paymentDate = LocalDate.of(2026, 12, 14) }
         val people = mutableListOf<String>()
-        val tags = mutableListOf<String>()
-        content { EditPlannedScreen(form, options, onSave = {}, onCreateTag = { tags += it.name }, onCreatePerson = { people += it.first }) }
+        val tags = PlayedTags()
+        content { EditPlannedScreen(form, options, onSave = {}, tags = tags, onCreatePerson = { people += it.first }) }
         tap("pln-person")
         tap("pln-person-new")
         compose.onNodeWithTag("person-first", useUnmergedTree = true).performTextInput("Ana")
         tap("person-sheet-save")
         assertEquals(listOf("Ana"), people)
-        tap("pln-tags")
-        tap("pln-tag-new")
+        tap("add-tag")
+        if (options.tags.isNotEmpty()) tap("tags-new")
         compose.onNodeWithTag("tag-name", useUnmergedTree = true).performTextInput("Hogar")
         tap("tag-sheet-save")
-        assertEquals(listOf("Hogar"), tags)
+        tap("confirm-yes")
+        assertEquals("Hogar", tags.created.single().name)
+        assertEquals(listOf("new-1"), form.tagIds.toList())
     }
 
     @Test
     fun `UI-PLN-001 the form switches type, and the weekly recurrence keeps at least one day`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
-        content { EditPlannedScreen(form, options, onSave = { calls += "save" }) }
+        content { EditPlannedScreen(form, options, onSave = { calls += "save" }, tags = PlayedTags()) }
         tap("pln-type-income")
         assertNull(form.categoryId)
         tap("pln-recurring")
@@ -164,7 +167,7 @@ class PlannedScreensTest {
     @Test
     fun `DEC-206 up to three reminders are chosen, a fourth is refused with the hint, and none clears them`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
-        content { EditPlannedScreen(form, options, onSave = {}) }
+        content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags()) }
         listOf("one_week", "one_day", "same_day", "three_days").forEach { tap("pln-reminder-$it") }
         assertEquals(listOf("one_week", "one_day", "same_day"), form.reminders.toList())
         compose.onNodeWithText("Up to 3 reminders").assertExists()

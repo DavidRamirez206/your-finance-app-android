@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,10 +60,8 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.money.Money
 import com.yourfinanceapp.rules.money.NumberFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -157,16 +154,10 @@ class EditAccountViewModel @Inject constructor(private val db: AppDatabase, priv
     /** FR-CUR-002: every currency, the user's first; one not added yet is added when chosen. */
     val currencies: StateFlow<List<com.yourfinanceapp.app.core.db.CurrencyEntity>> = db.currencies().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val _loaded = MutableStateFlow(false)
-    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
-
-    fun load(form: AccountForm, accountId: String?) {
-        if (_loaded.value) return
-        viewModelScope.launch {
-            if (accountId != null) db.ledger().account(accountId)?.let { form.fill(it, db.ledger().entryCount(it.id) > 0); form.goalLinked = db.ledger().goalLinks(it.id) > 0 }
-            else db.currencies().local()?.let { form.currency = it.code }
-            _loaded.value = true
-        }
+    /** The account as it is stored, or the local currency for a new one. */
+    suspend fun fill(form: AccountForm, accountId: String?) {
+        if (accountId != null) db.ledger().account(accountId)?.let { form.fill(it, db.ledger().entryCount(it.id) > 0); form.goalLinked = db.ledger().goalLinks(it.id) > 0 }
+        else db.currencies().local()?.let { form.currency = it.code }
     }
 
     private fun action(editing: Boolean) = if (editing) Action.ACCOUNT_UPDATED else Action.ACCOUNT_CREATED
@@ -291,8 +282,8 @@ private fun Hint(text: Int) = Text(stringResource(text), style = MaterialTheme.t
 @Composable
 fun EditAccountRoute(accountId: String?, model: EditAccountViewModel = viewModel()) {
     val display = LocalDisplay.current
-    val form = remember(display.format) { AccountForm(display.format) }
-    LaunchedEffect(accountId) { model.load(form, accountId) }
+    val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) { AccountForm(display.format) }
+    com.yourfinanceapp.app.ui.common.FillOnce(accountId) { model.fill(form, accountId) }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val currencies by model.currencies.collectAsState()
     val picker: com.yourfinanceapp.app.ui.components.CurrencyPickerViewModel = viewModel()

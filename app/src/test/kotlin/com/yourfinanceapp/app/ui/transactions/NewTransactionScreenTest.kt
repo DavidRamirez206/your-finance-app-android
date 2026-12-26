@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.support.PlayedTags
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.shell.Localized
@@ -41,12 +42,13 @@ class NewTransactionScreenTest {
     private var newAccount = 0
 
     private val created = mutableListOf<Any>()
+    private val tags = PlayedTags()
 
-    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form) = compose.setContent {
+    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form, startTyping: Boolean = true) = compose.setContent {
         Localized(language) {
             CompositionLocalProvider(LocalDisplay provides Display(format, hide, "COP", language)) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
-                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ }, onCreateTag = { created += it }, onCreatePerson = { created += it })
+                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccount++ }, tags = tags, onCreatePerson = { created += it }, startTyping = startTyping)
                 }
             }
         }
@@ -69,7 +71,9 @@ class NewTransactionScreenTest {
         compose.onNodeWithTag("pick-c2").assertDoesNotExist()
         tap("pick-c1")
         compose.onNodeWithText("Food › Lunch").assertExists()
-        tap("key-save")
+        // DEC-224: the keypad left with the first choice, and saving stays at hand.
+        compose.onNodeWithTag("key-save").assertDoesNotExist()
+        tap("save-transaction")
         assertEquals(1, saves)
         assertEquals("a1", form.accountId)
         assertEquals("c1", form.categoryId)
@@ -114,13 +118,11 @@ class NewTransactionScreenTest {
     }
 
     @Test
-    fun `UI-TRX-005 the details tab opens note, tags, payee, method and warranty`() {
+    fun `UI-TRX-005 note, tags, payee, method and warranty are in the same form`() {
         show()
-        tap("details-tab")
         compose.onNodeWithTag("note").performTextInput("Lunch with Ana")
         tap("add-tag")
         tap("tags-t1")
-        tap("details-tab")
         compose.onNodeWithTag("chosen-tag-t1").assertExists()
         // DEC-178: without an account that sets it, cash and bank transfer are offered.
         compose.onNodeWithTag("method-${PaymentMethod.DEBIT_CARD.code}").assertDoesNotExist()
@@ -183,7 +185,6 @@ tap("warranty-quick-24")
     fun `UI-TAG-001 BR-TRX-006 after the third tag "Add tag" leaves, and a tag is removed after confirming`() {
         form.tagIds.addAll(listOf("t1", "t2", "t3"))
         show(options.copy(tags = listOf(NamedOption("t1", "Trip", "#e91e63"), NamedOption("t2", "Work"), NamedOption("t3", "Kids"))))
-        tap("details-tab")
         compose.onNodeWithTag("add-tag").assertDoesNotExist()
         tap("remove-tag-t2")
         tap("confirm-yes")
@@ -194,7 +195,6 @@ tap("warranty-quick-24")
     @Test
     fun `UI-CPT-001 a payee can be registered from the transaction`() {
         show()
-        tap("details-tab")
         tap("choose-person")
         tap("person-new")
         compose.onNodeWithTag("person-first").performTextInput("Luis")
@@ -204,29 +204,45 @@ tap("warranty-quick-24")
     }
 
     @Test
-    fun `UI-TAG-001 a tag can be created from the transaction`() {
+    fun `UI-TAG-001 a tag created from the transaction is chosen without leaving the form`() {
         show()
-        tap("details-tab")
         tap("add-tag")
         tap("tags-new")
         compose.onNodeWithTag("tag-name").performTextInput("Gifts")
-        // The details stay open behind the tag sheets, and come back once it is saved.
-        compose.onNodeWithTag("details").assertExists()
         tap("tag-sheet-save")
-        assertEquals("Gifts", (created.single() as com.yourfinanceapp.app.ui.catalog.TagDraft).name)
+        tap("confirm-yes")
+        assertEquals("Gifts", tags.created.single().name)
+        assertEquals(listOf("new-1"), form.tagIds.toList())
         compose.onNodeWithTag("details").assertExists()
     }
 
     @Test
-    fun `UI-TAG-001 a tag is chosen over the details, which stay open`() {
-        show(options.copy(tags = listOf(NamedOption("t1", "Trip", "#e91e63"))))
-        tap("details-tab")
-        tap("add-tag")
-        compose.onNodeWithTag("details").assertExists()
-        compose.onNodeWithText("Trip").performSemanticsAction(SemanticsActions.OnClick)
+    fun `UI-TRX-005 the keypad leaves while something else is filled in and comes back with the amount`() {
+        show()
+        compose.onNodeWithTag("key-7").assertExists()
+        tap("choose-category")
+        tap("pick-c1")
+        compose.onNodeWithTag("key-7").assertDoesNotExist()
+        // Saving is always at hand.
+        tap("save-transaction")
+        assertEquals(1, saves)
+        tap("amount")
+        compose.onNodeWithTag("save-transaction").assertDoesNotExist()
+        tap("key-7")
+        assertEquals("7", form.amount)
+        compose.onNodeWithTag("note").performSemanticsAction(SemanticsActions.RequestFocus)
         compose.waitForIdle()
-        assertEquals(listOf("t1"), form.tagIds.toList())
-        compose.onNodeWithTag("details").assertExists()
-        compose.onNodeWithTag("chosen-tag-t1").assertExists()
+        compose.onNodeWithTag("key-7").assertDoesNotExist()
+    }
+
+    @Test
+    fun `UI-TRX-005 the gross amount of an income is typed on the same keypad`() {
+        form.choose(TransactionType.INCOME)
+        show(startTyping = false)
+        compose.onNodeWithTag("key-7").assertDoesNotExist()
+        tap("gross")
+        "90".forEach { tap("key-$it") }
+        assertEquals("90", form.gross)
+        assertEquals("", form.amount)
     }
 }

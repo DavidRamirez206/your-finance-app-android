@@ -40,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.yourfinanceapp.app.support.PlayedTags
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -105,7 +106,8 @@ class PlanningScreensTest {
             accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 0)),
             categories = listOf(CategoryOption("c1", "Food", TransactionType.EXPENSE, "cat_food_food_drinks"), CategoryOption("c2", "Salary", TransactionType.INCOME, "cat_income_salary")),
         )
-        content { EditBudgetScreen(form, options, listOf("COP"), onSave = { calls += "save" }, onDelete = null) }
+        val tags = PlayedTags()
+        content { EditBudgetScreen(form, options, listOf("COP"), onSave = { calls += "save" }, onDelete = null, tags = tags) }
         compose.onNodeWithTag("bud-name").performTextInput("Food")
         tap("bud-period-one_time")
         compose.onNodeWithTag("bud-start").assertExists()
@@ -117,6 +119,12 @@ class PlanningScreensTest {
         tap("pick-c1")
         compose.onNodeWithTag("category-picker", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("bud-delete").assertDoesNotExist()
+        // UI-TAG-001: a tag is created here too, and stays in the budget.
+        tap("add-tag")
+        compose.onNodeWithTag("tag-name", useUnmergedTree = true).performTextInput("Trip")
+        tap("tag-sheet-save")
+        tap("confirm-yes")
+        assertEquals(listOf("new-1"), form.tagIds.toList())
         val input = (form.input() as RuleResult.Ok).value
         assertEquals(BudgetPeriod.WEEKLY, input.period)
         assertNull(input.startDate)
@@ -127,7 +135,7 @@ class PlanningScreensTest {
     @Test
     fun `AC-XCT-010-01 a budget name keeps 30 of 31 typed characters`() {
         val form = BudgetForm(NumberFormat.DOT_COMMA).apply { currency = "COP" }
-        content { EditBudgetScreen(form, TransactionOptions(), listOf("COP"), onSave = {}, onDelete = null) }
+        content { EditBudgetScreen(form, TransactionOptions(), listOf("COP"), onSave = {}, onDelete = null, tags = PlayedTags()) }
         compose.onNodeWithTag("bud-name").performTextInput("a".repeat(31))
         compose.waitForIdle()
         assertEquals("a".repeat(30), form.name)

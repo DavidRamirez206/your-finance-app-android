@@ -304,7 +304,7 @@ fun EditCategoryRoute(categoryId: String?, parentId: String?, type: String?, mod
     val notice = LocalNotice.current
     val loaded = items ?: return
     val parent = (parentId ?: loaded.firstOrNull { it.id == categoryId }?.parentId)?.let { p -> loaded.firstOrNull { it.id == p } }
-    val form = remember(loaded.isNotEmpty()) {
+    val form = com.yourfinanceapp.app.ui.common.rememberForm(loaded.isNotEmpty()) {
         loaded.firstOrNull { it.id == categoryId }?.let(CategoryForm::of) ?: CategoryForm(parentId = parentId, type = parent?.type ?: type ?: "expense")
     }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)

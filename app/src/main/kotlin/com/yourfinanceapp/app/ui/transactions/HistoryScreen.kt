@@ -44,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,6 +89,10 @@ import com.yourfinanceapp.rules.time.CalendarUnit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.yourfinanceapp.app.ui.catalog.TagMaker
+import com.yourfinanceapp.rules.ledger.TransactionType
 
 /** What the history asks for; the filters change at once, without closing the panel (FR-TRX-022). */
 class HistoryActions(
@@ -265,11 +268,12 @@ private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, on
 
 @Composable
 private fun RollingBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit) {
-    val labels = mapOf(RollingPreset.DAYS_7 to "7D", RollingPreset.DAYS_30 to "30D", RollingPreset.WEEKS_12 to "12W", RollingPreset.MONTHS_6 to "6M", RollingPreset.YEAR_1 to "1Y")
+    val labels = mapOf(RollingPreset.DAYS_7 to R.string.rolling_days_7, RollingPreset.DAYS_30 to R.string.rolling_days_30, RollingPreset.WEEKS_12 to R.string.rolling_weeks_12,
+        RollingPreset.MONTHS_6 to R.string.rolling_months_6, RollingPreset.YEAR_1 to R.string.rolling_year_1)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
         labels.forEach { (preset, label) ->
             val on = period == HistoryPeriod.Rolling(preset)
-            AppChip(label, on, { onFilters { it.copy(period = if (on) HistoryPeriod.All else HistoryPeriod.Rolling(preset)) } }, Modifier.weight(1f).testTag("rolling-${preset.name.lowercase()}"))
+            AppChip(stringResource(label), on, { onFilters { it.copy(period = if (on) HistoryPeriod.All else HistoryPeriod.Rolling(preset)) } }, Modifier.weight(1f).testTag("rolling-${preset.name.lowercase()}"))
         }
     }
 }
@@ -377,7 +381,7 @@ private const val ALL = "__all__"
 
 /** The transaction's information with "Close" and "Edit"; only note, category and tags when it is not the latest (BR-TRX-011). */
 @Composable
-fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onSplit: (() -> Unit)? = null) {
+fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onSplit: (() -> Unit)? = null) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var costs by rememberSaveable { mutableStateOf(false) }
@@ -413,8 +417,8 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
                         originLabel(f.origin)?.let { Detail(R.string.trx_detail_origin, stringResource(it)) }
                         Detail(R.string.history_date, com.yourfinanceapp.app.ui.home.dateAndTime(row.recordedAt, row.zone))
                         row.note?.let { Detail(R.string.trx_note, it) }
-                        val tags = options.tags.filter { it.id in opened.tagIds }.joinToString { it.name }
-                        if (tags.isNotEmpty()) Detail(R.string.trx_tags, tags)
+                        val named = options.tags.filter { it.id in opened.tagIds }.joinToString { it.name }
+                        if (named.isNotEmpty()) Detail(R.string.trx_detail_tags, named)
                         Detail(R.string.trx_detail_sync, stringResource(if (f.pending) R.string.trx_detail_pending else R.string.trx_detail_uploaded))
                         if (opened.facts.splittable && onSplit != null) {
                             SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")
@@ -430,7 +434,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, on
             dismissButton = { keep { QuietButton(stringResource(R.string.action_close), onClose, Modifier.testTag("transaction-close")) } },
         )
     } else {
-        ReclassifyDialog(opened, options, onSave = { note, category, tags -> editing = false; onReclassify(note, category, tags) }, onCancel = { editing = false })
+        ReclassifyDialog(opened, options, tags, onSave = { note, category, chosen -> editing = false; onReclassify(note, category, chosen) }, onCancel = { editing = false })
     }
     if (deleting) {
         ConfirmDialog(stringResource(R.string.history_delete_title), stringResource(R.string.history_delete_body), stringResource(R.string.history_delete), stringResource(R.string.action_cancel),
@@ -461,28 +465,23 @@ private fun Detail(label: Int, value: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReclassifyDialog(opened: OpenedTransaction, options: TransactionOptions, onSave: (String?, String?, List<String>) -> Unit, onCancel: () -> Unit) {
+private fun ReclassifyDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onSave: (String?, String?, List<String>) -> Unit, onCancel: () -> Unit) {
     var note by rememberSaveable { mutableStateOf(opened.row.note.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(opened.categoryId) }
-    val tags = remember { mutableStateListOf<String>().apply { addAll(opened.tagIds) } }
+    var chosen by rememberSaveable { mutableStateOf(opened.tagIds) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val keep = keepLanguage()
     val type = opened.row.type
     ModalBottomSheet(onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("reclassify-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().testTag("reclassify-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.history_edit_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 AppTextField(note, { note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("reclassify-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
                 if (opened.categoryId != null) {
                     SecondaryButton(options.categories.firstOrNull { it.id == category }?.path ?: stringResource(R.string.trx_category), { choosing = true }, Modifier.fillMaxWidth().testTag("reclassify-category"))
                 }
-                if (options.tags.isNotEmpty()) {
-                    Text(stringResource(R.string.trx_tags), style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                        options.tags.forEach { t -> AppChip(t.name, t.id in tags, { if (t.id in tags) tags.remove(t.id) else tags.add(t.id) }, Modifier.testTag("reclassify-tag-${t.id}")) }
-                    }
-                }
+                com.yourfinanceapp.app.ui.catalog.TagsField(stringResource(R.string.trx_tags), options.tags, chosen, { chosen = it }, tags)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     QuietButton(stringResource(R.string.action_cancel), onCancel, Modifier.weight(1f))
                     PrimaryButton(stringResource(R.string.action_save), { confirming = true }, Modifier.weight(1f).testTag("reclassify-save"))
@@ -492,12 +491,11 @@ private fun ReclassifyDialog(opened: OpenedTransaction, options: TransactionOpti
         }
     }
     if (choosing) {
-        SearchSheet(stringResource(R.string.trx_category), options.categories.filter { it.type.code == type }.map { SheetRow(it.id, it.path, icon = it.icon, selected = it.id == category) },
-            onPick = { category = it; choosing = false }, onDismiss = { choosing = false }, tag = "reclassify-categories")
+        CategoryPickerSheet(options, TransactionType.fromCode(type), category, onPick = { category = it; choosing = false }, onDismiss = { choosing = false })
     }
     if (confirming) {
         ConfirmDialog(stringResource(R.string.history_edit_confirm), stringResource(R.string.history_edit_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = false; onSave(note.trim().ifEmpty { null }, category, tags.toList()) }, onDismiss = { confirming = false })
+            onConfirm = { confirming = false; onSave(note.trim().ifEmpty { null }, category, chosen) }, onDismiss = { confirming = false })
     }
 }
 
@@ -513,19 +511,13 @@ fun HistoryRoute(fromAccount: String? = null, model: HistoryViewModel = viewMode
     val options by model.options.collectAsState()
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
-    var opened by remember { mutableStateOf<OpenedTransaction?>(null) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     HistoryScreen(lines, filters, options, HistoryActions(
         onFilters = model::update,
-        onOpen = { id -> model.open(id) { opened = it } },
+        onOpen = { opened = it },
         onNewTransaction = { navigator.open(Route.NewTransaction(fromAccount)) },
     ))
-    opened?.let { o ->
-        TransactionDialog(o, options,
-            onReclassify = { note, category, tags -> opened = null; model.reclassify(o.row.id, note, category, tags) { notice.show(it.text, it.error) } },
-            onDelete = { opened = null; model.delete(o.row.id) { notice.show(it.text, it.error) } },
-            onClose = { opened = null },
-            onFullEdit = { opened = null; navigator.open(Route.EditTransaction(o.row.id)) })
-    }
+    TransactionDetail(opened, model) { opened = null }
 }
 
 /** DEC-190: the operating costs of an income, each with its amount, their total, the gross amount and the net. */

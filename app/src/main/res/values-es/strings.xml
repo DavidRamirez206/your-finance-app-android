@@ -491,6 +491,11 @@
     <string name="card_money_flow">Flujo del dinero</string>
     <string name="card_income_expense_ledger">Libro de ingresos y gastos</string>
     <string name="card_assets">Patrimonio</string>
+    <string name="rolling_days_7">7D</string>
+    <string name="rolling_days_30">30D</string>
+    <string name="rolling_weeks_12">12S</string>
+    <string name="rolling_months_6">6M</string>
+    <string name="rolling_year_1">1A</string>
     <string name="period_today">Hoy</string>
     <string name="period_this_week">Esta semana</string>
     <string name="period_this_month">Este mes</string>
@@ -737,6 +742,7 @@
     <string name="set_people">Contactos</string>
     <string name="set_people_hint">Pagadores y beneficiarios</string>
     <string name="trx_add_tag">Agregar etiqueta</string>
+    <string name="trx_detail_tags">Etiquetas</string>
     <string name="trx_remove_tag">¿Quitar esta etiqueta?</string>
     <string name="trx_remove_tag_body">La etiqueta en sí se conserva</string>
     <string name="cat_most_frequent">Más frecuentes</string>

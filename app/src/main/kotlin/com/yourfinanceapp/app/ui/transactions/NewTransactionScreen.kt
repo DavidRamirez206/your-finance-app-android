@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,11 +63,12 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.colorOf
 import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.catalog.PersonDraft
 import com.yourfinanceapp.app.ui.catalog.PersonSheet
-import com.yourfinanceapp.app.ui.catalog.TagDraft
-import com.yourfinanceapp.app.ui.catalog.TagSheet
+import com.yourfinanceapp.app.ui.catalog.TagMaker
+import com.yourfinanceapp.app.ui.catalog.TagsField
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.ConfirmDialog
@@ -80,33 +83,37 @@ import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 
 /** Which list is open: one sheet at a time. */
-private enum class Choosing { ACCOUNT, TO_ACCOUNT, CATEGORY, PERSON, TAG, NEW_TAG, NEW_PERSON }
+private enum class Choosing { ACCOUNT, TO_ACCOUNT, CATEGORY, PERSON, NEW_PERSON }
 
 /**
- * UI-TRX-004, UI-TRX-005: type, amount, accounts and category, the calculator keypad, and the details tab.
- * [onSave] receives the filled form; checking, confirming and saving happen outside.
+ * UI-TRX-004, UI-TRX-005, DEC-223: the whole movement in one form: type, amount, accounts and category, and
+ * below them what is optional. The calculator keypad shows while an amount is typed and leaves when anything
+ * else is touched; saving is always at hand, on the keypad or below the form. [startTyping] is false when
+ * editing. [onSave] receives the filled form; checking, confirming and saving happen outside.
  */
 @Composable
 fun NewTransactionScreen(
     form: TransactionForm, options: TransactionOptions, onSave: () -> Unit, onNewAccount: () -> Unit,
-    onCreateTag: (TagDraft) -> Unit = {}, onCreatePerson: (PersonDraft) -> Unit = {},
+    tags: TagMaker, onCreatePerson: (PersonDraft) -> Unit = {}, startTyping: Boolean = true,
 ) {
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
-    var details by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().testTag("new-transaction-screen")) {
+    var typing by rememberSaveable { mutableStateOf(startTyping) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun choose(what: Choosing) { typing = false; focus.clearFocus(); choosing = what }
+    // What is missing is told over the form, so the keypad does not cover it.
+    fun save() { typing = false; focus.clearFocus(); onSave() }
+    Column(Modifier.fillMaxSize().imePadding().testTag("new-transaction-screen")) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s),
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
             TypeSelector(form.type, form::choose)
-            AmountDisplay(form, options)
-            Choices(form, options, onChoose = { choosing = it }, onNewAccount = onNewAccount)
+            AmountDisplay(form, options, typing) { focus.clearFocus(); typing = true }
+            Choices(form, options, onChoose = ::choose, onNewAccount = onNewAccount)
+            OptionalDetails(form, options, typing, onType = { focus.clearFocus(); typing = true }, onWrite = { typing = false }, onPerson = { choose(Choosing.PERSON) }, tags = tags)
         }
-        Box {
-            Keypad(form, onSave)
-            // UI-TRX-005: a small tab on the right edge, centered, opens the details.
-            DetailsTab(Modifier.align(Alignment.CenterEnd)) { details = true }
-        }
+        if (typing) Keypad(form, ::save)
+        else PrimaryButton(stringResource(R.string.action_save), ::save, Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("save-transaction"), icon = "act_save")
     }
     when (choosing) {
         Choosing.ACCOUNT, Choosing.TO_ACCOUNT -> {
@@ -129,12 +136,9 @@ fun NewTransactionScreen(
             onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "person",
             footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = Choosing.NEW_PERSON }, Modifier.fillMaxWidth().testTag("person-new"), icon = "act_add") },
         )
-        // Tags are chosen over the details, which stay open (TagPicker).
-        Choosing.TAG, Choosing.NEW_TAG -> Unit
         Choosing.NEW_PERSON -> PersonSheet(PersonDraft(null, "", ""), onSave = { choosing = null; onCreatePerson(it) }, onDelete = null, onDismiss = { choosing = null })
         null -> Unit
     }
-    if (details) DetailsSheet(form, options, onPerson = { details = false; choosing = Choosing.PERSON }, onCreateTag = onCreateTag) { details = false }
 }
 
 @Composable
@@ -158,7 +162,7 @@ private fun TypeSelector(type: TransactionType, onChoose: (TransactionType) -> U
 
 /** The amount, large, shrinking as it grows so it always fits; "+", "−" or two arrows by type. */
 @Composable
-private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
+private fun AmountDisplay(form: TransactionForm, options: TransactionOptions, typing: Boolean, onType: () -> Unit) {
     val currency = form.purchaseCurrency?.takeIf { form.foreignPurchase(options) } ?: form.account(options)?.currency ?: LocalDisplay.current.localCurrency
     val sign = when (form.type) { TransactionType.INCOME -> "+"; TransactionType.EXPENSE -> "−"; TransactionType.TRANSFER -> "⇄" }
     val color = when (form.type) {
@@ -167,7 +171,7 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSurface
     }
     // DEC-190: with a gross amount the net amount is computed and cannot be typed.
-    AmountBox(sign, form.shownAmount, currency, color, !form.grossMode && form.target == AmountTarget.AMOUNT, form, "amount", big = true) { if (!form.grossMode) form.target = AmountTarget.AMOUNT }
+    AmountBox(sign, form.shownAmount, currency, color, typing && !form.grossMode && form.target == AmountTarget.AMOUNT, form, "amount", big = true) { if (!form.grossMode) { form.target = AmountTarget.AMOUNT; onType() } }
     if (form.grossMode) Text(stringResource(R.string.trx_net_computed), Modifier.fillMaxWidth().testTag("net-computed"), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
     // BR-ACC-004: more than an account holds is said while typing, not only when saving.
@@ -213,12 +217,6 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions) {
         Text(if (form.noRate) stringResource(R.string.trx_no_rate) else conversion?.let { stringResource(R.string.trx_rate_used, it) }.orEmpty(),
             Modifier.fillMaxWidth().testTag("conversion-rate"), style = MaterialTheme.typography.bodySmall,
             color = if (form.noRate) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
-    }
-    if (form.type == TransactionType.INCOME) {
-        Text(stringResource(R.string.trx_gross), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(R.string.trx_gross_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("gross-hint"))
-        AmountBox("", form.gross, currency, MaterialTheme.colorScheme.onSurface, form.target == AmountTarget.GROSS, form, "gross") { form.target = AmountTarget.GROSS }
-        if (form.grossMode) OperatingCostsEditor(form, currency)
     }
 }
 
@@ -342,105 +340,57 @@ private fun Key(key: String, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
+/** UI-TRX-005, DEC-223: what a movement can have besides: note, tags, payer or payee, method, warranty, installments and gross amount. */
 @Composable
-private fun DetailsTab(modifier: Modifier, onClick: () -> Unit) {
-    val description = stringResource(R.string.trx_details)
-    Box(
-        modifier.width(24.dp).height(72.dp).clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)).background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description }.testTag("details-tab"),
-        contentAlignment = Alignment.Center,
-    ) { AppIcon("act_back", null, size = 16.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
-}
-
-/** UI-TRX-005: note, tags, payer or payee, payment method, warranty, and installments on a credit card. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DetailsSheet(form: TransactionForm, options: TransactionOptions, onPerson: () -> Unit, onCreateTag: (TagDraft) -> Unit, onDismiss: () -> Unit) {
-    var removing by remember { mutableStateOf<String?>(null) }
-    // UI-TAG-001: like the warranty, the tags open over the details, which stay open behind them.
-    var tags by rememberSaveable { mutableStateOf<Choosing?>(null) }
-    val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        keep {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.xl).testTag("details"),
-                verticalArrangement = Arrangement.spacedBy(Spacing.m),
-            ) {
-                Text(stringResource(R.string.trx_details), style = MaterialTheme.typography.titleLarge)
-                AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("note"), icon = "act_note", singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
-                // UI-TAG-001: each chosen tag in its color with an "x"; "Add tag" leaves after the third (BR-TRX-006).
-                Label(R.string.trx_tags)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    form.tagIds.mapNotNull { id -> options.tags.firstOrNull { it.id == id } }.forEach { t -> ChosenTag(t) { removing = t.id } }
-                }
-                if (form.tagIds.size < MAX_TAGS) ChoiceRow(stringResource(R.string.trx_add_tag), null, "act_tag", "add-tag", onClick = { tags = Choosing.TAG })
-                if (form.type != TransactionType.TRANSFER) {
-                    ChoiceRow(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
-                        options.names[form.personId], "nav_profile", "choose-person", onClick = onPerson)
-                }
-                Label(R.string.trx_method)
-                // DEC-178: the account sets the method, or offers cash and bank transfer.
-                val accountType = form.account(options)?.type
-                val methods = com.yourfinanceapp.rules.ledger.Transactions.paymentMethods(form.type, accountType)
-                val forced = com.yourfinanceapp.rules.ledger.Transactions.forcedMethod(form.type, accountType)
-                LaunchedEffect(form.type, accountType) { if (forced != null) form.method = forced else if (form.method !in methods) form.method = null }
-                FlowChips(methods.map { it.code to stringResource(methodLabel(it)) }, setOfNotNull(form.method?.code), tag = "method") { code ->
-                    val chosen = PaymentMethod.entries.first { it.code == code }
-                    if (forced == null) form.method = if (form.method == chosen) null else chosen
-                }
-                if (forced != null) Text(stringResource(R.string.trx_method_by_account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("method-by-account"))
-                if (form.type == TransactionType.EXPENSE) {
-                    // UI-WAR-001: the warranty is set in its own window, with "None", "Cancel" and "OK".
-                    var warranty by rememberSaveable { mutableStateOf(false) }
-                    WarrantyRow(form.warrantyMonths, form.warrantyProduct) { warranty = true }
-                    if (warranty) WarrantyDialog(form.warrantyMonths, form.warrantyProduct,
-                        onAccept = { m, p -> form.warrantyMonths = m.toString(); form.warrantyProduct = p; warranty = false },
-                        onNone = { form.warrantyMonths = ""; form.warrantyProduct = ""; warranty = false },
-                        onCancel = { warranty = false })
-                }
-                if (form.allowsInstallments(options)) {
-                    Label(R.string.trx_installments)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ if (form.installments > 1) form.installments-- }, Modifier.testTag("installments-less")) { Text("−", style = MaterialTheme.typography.titleLarge) }
-                        Text("${form.installments}", Modifier.width(48.dp).testTag("installments"), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
-                        IconButton({ if (form.installments < 48) form.installments++ }, Modifier.testTag("installments-more")) { Text("+", style = MaterialTheme.typography.titleLarge) }
-                    }
-                }
+private fun OptionalDetails(
+    form: TransactionForm, options: TransactionOptions, typing: Boolean, onType: () -> Unit, onWrite: () -> Unit, onPerson: () -> Unit, tags: TagMaker,
+) {
+    Column(Modifier.fillMaxWidth().testTag("details"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        Text(stringResource(R.string.trx_details), Modifier.padding(top = Spacing.s), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (form.allowsInstallments(options)) {
+            Label(R.string.trx_installments)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ if (form.installments > 1) form.installments-- }, Modifier.testTag("installments-less")) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                Text("${form.installments}", Modifier.width(48.dp).testTag("installments"), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
+                IconButton({ if (form.installments < 48) form.installments++ }, Modifier.testTag("installments-more")) { Text("+", style = MaterialTheme.typography.titleLarge) }
             }
         }
-    }
-    when (tags) {
-        // The tags with a search and a way to create one; each touch adds or removes a tag, up to three.
-        Choosing.TAG -> SearchSheet(
-            stringResource(R.string.trx_add_tag),
-            options.tags.map { SheetRow(it.id, it.name, color = it.color?.let { c -> colorOf(c, MaterialTheme.colorScheme.secondaryContainer) }, selected = it.id in form.tagIds) },
-            onPick = { id -> if (id in form.tagIds) form.tagIds.remove(id) else if (form.tagIds.size < MAX_TAGS) form.tagIds.add(id) }, onDismiss = { tags = null }, tag = "tags",
-            footer = { SecondaryButton(stringResource(R.string.tag_new_title), { tags = Choosing.NEW_TAG }, Modifier.fillMaxWidth().testTag("tags-new"), icon = "act_add") },
-        )
-        // A new tag goes back to the details once saved; the confirmation and the creation happen outside.
-        Choosing.NEW_TAG -> TagSheet(TagDraft(null, "", "#1565c0"), onSave = { tags = null; onCreateTag(it) }, onDelete = null, onDismiss = { tags = Choosing.TAG })
-        else -> Unit
-    }
-    removing?.let { id ->
-        ConfirmDialog(stringResource(R.string.trx_remove_tag), stringResource(R.string.trx_remove_tag_body), stringResource(R.string.action_remove), stringResource(R.string.action_cancel),
-            onConfirm = { form.tagIds.remove(id); removing = null }, onDismiss = { removing = null }, destructive = true)
+        AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onWrite() }.testTag("note"),
+            icon = "act_note", singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
+        TagsField(stringResource(R.string.trx_tags), options.tags, form.tagIds, { form.tagIds.clear(); form.tagIds.addAll(it) }, tags)
+        if (form.type != TransactionType.TRANSFER) {
+            ChoiceRow(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
+                options.names[form.personId], "nav_profile", "choose-person", onClick = onPerson)
+        }
+        Label(R.string.trx_method)
+        // DEC-178: the account sets the method, or offers cash and bank transfer.
+        val accountType = form.account(options)?.type
+        val methods = com.yourfinanceapp.rules.ledger.Transactions.paymentMethods(form.type, accountType)
+        val forced = com.yourfinanceapp.rules.ledger.Transactions.forcedMethod(form.type, accountType)
+        LaunchedEffect(form.type, accountType) { if (forced != null) form.method = forced else if (accountType != null && form.method !in methods) form.method = null }
+        FlowChips(methods.map { it.code to stringResource(methodLabel(it)) }, setOfNotNull(form.method?.code), tag = "method") { code ->
+            val chosen = PaymentMethod.entries.first { it.code == code }
+            if (forced == null) form.method = if (form.method == chosen) null else chosen
+        }
+        if (forced != null) Text(stringResource(R.string.trx_method_by_account), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("method-by-account"))
+        if (form.type == TransactionType.EXPENSE) {
+            // UI-WAR-001: the warranty is set in its own window, with "None", "Cancel" and "OK".
+            var warranty by rememberSaveable { mutableStateOf(false) }
+            WarrantyRow(form.warrantyMonths, form.warrantyProduct) { warranty = true }
+            if (warranty) WarrantyDialog(form.warrantyMonths, form.warrantyProduct,
+                onAccept = { m, p -> form.warrantyMonths = m.toString(); form.warrantyProduct = p; warranty = false },
+                onNone = { form.warrantyMonths = ""; form.warrantyProduct = ""; warranty = false },
+                onCancel = { warranty = false })
+        }
+        if (form.type == TransactionType.INCOME) {
+            val currency = form.account(options)?.currency ?: LocalDisplay.current.localCurrency
+            Label(R.string.trx_gross)
+            Text(stringResource(R.string.trx_gross_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("gross-hint"))
+            AmountBox("", form.gross, currency, MaterialTheme.colorScheme.onSurface, typing && form.target == AmountTarget.GROSS, form, "gross") { form.target = AmountTarget.GROSS; onType() }
+            if (form.grossMode) OperatingCostsEditor(form, currency)
+        }
     }
 }
-
-@Composable
-private fun ChosenTag(tag: NamedOption, onRemove: () -> Unit) {
-    val hex = tag.color?.takeIf { it.length == 7 } ?: "#888888"
-    val ink = inkOn(hex)
-    Row(
-        Modifier.clip(RoundedCornerShape(50)).background(colorOf(hex, MaterialTheme.colorScheme.secondaryContainer)).padding(start = Spacing.m, end = Spacing.xs).testTag("chosen-tag-${tag.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(tag.name, style = MaterialTheme.typography.labelLarge.merge(ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        IconButton(onRemove, Modifier.size(32.dp).testTag("remove-tag-${tag.id}")) { AppIcon("act_close", stringResource(R.string.action_remove), size = 16.dp, tint = ink.color) }
-    }
-}
-
-private const val MAX_TAGS = com.yourfinanceapp.rules.ledger.Transactions.MAX_TAGS
 
 @Composable
 private fun Label(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -469,9 +419,9 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
     // FR-DBT-003: a borrowing from a loan or a card opens as a transfer from that account.
-    val form = remember(display.format) { TransactionForm(display.format, accountId).also { f -> type?.let { f.choose(TransactionType.fromCode(it)) } } }
+    val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) { TransactionForm(display.format, accountId).also { f -> type?.let { f.choose(TransactionType.fromCode(it)) } } }
     // FR-TRX-025: editing the latest transaction loads it and saves it in place.
-    LaunchedEffect(editId) { editId?.let { model.loadForEdit(it, form) } }
+    com.yourfinanceapp.app.ui.common.FillOnce(editId) { editId?.let { model.fill(it, form) } }
     // DEC-173: a cash advance arrives by default in an account of the local currency.
     LaunchedEffect(options.accounts, form.type) {
         // BR-ACC-019: an income is never recorded in a joint account.
@@ -505,7 +455,6 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
     }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     var confirming by remember { mutableStateOf<com.yourfinanceapp.app.transactions.domain.TransactionInput?>(null) }
-    var newTag by remember { mutableStateOf<TagDraft?>(null) }
     var newPerson by remember { mutableStateOf<PersonDraft?>(null) }
     NewTransactionScreen(
         form, options,
@@ -520,14 +469,9 @@ fun NewTransactionRoute(accountId: String?, type: String? = null, editId: String
             }
         },
         onNewAccount = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) },
-        onCreateTag = { d -> model.checkTag(d.name, d.color) { refused -> if (refused != null) notice.show(refused.text, true) else newTag = d } },
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), startTyping = editId == null,
         onCreatePerson = { d -> val refused = model.checkPerson(d.first, d.last); if (refused != null) notice.show(refused.text, true) else newPerson = d },
     )
-    newTag?.let { d ->
-        ConfirmDialog(stringResource(R.string.tag_confirm_new), stringResource(R.string.tag_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { newTag = null; model.createTag(d.name, d.color) { r, id -> notice.show(r.text, r.error); if (id != null && form.tagIds.size < MAX_TAGS) form.tagIds.add(id) } },
-            onDismiss = { newTag = null })
-    }
     newPerson?.let { d ->
         fun create(saved: Boolean) { newPerson = null; model.createPerson(d.first, d.last, saved) { r, id -> notice.show(r.text, r.error); if (id != null) form.personId = id } }
         com.yourfinanceapp.app.ui.components.SaveContactDialog(stringResource(R.string.contact_save_title, "${d.first} ${d.last}"), stringResource(R.string.contact_save_body),
