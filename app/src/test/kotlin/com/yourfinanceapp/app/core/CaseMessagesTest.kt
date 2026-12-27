@@ -26,6 +26,8 @@ class CaseMessagesTest {
             "BR-ACC-010" to "interest rate must be between 0 and 100 with two decimals",
             "BR-ACC-010" to "interest rate required",
             "BR-ACC-010" to "rate type required",
+            "BR-ACC-034" to "both",
+            "BR-ACC-034" to "day",
             "BR-ACC-010" to "cash advance rate must be between 1 and 100 with two decimals",
             "BR-ACC-026" to "balance_not_zero",
             "BR-ACC-026" to "disabled",

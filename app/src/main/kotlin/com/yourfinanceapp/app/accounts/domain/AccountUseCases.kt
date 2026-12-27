@@ -30,6 +30,7 @@ import com.yourfinanceapp.rules.card.CardKind
 import com.yourfinanceapp.rules.account.AccountDefinition
 import com.yourfinanceapp.rules.account.Accounts
 import com.yourfinanceapp.rules.account.CardDebt
+import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.account.Pockets
@@ -62,13 +63,20 @@ data class AccountInput(
     val termMonths: Int? = null,
     /** DEC-173: a credit card's cash advance rate. */
     val cashAdvanceRate: BigDecimal? = null,
+    /** BR-ACC-034: the days a credit card is cut and paid on. */
+    val cutoffDay: Int? = null,
+    val paymentDay: Int? = null,
 )
 
 /**
  * FR-ACC-023: what a credit card owes and the account proposed to pay it; [amountMinor] is what is proposed to be
  * paid, null when that account is in another currency.
  */
-data class CardToPay(val debt: CardDebt, val payFrom: String?, val amountMinor: Long?)
+data class CardToPay(
+    val debt: CardDebt, val payFrom: String?, val amountMinor: Long?,
+    /** BR-ACC-034: its last statement, when the card has its days. */
+    val statement: CardStatement? = null,
+)
 
 /**
  * Account changes (FR-ACC-001, FR-ACC-009, FR-ACC-010). Each one is checked with the shared rules and
@@ -227,9 +235,18 @@ class AccountUseCases(
         val debt = CreditCards.debt(card.balanceMinor, db.plans().pendingPrincipal(accountId)).takeIf { it.owedMinor > 0 } ?: return null
         val inPockets = db.pockets().pocketedByAccount()
         val able = db.ledger().observeAccountsOnce().filter { !it.disabled && !AccountType.fromCode(it.type).isDebt }.map { PayingAccount(it.id, it.currency, Pockets.availableMinor(it.balanceMinor, inPockets[it.id] ?: 0)) }
+        val statement = card.cycle?.let { cycle ->
+            val now = clock.now()
+            val zone = java.time.ZoneId.of(now.zone)
+            val today = now.instant.atZone(zone).toLocalDate()
+            val after = db.ledger().cardSpentSince(accountId, cycle.lastCut(today).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+            CreditCards.statement(debt.toPayMinor, after, cycle, today)
+        }
+        // BR-ACC-034: what its statement asks for comes first; without one, everything that is not in installments.
+        val amount = statement?.billedMinor?.takeIf { it > 0 } ?: debt.toPayMinor
         // The account the user said it is paid from (DEC-247), or the last one that paid it.
-        val payer = CreditCards.payer(able, card.currency, debt.toPayMinor, db.cards().card(accountId)?.accountId ?: db.ledger().lastPayer(accountId))
-        return CardToPay(debt, payer, debt.toPayMinor.takeIf { able.firstOrNull { it.id == payer }?.currency == card.currency })
+        val payer = CreditCards.payer(able, card.currency, amount, db.cards().card(accountId)?.accountId ?: db.ledger().lastPayer(accountId))
+        return CardToPay(debt, payer, amount.takeIf { able.firstOrNull { it.id == payer }?.currency == card.currency }, statement)
     }
 
     suspend fun chart(accountId: String): BalanceChart? {
@@ -258,7 +275,7 @@ class AccountUseCases(
 
     private fun AccountInput.definition() = AccountDefinition(
         name = name, description = description, type = type, color = color, initialBalanceMinor = initialBalanceMinor,
-        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate,
+        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate, cutoffDay = cutoffDay, paymentDay = paymentDay,
         minAlertEnabled = minAlertEnabled, minAlertThresholdMinor = minAlertThresholdMinor,
         maxAlertEnabled = maxAlertEnabled, maxAlertThresholdMinor = maxAlertThresholdMinor,
     )
@@ -269,7 +286,7 @@ class AccountUseCases(
         excludedFromStatistics = input.excludedFromStatistics, minAlertEnabled = d.minAlertEnabled,
         minAlertThresholdMinor = d.minAlertThresholdMinor, maxAlertEnabled = d.maxAlertEnabled,
         maxAlertThresholdMinor = d.maxAlertThresholdMinor, creditLimitMinor = d.creditLimitMinor,
-        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths, cashAdvanceRate = d.cashAdvanceRate?.toPlainString(),
+        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths, cashAdvanceRate = d.cashAdvanceRate?.toPlainString(), cutoffDay = d.cutoffDay, paymentDay = d.paymentDay,
         lastSequence = lastSequence, version = version,
     )
 
@@ -290,6 +307,8 @@ class AccountUseCases(
         put("creditLimitMinor", d.creditLimitMinor)
         put("interestRate", d.interestRate?.toPlainString())
         put("cashAdvanceRate", d.cashAdvanceRate?.toPlainString())
+        put("cutoffDay", d.cutoffDay)
+        put("paymentDay", d.paymentDay)
         put("rateType", d.rateType?.code)
         put("termMonths", d.termMonths)
     }

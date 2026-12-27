@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
@@ -7,6 +8,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlin.test.assertEquals
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
@@ -107,5 +109,66 @@ class UsualAccountRouteTest : RouteTest() {
         tap("pick-$groceries")
         saved(R.string.shp_record_unmarked)
         assertEquals(9_000_00L, balance(wallet))
+    }
+
+    @Test
+    fun `AC-TRX-033-01 a transfer with its cost is recorded in one go, and taken back in one go`() {
+        me()
+        val savings = account("Savings", AccountType.SAVINGS, 50_000_00)
+        val wallet = account("Wallet", AccountType.CASH)
+        show { NewTransactionRoute(savings, "transfer", toAccountId = wallet, amountMinor = 10_000_00) }
+        amount("transfer-cost", "200")
+        tap("method-bank_transfer")
+        saved()
+        assertEquals(39_800_00L to 10_000_00L, balance(savings) to balance(wallet))
+        val recorded = runBlocking { db.ledger().observeHistory().first() }
+        assertEquals(listOf("transfer", "expense"), recorded.map { it.type })
+        // BR-TRX-009: the transfer is the latest of both accounts, so it can still be corrected.
+        assertEquals(recorded[0].id to recorded[0].id, runBlocking { db.ledger().latestEntry(savings)!!.transactionId to db.ledger().latestEntry(wallet)!!.transactionId })
+        assertEquals(R.string.msg_done_trx_undone to false, runBlocking { undo!!() })
+        assertEquals(50_000_00L to 0L, balance(savings) to balance(wallet))
+    }
+
+    @Test
+    fun `BR-TRX-029 the cost of a transfer does not change the usual account of the expenses`() = runBlocking {
+        me()
+        val wallet = account("Wallet", AccountType.CASH, 50_000_00)
+        val savings = account("Savings", AccountType.SAVINGS, 50_000_00)
+        db.ledger().upsertCategory(com.yourfinanceapp.app.core.db.CategoryEntity("cat-fees", null, "expense", null, "financial_expenses_fees", "must", "cat_finance_fees"))
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000_00, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        later()
+        ok(transactions.recordTransfer(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 10_000_00, sourceAccountId = savings, destinationAccountId = wallet, paymentMethod = PaymentMethod.BANK_TRANSFER), 200_00))
+        assertEquals(wallet, db.ledger().lastByHand("expense")!!.accountId)
+        assertEquals("cat-fees", db.ledger().observeHistory().first().single { it.accountId == savings }.categoryId)
+    }
+
+    @Test
+    fun `AC-TRX-033-02 when the account does not cover both, nothing is recorded`() {
+        me()
+        val savings = account("Savings", AccountType.SAVINGS, 10_000_00)
+        val wallet = account("Wallet", AccountType.CASH)
+        val waiting = runBlocking { db.outbox().all().size }
+        show { NewTransactionRoute(savings, "transfer", toAccountId = wallet, amountMinor = 10_000_00) }
+        amount("transfer-cost", "200")
+        tap("method-bank_transfer")
+        tap("save-transaction")
+        told(R.string.msg_c_insufficient_balance)
+        assertEquals(10_000_00L to 0L, balance(savings) to balance(wallet))
+        assertEquals(waiting, runBlocking { db.outbox().all().size })
+        assertEquals(0, backs)
+    }
+
+    @Test
+    fun `AC-TRX-033-03 the cost of a cash advance is charged to the card, and an expense asks for none`() = runBlocking {
+        me()
+        val card = visa()
+        val wallet = account("Wallet", AccountType.CASH)
+        later()
+        ok(transactions.recordTransfer(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 20_000_00, sourceAccountId = card, destinationAccountId = wallet, paymentMethod = PaymentMethod.CASH), 500_00))
+        assertEquals(-20_500_00L, balance(card))
+        assertEquals("credit_card", db.ledger().observeHistory().first().single { it.type == "expense" }.paymentMethod)
+        show { NewTransactionRoute(wallet, "expense") }
+        assertEquals(false, exists("transfer-cost"))
     }
 }

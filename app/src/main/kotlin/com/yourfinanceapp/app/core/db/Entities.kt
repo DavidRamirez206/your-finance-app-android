@@ -46,9 +46,14 @@ data class AccountEntity(
     val ownerId: String? = null,
     /** When the account was created, epoch milliseconds; its chart has no balance before it (FR-ACC-008). */
     val createdAt: Long? = null,
+    /** BR-ACC-034: the days a credit card is cut and paid on; both or none. */
+    val cutoffDay: Int? = null,
+    val paymentDay: Int? = null,
 ) {
     /** DEC-195: a disabled account shows in the gray of an inactive streak and keeps its own color for later. */
     val shownColor: String get() = if (disabled) DISABLED_GRAY else color
+
+    val cycle: com.yourfinanceapp.rules.account.CardCycle? get() = com.yourfinanceapp.rules.account.CardCycle.of(cutoffDay, paymentDay)
 
     companion object {
         const val DISABLED_GRAY = "#8A8A8A"

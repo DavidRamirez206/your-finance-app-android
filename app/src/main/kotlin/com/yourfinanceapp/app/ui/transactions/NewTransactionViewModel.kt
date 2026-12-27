@@ -59,6 +59,14 @@ class NewTransactionViewModel @Inject constructor(
         onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_EDITED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
     }
 
+    /** BR-TRX-033: a transfer with its cost; [onResult] also gets what taking it back removes. */
+    fun recordTransfer(input: TransactionInput, costMinor: Long, onResult: (SaveResult, List<String>) -> Unit) {
+        viewModelScope.launch {
+            val r = transactions.recordTransfer(input, costMinor)
+            onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_RECORDED, r), r is RuleResult.Rejected, r is RuleResult.Ok), (r as? RuleResult.Ok)?.value.orEmpty())
+        }
+    }
+
     /** The expense is recorded even when the [list] cannot be marked, which a shared one needs a connection for: that is told. */
     fun record(input: TransactionInput, list: RecordedList? = null, onResult: (SaveResult) -> Unit) {
         viewModelScope.launch {
@@ -66,6 +74,13 @@ class NewTransactionViewModel @Inject constructor(
             val unmarked = r is RuleResult.Ok && list != null && shopping.markRecorded(list.id, list.items) is RuleResult.Rejected
             onResult(SaveResult(if (unmarked) R.string.shp_record_unmarked else ActionMessages.of(Action.TRANSACTION_RECORDED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
         }
+    }
+
+    /** The movements recorded together are taken back from the newest; it stops at the first that cannot be. */
+    suspend fun undoAll(ids: List<String>): Pair<Int, Boolean> {
+        var told = R.string.msg_done_trx_undone to false
+        for (id in ids) { told = undo(id); if (told.second) break }
+        return told
     }
 
     /** BR-XCT-010: takes back what was just recorded, with the rules of deleting it. */

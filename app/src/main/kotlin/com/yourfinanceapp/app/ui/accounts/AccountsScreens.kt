@@ -282,6 +282,17 @@ private fun CardOwed(card: CardToPay, currency: String, onPay: () -> Unit, onIns
         Part(R.string.acc_card_in_installments, card.debt.inInstallmentsMinor, currency, "card-in-installments")
         Part(R.string.acc_card_without_installments, card.debt.toPayMinor, currency, "card-to-pay")
     }
+    card.statement?.let { statement ->
+        // BR-ACC-034: what the last statement still asks for and until when; what was bought later is in the next one.
+        val pay = com.yourfinanceapp.app.ui.home.longDate(statement.payBy.toString())
+        if (statement.billedMinor > 0) {
+            Part(R.string.acc_card_billed, statement.billedMinor, currency, "card-billed")
+            val late = statement.payBy.isBefore(java.time.LocalDate.now())
+            Text(stringResource(if (late) R.string.acc_card_pay_late else R.string.acc_card_pay_by, pay), Modifier.testTag("card-pay-by"), style = MaterialTheme.typography.bodyMedium,
+                color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        }
+        Text(stringResource(R.string.acc_card_next_cut, com.yourfinanceapp.app.ui.home.longDate(statement.nextCut.toString())), Modifier.testTag("card-next-cut"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Text(stringResource(R.string.acc_card_once), Modifier.testTag("card-once"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (card.debt.toPayMinor > 0) PrimaryButton(stringResource(R.string.acc_card_pay), onPay, Modifier.fillMaxWidth().testTag("card-pay"), icon = "act_check")
     if (card.debt.inInstallmentsMinor > 0) SecondaryButton(stringResource(R.string.acc_card_see_installments), onInstallments, Modifier.fillMaxWidth().testTag("card-installments"), icon = "nav_planned_payments")

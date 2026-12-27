@@ -176,7 +176,9 @@ class PeopleRouteTest : RouteTest() {
         show { ShoppingListRoute(list) }
         // Only the milk, 4,000.00, is bought; the rice is not.
         tap("shopping-record")
-        val route = Route.NewTransaction(type = "expense", amountMinor = 400_000, currency = "COP", note = "Market")
+        // BR-SHP-008: it goes with the list and what was bought, to mark it once the expense is recorded.
+        val bought = listOf("i-milk")
+        val route = Route.NewTransaction(type = "expense", amountMinor = 400_000, currency = "COP", note = "Market", listId = list, itemIds = bought)
         assertEquals(listOf<Route>(route), opened)
         val options = runBlocking { com.yourfinanceapp.app.ui.transactions.loadTransactionOptions(db, names, categories) }
         val form = com.yourfinanceapp.app.ui.transactions.TransactionForm(com.yourfinanceapp.rules.money.NumberFormat.DOT_COMMA, checking)

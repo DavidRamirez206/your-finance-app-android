@@ -127,4 +127,29 @@ class PayCardRouteTest : RouteTest() {
         node("card-owed-total")
         assertFalse(shown("300.000", substring = true))
     }
+
+    @Test
+    fun `AC-ACC-030-03 the last statement is proposed first, and what was bought after the cut waits`() {
+        me()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        val card = visa()
+        val today = runBlocking { clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)).toLocalDate() } }
+        // Cut yesterday, so what is bought today is in the next statement.
+        val cut = today.minusDays(1)
+        runBlocking { db.ledger().updateAccount(db.ledger().account(card)!!.copy(cutoffDay = cut.dayOfMonth, paymentDay = 5)) }
+        runBlocking {
+            later()
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 30_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, occurredOn = cut)))
+            later()
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 10_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD)))
+        }
+        val owed = toPay(card)!!
+        assertEquals(CardDebt(40_000_000, 0), owed.debt)
+        assertEquals(30_000_000L to 30_000_000L, owed.statement!!.billedMinor to owed.amountMinor)
+        assertEquals(checking, owed.payFrom)
+        show { AccountDetailRoute(card) }
+        node("card-billed")
+        node("card-pay-by")
+        node("card-next-cut")
+    }
 }

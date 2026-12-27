@@ -98,10 +98,10 @@ interface LedgerDao {
     @Query("select max(recordSeq) from `transaction`") suspend fun maxRecordSeq(): Long?
     @Query("select exists (select 1 from `transaction` where not deleted and recordedBy is null)") suspend fun anyTransaction(): Boolean
 
-    /** BR-TRX-029: the last one of [type] the user recorded by hand. */
     /** BR-TRX-031: what came back of the expense [id]. */
     @Query("select * from `transaction` where originRef = :id and origin in ('refund', 'cashback') and not deleted") suspend fun refundsOf(id: String): List<TransactionEntity>
-    @Query("select * from `transaction` where type = :type and origin = 'manual' and recordedBy is null and not deleted order by recordedAt desc, recordSeq desc limit 1") suspend fun lastByHand(type: String): TransactionEntity?
+    /** BR-TRX-029: the last one of [type] the user recorded by hand; a charge of the bank, like the cost of a transfer, does not say how they pay. */
+    @Query("select * from `transaction` where type = :type and origin = 'manual' and recordedBy is null and not deleted and (categoryId is null or categoryId not in (select id from category where defaultKey = 'financial_expenses_fees')) order by recordedAt desc, recordSeq desc limit 1") suspend fun lastByHand(type: String): TransactionEntity?
     @Insert suspend fun insertTags(tags: List<TransactionTagEntity>)
 
     @Query("select * from `transaction` where id = :id") suspend fun transaction(id: String): TransactionEntity?
@@ -120,6 +120,10 @@ interface LedgerDao {
 
     /** History order: newest first, ties by recording order (BR-TRX-025). */
     @Query("select * from `transaction` where not deleted order by happenedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
+
+    /** BR-ACC-034: what was charged to a card without installments from [since] on: purchases less what came back, and cash advances. */
+    @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
+    suspend fun cardSpentSince(accountId: String, since: Long): Long
 
     /** BR-ACC-028: the account the latest transfer to [accountId] came from. */
     @Query("select sourceAccountId from `transaction` where destinationAccountId = :accountId and not deleted order by recordedAt desc, recordSeq desc limit 1") suspend fun lastPayer(accountId: String): String?

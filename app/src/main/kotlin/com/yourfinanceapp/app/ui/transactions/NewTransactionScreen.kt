@@ -296,6 +296,8 @@ private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose
                 ChoiceRow(stringResource(R.string.trx_to_account), form.toAccount(options)?.name, "nav_accounts", "choose-to-account", form.toAccount(options)?.nowText(receives = true)) { onChoose(Choosing.TO_ACCOUNT) }
             }
         }
+        if (form.takesCost(options)) com.yourfinanceapp.app.ui.components.AmountField(form.transferCost, { form.transferCost = it }, stringResource(R.string.trx_transfer_cost), Modifier.fillMaxWidth().testTag("transfer-cost"),
+            hint = stringResource(R.string.trx_transfer_cost_hint), currency = form.account(options)?.currency)
         if (form.paysDebt(options)) {
             val debt = form.toAccount(options)
             val typed = form.preview(form.shownAmount)
@@ -563,11 +565,14 @@ fun NewTransactionRoute(
     fun save(value: TransactionInput) {
         if (editId != null) model.checkEdit(value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = value }
         else if (!saving) {
+            val cost = when (val c = form.cost(options)) { is com.yourfinanceapp.rules.RuleResult.Ok -> c.value; is com.yourfinanceapp.rules.RuleResult.Rejected -> return notice.show(com.yourfinanceapp.app.core.UserMessages.refusal(c.violation.ruleId, c.violation.detail), true) }
             saving = true
-            model.record(value, list) { result ->
-                if (result.done) { notice.undoable(result.text) { model.undo(value.id, list) }; navigator.finish() }
+            val told: (SaveResult, suspend () -> Pair<Int, Boolean>) -> Unit = { result, undo ->
+                if (result.done) { notice.undoable(result.text, undo); navigator.finish() }
                 else { saving = false; notice.show(result.text, result.error) }
             }
+            if (cost != null) model.recordTransfer(value, cost) { result, ids -> told(result) { model.undoAll(ids) } }
+            else model.record(value, list) { result -> told(result) { model.undo(value.id, list) } }
         }
     }
     var receives by rememberSaveable { mutableStateOf(false) }

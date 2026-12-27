@@ -21,6 +21,7 @@ import com.yourfinanceapp.rules.card.Cards
 import com.yourfinanceapp.rules.card.FeeCharge
 import com.yourfinanceapp.rules.card.FeeFrequency
 import com.yourfinanceapp.rules.card.FeeOwed
+import com.yourfinanceapp.app.transactions.domain.feesCategory
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -132,8 +133,7 @@ class CardUseCases(private val db: AppDatabase, private val outbox: Outbox, priv
     }
 
     /** The category a fee starts with: the one of charges, while the user keeps it. */
-    private suspend fun feeCategory(): String = db.ledger().categoryIdByKey("financial_expenses_fees") ?: db.ledger().categoryIdByKey("financial_expenses")
-        ?: db.ledger().categories().firstOrNull { it.type == "expense" }?.id ?: stop("BR-TRX-003", "category required")
+    private suspend fun feeCategory(): String = db.ledger().feesCategory() ?: stop("BR-TRX-003", "category required")
 
     /** FR-ACC-025: gives a card its handling fee, or changes the one it has; null takes it away. What was paid stays. */
     suspend fun setFee(cardId: String, fee: FeeInput?): RuleResult<String> = write("cards.fee") {

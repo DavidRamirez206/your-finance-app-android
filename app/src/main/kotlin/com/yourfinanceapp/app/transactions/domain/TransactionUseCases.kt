@@ -303,6 +303,25 @@ class TransactionUseCases(
     /** Records an income, an expense, a transfer or a cash advance. */
     suspend fun record(input: TransactionInput): RuleResult<String> = online.throughJoint(db, { input.accounts() }) { recordHere(input) }
 
+    /**
+     * BR-TRX-033: a transfer and what the bank charged for it, both or none. The cost is an expense of its own on the
+     * source account, in the category of fees, recorded first: so the transfer stays the latest of its accounts and
+     * can still be corrected (BR-TRX-009). Answers with the transfer and the cost, in the order they are taken back.
+     */
+    suspend fun recordTransfer(input: TransactionInput, costMinor: Long): RuleResult<List<String>> {
+        val cost = TransactionInput(
+            type = TransactionType.EXPENSE, amountMinor = costMinor, accountId = input.sourceAccountId, occurredOn = input.occurredOn,
+            categoryId = db.ledger().feesCategory(), note = input.note,
+            paymentMethod = if (input.sourceAccountId?.let { db.ledger().account(it) }?.type == AccountType.CREDIT_CARD.code) PaymentMethod.CREDIT_CARD else PaymentMethod.BANK_TRANSFER,
+        )
+        // A transfer that is refused undoes its cost: nothing of it was recorded nor queued.
+        val done = change {
+            for (part in listOf(cost, input)) (record(part) as? RuleResult.Rejected)?.let { throw Rejection(it) }
+            input.id
+        }
+        return when (done) { is RuleResult.Rejected -> done; is RuleResult.Ok -> RuleResult.ok(listOf(input.id, cost.id)) }
+    }
+
     private suspend fun recordHere(input: TransactionInput): RuleResult<String> = change { now ->
         val prepared = prepare(input)
         // BR-XCT-007: never earlier than the latest transaction of an affected account, even if the device
@@ -760,3 +779,7 @@ class TransactionUseCases(
         occurrenceId
     }
 }
+
+/** The category of what a bank charges: the one of charges and fees, while the user keeps it, or the first expense one. */
+suspend fun com.yourfinanceapp.app.core.db.LedgerDao.feesCategory(): String? =
+    categoryIdByKey("financial_expenses_fees") ?: categoryIdByKey("financial_expenses") ?: categories().firstOrNull { it.type == "expense" }?.id

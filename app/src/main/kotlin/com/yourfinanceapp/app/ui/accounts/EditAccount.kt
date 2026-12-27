@@ -84,6 +84,9 @@ class AccountForm(private val format: NumberFormat) {
     var rate by mutableStateOf("")
     /** DEC-173: a credit card asks the rate of its cash advances. */
     var advanceRate by mutableStateOf("")
+    /** BR-ACC-034: the days a credit card is cut and paid on. */
+    var cutoffDay by mutableStateOf("")
+    var paymentDay by mutableStateOf("")
     var rateType by mutableStateOf<RateType?>(null)
     var term by mutableStateOf("")
     var minAlert by mutableStateOf(false)
@@ -129,6 +132,7 @@ class AccountForm(private val format: NumberFormat) {
         id = account.id; name = account.name; description = account.description; type = AccountType.fromCode(account.type)
         currency = account.currency; color = account.color; initial = text(account.initialBalanceMinor)
         creditLimit = account.creditLimitMinor?.let(::text).orEmpty(); rate = account.interestRate.orEmpty().replace('.', format.decimal); advanceRate = account.cashAdvanceRate.orEmpty().replace('.', format.decimal)
+        cutoffDay = account.cutoffDay?.toString().orEmpty(); paymentDay = account.paymentDay?.toString().orEmpty()
         rateType = account.rateType?.let { code -> RateType.entries.firstOrNull { it.code == code } }; term = account.termMonths?.toString().orEmpty()
         minAlert = account.minAlertEnabled; minThreshold = account.minAlertThresholdMinor?.let(::text).orEmpty()
         maxAlert = account.maxAlertEnabled; maxThreshold = account.maxAlertThresholdMinor?.let(::text).orEmpty()
@@ -164,10 +168,17 @@ class AccountForm(private val format: NumberFormat) {
                 minAlertEnabled = minAlert, minAlertThresholdMinor = if (minAlert) min else null,
                 maxAlertEnabled = maxAlert, maxAlertThresholdMinor = if (maxAlert) max else null,
                 creditLimitMinor = limit, interestRate = rateValue, rateType = if (hasRate) rateType else null, termMonths = termValue, cashAdvanceRate = advanceValue,
+                cutoffDay = cutoffDay.toIntOrNull()?.takeIf { card }, paymentDay = paymentDay.toIntOrNull()?.takeIf { card },
             ),
         )
     }
 }
+
+/** A day of the month, 1 to 31, that can be left empty. */
+@Composable
+private fun CardDay(value: String, onChange: (String) -> Unit, label: Int, hint: Int, tag: String) =
+    AppTextField(value, onChange, stringResource(label), Modifier.fillMaxWidth().testTag(tag), keyboard = KeyboardType.Number, hint = stringResource(hint),
+        text = com.yourfinanceapp.app.ui.components.TextSpec.number(2, com.yourfinanceapp.rules.account.CardCycle.DAYS))
 
 /** The cards an account is saved with: a new [debit] one by its name, the account a credit card is [paidFrom], and the [fee] of the new card. */
 data class AccountCards(val debit: String? = null, val paidFrom: String? = null, val fee: com.yourfinanceapp.app.cards.domain.FeeInput? = null)
@@ -284,6 +295,11 @@ fun EditAccountScreen(
                     Modifier.fillMaxWidth().testTag("acc-advance-rate"), keyboard = KeyboardType.Decimal, hint = com.yourfinanceapp.app.ui.components.monthlyRateHint(form.advanceRate, form.rateType) ?: stringResource(R.string.acc_advance_rate_hint), suffix = "%",
                     error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.advanceRate, format, java.math.BigDecimal.ONE)?.let { stringResource(it) })
                 com.yourfinanceapp.app.ui.components.RateTypes(form.rateType, { form.rateType = it }, "acc-rate")
+                // BR-ACC-034: with its days, its installments and what is to be paid follow the statements of the bank.
+                if (form.type == AccountType.CREDIT_CARD) {
+                    CardDay(form.cutoffDay, { form.cutoffDay = it }, R.string.acc_cutoff_day, R.string.acc_cutoff_day_hint, "acc-cutoff-day")
+                    CardDay(form.paymentDay, { form.paymentDay = it }, R.string.acc_payment_day, R.string.acc_payment_day_hint, "acc-payment-day")
+                }
                 if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
             }
         }

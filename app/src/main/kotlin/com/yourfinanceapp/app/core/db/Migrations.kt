@@ -173,6 +173,8 @@ object Migrations {
             "ALTER TABLE `shopping_item` ADD COLUMN `quantity` INTEGER NOT NULL DEFAULT 1",
             "ALTER TABLE `shopping_item` ADD COLUMN `recorded` INTEGER NOT NULL DEFAULT 0",
         ),
+        // DEC-268: the cut-off and payment days of a credit card.
+        migration(50, 51, "ALTER TABLE `account` ADD COLUMN `cutoffDay` INTEGER", "ALTER TABLE `account` ADD COLUMN `paymentDay` INTEGER"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

@@ -36,6 +36,8 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val inInstallmentsMinor: Long = 0,
     /** BR-ACC-032: what its pockets set aside. */
     val pocketedMinor: Long = 0,
+    /** BR-ACC-034: when what is bought with a credit card is paid. */
+    val cycle: com.yourfinanceapp.rules.account.CardCycle? = null,
 ) {
     /** BR-ACC-027: whether a debit card can be registered here to pay with: a savings or checking account without one of the user. */
     val takesDebitCard: Boolean get() = type.acceptsDebitCard && debitCards.isEmpty()
@@ -163,6 +165,8 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     var installments by mutableIntStateOf(1)
     /** BR-TRX-032: the installments of the purchase have no interest. */
     var interestFree by mutableStateOf(false)
+    /** BR-TRX-033: what the bank charged for the transfer, in the currency of its source. */
+    var transferCost by mutableStateOf("")
     /** DEC-190: the itemized operating costs of an income with a gross amount. */
     val costs = mutableStateListOf<com.yourfinanceapp.rules.ledger.OperatingCost>()
 
@@ -183,7 +187,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         // A category that does not serve for the type, a method it does not allow, or a transfer's second account no longer apply.
         if (options.categories.firstOrNull { it.id == categoryId }?.serves(newType) != true) categoryId = null
         if (method?.allowedFor(newType) == false) method = null
-        if (newType != TransactionType.TRANSFER) toAccountId = null else typedIn = null
+        if (newType != TransactionType.TRANSFER) { toAccountId = null; transferCost = "" } else typedIn = null
         if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
         if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; interestFree = false }
         if (newType == TransactionType.INCOME) installments = 1
@@ -242,6 +246,16 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     /** BR-STA-002, DEC-236: a transfer that pays what a card or a loan owes, which is no expense. */
     fun paysDebt(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && !isAdvance(options) && toAccount(options)?.type?.isDebt == true
 
+    /** BR-TRX-033: only a new transfer between accounts of the user alone; the cost of one already recorded is a movement of its own. */
+    fun takesCost(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && stored == null && account(options)?.joint == false && toAccount(options)?.joint != true
+
+    /** The cost typed, null without one. */
+    fun cost(options: TransactionOptions): RuleResult<Long?> {
+        if (!takesCost(options) || transferCost.isBlank()) return RuleResult.ok(null)
+        val minor = com.yourfinanceapp.app.ui.debts.parseMinor(format, transferCost) ?: return RuleResult.rejected("BR-TRX-001", "amount must be greater than 0")
+        return RuleResult.ok(minor.takeIf { it != 0L })
+    }
+
     /** FR-TRX-029: money a credit card lends, delivered in another account. */
     fun isAdvance(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && allowsInstallments(options)
 
@@ -261,7 +275,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun installmentPlan(options: TransactionOptions, typedMinor: Long?, current: Exchange?, today: java.time.LocalDate): List<Installment>? {
         if (!allowsInstallments(options) || installments <= 1) return null
         val principal = inAccount(options, typedMinor, current)?.takeIf { it > 0 } ?: return null
-        return Amortization.constantPrincipal(principal, installments, if (interestFree) java.math.BigDecimal.ZERO else cardRate(options) ?: return null, day(today))
+        return Amortization.constantPrincipal(principal, installments, if (interestFree) java.math.BigDecimal.ZERO else cardRate(options) ?: return null, day(today), account(options)?.cycle)
     }
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */

@@ -2270,7 +2270,7 @@
     <string name="dbt_has_interest">It has monthly interest</string>
     <string name="dbt_has_interest_hint">What is paid each month on top of the debt</string>
     <string name="dbt_interest_rate">Monthly interest</string>
-    <string name="dbt_interest_rate_hint">For example, 2 for 2 % a month</string>
+    <string name="dbt_interest_rate_hint" formatted="false">For example, 2 for 2 % a month</string>
     <string name="dbt_interest_month">%1$s of interest each month (%2$s %%)</string>
     <string name="dbt_interest_more">See the next six months</string>
     <string name="dbt_interest_less">Hide the months</string>
@@ -2293,7 +2293,7 @@
     <string name="dbt_forgiven_borrowed">You were forgiven %1$s</string>
     <string name="dbt_forgiven_done">Debt forgiven</string>
     <string name="dbt_unforgiven_done">The debt is pending again</string>
-    <string name="msg_c_monthly_rate">From 0.01 to 100 % a month</string>
+    <string name="msg_c_monthly_rate" formatted="false">From 0.01 to 100 % a month</string>
     <string name="msg_c_interest_linked">A debt shared with a friend has no interest</string>
     <string name="msg_c_interest_bank">A bank loan has its own rate</string>
     <string name="msg_c_forgive_bank">A bank loan is paid in installments</string>
@@ -2345,4 +2345,16 @@
     <string name="shp_recorded_all">What was bought is already recorded as an expense</string>
     <string name="shp_record_unmarked">Transaction recorded, but its list was not marked</string>
     <string name="msg_rule_shp_007">Quantity from 1 to 999</string>
+    <string name="acc_cutoff_day">Cut-off day</string>
+    <string name="acc_cutoff_day_hint">Optional. The day of the month the bank closes the statement</string>
+    <string name="acc_payment_day">Payment day</string>
+    <string name="acc_payment_day_hint">Optional. The last day of the month to pay the statement without delay</string>
+    <string name="acc_card_billed">Of the last statement</string>
+    <string name="acc_card_pay_by">Pay it until %1$s</string>
+    <string name="acc_card_pay_late">It was due on %1$s</string>
+    <string name="acc_card_next_cut">Next cut-off: %1$s. What you buy later is paid in the following statement</string>
+    <string name="msg_c_card_days_both">Give the cut-off day and the payment day, or neither</string>
+    <string name="msg_c_card_day">Day from 1 to 31</string>
+    <string name="trx_transfer_cost">Cost of the transfer</string>
+    <string name="trx_transfer_cost_hint">Optional. What the bank charges for it, recorded apart as an expense</string>
 </resources>

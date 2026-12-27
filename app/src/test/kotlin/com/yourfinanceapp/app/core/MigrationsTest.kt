@@ -360,4 +360,15 @@ class MigrationsTest {
         v50.prepare("select quantity, recorded, priceMinor, bought, version from `shopping_item`").use { it.step(); assertEquals(listOf(1L, 0L, 100L, 1L, 3L), (0..4).map { i -> it.getLong(i) }) }
         v50.close()
     }
+
+    @Test
+    fun `DEC-268 50 to 51 no card has its days until the user gives them`() {
+        helper.createDatabase(50).apply {
+            execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, disabled, lastSequence, version, syncState) VALUES ('a-1', 'Visa', 'visa', '', 'credit_card', 'COP', '#2E7D32', 0, -500, 0, 0, 0, 0, 2, 7, 'SYNCED')")
+            close()
+        }
+        val v51 = helper.runMigrationsAndValidate(51, Migrations.ALL.toList())
+        v51.prepare("select cutoffDay is null and paymentDay is null, balanceMinor, version from `account`").use { it.step(); assertEquals(listOf(1L, -500L, 7L), (0..2).map { i -> it.getLong(i) }) }
+        v51.close()
+    }
 }

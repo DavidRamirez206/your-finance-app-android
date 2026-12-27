@@ -2274,7 +2274,7 @@
     <string name="dbt_has_interest">Tiene intereses mensuales</string>
     <string name="dbt_has_interest_hint">Lo que se paga cada mes aparte de la deuda</string>
     <string name="dbt_interest_rate">Interés mensual</string>
-    <string name="dbt_interest_rate_hint">Por ejemplo, 2 si es el 2 % al mes</string>
+    <string name="dbt_interest_rate_hint" formatted="false">Por ejemplo, 2 si es el 2 % al mes</string>
     <string name="dbt_interest_month">%1$s de interés cada mes (%2$s %%)</string>
     <string name="dbt_interest_more">Ver los próximos seis meses</string>
     <string name="dbt_interest_less">Ocultar los meses</string>
@@ -2297,7 +2297,7 @@
     <string name="dbt_forgiven_borrowed">Te perdonaron %1$s</string>
     <string name="dbt_forgiven_done">Deuda perdonada</string>
     <string name="dbt_unforgiven_done">La deuda vuelve a estar pendiente</string>
-    <string name="msg_c_monthly_rate">Entre 0,01 y 100 % al mes</string>
+    <string name="msg_c_monthly_rate" formatted="false">Entre 0,01 y 100 % al mes</string>
     <string name="msg_c_interest_linked">Una deuda compartida con un amigo no lleva intereses</string>
     <string name="msg_c_interest_bank">Un préstamo del banco tiene su propia tasa</string>
     <string name="msg_c_forgive_bank">Un préstamo del banco se paga por cuotas</string>
@@ -2349,4 +2349,16 @@
     <string name="shp_recorded_all">Lo comprado ya está registrado como gasto</string>
     <string name="shp_record_unmarked">Movimiento registrado, pero su lista no quedó marcada</string>
     <string name="msg_rule_shp_007">Cantidad de 1 a 999</string>
+    <string name="acc_cutoff_day">Día de corte</string>
+    <string name="acc_cutoff_day_hint">Opcional. El día del mes en que el banco cierra el extracto</string>
+    <string name="acc_payment_day">Día de pago</string>
+    <string name="acc_payment_day_hint">Opcional. El último día del mes para pagar el extracto sin mora</string>
+    <string name="acc_card_billed">Del último extracto</string>
+    <string name="acc_card_pay_by">Págalo hasta el %1$s</string>
+    <string name="acc_card_pay_late">Se venció el %1$s</string>
+    <string name="acc_card_next_cut">Próximo corte: %1$s. Lo que compres después se paga en el siguiente extracto</string>
+    <string name="msg_c_card_days_both">Escribe el día de corte y el de pago, o ninguno</string>
+    <string name="msg_c_card_day">Día de 1 a 31</string>
+    <string name="trx_transfer_cost">Costo de la transferencia</string>
+    <string name="trx_transfer_cost_hint">Opcional. Lo que cobra el banco por hacerla; queda aparte como gasto</string>
 </resources>

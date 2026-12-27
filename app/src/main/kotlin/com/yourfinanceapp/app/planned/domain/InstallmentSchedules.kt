@@ -45,7 +45,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         val advance = transaction.type == "transfer"
         val monthlyRate = if (transaction.interestFree) BigDecimal.ZERO else card.monthlyRate(advance) ?: return
         val start = Instant.ofEpochMilli(transaction.happenedAt).atZone(ZoneId.of(transaction.recordedZone)).toLocalDate()
-        write(planId, card, name(card, transaction), Amortization.constantPrincipal(transaction.amountMinor, transaction.installments, monthlyRate, start), monthlyRate, PlanMethod.CONSTANT_PRINCIPAL)
+        write(planId, card, name(card, transaction), Amortization.constantPrincipal(transaction.amountMinor, transaction.installments, monthlyRate, start, card.cycle), monthlyRate, PlanMethod.CONSTANT_PRINCIPAL)
     }
 
     suspend fun removeForTransaction(transactionId: String) = remove(PlanIds.forTransaction(transactionId))

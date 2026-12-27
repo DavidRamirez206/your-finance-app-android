@@ -490,4 +490,15 @@ class InstallmentsTest : DatabaseTest() {
         ChangeDownloader(db) { since -> page.takeIf { since < 5 } ?: ChangePage(emptyList(), emptyList(), since, false) }.download()
         assertEquals("0.020000000000" to "constant_principal", db.plans().payment("pp-1")!!.let { it.planRate to it.planMethod })
     }
+
+    @Test
+    fun `AC-ACC-030-01 with the days of the card, the installments are due with its statements`() = runBlocking {
+        val card = visa()
+        db.ledger().updateAccount(db.ledger().account(card)!!.copy(cutoffDay = 31, paymentDay = 10))
+        purchase(card)
+        val day = clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)).toLocalDate() }
+        val cycle = com.yourfinanceapp.rules.account.CardCycle(31, 10)
+        val dues = db.plans().occurrencesOf(db.plans().paymentsOfAccount(card).single().id).map { it.dueDate }
+        assertEquals((1..3).map { "${cycle.dueDate(day, it)}" }, dues)
+    }
 }

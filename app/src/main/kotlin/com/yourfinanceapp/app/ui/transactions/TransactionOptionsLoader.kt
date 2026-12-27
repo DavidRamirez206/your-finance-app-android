@@ -19,7 +19,7 @@ suspend fun loadAccountOptions(db: AppDatabase, disabled: Boolean = false): List
     val inPockets = db.pockets().pocketedByAccount()
     return db.ledger().observeAccountsOnce().filter { disabled || !it.disabled }.map {
         val card = it.type == AccountType.CREDIT_CARD.code
-        AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, creditLimitMinor = it.creditLimitMinor,
+        AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, cycle = it.cycle, creditLimitMinor = it.creditLimitMinor,
             purchaseRate = if (card) it.monthlyRate() else null, advanceRate = if (card) it.monthlyRate(advance = true) else null, debitCards = cards[it.id].orEmpty(),
             inInstallmentsMinor = if (AccountType.fromCode(it.type).isDebt) db.plans().pendingPrincipal(it.id) else 0, pocketedMinor = inPockets[it.id] ?: 0)
     }
