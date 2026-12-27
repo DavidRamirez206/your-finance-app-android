@@ -260,7 +260,7 @@ private const val RECORDS_PAGE = 5
 
 /** The debt, its records, and its due date with the changes it had (FR-DBT-007). */
 @Composable
-fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, linked: @Composable () -> Unit = {}) {
+fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, onGiveUp: () -> Unit = {}, onCategory: () -> Unit = {}, linked: @Composable () -> Unit = {}) {
     if (detail == null) return
     val d = detail.debt
     val display = LocalDisplay.current
@@ -276,6 +276,7 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, linked: @Composa
             else if (d.status == "active") SecondaryButton(stringResource(R.string.dbt_extend), onExtend, Modifier.fillMaxWidth().testTag("debt-extend"), icon = "act_calendar")
             else Text(stringResource(R.string.dbt_closed_label), color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
         }
+        if (d.sharedMinor != null) PartOfExpense(detail, onGiveUp, onCategory)
         if (detail.linked) linked()
         AppCard(Modifier.fillMaxWidth().testTag("debt-records")) {
             Text(stringResource(R.string.dbt_records), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -300,6 +301,23 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, linked: @Composa
             }
         }
         Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/** BR-GRP-006: the debt is a part of a shared expense: how it counts, and what can be done about it. */
+@Composable
+private fun PartOfExpense(detail: DebtDetail, onGiveUp: () -> Unit, onCategory: () -> Unit) {
+    val d = detail.debt
+    val open = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current
+    AppCard(Modifier.fillMaxWidth().testTag("debt-part")) {
+        if (d.kind == DebtKind.LENT.code) {
+            Text(stringResource(R.string.part_of_expense_lent), style = MaterialTheme.typography.bodyMedium)
+            d.sharedTransactionId?.let { id -> if (open != null) QuietButton(stringResource(R.string.dbt_open_movement), { open(id) }, Modifier.testTag("debt-part-expense")) }
+            if (detail.canGiveUp) SecondaryButton(stringResource(R.string.part_give_up), onGiveUp, Modifier.fillMaxWidth().testTag("debt-part-give-up"), icon = "act_delete")
+        } else {
+            Text(stringResource(R.string.part_of_expense_borrowed, LocalDisplay.current.shown(d.sharedMinor ?: 0, d.currency), detail.category ?: stringResource(R.string.part_no_category)), style = MaterialTheme.typography.bodyMedium)
+            SecondaryButton(stringResource(R.string.part_change_category), onCategory, Modifier.fillMaxWidth().testTag("debt-part-category"), icon = "act_edit")
+        }
     }
 }
 
@@ -480,7 +498,7 @@ fun DebtsRoute(model: DebtsViewModel = viewModel()) {
     LaunchedEffect(recordingId, active) {
         val debt = active?.firstOrNull { it.debt.id == recordingId }?.debt
         if (recordingId == null) recording = null
-        else if (debt != null) model.draftOf(debt) { draft -> if (draft == null) { recordingId = null; notice.show(R.string.lnk_only_borrower, true) } else recording = draft }
+        else if (debt != null) model.draftOf(debt) { draft -> if (draft == null) { recordingId = null; notice.show(R.string.msg_dbt_linked_pending, true) } else recording = draft }
     }
     var confirming by remember { mutableStateOf<DebtRecordInput?>(null) }
     DebtsScreen(active, closed, filters, LocalDate.now(), DebtsActions(
@@ -519,7 +537,19 @@ fun DebtDetailRoute(debtId: String, model: DebtDetailViewModel = viewModel()) {
     var picking by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf<LocalDate?>(null) }
     val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
-    DebtDetailScreen(detail, onExtend = { picking = true }, linked = { LinkedDebtsRoute(debtId) })
+    var givingUp by remember { mutableStateOf(false) }
+    var classifying by remember { mutableStateOf(false) }
+    var category by remember { mutableStateOf<String?>(null) }
+    val options by model.options.collectAsState()
+    DebtDetailScreen(detail, onExtend = { picking = true }, onGiveUp = { givingUp = true }, onCategory = { classifying = true }, linked = { LinkedDebtsRoute(debtId) })
+    if (givingUp) ConfirmDialog(stringResource(R.string.part_give_up_confirm), stringResource(R.string.part_give_up_body), stringResource(R.string.part_give_up), stringResource(R.string.action_cancel),
+        onConfirm = { givingUp = false; model.giveUp(debtId, show) }, onDismiss = { givingUp = false }, destructive = true)
+    if (classifying) com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet(options, com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, detail?.debt?.sharedCategoryId,
+        onPick = { classifying = false; category = it }, onDismiss = { classifying = false })
+    category?.let { chosen ->
+        ConfirmDialog(stringResource(R.string.part_category_confirm), options.categories.firstOrNull { it.id == chosen }?.path.orEmpty(), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = { category = null; model.classify(debtId, chosen, show) }, onDismiss = { category = null })
+    }
     if (picking) DueDateDialog(detail?.debt?.dueDate?.let(LocalDate::parse) ?: LocalDate.now(), onPick = { date ->
         picking = false
         model.checkExtend(debtId, date) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = date }

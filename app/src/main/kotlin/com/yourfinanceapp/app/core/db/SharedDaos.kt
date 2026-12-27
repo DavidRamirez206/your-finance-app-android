@@ -71,6 +71,9 @@ interface GroupDao {
     @Query("select * from split where id = :id") suspend fun split(id: String): SplitEntity?
     @Query("select exists (select 1 from split where transactionId = :transactionId)") suspend fun isSplit(transactionId: String): Boolean
     @Query("select * from split_share where splitId = :splitId order by id") suspend fun shares(splitId: String): List<SplitShareEntity>
+    /** BR-GRP-006: the parts asked of an expense that nobody answered yet. */
+    @Query("select sh.* from split_share sh join split s on s.id = sh.splitId where s.transactionId = :transactionId and sh.state = 'pending' order by sh.id")
+    suspend fun pendingSharesOf(transactionId: String): List<SplitShareEntity>
     @Query("select * from split_share where id = :id") suspend fun share(id: String): SplitShareEntity?
 
     /** FR-GRP-006, DEC-209: the user's shares of other people's splits that wait for an answer, newest split first. */

@@ -16,6 +16,7 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.rules.group.SharedExpenses
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -86,25 +87,46 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
     /** BR-STA-017: the limit of small expenses the user chose; null while it is the suggested one or was chosen in another local currency. */
     suspend fun smallExpenseLimit(): Long? = db.preferences().get()?.let { p -> p.smallExpenseMinor?.takeIf { p.smallExpenseCurrency == localCurrency() } }
 
-    /** BR-ACC-023: the user's own transactions, deleted ones included (the rules leave them out). */
+    /**
+     * BR-ACC-023, BR-GRP-006: the user's own transactions. Of an expense shared with others only their part counts, and
+     * their part of an expense somebody else paid is an expense of theirs too, on credit until they pay it back.
+     */
     suspend fun ownTransactions(): List<OwnTransaction> {
         val zone = zone()
         val accounts = db.planning().accounts().associateBy { it.id }
         val categories = db.ledger().categories().associateBy { it.id }
         val tags = db.planning().transactionTags().groupBy({ it.transactionId }, { it.tagId })
-        return db.planning().ownTransactions().filter { !it.deleted }.map { row ->
+        val debts = db.planning().debts()
+        val owed = othersParts(debts)
+        val mine = db.planning().ownTransactions().filter { !it.deleted }.mapNotNull { row ->
+            val spent = SharedExpenses.ownPart(row.amountMinor, owed[row.id] ?: 0)
+            if (spent == 0L && row.id in owed) return@mapNotNull null
             val category = categories[row.categoryId]
             val top = category?.parentId?.let(categories::get) ?: category
             OwnTransaction(
                 id = row.id, type = TransactionType.fromCode(row.type), origin = TransactionOrigin.fromCode(row.origin),
-                date = Instant.ofEpochMilli(row.recordedAt).atZone(zone).toLocalDate(), amountMinor = row.amountMinor, grossAmountMinor = row.grossAmountMinor,
+                date = Instant.ofEpochMilli(row.recordedAt).atZone(zone).toLocalDate(), amountMinor = spent, grossAmountMinor = row.grossAmountMinor,
                 currency = row.currency, storedLocalRate = row.localRate, accountId = row.accountId,
                 accountExcluded = accounts[row.accountId]?.excludedFromStatistics == true, categoryId = row.categoryId, topCategoryId = top?.id,
                 nature = nature(category, top), tagIds = tags[row.id].orEmpty().toSet(), counterpartyId = row.counterpartyId,
                 onCredit = accounts[row.accountId]?.let { AccountType.fromCode(it.type).isDebt } == true, inInstallments = row.installments > 1,
             )
         }
+        return mine + debts.filter { it.sharedAt != null && (it.sharedMinor ?: 0) > 0 }.map { part ->
+            val category = categories[part.sharedCategoryId]
+            val top = category?.parentId?.let(categories::get) ?: category
+            OwnTransaction(
+                id = part.id, type = TransactionType.EXPENSE, origin = TransactionOrigin.MANUAL, date = Instant.ofEpochMilli(part.sharedAt!!).atZone(zone).toLocalDate(),
+                amountMinor = part.sharedMinor!!, grossAmountMinor = null, currency = part.currency, storedLocalRate = null, accountId = part.accountId,
+                accountExcluded = accounts[part.accountId]?.excludedFromStatistics == true, categoryId = part.sharedCategoryId, topCategoryId = top?.id,
+                nature = nature(category, top), tagIds = emptySet(), counterpartyId = part.counterpartyId, onCredit = true,
+            )
+        }
     }
+
+    /** BR-GRP-006: what others owe of each of the user's expenses. */
+    private fun othersParts(debts: List<com.yourfinanceapp.app.core.db.DebtEntity>): Map<String, Long> =
+        debts.filter { it.sharedTransactionId != null }.groupBy({ it.sharedTransactionId!! }, { it.sharedMinor ?: 0 }).mapValues { it.value.sum() }
 
     /** BR-CAT-003: a subcategory without a nature of its own takes its category's. */
     private fun nature(category: CategoryEntity?, top: CategoryEntity?): Nature {
@@ -140,6 +162,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         val everyday = accounts.values.filter { !it.excludedFromStatistics && CashStatements.isEveryday(AccountType.fromCode(it.type)) }.associateBy { it.id }
         val rows = db.planning().transactionsSince(period.start.atStartOfDay(zone).toInstant().toEpochMilli()).associateBy { it.id }
         val categories = db.ledger().categories().associateBy { it.id }
+        val owed = othersParts(db.planning().debts())
         val debts = db.planning().debts().associate { it.id to DebtKind.fromCode(it.kind) }
         var opening = BigDecimal.ZERO
         var added = BigDecimal.ZERO
@@ -157,13 +180,13 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val atStart = Conversion.convertExact(atEnd - inside.sumOf { it.deltaMinor }, first)
             if (isNew) added += atStart else opening += atStart
             closing += Conversion.convertExact(atEnd, last)
-            inside.mapTo(moves) { entry ->
+            inside.flatMapTo(moves) { entry ->
                 val day = dayOf(entry.recordedAt)
                 val row = rows[entry.transactionId]
                 val category = categories[row?.categoryId]
                 val stored = row?.localRate?.takeIf { row.currency == account.currency }?.let(::BigDecimal)
                 val otherId = if (row?.sourceAccountId == account.id) row.destinationAccountId else row?.sourceAccountId
-                CashMove(
+                val move = CashMove(
                     day, entry.deltaMinor, row?.let { TransactionType.fromCode(it.type) } ?: TransactionType.EXPENSE,
                     stored ?: rates.rateOfDay(account.currency, local, day)?.rate ?: last,
                     row?.let { TransactionOrigin.fromCode(it.origin) } ?: TransactionOrigin.MANUAL,
@@ -174,6 +197,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
                     other = if (otherId in everyday) null else accounts[otherId]?.let { AccountType.fromCode(it.type) } ?: AccountType.GENERAL,
                     byOthers = row == null || row.recordedBy != null,
                 )
+                CashStatements.shared(move, owed[entry.transactionId] ?: 0)
             }
         }
         return EverydayMoney(Money.toMinor(opening), Money.toMinor(added), Money.toMinor(closing), moves)

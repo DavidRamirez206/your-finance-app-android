@@ -36,6 +36,8 @@ enum class Action(@StringRes val done: Int) {
     DEBT_CREATED(R.string.msg_done_dbt_created),
     DEBT_RECORD_ADDED(R.string.msg_done_dbt_record_added),
     DEBT_EXTENDED(R.string.msg_done_dbt_extended),
+    PART_GIVEN_UP(R.string.part_given_up),
+    PART_CLASSIFIED(R.string.part_category_done),
     DEBT_MOVEMENT_DELETED(R.string.msg_done_dbt_movement_deleted),
     PLANNED_CREATED(R.string.msg_done_pln_created),
     PLANNED_UPDATED(R.string.msg_done_pln_updated),

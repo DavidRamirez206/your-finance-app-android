@@ -385,7 +385,7 @@ private const val ALL = "__all__"
 
 /** The transaction's information with "Close" and "Edit"; only note, category and tags when it is not the latest (BR-TRX-011). */
 @Composable
-fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onSplit: (() -> Unit)? = null) {
+fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var costs by rememberSaveable { mutableStateOf(false) }
@@ -425,6 +425,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                         val named = options.tags.filter { it.id in opened.tagIds }.joinToString { it.name }
                         if (named.isNotEmpty()) Detail(R.string.trx_detail_tags, named)
                         Detail(R.string.trx_detail_sync, stringResource(if (f.pending) R.string.trx_detail_pending else R.string.trx_detail_uploaded))
+                        f.shared?.let { SharedParts(it, row.currency, onPart) }
                         if (opened.facts.splittable && onSplit != null) {
                             SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")
                         }
@@ -444,6 +445,22 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
     if (deleting) {
         ConfirmDialog(stringResource(R.string.history_delete_title), stringResource(R.string.history_delete_body), stringResource(R.string.history_delete), stringResource(R.string.action_cancel),
             onConfirm = { deleting = false; onDelete() }, onDismiss = { deleting = false }, destructive = true)
+    }
+}
+
+/** BR-GRP-006: what of an expense counts as the user's, and who owes the rest; each part opens its debt. */
+@Composable
+private fun SharedParts(shared: com.yourfinanceapp.app.groups.domain.SharedExpense, currency: String, onPart: (String) -> Unit) {
+    val display = LocalDisplay.current
+    Column(Modifier.fillMaxWidth().testTag("transaction-parts"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Detail(R.string.part_yours, display.shown(shared.ownMinor, currency))
+        Text(stringResource(R.string.part_others), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        shared.parts.forEach { part ->
+            val who = part.name.ifEmpty { stringResource(R.string.a_friend) }
+            val amount = display.shown(part.amountMinor, currency)
+            if (part.debtId == null) Text(stringResource(R.string.part_pending, who, amount), style = MaterialTheme.typography.bodyLarge)
+            else QuietButton(stringResource(R.string.part_line, who, amount), { onPart(part.debtId) }, Modifier.testTag("transaction-part-${part.debtId}"))
+        }
     }
 }
 

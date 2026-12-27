@@ -82,8 +82,8 @@ data class LinkedDebt(
     /** FR-DBT-011: a debt lent to the user, waiting for their answer. */
     val offered: Boolean get() = !lender && link.state == "pending"
 
-    /** Repayments wait for the lender; a proposal, for whoever did not make it. */
-    fun mine(e: DebtLinkEventEntity): Boolean = e.state == "pending" && if (e.kind == "repayment") lender else e.authorId != me
+    /** A repayment or a proposal waits for whoever did not make it (BR-DBT-013, BR-DBT-014). */
+    fun mine(e: DebtLinkEventEntity): Boolean = e.state == "pending" && e.authorId != me
 }
 
 data class LinkedDebtsState(val debts: List<LinkedDebt> = emptyList(), val accounts: List<AccountEntity> = emptyList())
@@ -178,19 +178,26 @@ private fun EventLine(d: LinkedDebt, e: DebtLinkEventEntity, busy: Boolean, acti
     val display = LocalDisplay.current
     val amount = display.shown(e.amountMinor ?: 0, d.link.currency)
     val what = when (e.kind) {
-        "repayment" -> if (d.lender) stringResource(R.string.lnk_repaid, d.other ?: stringResource(R.string.ppl_former), amount) else stringResource(R.string.lnk_repaid_you, amount)
+        "repayment" -> {
+            val other = d.other ?: stringResource(R.string.ppl_former)
+            when {
+                e.authorId == d.me -> if (d.lender) stringResource(R.string.lnk_collected_you, other, amount) else stringResource(R.string.lnk_repaid_you, amount)
+                d.lender -> stringResource(R.string.lnk_repaid, other, amount)
+                else -> stringResource(R.string.lnk_collected, other, amount)
+            }
+        }
         "adjustment" -> stringResource(R.string.lnk_adjust_text, amount)
         else -> stringResource(R.string.lnk_due_text, longDate(e.dueDate.orEmpty()))
     }
     val state = when (e.state) {
-        "confirmed" -> R.string.lnk_state_confirmed; "accepted" -> R.string.lnk_state_accepted
+        "confirmed" -> if (d.lender) R.string.lnk_state_confirmed else R.string.lnk_state_paid; "accepted" -> R.string.lnk_state_accepted
         "rejected", "declined" -> R.string.lnk_state_declined; else -> R.string.lnk_state_pending
     }
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).testTag("linked-event-${e.id}")) {
         Text(what, style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(state), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (d.mine(e)) {
-            if (e.kind == "repayment") Answers(e.id, R.string.lnk_received, R.string.lnk_not_received, busy, { actions.onReceive(d, e) }, { actions.onReject(e) })
+            if (e.kind == "repayment") Answers(e.id, if (d.lender) R.string.lnk_received else R.string.lnk_paid, if (d.lender) R.string.lnk_not_received else R.string.lnk_not_paid, busy, { actions.onReceive(d, e) }, { actions.onReject(e) })
             else Answers(e.id, R.string.lnk_accept, R.string.lnk_decline, busy, { actions.onChange(e, true) }, { actions.onChange(e, false) })
         }
     }
@@ -213,9 +220,9 @@ fun LinkedDebtCard(d: LinkedDebt, busy: Boolean, actions: LinkedActions) {
     }
 }
 
-/** Where the money of an accepted debt or a confirmed repayment enters; in an account of another currency, what it is there (DEC-227). */
+/** Where the money of an accepted debt or a confirmed repayment enters, or [leaves]; in an account of another currency, what it is there (DEC-227). */
 @Composable
-fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: List<AccountEntity>, onSave: (String, Long?) -> Unit, onDismiss: () -> Unit) {
+fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: List<AccountEntity>, onSave: (String, Long?) -> Unit, onDismiss: () -> Unit, leaves: Boolean = false) {
     val display = LocalDisplay.current
     var accountId by rememberSaveable { mutableStateOf(accounts.firstOrNull { it.currency == currency }?.id) }
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -228,8 +235,8 @@ fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: L
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("money-in"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 Text(display.shown(amountMinor, currency), style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.lnk_accept_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SecondaryButton("${stringResource(R.string.lnk_into)}: ${account?.name ?: stringResource(R.string.entry_choose)}", { choosing = true }, Modifier.fillMaxWidth().testTag("money-in-account"), icon = "nav_accounts")
+                Text(stringResource(if (leaves) R.string.lnk_pay_hint else R.string.lnk_accept_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SecondaryButton("${stringResource(if (leaves) R.string.lnk_from else R.string.lnk_into)}: ${account?.name ?: stringResource(R.string.entry_choose)}", { choosing = true }, Modifier.fillMaxWidth().testTag("money-in-account"), icon = "nav_accounts")
                 ExchangeNote(exchange, amountMinor, R.string.cur_in_account, tag = "money-in-converted")
                 PrimaryButton(stringResource(R.string.action_save), { account?.let { onSave(it.id, (enters as? RuleResult.Ok)?.value) } }, Modifier.fillMaxWidth().testTag("money-in-save"), icon = "act_check",
                     enabled = account != null && enters !is RuleResult.Rejected)
@@ -298,9 +305,12 @@ fun LinkedDebtsRoute(debtId: String? = null, model: LinkedDebtsViewModel = viewM
         }, onDismiss = { accepting = null })
     }
     receiving?.let { (d, e) ->
-        MoneyInSheet(context.getString(R.string.lnk_receive_title), e.amountMinor ?: 0, d.link.currency, state.accounts, onSave = { account, minor ->
-            receiving = null; ask = Ask(R.string.lnk_receive_confirm, R.string.lnk_receive_confirm_body, R.string.lnk_received, false) { model.receive(e.id, account, minor, shown) }
-        }, onDismiss = { receiving = null })
+        MoneyInSheet(context.getString(if (d.lender) R.string.lnk_receive_title else R.string.lnk_pay_title), e.amountMinor ?: 0, d.link.currency, state.accounts, onSave = { account, minor ->
+            receiving = null
+            ask = Ask(R.string.lnk_receive_confirm, if (d.lender) R.string.lnk_receive_confirm_body else R.string.lnk_pay_confirm_body, if (d.lender) R.string.lnk_received else R.string.lnk_paid, false) {
+                model.receive(e.id, account, minor, shown)
+            }
+        }, onDismiss = { receiving = null }, leaves = !d.lender)
     }
     adjusting?.let { d ->
         AdjustSheet(d.link.currency, onSave = { delta ->

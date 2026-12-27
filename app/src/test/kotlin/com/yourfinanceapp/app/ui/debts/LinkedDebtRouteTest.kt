@@ -106,6 +106,53 @@ class LinkedDebtRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-DBT-012-07 the borrower confirms from which account they paid`() {
+        me()
+        friend()
+        val bank = ready(account("Bank"))
+        debt("borrowed", bank)
+        link("accepted", "u-luis", "d-1")
+        event("e-1", "repayment", "u-luis")
+        download()
+        show { LinkedDebtsRoute() }
+        tap("linked-yes-e-1")
+        assertTrue(shown("The money leaves the account you choose"))
+        tap("money-in-save")
+        confirm(R.string.lnk_done_receive)
+        assertEquals(bank, sent("accountId"))
+    }
+
+    @Test
+    fun `AC-GRP-006-12 the user's part of an expense says how it counts, and its category is changed`() {
+        me()
+        friend()
+        contact("luis.x")
+        val bank = ready(account("Bank"))
+        runBlocking { db.debts().upsert(DebtEntity("d-1", "borrowed", "cp-luis", bank, "COP", 2_000_000, 2_000_000, "2026-04-30", "active", null, 0, sharedMinor = 2_000_000, sharedAt = 0)) }
+        show { DebtDetailRoute("d-1") }
+        node("debt-part")
+        assertTrue(shown("Your part of a shared expense: 20.000,00 COP count as your expense in no category"))
+        tap("debt-part-category")
+        waitFor("the categories") { exists("category-picker") }
+        category()
+        confirm(R.string.part_category_done)
+        assertEquals("ClassifyPart", outbox().single().type)
+    }
+
+    @Test
+    fun `AC-GRP-008-02 a part of someone without the app is given up from its debt`() {
+        me()
+        contact()
+        val bank = ready(account("Bank"))
+        runBlocking { db.debts().upsert(DebtEntity("d-1", "lent", "cp-luis", bank, "COP", 2_000_000, 2_000_000, "2026-04-30", "active", null, 0, sharedMinor = 2_000_000, sharedTransactionId = "t-1")) }
+        show { DebtDetailRoute("d-1") }
+        tap("debt-part-give-up")
+        confirm(R.string.part_given_up)
+        assertEquals("GiveUpPart", outbox().single().type)
+        waitFor("the debt closes") { backs == 1 }
+    }
+
+    @Test
     fun `AC-DBT-013-01 a change is proposed and answered in the debt itself`() {
         me()
         friend()
@@ -176,16 +223,23 @@ class LinkedDebtRouteTest : RouteTest() {
     }
 
     @Test
-    fun `BR-DBT-014 the lender is told that only the borrower records repayments`() {
+    fun `AC-DBT-012-07 the lender records that they were paid, once the friend accepted the debt`() {
         me()
         friend()
         contact("luis.x")
         debt("lent", ready(account("Bank")))
-        link("accepted", "me", "d-1")
+        link("pending", "me", "d-1")
         download()
         show { DebtsRoute() }
         tap("debt-record-d-1")
-        told(R.string.lnk_only_borrower)
+        told(R.string.msg_dbt_linked_pending)
+        feed.row("debt_link", """{"id":"l-1","lender_id":"me","borrower_id":"u-luis","lender_debt_id":"d-1","borrower_debt_id":"d-2","currency":"COP","amount_minor":20000000,"due_date":"2026-04-30","state":"accepted"}""")
+        download()
+        tap("debt-record-d-1")
+        amount("record-amount", "50000")
+        tap("record-save")
+        confirm(R.string.lnk_done_repay)
+        assertEquals("5000000", sent("amountMinor"))
         tap("debt-d-1")
         tap("debts-new")
         tap("debts-lent")
@@ -213,6 +267,14 @@ class LinkedDebtRouteTest : RouteTest() {
         assertTrue(notices.single().second)
     }
 
+    /** Picks an expense category in the open picker. */
+    private fun category(): String {
+        val id = runBlocking { groceries }
+        type("category-search", "Grocer")
+        tap("pick-$id")
+        return id
+    }
+
     private fun share() = runBlocking {
         db.groups().upsertSplit(SplitEntity("sp-1", "u-luis", null, "t-luis", "equal", currency = "COP"))
         db.groups().upsertShareOfSplit(SplitShareEntity("sh-1", "sp-1", "me", 2_000_000, "pending"))
@@ -231,9 +293,12 @@ class LinkedDebtRouteTest : RouteTest() {
         tap("share-accounts-$cash")
         tap("share-due")
         compose.onNodeWithText("Save").performClick()
+        tap("share-category")
+        waitFor("the categories") { exists("category-picker") }
+        val chosen = category()
         tap("share-accept-save")
         told(R.string.share_accepted, error = false)
-        assertEquals(listOf("AnswerSplitShare", cash), listOf(api.types().single(), sent("accountId")))
+        assertEquals(listOf("AnswerSplitShare", cash, chosen), listOf(api.types().single(), sent("accountId"), sent("categoryId")))
         assertTrue(cash != bank)
         tap("share-decline-sh-1")
         confirm(R.string.share_declined)
@@ -312,5 +377,31 @@ class LinkedDebtRouteTest : RouteTest() {
         confirm(R.string.split_sent)
         assertEquals("ProposeSplit", api.types().single())
         assertTrue(closed)
+    }
+
+    @Test
+    fun `AC-GRP-008-01 an expense is split with someone without the app, and nobody is asked`() {
+        me()
+        contact()
+        val wallet = account("Wallet", balance = 10_000_000)
+        later()
+        val spent = runBlocking { ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000_000, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH))) }
+        ready(wallet)
+        runBlocking { db.outbox().deleteAll() }
+        var closed = false
+        show { SplitWithFriends(spent, 1_000_000, "COP", onDone = { closed = true }) }
+        tap("split-person-add")
+        tap("split-people-cp-luis")
+        tap("split-person-remove-cp-luis")
+        tap("split-person-add")
+        tap("split-people-cp-luis")
+        tap("split-due")
+        compose.onNodeWithText("Save").performClick()
+        tap("split-save")
+        confirm(R.string.split_done)
+        assertTrue(closed)
+        assertTrue(api.types().isEmpty())
+        assertEquals("ShareWithPerson", outbox().single().type)
+        assertEquals(500_000L, runBlocking { db.debts().partsOf(spent).single().sharedMinor })
     }
 }

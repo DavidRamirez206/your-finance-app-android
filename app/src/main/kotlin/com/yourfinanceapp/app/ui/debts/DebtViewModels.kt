@@ -89,25 +89,33 @@ class DebtsViewModel @Inject constructor(
         done(if (r is RuleResult.Rejected) outcome(Action.DEBT_RECORD_ADDED, r) else null)
     }
 
-    /** BR-DBT-014: the repayment of a linked debt goes online and reaches the lender; any other works offline. */
+    /** BR-DBT-014: the repayment of a linked debt goes online and reaches the other person; any other works offline. */
     fun addRecord(input: DebtRecordInput, done: (Outcome) -> Unit) = viewModelScope.launch {
         if (linked.linkOf(input.debtId) == null) return@launch done(outcome(Action.DEBT_RECORD_ADDED, debts.addRecord(input)))
         done(onlineOutcome(com.yourfinanceapp.app.R.string.lnk_done_repay, linked.repay(input)))
     }
 
-    /** What can be recorded on a debt: only the borrower of a linked one, and only repayments (BR-DBT-014). */
+    /** What can be recorded on a debt: of a linked one only repayments (BR-DBT-014), once the other person accepted it. */
     fun draftOf(debt: DebtEntity, done: (RecordDraft?) -> Unit) = viewModelScope.launch {
         val link = linked.linkOf(debt.id)
-        done(when { link == null -> RecordDraft(debt); link.borrowerDebtId == debt.id -> RecordDraft(debt, repayOnly = true); else -> null })
+        done(when { link == null -> RecordDraft(debt); link.borrowerDebtId != null -> RecordDraft(debt, repayOnly = true); else -> null })
     }
 }
 
 /** One debt with its records and the history of its due date (FR-DBT-007). */
-data class DebtDetail(val debt: DebtEntity, val person: String, val account: String?, val records: List<DebtRecordEntity>, val dueChanges: List<DebtDueDateChangeEntity>, /** FR-DBT-013: its due date moves only when both agree. */ val linked: Boolean = false)
+data class DebtDetail(val debt: DebtEntity, val person: String, val account: String?, val records: List<DebtRecordEntity>, val dueChanges: List<DebtDueDateChangeEntity>, /** FR-DBT-013: its due date moves only when both agree. */ val linked: Boolean = false,
+    /** BR-GRP-006: the name of the category the user's part of an expense counts in; null without one. */ val category: String? = null,
+    /** FR-GRP-008: a part of an expense nobody accepted in the app and without payments can be given up. */ val canGiveUp: Boolean = false)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class DebtDetailViewModel @Inject constructor(private val db: AppDatabase, private val debts: DebtUseCases) : ViewModel() {
+class DebtDetailViewModel @Inject constructor(
+    private val db: AppDatabase, private val debts: DebtUseCases, private val split: com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases,
+    private val names: DefaultCategoryNames, private val categories: CategoryUseCases,
+) : ViewModel() {
+    /** BR-GRP-006: the categories the user's part of an expense can be in. */
+    val options: StateFlow<TransactionOptions> = kotlinx.coroutines.flow.flow { emit(loadTransactionOptions(db, names, categories)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionOptions())
+
     private val id = MutableStateFlow<String?>(null)
     fun watch(debtId: String) { id.value = debtId }
 
@@ -118,8 +126,13 @@ class DebtDetailViewModel @Inject constructor(private val db: AppDatabase, priva
         .mapLatest { d ->
             d ?: return@mapLatest null
             val person = db.counterparties().counterparty(d.counterpartyId)?.let { "${it.firstName} ${it.lastName}".trim() }.orEmpty()
-            DebtDetail(d, person, db.ledger().account(d.accountId)?.name, db.debts().records(d.id), db.debts().dueDateChanges(d.id), linked = db.links().linkOf(d.id) != null)
+            DebtDetail(d, person, db.ledger().account(d.accountId)?.name, db.debts().records(d.id), db.debts().dueDateChanges(d.id), linked = db.links().linkOf(d.id) != null,
+                category = d.sharedCategoryId?.let { db.ledger().category(it) }?.let(names::nameOf), canGiveUp = d.sharedMinor != null && split.checkGiveUp(d.id) is RuleResult.Ok)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun giveUp(debtId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.PART_GIVEN_UP, split.giveUp(debtId))) }
+
+    fun classify(debtId: String, categoryId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.PART_CLASSIFIED, split.classify(debtId, categoryId))) }
 
     fun checkExtend(debtId: String, date: LocalDate, done: (Outcome?) -> Unit) = viewModelScope.launch {
         val r = debts.checkExtend(debtId, date)

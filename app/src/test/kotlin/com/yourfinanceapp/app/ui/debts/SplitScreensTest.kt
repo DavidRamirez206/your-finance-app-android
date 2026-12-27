@@ -63,7 +63,7 @@ class SplitScreensTest {
         val drafts = mutableListOf<SplitDraft>()
         val friends = (1..10).map { friend("u-$it", "Friend$it") }
         content { SplitWithFriendsSheet(friends, 100_000_00, "COP", onSplit = { drafts += it }, onDismiss = {}) }
-        compose.onNodeWithText("Up to 9 friends. Each one accepts or declines their share").assertExists()
+        compose.onNodeWithText("Up to 9 people. Each friend accepts or declines their share").assertExists()
         (1..10).forEach { tap("split-friend-u-$it") }
         tap("split-save")
         assertEquals(9, drafts.single().friends.size)
@@ -88,6 +88,8 @@ class SplitScreensTest {
     fun `DEC-209 percentages are read as typed and a missing value sends nothing`() {
         val draft = SplitDraft(listOf("u-luis"), SplitMode.PERCENTAGES, mapOf(ME to "40", "u-luis" to "60,5"))
         assertEquals(listOf(ShareInput("me-id", percent = BigDecimal("40")), ShareInput("u-luis", percent = BigDecimal("60.5"))), draft.shares("me-id", NumberFormat.DOT_COMMA))
+        // FR-GRP-008: someone without the app is told apart, and travels in the same split.
+        assertEquals(listOf(false, true), SplitDraft(emptyList(), SplitMode.EQUAL, emptyMap(), people = listOf("cp-1")).shares("me-id", NumberFormat.DOT_COMMA)!!.map { it.person })
         assertNull(draft.copy(values = mapOf(ME to "40")).shares("me-id", NumberFormat.DOT_COMMA))
         assertEquals(listOf(ShareInput("me-id"), ShareInput("u-luis")), draft.copy(mode = SplitMode.EQUAL).shares("me-id", NumberFormat.DOT_COMMA))
     }
@@ -114,12 +116,17 @@ class SplitScreensTest {
 
     @Test
     fun `DEC-138 accepting asks for the account and the due date`() {
-        var accepted: Pair<String, java.time.LocalDate>? = null
+        val accepted = mutableListOf<Any>()
+        val options = com.yourfinanceapp.app.ui.transactions.TransactionOptions(categories = listOf(com.yourfinanceapp.app.ui.transactions.CategoryOption("c-food", "Food", com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, "nav_spending")), loaded = true)
         val accounts = listOf(com.yourfinanceapp.app.core.db.AccountEntity(id = "a1", name = "Wallet", nameKey = "wallet", description = "", type = "cash", currency = "COP", color = "#2e7d32", initialBalanceMinor = 0, balanceMinor = 0))
-        content { AcceptShareSheet(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis"), accounts, onAccept = { a, d -> accepted = a to d }, onDismiss = {}) }
+        content { AcceptShareSheet(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis"), accounts, options, onAccept = { a, d, c -> accepted.addAll(listOf(a, d, c)) }, onDismiss = {}) }
         compose.onNodeWithText("Account: Wallet").assertExists()
+        // BR-GRP-006: it is an expense of theirs, so it waits for the category.
+        compose.onNodeWithTag("share-accept-save", useUnmergedTree = true).assertIsNotEnabled()
+        tap("share-category")
+        tap("pick-c-food")
         tap("share-accept-save")
-        assertEquals("a1", accepted!!.first)
+        assertEquals(listOf<Any>("a1", java.time.LocalDate.now().plusDays(30), "c-food"), accepted)
     }
 
     @Test

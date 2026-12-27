@@ -306,6 +306,10 @@ interface DebtDao {
     @Query("select * from debt_record where debtId = :debtId order by createdAt") suspend fun records(debtId: String): List<DebtRecordEntity>
     @Query("select * from debt_due_date_change where debtId = :debtId order by previousDueDate") suspend fun dueDateChanges(debtId: String): List<DebtDueDateChangeEntity>
     @Query("select count(*) from debt where counterpartyId = :counterpartyId") suspend fun debtsWith(counterpartyId: String): Long
+    /** BR-GRP-006: the parts others owe of one of the user's expenses. */
+    @Query("select * from debt where sharedTransactionId = :transactionId order by createdAt, id") suspend fun partsOf(transactionId: String): List<DebtEntity>
+    /** BR-CAT-004: the user's parts of others' expenses in a category. */
+    @Query("select count(*) from debt where sharedCategoryId = :categoryId") suspend fun partsWithCategory(categoryId: String): Long
     @Query("delete from debt where id = :id") suspend fun delete(id: String)
     @Query("delete from debt_record where id = :id") suspend fun deleteRecord(id: String)
     @Query("delete from debt_record where debtId = :debtId") suspend fun deleteRecordsOf(debtId: String)

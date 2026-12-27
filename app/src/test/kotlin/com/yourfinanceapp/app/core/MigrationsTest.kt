@@ -275,4 +275,20 @@ class MigrationsTest {
         v43.prepare("select count(*), sum(balanceMinor), min(lastSequence), min(version), count(ownerId) from account").use { it.step(); assertEquals(listOf("4", "6000", "4", "9", "1"), (0..4).map { i -> it.getText(i) }) }
         v43.close()
     }
+
+    @Test
+    fun `DEC-250 43 to 44 keeps the debts and downloads again what part of an expense they are`() {
+        helper.createDatabase(43).apply {
+            execSQL("INSERT INTO `debt` (id, kind, counterpartyId, accountId, currency, principalMinor, outstandingMinor, dueDate, status, createdAt, version, source) VALUES ('d-1', 'lent', 'cp', 'a', 'COP', 500, 200, '2026-04-30', 'active', 1, 7, 'person')")
+            execSQL("INSERT INTO `debt_link` (id, lenderId, borrowerId, lenderDebtId, currency, amountMinor, dueDate, state, version) VALUES ('l-1', 'me', 'luis', 'd-1', 'COP', 500, '2026-04-30', 'accepted', 7)")
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 0)")
+            close()
+        }
+        val v44 = helper.runMigrationsAndValidate(44, Migrations.ALL.toList())
+        v44.prepare("select outstandingMinor, sharedMinor is null, sharedTransactionId is null, sharedAt is null, sharedCategoryId is null from debt").use {
+            it.step(); assertEquals(listOf("200", "1", "1", "1", "1"), (0..4).map { i -> it.getText(i) })
+        }
+        v44.prepare("select resyncNeeded from sync_state").use { it.step(); assertEquals("1", it.getText(0)) }
+        v44.close()
+    }
 }

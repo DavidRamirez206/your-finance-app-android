@@ -49,6 +49,8 @@ data class TransactionFacts(
     val operatingCosts: List<Pair<String, Long>> = emptyList(),
     /** DEC-209: one of the user's own expenses, not split yet, can be split with friends. */
     val splittable: Boolean = false,
+    /** BR-GRP-006: what of it is the user's and what others owe; null when it is not shared. */
+    val shared: com.yourfinanceapp.app.groups.domain.SharedExpense? = null,
     /** BR-ACC-021: another member of the joint account who recorded it; empty once they deleted their data. */
     val author: String? = null,
     /** DEC-141: a repayment the lender rejected. */
@@ -67,6 +69,7 @@ class HistoryViewModel @Inject constructor(
     private val names: DefaultCategoryNames,
     private val debts: com.yourfinanceapp.app.debts.domain.DebtUseCases,
     private val categoryCases: com.yourfinanceapp.app.categories.domain.CategoryUseCases,
+    private val split: com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases,
 ) : ViewModel() {
     val filters: StateFlow<HistoryFilters> = state.filters
 
@@ -113,7 +116,9 @@ class HistoryViewModel @Inject constructor(
             pending = t.syncState != com.yourfinanceapp.app.core.db.SyncState.SYNCED,
             grossMinor = t.grossAmountMinor,
             operatingCosts = db.ledger().operatingCosts(id).map { it.concept to it.amountMinor },
-            splittable = t.type == com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE.code && t.recordedBy == null && t.authorKnown && !t.deleted && !db.groups().isSplit(id),
+            splittable = t.type == com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE.code && t.origin != com.yourfinanceapp.rules.ledger.TransactionOrigin.DEBT.code && t.recordedBy == null && t.authorKnown && !t.deleted && !db.groups().isSplit(id) && db.debts().partsOf(id).isEmpty() &&
+                t.accountId?.let { db.groups().ownAccount(it) } != null,
+            shared = split.of(id),
             author = if (!t.authorKnown) "" else t.recordedBy?.let { t.authorName.orEmpty() },
             rejected = t.rejectedRepayment,
         )

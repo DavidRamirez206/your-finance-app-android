@@ -226,7 +226,7 @@
     <string name="msg_rule_gol_006">Solo el propietario de la cuenta puede cambiarla</string>
     <string name="msg_rule_dbt_012">Una deuda vinculada no cambia así</string>
     <string name="msg_rule_dbt_013">Este ajuste no es posible</string>
-    <string name="msg_rule_dbt_014">Solo quien recibió el préstamo registra abonos</string>
+    <string name="msg_rule_dbt_014">El abono no se puede registrar</string>
     <string name="msg_dbt_linked_pending">Aún no la acepta</string>
     <string name="msg_dbt_linked_adjust">Cambia el monto con un ajuste</string>
     <!-- DEC-154: the debt-to-income ratio and the payables gauge of a month without income. -->
@@ -1391,8 +1391,8 @@
     <string name="ach_budget_title">Presupuesto cumplido</string>
     <string name="ach_budget_kept_in">Cumplido · %1$s</string>
     <!-- DEC-209: split an expense with friends -->
-    <string name="split_with_friends">Dividir con amigos</string>
-    <string name="split_hint">Hasta 9 amigos. Cada uno acepta o rechaza su parte</string>
+    <string name="split_with_friends">Dividir el gasto</string>
+    <string name="split_hint">Hasta 9 personas. Cada amigo acepta o rechaza su parte</string>
     <string name="split_mode">Cómo dividir</string>
     <string name="split_mode_equal">Partes iguales</string>
     <string name="split_mode_amounts">Montos</string>
@@ -1419,8 +1419,8 @@
     <string name="share_accept_title">Aceptar parte</string>
     <string name="share_accept_hint">Crea una deuda con el amigo que pagó, con vencimiento en la fecha elegida. La cuenta es desde la que pagarás; ahora no se mueve dinero</string>
     <string name="share_due">Vencimiento</string>
-    <string name="msg_grp_split_too_many">Hasta 9 amigos</string>
-    <string name="trx_split">Dividir con amigos</string>
+    <string name="msg_grp_split_too_many">Hasta 9 personas</string>
+    <string name="trx_split">Dividir este gasto</string>
     <!-- DEC-210: savings challenges -->
     <string name="chl_title">Retos de ahorro</string>
     <string name="chl_new">Nuevo reto</string>
@@ -1746,7 +1746,6 @@
     <string name="lnk_unlink">Quitar enlace</string>
     <string name="lnk_unlink_confirm">¿Quitar el enlace de este contacto?</string>
     <string name="lnk_unlink_body">Las deudas ya compartidas no cambian</string>
-    <string name="lnk_only_borrower">La otra persona registra los abonos</string>
     <string name="msg_dbt_linked_both">Propón la fecha: ambos deben aceptarla</string>
     <string name="gol_contributions">Lo que puso cada uno</string>
     <string name="gol_contributions_hint">Transferencias a la cuenta conjunta menos lo que cada uno gastó desde ella</string>
@@ -2126,4 +2125,44 @@
         <item quantity="many">%1$d cuotas sin pagar</item>
         <item quantity="other">%1$d cuotas sin pagar</item>
     </plurals>
+    <string name="lnk_collected">%1$s registró que le pagaste %2$s</string>
+    <string name="lnk_collected_you">%1$s te pagó %2$s</string>
+    <string name="lnk_paid">Sí, lo pagué</string>
+    <string name="lnk_not_paid">No lo pagué</string>
+    <string name="lnk_state_paid">Confirmado</string>
+    <string name="lnk_from">Desde la cuenta</string>
+    <string name="lnk_pay_title">Confirmar el abono</string>
+    <string name="lnk_pay_hint">El dinero sale de la cuenta que elijas</string>
+    <string name="lnk_pay_confirm_body">El dinero sale de la cuenta elegida</string>
+    <string name="msg_dbt_own_repayment">La otra persona lo confirma</string>
+    <string name="msg_grp_split_changed">El gasto cambió y esta parte ya no cabe</string>
+    <string name="msg_grp_part_amount">De este gasto te deben más que ese monto</string>
+    <string name="msg_grp_part_owed">De este gasto te deben una parte</string>
+    <string name="msg_grp_part_linked">Tu amistad ya aceptó esta parte</string>
+    <string name="msg_grp_part_records">Ya tiene abonos</string>
+    <string name="msg_grp_part_category">Elige en qué se gastó</string>
+    <string name="msg_rule_grp_006">Este gasto está compartido</string>
+    <string name="split_people_section">Personas sin la app</string>
+    <string name="split_people_hint">Su parte queda como una deuda contigo; nadie tiene que aceptarla</string>
+    <string name="split_add_person">Agregar una persona</string>
+    <string name="split_due">Te pagan antes del</string>
+    <string name="split_confirm_people">Su parte queda como una deuda contigo</string>
+    <string name="split_done">Gasto dividido</string>
+    <string name="share_category">En qué se gastó</string>
+    <string name="share_counts_hint">Cuenta como un gasto tuyo en esa categoría</string>
+    <string name="part_yours">Tu parte</string>
+    <string name="part_others">Te deben</string>
+    <string name="part_pending">%1$s: %2$s, sin aceptar</string>
+    <string name="part_line">%1$s: %2$s</string>
+    <string name="part_of_expense_lent">Su parte de un gasto que pagaste. No cuenta como gasto tuyo</string>
+    <string name="part_of_expense_borrowed">Tu parte de un gasto compartido: %1$s cuentan como gasto tuyo en %2$s</string>
+    <string name="part_no_category">sin categoría</string>
+    <string name="part_give_up">No me lo va a pagar</string>
+    <string name="part_give_up_confirm">¿Dejar de esperar esta parte?</string>
+    <string name="part_give_up_body">La deuda se borra y todo el gasto vuelve a contar como tuyo</string>
+    <string name="part_given_up">El gasto vuelve a ser tuyo</string>
+    <string name="part_change_category">Cambiar la categoría</string>
+    <string name="part_category_confirm">¿Cambiar la categoría de tu parte?</string>
+    <string name="part_category_done">Categoría cambiada</string>
+    <string name="msg_grp_split_joint">Salió de una cuenta conjunta de otra persona</string>
 </resources>

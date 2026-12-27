@@ -160,7 +160,12 @@ class TwoPhonesTest {
         luis.sync()
         val share = luis.db.groups().observePendingShares(luis.userId).first().single()
         assertEquals(20_000_00, share.amountMinor)
-        done(luis.groups.acceptShare(share.shareId, wallet, due))
+        val food = luis.db.ledger().categoryIdByKey("food_drinks_groceries")
+        done(luis.groups.acceptShare(share.shareId, wallet, due, food))
+        // BR-GRP-006: each one spent their half, and neither debt moved money.
+        ana.sync()
+        assertEquals(20_000_00, ana.db.debts().partsOf(dinner).single().sharedMinor)
+        luis.db.planning().debts().single().let { assertEquals(listOf<Any?>(20_000_00L, food, true), listOf(it.sharedMinor, it.sharedCategoryId, it.sharedAt != null)) }
         val link = luis.links.observeLinks().first().single()
         assertEquals("accepted", link.state)
         fun repayment(amount: Long) = DebtRecordInput(debtId = link.borrowerDebtId!!, action = DebtAction.REPAY, accountId = wallet, amountMinor = amount)

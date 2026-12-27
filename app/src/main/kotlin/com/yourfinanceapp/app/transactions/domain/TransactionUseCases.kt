@@ -11,6 +11,7 @@ import com.yourfinanceapp.app.core.db.updateTransaction
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.guardedSuspend
+import com.yourfinanceapp.rules.group.SharedExpenses
 import com.yourfinanceapp.rules.ledger.History
 import com.yourfinanceapp.rules.ledger.TransactionActions
 import com.yourfinanceapp.app.core.RuleStop as Rejection
@@ -316,6 +317,7 @@ class TransactionUseCases(
         val old = db.ledger().activeEntries(input.id).associate { it.accountId to it.deltaMinor }
         writer.requireLatest(input.id, old.keys)
         val prepared = prepare(input)
+        requireParts(current, prepared.draft.type, prepared.draft.amountMinor, prepared.currency(input))
         // BR-TRX-012: it moves to an account only if it would also be the latest there.
         for (accountId in prepared.deltas.keys - old.keys) {
             if (db.ledger().hasNewerEntry(accountId, current.recordedAt)) stop("BR-TRX-012", "the account has newer transactions")
@@ -334,6 +336,13 @@ class TransactionUseCases(
         val payload = payload(entity, prepared.draft.tagIds, prepared.draft.operatingCosts)
         if (!outbox.amendRejected("RecordTransaction", input.id, payload)) outbox.enqueue("EditTransaction", input.id, payload, now)
         input.id
+    }
+
+    /** BR-GRP-006: what others owe of the expense, or were asked for, still fits in it. */
+    private suspend fun requireParts(current: TransactionEntity, type: TransactionType, amountMinor: Long, currency: String) {
+        val others = db.debts().partsOf(current.id).sumOf { it.sharedMinor ?: 0 } + db.groups().pendingSharesOf(current.id).filter { it.userId != db.profile().myId() }.sumOf { it.amountMinor }
+        if (others == 0L) return
+        if (type == TransactionType.EXPENSE && currency == current.currency) SharedExpenses.checkFits(amountMinor, others).orStop() else SharedExpenses.checkRemove(others).orStop()
     }
 
     /** FR-TRX-026: note, category and tags of any transaction; balances never change. */
@@ -377,6 +386,7 @@ class TransactionUseCases(
         requireManual(current)
         val old = db.ledger().activeEntries(id).associate { it.accountId to it.deltaMinor }
         writer.requireLatest(id, old.keys)
+        SharedExpenses.checkRemove(db.debts().partsOf(id).sumOf { it.sharedMinor ?: 0 }).orStop()
         writer.replaceEffects(id, current.recordedAt, old, emptyMap())
         db.ledger().updateTransaction(current.copy(deleted = true, syncState = SyncState.PENDING))
         // BR-PLN-011: the planned payment of its plan disappears with the purchase.

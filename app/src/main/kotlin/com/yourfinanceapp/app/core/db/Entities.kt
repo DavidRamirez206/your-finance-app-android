@@ -115,6 +115,13 @@ data class DebtEntity(
     val interestRate: String? = null,
     val rateType: String? = null,
     val termMonths: Int? = null,
+    /** BR-GRP-006: the part of a shared expense this debt is; null on any other debt. */
+    val sharedMinor: Long? = null,
+    /** Of whoever paid: the expense of theirs it is a part of. */
+    val sharedTransactionId: String? = null,
+    /** Of whoever owes it: the moment of the expense, and what they spent it on. */
+    val sharedAt: Long? = null,
+    val sharedCategoryId: String? = null,
 )
 
 /** A repayment or an increase of a debt (FR-DBT-004); [transactionId] is its movement. */

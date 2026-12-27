@@ -173,6 +173,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 originTransactionId = row.text("origin_transaction_id"), createdAt = row.instant("created_at"), version = change.version,
                                 source = row.text("source") ?: "person", interestRate = row.text("interest_rate"), rateType = row.text("rate_type"),
                                 termMonths = row.number("term_months")?.toInt(),
+                                sharedMinor = row.number("shared_minor"), sharedTransactionId = row.text("shared_transaction_id"),
+                                sharedAt = row.text("shared_at")?.let { row.instant("shared_at") }, sharedCategoryId = row.text("shared_category_id"),
                             ),
                         )
                     }

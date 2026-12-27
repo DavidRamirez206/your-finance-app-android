@@ -325,6 +325,11 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun sharedExpenses(db: AppDatabase, outbox: Outbox, clock: ServerClock, groups: GroupUseCases): com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases =
+        com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases(db, outbox, clock, groups)
+
+    @Provides
+    @Singleton
     fun challenges(db: AppDatabase, online: OnlineCommands, sharing: com.yourfinanceapp.app.sharing.domain.SharingUseCases, clock: ServerClock): com.yourfinanceapp.app.goals.domain.ChallengeUseCases =
         com.yourfinanceapp.app.goals.domain.ChallengeUseCases(db, online, sharing, clock)
 

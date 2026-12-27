@@ -154,6 +154,7 @@ abstract class RouteTest : SharedThingsTest() {
     protected var contactAnswer: LinkAnswer = LinkAnswer.Linked("luis.x")
 
     protected val groups by lazy { GroupUseCases(db, online, DeviceRates(db), clock) }
+    protected val shared by lazy { com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases(db, Outbox(db.outbox()), clock, groups) }
     protected val names = DefaultCategoryNames { it }
     private val http by lazy { ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock) }
     protected val people by lazy { CounterpartyUseCases(db, Outbox(db.outbox()), clock, CounterpartyApi { _, _ -> contactAnswer }) }
@@ -226,17 +227,17 @@ abstract class RouteTest : SharedThingsTest() {
         NewCategoryViewModel::class.java -> NewCategoryViewModel(categories)
         NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
-        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories)
+        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories, shared)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories)
-        DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts)
+        DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts, shared, names, categories)
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts, advisor)
-        SplitWithFriendsViewModel::class.java -> SplitWithFriendsViewModel(db, groups, http)
-        SplitSharesViewModel::class.java -> SplitSharesViewModel(db, groups)
+        SplitWithFriendsViewModel::class.java -> SplitWithFriendsViewModel(db, shared, http)
+        SplitSharesViewModel::class.java -> SplitSharesViewModel(db, groups, names, categories)
         HomeViewModel::class.java -> HomeViewModel(
             db, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), names, statistics, StatCardLoader(db, statistics, names),
             // Nobody asks the server for the streak here.
             StreakReporter(unanswered(), { false }, { null }, { false }), advisor,
-            FirstSteps(ApplicationProvider.getApplicationContext(), db),
+            FirstSteps(ApplicationProvider.getApplicationContext(), db), choice(),
         )
         StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice(),
             SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), names), advisor)

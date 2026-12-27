@@ -225,11 +225,10 @@ class DebtUseCases(
 
     private suspend fun addRecord(input: DebtRecordInput, now: RecordedTime): String {
         val debt = debt(input.debtId)
-        // BR-DBT-014: in a linked debt only the borrower repays, online; its amount changes by adjustments (DEC-142).
+        // BR-DBT-014, DEC-252: in a linked debt either of them records a repayment, online; its amount changes by adjustments (DEC-142).
         db.links().linkOf(debt.id)?.let { link ->
             if (input.action == DebtAction.INCREASE) throw RuleStop(LinkedDebts.CHANGE_RULE, "adjust")
             if (link.borrowerDebtId == null) throw RuleStop(LinkedDebts.LINK_RULE, "pending")
-            if (link.borrowerDebtId != debt.id) throw RuleStop(LinkedDebts.REPAY_RULE, "borrower_repays")
             if (currentCoroutineContext()[OnlineWrite.Key] == null) throw RuleStop(LinkedDebts.REPAY_RULE, "online_only")
         }
         val state = DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status))

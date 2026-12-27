@@ -157,7 +157,7 @@ class CategoryUseCases(
         db.withTransaction {
             val category = db.ledger().category(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists")
             val references = CategoryReferences(
-                transactions = db.ledger().transactionsWithCategory(id),
+                transactions = db.ledger().transactionsWithCategory(id) + db.debts().partsWithCategory(id),
                 plannedPayments = db.ledger().plannedPaymentsWithCategory(id),
                 subcategories = db.ledger().subcategoryCount(id),
             )

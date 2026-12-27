@@ -227,7 +227,7 @@
     <string name="msg_rule_gol_006">Only the account owner can change it</string>
     <string name="msg_rule_dbt_012">Linked debts cannot change this way</string>
     <string name="msg_rule_dbt_013">This adjustment is not possible</string>
-    <string name="msg_rule_dbt_014">Only the borrower records repayments</string>
+    <string name="msg_rule_dbt_014">The repayment cannot be recorded</string>
     <string name="msg_dbt_linked_pending">Not accepted yet</string>
     <string name="msg_dbt_linked_adjust">Change the amount with an adjustment</string>
     <!-- DEC-154: the debt-to-income ratio and the payables gauge of a month without income. -->
@@ -1390,8 +1390,8 @@
     <string name="ach_budget_title">Budget kept</string>
     <string name="ach_budget_kept_in">Kept · %1$s</string>
     <!-- DEC-209: split an expense with friends -->
-    <string name="split_with_friends">Split with friends</string>
-    <string name="split_hint">Up to 9 friends. Each one accepts or declines their share</string>
+    <string name="split_with_friends">Split the expense</string>
+    <string name="split_hint">Up to 9 people. Each friend accepts or declines their share</string>
     <string name="split_mode">How to split</string>
     <string name="split_mode_equal">Equal parts</string>
     <string name="split_mode_amounts">Amounts</string>
@@ -1418,8 +1418,8 @@
     <string name="share_accept_title">Accept share</string>
     <string name="share_accept_hint">Creates a debt with the friend who paid, due on the chosen date. The account is the one you will pay from; no money moves now</string>
     <string name="share_due">Due date</string>
-    <string name="msg_grp_split_too_many">Up to 9 friends</string>
-    <string name="trx_split">Split with friends</string>
+    <string name="msg_grp_split_too_many">Up to 9 people</string>
+    <string name="trx_split">Split this expense</string>
     <!-- DEC-210: savings challenges -->
     <string name="chl_title">Savings challenges</string>
     <string name="chl_new">New challenge</string>
@@ -1745,7 +1745,6 @@
     <string name="lnk_unlink">Unlink</string>
     <string name="lnk_unlink_confirm">Unlink this contact?</string>
     <string name="lnk_unlink_body">Debts already shared do not change</string>
-    <string name="lnk_only_borrower">The other person records the repayments</string>
     <string name="msg_dbt_linked_both">Propose the date: both must agree</string>
     <string name="gol_contributions">What each one put in</string>
     <string name="gol_contributions_hint">Transfers into the joint account minus what each one spent from it</string>
@@ -2122,4 +2121,44 @@
         <item quantity="one">%1$d fee to pay</item>
         <item quantity="other">%1$d fees to pay</item>
     </plurals>
+    <string name="lnk_collected">%1$s recorded that you paid them %2$s</string>
+    <string name="lnk_collected_you">%1$s paid you %2$s</string>
+    <string name="lnk_paid">I paid it</string>
+    <string name="lnk_not_paid">I did not pay it</string>
+    <string name="lnk_state_paid">Confirmed</string>
+    <string name="lnk_from">From</string>
+    <string name="lnk_pay_title">Confirm the repayment</string>
+    <string name="lnk_pay_hint">The money leaves the account you choose</string>
+    <string name="lnk_pay_confirm_body">The money leaves the chosen account</string>
+    <string name="msg_dbt_own_repayment">The other person confirms it</string>
+    <string name="msg_grp_split_changed">The expense changed and this share no longer fits</string>
+    <string name="msg_grp_part_amount">Others owe more than that of this expense</string>
+    <string name="msg_grp_part_owed">Others owe you a part of this expense</string>
+    <string name="msg_grp_part_linked">Your friend already accepted this part</string>
+    <string name="msg_grp_part_records">There are repayments already</string>
+    <string name="msg_grp_part_category">Choose what it was for</string>
+    <string name="msg_rule_grp_006">This expense is shared</string>
+    <string name="split_people_section">People without the app</string>
+    <string name="split_people_hint">Their part becomes a debt they have with you; nobody has to accept it</string>
+    <string name="split_add_person">Add a person</string>
+    <string name="split_due">They pay you by</string>
+    <string name="split_confirm_people">Their part becomes a debt they have with you</string>
+    <string name="split_done">Expense split</string>
+    <string name="share_category">What it was for</string>
+    <string name="share_counts_hint">It counts as an expense of yours in that category</string>
+    <string name="part_yours">Your part</string>
+    <string name="part_others">Others owe you</string>
+    <string name="part_pending">%1$s: %2$s, not accepted yet</string>
+    <string name="part_line">%1$s: %2$s</string>
+    <string name="part_of_expense_lent">Their part of an expense you paid. It does not count as your expense</string>
+    <string name="part_of_expense_borrowed">Your part of a shared expense: %1$s count as your expense in %2$s</string>
+    <string name="part_no_category">no category</string>
+    <string name="part_give_up">They will not pay me</string>
+    <string name="part_give_up_confirm">Stop expecting this part?</string>
+    <string name="part_give_up_body">The debt is deleted and the whole expense counts as yours again</string>
+    <string name="part_given_up">The expense is yours again</string>
+    <string name="part_change_category">Change the category</string>
+    <string name="part_category_confirm">Change the category of your part?</string>
+    <string name="part_category_done">Category changed</string>
+    <string name="msg_grp_split_joint">It was paid from a joint account of another person</string>
 </resources>

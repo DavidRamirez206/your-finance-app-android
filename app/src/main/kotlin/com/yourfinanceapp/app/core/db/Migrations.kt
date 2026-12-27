@@ -123,6 +123,15 @@ object Migrations {
             "CREATE INDEX IF NOT EXISTS `index_account_nameKey` ON `account` (`nameKey`)",
             "ALTER TABLE `planned_payment` ADD COLUMN `cardId` TEXT",
         ),
+        // DEC-250: the parts of shared expenses, downloaded again for the debts that were already one.
+        migration(
+            43, 44,
+            "ALTER TABLE `debt` ADD COLUMN `sharedMinor` INTEGER",
+            "ALTER TABLE `debt` ADD COLUMN `sharedTransactionId` TEXT",
+            "ALTER TABLE `debt` ADD COLUMN `sharedAt` INTEGER",
+            "ALTER TABLE `debt` ADD COLUMN `sharedCategoryId` TEXT",
+            "UPDATE `sync_state` SET `resyncNeeded` = 1 WHERE EXISTS (SELECT 1 FROM `debt_link`)",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */
