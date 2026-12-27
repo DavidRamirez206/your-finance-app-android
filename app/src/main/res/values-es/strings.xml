@@ -780,7 +780,7 @@
     <string name="rec_yearly">Anual</string>
     <string name="rec_every">Cada</string>
     <string name="rec_every_day_of_month">Cada día</string>
-    <string name="rec_short_months">Los meses sin este día se saltan</string>
+    <string name="rec_short_months">Los meses sin este día se pagan en su último día</string>
     <string name="rec_every_weekday_of_month">Cada día de la semana del mes</string>
     <string name="rec_first">Primer</string>
     <string name="rec_second">Segundo</string>

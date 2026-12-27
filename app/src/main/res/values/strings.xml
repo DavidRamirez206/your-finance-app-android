@@ -781,7 +781,7 @@
     <string name="rec_yearly">Yearly</string>
     <string name="rec_every">Every</string>
     <string name="rec_every_day_of_month">Every day</string>
-    <string name="rec_short_months">Months without this day are skipped</string>
+    <string name="rec_short_months">Months without this day are paid on their last day</string>
     <string name="rec_every_weekday_of_month">Every weekday of the month</string>
     <string name="rec_first">First</string>
     <string name="rec_second">Second</string>
