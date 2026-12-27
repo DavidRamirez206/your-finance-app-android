@@ -140,7 +140,7 @@ private fun PlannedLine(row: PlannedRow, modifier: Modifier, onClick: () -> Unit
             }
             Column(horizontalAlignment = Alignment.End) {
                 Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge,
-                    color = if (row.type == "income") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+                    color = if (row.type == "income") com.yourfinanceapp.app.ui.theme.incomeText else MaterialTheme.colorScheme.error)
                 Text(row.nextDue?.let { longDate(it.toString()) } ?: stringResource(R.string.pln_no_next), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

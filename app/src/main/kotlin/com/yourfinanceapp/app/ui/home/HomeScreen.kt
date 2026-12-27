@@ -237,8 +237,8 @@ private fun Summary(state: HomeState, actions: HomeActions) {
         // DEC-243: the accounts, and third "Your finances". The advice shares the place of the gauges: the cards below
         // count the fixed ones above them.
         item(key = "accounts") { AccountsCard(state, actions) }
-        item(key = "gauges") { Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) { GaugesCard(state.gauges, actions.onGauge); TopAdvice(state.advice, actions) } }
-        item(key = "latest") { LatestCard(state.latest, actions) }
+        item(key = "gauges") { Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) { GaugesCard(state.gauges, state.loading, actions.onGauge); TopAdvice(state.advice, actions) } }
+        item(key = "latest") { LatestCard(state.latest, state.loading, actions) }
         items(shown, key = { it.kind.code }) { card ->
             val index = shown.indexOf(card)
             val moving = dragged == card.kind
@@ -335,26 +335,33 @@ internal fun reorderTo(
 
 /** DEC-185: the latest transactions, fixed after the gauges: no menu, never moved nor removed. */
 @Composable
-private fun LatestCard(rows: List<TransactionRow>, actions: HomeActions) {
+private fun LatestCard(rows: List<TransactionRow>, loading: Boolean, actions: HomeActions) {
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     AppCard(Modifier.fillMaxWidth().recorded(layer).testTag("card-latest_transactions")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Labels.card(CardKind.LATEST_TRANSACTIONS)), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             IconButton({ actions.onShare(CardKind.LATEST_TRANSACTIONS, layer) }, Modifier.testTag("share-latest_transactions")) { AppIcon("act_share", stringResource(R.string.sta_share)) }
         }
-        LatestContent(HomeCard.Latest(rows))
-        QuietButton(stringResource(R.string.home_show_more), { actions.onShowMore(CardKind.LATEST_TRANSACTIONS) }, Modifier.testTag("more-latest_transactions"))
+        if (loading && rows.isEmpty()) EmptyLine(R.string.home_loading) else LatestContent(HomeCard.Latest(rows))
+        // With no transactions there is nothing more to show.
+        if (rows.isNotEmpty()) QuietButton(stringResource(R.string.home_show_more), { actions.onShowMore(CardKind.LATEST_TRANSACTIONS) }, Modifier.testTag("more-latest_transactions"))
     }
 }
 
 // ---------------------------------------------------------------- net worth (DEC-168)
+
+/** A figure that is not known yet, or could not be computed, is a dash: a zero would say that there is no money. */
+@Composable
+private fun KnownMoney(minor: Long?, currency: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle) {
+    if (minor == null) Text("—", modifier, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant) else Money(minor, currency, modifier, style = style)
+}
 
 @Composable
 private fun NetWorthCard(state: HomeState) {
     val display = LocalDisplay.current
     AppCard(Modifier.fillMaxWidth().testTag("net-worth")) {
         Text(stringResource(R.string.home_net_worth), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Money(state.netWorthMinor ?: 0, display.localCurrency, Modifier.testTag("net-worth-value"), style = com.yourfinanceapp.app.ui.theme.AmountStyle)
+        KnownMoney(state.netWorthMinor, display.localCurrency, Modifier.testTag("net-worth-value"), com.yourfinanceapp.app.ui.theme.AmountStyle)
         Text(stringResource(R.string.home_net_worth_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -362,7 +369,7 @@ private fun NetWorthCard(state: HomeState) {
                 Text(stringResource(R.string.home_available), style = MaterialTheme.typography.labelLarge)
                 Text(stringResource(R.string.home_available_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Money(state.availableMinor ?: 0, display.localCurrency, Modifier.testTag("available-value"), style = MaterialTheme.typography.titleMedium)
+            KnownMoney(state.availableMinor, display.localCurrency, Modifier.testTag("available-value"), MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -379,9 +386,10 @@ private fun TopAdvice(advice: List<com.yourfinanceapp.rules.statistics.Advice>, 
 }
 
 @Composable
-private fun GaugesCard(gauges: List<Gauge>, onGauge: (GaugeKind) -> Unit) {
+private fun GaugesCard(gauges: List<Gauge>, loading: Boolean, onGauge: (GaugeKind) -> Unit) {
     AppCard(Modifier.fillMaxWidth().testTag("gauges")) {
         Text(stringResource(R.string.home_gauges), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (loading && gauges.isEmpty()) EmptyLine(R.string.home_loading)
         // DEC-168: the seven gauges at once, three per row.
         com.yourfinanceapp.app.ui.components.GaugeGrid(gauges) { onGauge(it.kind) }
     }
@@ -580,7 +588,6 @@ private fun LatestContent(card: HomeCard.Latest) {
 /** A transaction in a list: icon, what it was, the account, and the amount signed by its type. */
 @Composable
 fun TransactionLine(row: TransactionRow, onClick: (() -> Unit)? = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current?.let { open -> { open(row.id) } }) {
-    val income = row.type == "income"
     val transfer = row.type == "transfer"
     val title = when {
         transfer -> stringResource(R.string.trx_transfer)
@@ -588,7 +595,6 @@ fun TransactionLine(row: TransactionRow, onClick: (() -> Unit)? = com.yourfinanc
         else -> stringResource(R.string.trx_debt)
     }
     val icon = row.icon ?: if (transfer) "nav_records" else "nav_debts"
-    val color = when { transfer -> MaterialTheme.colorScheme.onSurface; income -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.error }
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(vertical = Spacing.xs).testTag("trx-${row.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -601,15 +607,26 @@ fun TransactionLine(row: TransactionRow, onClick: (() -> Unit)? = com.yourfinanc
             Text(listOf(where, shortDate(row.recordedAt, row.zone)).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // A transfer neither earns nor spends; only the list of one account says whether it entered it.
-        val sign = when { transfer -> when (row.entered) { true -> "+"; false -> "−"; null -> "" }; income -> "+"; else -> "−" }
         Column(horizontalAlignment = Alignment.End) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (sign.isNotEmpty() && !LocalDisplay.current.hideAmounts) Text(sign, style = MaterialTheme.typography.bodyLarge, color = color)
-                Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = color)
-            }
+            SignedMoney(row)
             OtherAmounts(row)
         }
+    }
+}
+
+/**
+ * The amount of a transaction in any list, with its sign and its color. A transfer neither earns nor spends: only the
+ * list of one account says whether it entered it.
+ */
+@Composable
+fun SignedMoney(row: TransactionRow) {
+    val transfer = row.type == "transfer"
+    val income = row.type == "income"
+    val color = when { transfer -> MaterialTheme.colorScheme.onSurface; income -> com.yourfinanceapp.app.ui.theme.incomeText; else -> MaterialTheme.colorScheme.error }
+    val sign = when { transfer -> when (row.entered) { true -> "+"; false -> "−"; null -> "" }; income -> "+"; else -> "−" }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (sign.isNotEmpty() && !LocalDisplay.current.hideAmounts) Text(sign, Modifier.testTag("sign-${row.id}"), style = MaterialTheme.typography.bodyLarge, color = color)
+        Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = color)
     }
 }
 
@@ -637,7 +654,7 @@ private fun UpcomingContent(card: HomeCard.Upcoming) {
                 Text(row.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(longDate(row.dueDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = if (row.type == "income") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
+            Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = if (row.type == "income") com.yourfinanceapp.app.ui.theme.incomeText else MaterialTheme.colorScheme.onSurface)
         }
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -83,9 +84,18 @@ class HistoryScreenTest {
     }
 
     @Test
+    fun `UI-TRX-002 an income and an expense are told apart by their sign, and a transfer of all the accounts has none`() {
+        content { HistoryScreen(lines + HistoryLine.Recorded(salary.copy(id = "t3", type = "expense", category = "Food"), null), filters, options, HistoryActions()) }
+        compose.onNodeWithTag("sign-t1", useUnmergedTree = true).assertTextEquals("+")
+        compose.onNodeWithTag("sign-t3", useUnmergedTree = true).assertTextEquals("−")
+        compose.onNodeWithTag("sign-t2", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `AC-SET-003-01 with hidden amounts the history shows none`() {
         hidden = true
         history()
+        compose.onNodeWithTag("sign-t1", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("Salary").assertExists()
         compose.onNodeWithText("1.500,00 COP").assertDoesNotExist()
     }
@@ -142,6 +152,7 @@ class HistoryScreenTest {
                 onReclassify = { n, c, t -> saved += Triple(n, c, t) }, onDelete = {}, onClose = {})
         }
         compose.onNodeWithTag("transaction-delete").assertDoesNotExist()
+        compose.onNodeWithText("There are later transactions: only its note, category and tags can change").assertExists()
         tap("transaction-edit")
         tap("add-tag")
         tap("tags-g1")
@@ -157,6 +168,7 @@ class HistoryScreenTest {
             TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = true, reclassify = true, delete = true)), options, PlayedTags(),
                 onReclassify = { _, _, _ -> }, onDelete = { deleted = true }, onClose = {})
         }
+        compose.onNodeWithTag("transaction-older").assertDoesNotExist()
         tap("transaction-delete")
         tap("confirm-yes")
         assertTrue(deleted)

@@ -780,7 +780,7 @@
     <string name="rec_yearly">Anual</string>
     <string name="rec_every">Cada</string>
     <string name="rec_every_day_of_month">Cada día</string>
-    <string name="rec_short_months">Los meses sin este día se pagan en su último día</string>
+    <string name="rec_short_months">Los meses sin este día se saltan</string>
     <string name="rec_every_weekday_of_month">Cada día de la semana del mes</string>
     <string name="rec_first">Primer</string>
     <string name="rec_second">Segundo</string>
@@ -2230,4 +2230,7 @@
     <string name="net_done_part">Se registraron unos abonos y otros no: revisa tus deudas</string>
     <string name="msg_net_one_side">Ya no se deben entre sí en esta moneda</string>
     <string name="msg_net_currency">Elige una cuenta en la moneda de las deudas</string>
+    <string name="history_older">Hay movimientos posteriores: solo cambian su nota, categoría y etiquetas</string>
+    <string name="history_older_transfer">Hay movimientos posteriores: solo cambian su nota y etiquetas</string>
+    <string name="home_loading">Cargando…</string>
 </resources>

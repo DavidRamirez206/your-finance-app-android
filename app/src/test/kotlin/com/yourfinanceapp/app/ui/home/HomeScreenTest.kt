@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performTextInput
@@ -306,6 +307,24 @@ class HomeScreenTest {
         show(HomeState(loading = false))
         compose.onNodeWithText("Create one to start recording").assertExists()
         compose.onNodeWithTag("add-account").assertExists()
+    }
+
+    @Test
+    fun `DEC-256 while the home loads no figure is shown as zero, nor are there said to be no transactions`() {
+        show(HomeState(loading = true))
+        compose.onNodeWithTag("net-worth-value").assertTextEquals("—")
+        compose.onNodeWithTag("available-value").assertTextEquals("—")
+        reach("card-latest_transactions")
+        compose.onNodeWithText("No transactions yet").assertDoesNotExist()
+        compose.onNodeWithTag("more-latest_transactions").assertDoesNotExist()
+    }
+
+    @Test
+    fun `DEC-256 without transactions the card says so and leads nowhere else`() {
+        show(HomeState(loading = false))
+        reach("card-latest_transactions")
+        compose.onNodeWithText("No transactions yet").assertExists()
+        compose.onNodeWithTag("more-latest_transactions").assertDoesNotExist()
     }
 
     @Test

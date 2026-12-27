@@ -309,12 +309,12 @@ class PlannedScreensTest {
     }
 
     @Test
-    fun `BR-PLN-005 a monthly day after the 28th warns about shorter months`() {
+    fun `BR-PLN-004 a monthly day after the 28th warns that the months without it are skipped`() {
         val r = RecurrenceDraft().apply { startOn(LocalDate.of(2026, 12, 28)) }
         content { RecurrenceSheet(r) {} }
         compose.onNodeWithTag("rec-warning").assertDoesNotExist()
         tap("rec-month-day-more")
-        compose.onNodeWithTag("rec-warning").assertExists()
+        compose.onNodeWithText("Months without this day are skipped").assertExists()
         tap("rec-mode-weekday")
         tap("rec-ordinal-2")
         val spec = r.spec()

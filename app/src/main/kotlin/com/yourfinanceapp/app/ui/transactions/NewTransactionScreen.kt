@@ -186,7 +186,7 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions, cu
     val transfer = form.type == TransactionType.TRANSFER
     val sign = when (form.type) { TransactionType.INCOME -> "+"; TransactionType.EXPENSE -> "−"; TransactionType.TRANSFER -> "⇄" }
     val color = when (form.type) {
-        TransactionType.INCOME -> MaterialTheme.colorScheme.tertiary
+        TransactionType.INCOME -> com.yourfinanceapp.app.ui.theme.incomeText
         TransactionType.EXPENSE -> MaterialTheme.colorScheme.error
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSurface
     }

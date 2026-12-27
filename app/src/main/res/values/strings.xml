@@ -781,7 +781,7 @@
     <string name="rec_yearly">Yearly</string>
     <string name="rec_every">Every</string>
     <string name="rec_every_day_of_month">Every day</string>
-    <string name="rec_short_months">Months without this day are paid on their last day</string>
+    <string name="rec_short_months">Months without this day are skipped</string>
     <string name="rec_every_weekday_of_month">Every weekday of the month</string>
     <string name="rec_first">First</string>
     <string name="rec_second">Second</string>
@@ -2226,4 +2226,7 @@
     <string name="net_done_part">Some repayments were recorded and others were not: check your debts</string>
     <string name="msg_net_one_side">You no longer owe each other in this currency</string>
     <string name="msg_net_currency">Choose an account in the currency of the debts</string>
+    <string name="history_older">There are later transactions: only its note, category and tags can change</string>
+    <string name="history_older_transfer">There are later transactions: only its note and tags can change</string>
+    <string name="home_loading">Loading…</string>
 </resources>

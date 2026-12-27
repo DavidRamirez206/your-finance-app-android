@@ -164,8 +164,6 @@ private fun Header(filters: HistoryFilters, searching: Boolean, onSearch: () -> 
 private fun RecordedItem(line: HistoryLine.Recorded, modifier: Modifier, onClick: () -> Unit) {
     val row = line.row
     val transfer = row.type == "transfer"
-    val income = row.type == "income"
-    val color = when { transfer -> MaterialTheme.colorScheme.onSurface; income -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.error }
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)
             .padding(Spacing.m).testTag("history-${row.id}"),
@@ -180,7 +178,7 @@ private fun RecordedItem(line: HistoryLine.Recorded, modifier: Modifier, onClick
             row.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Column(horizontalAlignment = Alignment.End) {
-            Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = color)
+            com.yourfinanceapp.app.ui.home.SignedMoney(row)
             OtherAmounts(row)
             line.runningBalanceMinor?.let { Money(it, row.currency, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text(shortDate(row.recordedAt, row.zone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -425,6 +423,11 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                         val named = options.tags.filter { it.id in opened.tagIds }.joinToString { it.name }
                         if (named.isNotEmpty()) Detail(R.string.trx_detail_tags, named)
                         Detail(R.string.trx_detail_sync, stringResource(if (f.pending) R.string.trx_detail_pending else R.string.trx_detail_uploaded))
+                        // BR-TRX-010, BR-TRX-011: why neither its amount nor its account can change, nor can it be deleted.
+                        if (opened.actions.reclassify && !opened.actions.fullEdit && !opened.actions.delete) Text(
+                            stringResource(if (row.type == "transfer") R.string.history_older_transfer else R.string.history_older),
+                            Modifier.testTag("transaction-older"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         f.shared?.let { SharedParts(it, row.currency, onPart) }
                         if (opened.facts.splittable && onSplit != null) {
                             SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")

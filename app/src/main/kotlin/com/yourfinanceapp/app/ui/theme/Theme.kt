@@ -166,6 +166,10 @@ fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
 val LocalThemeChoice = staticCompositionLocalOf { ThemeChoice(feminine = false, dark = false) }
 val LocalAppColors = staticCompositionLocalOf { appColors(ThemeChoice(feminine = false, dark = false)) }
 
+/** An income in a list: the green of the statistics; the feminine green is too pale for text, so its theme keeps the tertiary color. */
+val incomeText: Color
+    @Composable get() = if (LocalThemeChoice.current.feminine) MaterialTheme.colorScheme.tertiary else LocalAppColors.current.income
+
 /** Whether the phone asks to remove animations (ADR-0033): motion becomes instant. */
 @Composable
 fun systemReducesMotion(): Boolean {
