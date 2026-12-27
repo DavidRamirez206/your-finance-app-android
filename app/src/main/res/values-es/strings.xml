@@ -1425,7 +1425,7 @@
     <string name="chl_title">Retos de ahorro</string>
     <string name="chl_new">Nuevo reto</string>
     <string name="chl_create">Crear reto</string>
-    <string name="chl_hint">Todos empiezan en 0 % con una de sus metas. Gana quien ahorre más de lo que le faltaba. Solo se ve el porcentaje</string>
+    <string name="chl_hint" formatted="false">Todos empiezan en 0 % con una de sus metas. Gana quien ahorre más de lo que le faltaba. Solo se ve el porcentaje</string>
     <string name="chl_name_hint">Hasta 30 caracteres</string>
     <string name="chl_end_date">Termina</string>
     <string name="chl_end_hint">Desde 7 días hasta 12 meses</string>

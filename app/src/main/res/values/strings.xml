@@ -1424,7 +1424,7 @@
     <string name="chl_title">Savings challenges</string>
     <string name="chl_new">New challenge</string>
     <string name="chl_create">Create challenge</string>
-    <string name="chl_hint">Everyone starts at 0 % with one of their goals. Whoever saves the most of what they were missing wins. Only the percentage is seen</string>
+    <string name="chl_hint" formatted="false">Everyone starts at 0 % with one of their goals. Whoever saves the most of what they were missing wins. Only the percentage is seen</string>
     <string name="chl_name_hint">Up to 30 characters</string>
     <string name="chl_end_date">Ends</string>
     <string name="chl_end_hint">From 7 days to 12 months ahead</string>

@@ -205,7 +205,7 @@ class MoneyWidgets(
 
     private suspend fun payments(scene: WidgetScene, size: WidgetSize): RemoteViews {
         val today = planned.today()
-        val rows = if (guarded(scene) != null) emptyList() else db.plans().pendingBetween(LocalDate.EPOCH.toString(), today.plusDays(DAYS).toString()).mapNotNull { o -> db.plans().payment(o.plannedPaymentId)?.let { o to it } }
+        val rows = if (guarded(scene) != null) emptyList() else db.plans().pendingBetween(LocalDate.ofEpochDay(0).toString(), today.plusDays(DAYS).toString()).mapNotNull { o -> db.plans().payment(o.plannedPaymentId)?.let { o to it } }
         return card(R.layout.widget_payments, scene, guarded(scene) ?: scene.text(R.string.widget_no_payments).takeIf { rows.isEmpty() }, WidgetScreens.PAYMENTS) {
             val colors = scene.colors
             val icons = db.ledger().categories().associate { it.id to it.icon }
