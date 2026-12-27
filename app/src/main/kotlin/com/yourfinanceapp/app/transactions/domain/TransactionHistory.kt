@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import com.yourfinanceapp.rules.settings.MonthStart
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.DatedEntry
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.SearchSql
@@ -72,7 +73,7 @@ class TransactionHistory(
         val conditions = mutableListOf("not t.deleted")
         val args = mutableListOf<Any>()
         if (period != null) {
-            conditions += "t.recordedAt >= ? and t.recordedAt < ?"
+            conditions += "t.happenedAt >= ? and t.happenedAt < ?"
             args += period.start.atStartOfDay(zone).toInstant().toEpochMilli()
             args += period.end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         }
@@ -104,25 +105,34 @@ class TransactionHistory(
             fields = FIELDS,
             extra = conditions.joinToString(") and (", "(", ")"),
             extraArgs = args,
-            orderBy = "t.recordedAt desc, t.recordSeq desc",
+            orderBy = "t.happenedAt desc, t.recordSeq desc",
         )
         return db.ledger().observeHistoryQuery(query).map { rows ->
+            val balances = mutableMapOf<String, Map<String, Long>>()
             val recorded = rows.map { transaction ->
-                HistoryItem.Recorded(transaction, if (filters.showRunningBalance) runningBalance(transaction, filters.accountIds) else null)
+                HistoryItem.Recorded(transaction, if (filters.showRunningBalance) runningBalance(transaction, filters.accountIds, balances) else null)
             }
             if (!filters.showPlannedPayments) return@map recorded
             val planned = planned(filters, period?.start ?: today, period?.end ?: today.plusDays(PLANNED_DAYS))
             // Placed by due date among the transactions, newest first.
-            (recorded.map { it to it.transaction.recordedAt } + planned.map { it to LocalDate.parse(it.occurrence.dueDate).atStartOfDay(zone).toInstant().toEpochMilli() })
+            (recorded.map { it to it.transaction.happenedAt } + planned.map { it to LocalDate.parse(it.occurrence.dueDate).atStartOfDay(zone).toInstant().toEpochMilli() })
                 .sortedByDescending { it.second }
                 .map { it.first }
         }
     }
 
-    /** BR-TRX-017: the balance of the shown account right after the transaction. */
-    private suspend fun runningBalance(transaction: TransactionEntity, filteredAccounts: Set<String>): Long? {
+    /** BR-TRX-017: the balance of the shown account right after the transaction; [balances] keeps those of the accounts already read. */
+    private suspend fun runningBalance(transaction: TransactionEntity, filteredAccounts: Set<String>, balances: MutableMap<String, Map<String, Long>>): Long? {
         val account = History.balanceAccount(transaction.accountId, transaction.sourceAccountId, transaction.destinationAccountId, filteredAccounts)
-        return db.ledger().activeEntries(transaction.id).firstOrNull { it.accountId == account }?.balanceAfterMinor
+        if (account == null) return null
+        return balances.getOrPut(account) { balancesOf(account) }[transaction.id]
+    }
+
+    /** What the account held after each of its movements in the order they happened (BR-TRX-030), back from what it holds now. */
+    private suspend fun balancesOf(account: String): Map<String, Long> {
+        var balance = db.ledger().account(account)?.balanceMinor ?: return emptyMap()
+        return db.ledger().datedEntries(account).sortedWith(compareByDescending(DatedEntry::happenedAt).thenByDescending(DatedEntry::sequence))
+            .associate { entry -> (entry.transactionId to balance).also { balance -= entry.deltaMinor } }
     }
 
     /** FR-TRX-016: pending occurrences due from [from] to [to], under the same filters. */

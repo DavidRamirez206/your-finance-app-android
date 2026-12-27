@@ -157,7 +157,7 @@ data class TagEntity(
     val version: Long = 0,
 )
 
-@Entity(tableName = "transaction", indices = [Index("accountId"), Index("sourceAccountId"), Index("destinationAccountId"), Index("recordedAt")])
+@Entity(tableName = "transaction", indices = [Index("accountId"), Index("sourceAccountId"), Index("destinationAccountId"), Index("recordedAt"), Index("happenedAt")])
 data class TransactionEntity(
     @PrimaryKey val id: String,
     val type: String,
@@ -207,6 +207,10 @@ data class TransactionEntity(
     val originalCurrency: String? = null,
     /** BR-ACC-029: the installments that a payment ahead replaced, as `PrepaidPlan` writes them. */
     val prepaidPlan: String? = null,
+    /** BR-TRX-030: the ISO day it happened, when it was recorded later; null when it is the day of [recordedAt]. */
+    val occurredOn: String? = null,
+    /** When it happened, for the history, the statistics and the rates; kept by the DAO writes. [recordedAt] still says which one is the latest. */
+    val happenedAt: Long = recordedAt,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
@@ -380,6 +384,9 @@ data class NotificationPreferenceEntity(
     /** DEC-204: for warranties, the days before expiry of each reminder, comma separated; null is 30. */
     val reminderDays: String? = null,
 )
+
+/** What an account got from a transaction, and when it happened (BR-TRX-030). */
+data class DatedEntry(val transactionId: String, val sequence: Long, val deltaMinor: Long, val happenedAt: Long)
 
 /** A category used by a transaction at [recordedAt] (BR-CAT-005). */
 data class CategoryUseRow(val categoryId: String, val recordedAt: Long)

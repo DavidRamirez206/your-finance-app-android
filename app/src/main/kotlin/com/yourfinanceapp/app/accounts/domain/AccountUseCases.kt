@@ -237,7 +237,7 @@ class AccountUseCases(
         val now = clock.now()
         val zone = ZoneId.of(now.zone)
         fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
-        val movements = db.ledger().entries(accountId).filter { !it.deleted }.map { DayMovement(day(it.recordedAt), it.deltaMinor) }
+        val movements = db.ledger().datedEntries(accountId).map { DayMovement(day(it.happenedAt), it.deltaMinor) }
         return AccountChart.of(now.date(), account.createdAt?.let(::day), account.balanceMinor, movements)
     }
 

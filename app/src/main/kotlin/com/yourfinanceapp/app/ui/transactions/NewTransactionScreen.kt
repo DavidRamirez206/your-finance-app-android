@@ -60,6 +60,7 @@ import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.colorOf
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
@@ -86,6 +87,7 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.theme.pressBounce
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.OccurredOn
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.ledger.Transactions
@@ -123,7 +125,7 @@ fun NewTransactionScreen(
             Choices(form, options, onChoose = ::choose, onNewAccount = { onNewAccount(false) })
             Method(form, options, cards)
             Installments(form, options, exchange, today)
-            OptionalDetails(form, options, typing, onType = { focus.clearFocus(); typing = true }, onWrite = { typing = false }, onPerson = { choose(Choosing.PERSON) }, tags = tags)
+            OptionalDetails(form, options, typing, onType = { focus.clearFocus(); typing = true }, onWrite = { typing = false }, onPerson = { choose(Choosing.PERSON) }, tags = tags, today = today)
         }
         if (typing) Keypad(form, ::save)
         else PrimaryButton(stringResource(R.string.action_save), ::save, Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("save-transaction"), icon = "act_save")
@@ -428,13 +430,37 @@ private fun PlanLine(label: String, amount: String, tag: String) = Row(Modifier.
 @Composable
 private fun Explanation(text: Int, tag: String) = Text(stringResource(text), Modifier.testTag(tag), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+/** BR-TRX-030: today unless the user says it was yesterday or another day; when editing, the day it was recorded takes the place of today. */
+@Composable
+private fun WhenItWas(form: TransactionForm, today: LocalDate) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val base = form.recordedOn(today)
+    val day = form.day(today)
+    val near = buildList {
+        add(base to if (base == today) stringResource(R.string.period_today) else longDate(base.toString()))
+        if (base == today) add(base.minusDays(1) to stringResource(R.string.trx_yesterday))
+    }
+    val other = near.none { it.first == day }
+    Column(Modifier.fillMaxWidth().testTag("when"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Label(R.string.trx_when)
+        FlowChips(near.map { "${it.first}" to it.second } + (OTHER_DAY to if (other) longDate(day.toString()) else stringResource(R.string.trx_other_day)), setOf(if (other) OTHER_DAY else "$day"), "when") {
+            if (it == OTHER_DAY) picking = true else form.happenedOn(LocalDate.parse(it), today)
+        }
+        Explanation(R.string.trx_when_hint, "when-hint")
+    }
+    if (picking) DayDialog(day, onPick = { form.happenedOn(it, today); picking = false }, onDismiss = { picking = false }, from = base.minusDays(OccurredOn.MAX_DAYS), to = base)
+}
+
+private const val OTHER_DAY = "other"
+
 /** UI-TRX-005, DEC-223: what a movement can have besides: note, tags, payer or payee, warranty and gross amount. */
 @Composable
 private fun OptionalDetails(
-    form: TransactionForm, options: TransactionOptions, typing: Boolean, onType: () -> Unit, onWrite: () -> Unit, onPerson: () -> Unit, tags: TagMaker,
+    form: TransactionForm, options: TransactionOptions, typing: Boolean, onType: () -> Unit, onWrite: () -> Unit, onPerson: () -> Unit, tags: TagMaker, today: LocalDate,
 ) {
     Column(Modifier.fillMaxWidth().testTag("details"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Text(stringResource(R.string.trx_details), Modifier.padding(top = Spacing.s), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        WhenItWas(form, today)
         AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onWrite() }.testTag("note"),
             icon = "act_note", singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
         TagsField(stringResource(R.string.trx_tags), options.tags, form.tagIds, { form.tagIds.clear(); form.tagIds.addAll(it) }, tags)
@@ -517,7 +543,7 @@ fun NewTransactionRoute(
     // DEC-227: what is typed in another currency, and what a transfer between currencies delivers, follow the stored
     // rate of the day; of its own day for a movement being edited.
     val (from, to) = form.conversion(options) ?: (null to null)
-    val exchange = rememberExchange(from, to, form.stored?.date)
+    val exchange = rememberExchange(from, to, form.day(LocalDate.now()).takeIf { it != LocalDate.now() })
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     var confirming by remember { mutableStateOf<TransactionInput?>(null) }
     // DEC-174: the description of a cash advance that does not fit with the user's own note, and the choice to keep only theirs.

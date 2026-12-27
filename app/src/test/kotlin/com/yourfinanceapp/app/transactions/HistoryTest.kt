@@ -357,4 +357,17 @@ class HistoryTest : DatabaseTest() {
         assertEquals(listOf(second, first), ids())
         assertTrue(Instant.ofEpochMilli(db.ledger().transaction(first)!!.recordedAt) == Instant.ofEpochMilli(db.ledger().transaction(second)!!.recordedAt))
     }
+
+    @Test
+    fun `AC-TRX-010-06 a movement of another day takes its place in the history, with the balance of that day`() = runBlocking {
+        val all = com.yourfinanceapp.rules.ledger.HistoryPeriod.All
+        val wallet = account("Wallet", balance = 10_000_000)
+        later(5 * 86_400)
+        val recent = expense(wallet, amount = 3_000_000)
+        later()
+        val today = java.time.LocalDate.ofInstant(deviceNow, java.time.ZoneId.of("America/Bogota"))
+        val before = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000_000, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH, occurredOn = today.minusDays(3))))
+        val lines = listed(HistoryFilters(period = all, showRunningBalance = true)).filterIsInstance<HistoryItem.Recorded>()
+        assertEquals(listOf(recent to 6_000_000L, before to 9_000_000L), lines.map { it.transaction.id to it.runningBalanceMinor })
+    }
 }

@@ -44,7 +44,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         // DEC-173: a cash advance uses the card's cash advance rate when it has one.
         val advance = transaction.type == "transfer"
         val monthlyRate = card.monthlyRate(advance) ?: return
-        val start = Instant.ofEpochMilli(transaction.recordedAt).atZone(ZoneId.of(transaction.recordedZone)).toLocalDate()
+        val start = Instant.ofEpochMilli(transaction.happenedAt).atZone(ZoneId.of(transaction.recordedZone)).toLocalDate()
         write(planId, card, name(card, transaction), Amortization.constantPrincipal(transaction.amountMinor, transaction.installments, monthlyRate, start), monthlyRate, PlanMethod.CONSTANT_PRINCIPAL)
     }
 

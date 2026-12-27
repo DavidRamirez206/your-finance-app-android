@@ -102,11 +102,14 @@ enum class AmountTarget { AMOUNT, GROSS }
  */
 data class StoredAmounts(
     val typedMinor: Long, val currency: String, val accountId: String?, val toAccountId: String?, val convertedMinor: Long?, val date: java.time.LocalDate,
+    /** The day it was recorded, which the day it happened is never later than (BR-TRX-030). */
+    val recordedOn: java.time.LocalDate = date,
 ) : java.io.Serializable
 
 /**
  * The new transaction as the user fills it (UI-TRX-004, UI-TRX-005). Amounts are typed on the calculator
- * keypad as expressions (BR-XCT-001) and evaluated by the shared rule; the date is never chosen (BR-TRX-007).
+ * keypad as expressions (BR-XCT-001) and evaluated by the shared rule; the day it
+ * happened is only chosen when it was another one (BR-TRX-030).
  */
 class TransactionForm(private val format: NumberFormat, initialAccount: String? = null) {
     var type by mutableStateOf(TransactionType.EXPENSE)
@@ -136,6 +139,14 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         val to = (if (type == TransactionType.TRANSFER) toAccount(options) else account(options))?.currency ?: return null
         return (from to to).takeIf { from != to }
     }
+
+    /** BR-TRX-030: the day it happened; null while it is the day it is recorded. */
+    var occurredOn by mutableStateOf<java.time.LocalDate?>(null)
+
+    /** The day it counts in: the one chosen, or the one it is recorded. */
+    fun day(today: java.time.LocalDate): java.time.LocalDate = occurredOn ?: recordedOn(today)
+    fun recordedOn(today: java.time.LocalDate): java.time.LocalDate = stored?.recordedOn ?: today
+    fun happenedOn(day: java.time.LocalDate, today: java.time.LocalDate) { occurredOn = day.takeIf { it != recordedOn(today) } }
 
     var accountId by mutableStateOf(initialAccount)
     var toAccountId by mutableStateOf<String?>(null)
@@ -248,7 +259,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun installmentPlan(options: TransactionOptions, typedMinor: Long?, current: Exchange?, today: java.time.LocalDate): List<Installment>? {
         if (!allowsInstallments(options) || installments <= 1) return null
         val principal = inAccount(options, typedMinor, current)?.takeIf { it > 0 } ?: return null
-        return Amortization.constantPrincipal(principal, installments, cardRate(options) ?: return null, stored?.date ?: today)
+        return Amortization.constantPrincipal(principal, installments, cardRate(options) ?: return null, day(today))
     }
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
@@ -273,7 +284,9 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         costs.clear(); costs.addAll(operatingCosts)
         stored = StoredAmounts(typed, t.originalCurrency ?: t.currency, accountId, toAccountId,
             convertedMinor = if (transfer) t.destinationAmountMinor else t.amountMinor.takeIf { t.originalCurrency != null },
-            date = java.time.Instant.ofEpochMilli(t.recordedAt).atZone(java.time.ZoneId.of(t.recordedZone)).toLocalDate())
+            date = java.time.Instant.ofEpochMilli(t.happenedAt).atZone(java.time.ZoneId.of(t.recordedZone)).toLocalDate(),
+            recordedOn = java.time.Instant.ofEpochMilli(t.recordedAt).atZone(java.time.ZoneId.of(t.recordedZone)).toLocalDate())
+        occurredOn = t.occurredOn?.let(java.time.LocalDate::parse)
         target = if (t.grossAmountMinor != null && type == TransactionType.INCOME) AmountTarget.GROSS else AmountTarget.AMOUNT
     }
 
@@ -283,7 +296,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
      */
     fun exchange(options: TransactionOptions, typedMinor: Long?, current: Exchange?): Exchange? {
         val (from, to) = conversion(options) ?: return null
-        val kept = stored?.takeIf { it.typedMinor == typedMinor && it.currency == from && it.accountId == accountId && it.toAccountId == toAccountId }
+        val kept = stored?.takeIf { it.typedMinor == typedMinor && it.currency == from && it.accountId == accountId && it.toAccountId == toAccountId && it.date == day(it.recordedOn) }
         return if (kept?.convertedMinor == null) current.between(from, to)
         else Exchange(from, to, DatedRate(Conversion.effectiveRate(kept.typedMinor, kept.convertedMinor), kept.date))
     }
@@ -329,6 +342,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
                 grossAmountMinor = grossMinor,
                 installments = if (allowsInstallments(options)) installments else 1,
                 operatingCosts = if (grossFirst) costs.toList() else emptyList(),
+                occurredOn = occurredOn,
                 original = if (transfer || converted == null) null else OriginalAmount.of(typedMinor, amountCurrency(options)),
             ),
         )

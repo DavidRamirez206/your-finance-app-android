@@ -172,7 +172,10 @@ class SharedChanges(private val db: AppDatabase) {
                         id = row.text("id")!!, userId = row.text("user_id")!!, type = row.text("type")!!, amountMinor = row.number("amount_minor")!!,
                         currency = row.text("currency")!!.trim(), accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
                         destinationAccountId = row.text("destination_account_id"), categoryId = row.text("category_id"), note = row.text("note"),
-                        groupId = row.text("group_id"), recordedAt = row.instant("recorded_at"), deleted = row.flag("deleted"), version = version,
+                        groupId = row.text("group_id"), recordedAt = com.yourfinanceapp.rules.ledger.OccurredOn.instant(
+                            row.text("occurred_on")?.let(java.time.LocalDate::parse), java.time.Instant.ofEpochMilli(row.instant("recorded_at")), row.text("recorded_zone") ?: "UTC",
+                        ).toEpochMilli(),
+                        deleted = row.flag("deleted"), version = version,
                     ),
                 )
             }

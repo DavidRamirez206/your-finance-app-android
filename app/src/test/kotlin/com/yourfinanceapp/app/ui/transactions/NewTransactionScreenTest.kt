@@ -433,4 +433,24 @@ tap("warranty-quick-24")
         compose.onNodeWithTag("pays-debt").assertDoesNotExist()
         compose.onNodeWithTag("pays-installments").assertExists()
     }
+
+    @Test
+    fun `BR-TRX-030 it was today unless the user says yesterday or another day`() {
+        show()
+        compose.onNodeWithTag("when-2026-12-10").assertExists()
+        assertEquals(null, form.occurredOn)
+        tap("when-2026-12-09")
+        assertEquals(LocalDate.of(2026, 12, 9), form.occurredOn)
+        tap("when-2026-12-10")
+        assertEquals(null, form.occurredOn)
+        tap("when-other")
+        compose.onNodeWithTag("day-save").assertExists()
+        tap("day-save")
+        compose.onNodeWithTag("day-save").assertDoesNotExist()
+        assertEquals(null, form.occurredOn)
+        // A day chosen further back is written in place of "Another day".
+        compose.runOnIdle { form.happenedOn(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10)) }
+        compose.onNodeWithTag("when-other").assertExists()
+        compose.onNodeWithText("Another day").assertDoesNotExist()
+    }
 }

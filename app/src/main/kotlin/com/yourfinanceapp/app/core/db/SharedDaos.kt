@@ -133,7 +133,7 @@ interface ActivityDao {
     /** The transactions of an account, not deleted, in a period (FR-SHR-005). */
     @Query(
         "select * from `transaction` where not deleted and :accountId in (accountId, sourceAccountId, destinationAccountId) " +
-            "and recordedAt between :from and :until",
+            "and happenedAt between :from and :until",
     )
     suspend fun movementsOf(accountId: String, from: Long, until: Long): List<TransactionEntity>
 

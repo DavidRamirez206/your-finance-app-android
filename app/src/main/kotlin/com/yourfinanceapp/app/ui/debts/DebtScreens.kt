@@ -380,17 +380,8 @@ fun NewDebtScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DueDateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    val keep = keepLanguage()
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { keep { QuietButton(stringResource(R.string.action_save), { state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } ?: onDismiss() }) } },
-        dismissButton = { keep { QuietButton(stringResource(R.string.action_cancel), onDismiss) } },
-    ) { keep { DatePicker(state) } }
-}
+fun DueDateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) = com.yourfinanceapp.app.ui.components.DayDialog(initial, onPick, onDismiss)
 
 /** "I borrowed from someone": a person, or a bank loan or credit card (FR-DBT-003). */
 /** DEC-172: what the user borrowed from: a person, a bank, or a credit card as a cash advance. */

@@ -410,7 +410,7 @@ fun EditPlannedScreen(
             onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-people",
             footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = PlanChoosing.NEW_PERSON }, Modifier.fillMaxWidth().testTag("pln-person-new"), icon = "act_add") })
         PlanChoosing.NEW_PERSON -> com.yourfinanceapp.app.ui.catalog.NewPerson(people, onCreated = { form.personId = it }, onClose = { choosing = null })
-        PlanChoosing.DATE -> DateDialog(form.paymentDate, onPick = { form.paymentDate = it; choosing = null }, onDismiss = { choosing = null })
+        PlanChoosing.DATE -> com.yourfinanceapp.app.ui.components.DayDialog(form.paymentDate, onPick = { form.paymentDate = it; choosing = null }, onDismiss = { choosing = null })
         PlanChoosing.RECURRENCE -> RecurrenceSheet(form.recurrence) { choosing = null }
         null -> Unit
     }
@@ -429,18 +429,6 @@ private fun Pick(label: Int, value: String?, icon: String, tag: String, onClick:
             Text(value ?: stringResource(R.string.entry_choose), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    val keep = keepLanguage()
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { keep { QuietButton(stringResource(R.string.action_save), { state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } ?: onDismiss() }) } },
-        dismissButton = { keep { QuietButton(stringResource(R.string.action_cancel), onDismiss) } },
-    ) { keep { DatePicker(state) } }
 }
 
 /** UI-PLN-001: daily, weekly with its days, monthly by day or by weekday, yearly; and how it ends. */
@@ -517,7 +505,7 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
             }
         }
     }
-    if (pickingUntil) DateDialog(r.untilDate ?: LocalDate.now().plusMonths(12), onPick = { r.untilDate = it; pickingUntil = false }, onDismiss = { pickingUntil = false })
+    if (pickingUntil) com.yourfinanceapp.app.ui.components.DayDialog(r.untilDate ?: LocalDate.now().plusMonths(12), onPick = { r.untilDate = it; pickingUntil = false }, onDismiss = { pickingUntil = false })
 }
 
 private val WEEK = listOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY)

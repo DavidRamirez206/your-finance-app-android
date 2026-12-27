@@ -70,6 +70,7 @@ data class TransactionRow(
     val amountMinor: Long,
     val currency: String,
     val note: String?,
+    /** When it happened (BR-TRX-030). */
     val recordedAt: Long,
     val zone: String,
     /** BR-TRX-027: the amount as the user typed it, in another currency than the account's. */

@@ -117,7 +117,7 @@ interface LedgerDao {
     @Query("update `transaction` set localRate = :rate where id = :id") suspend fun setLocalRate(id: String, rate: String?)
 
     /** History order: newest first, ties by recording order (BR-TRX-025). */
-    @Query("select * from `transaction` where not deleted order by recordedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
+    @Query("select * from `transaction` where not deleted order by happenedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
 
     /** BR-ACC-028: the account the latest transfer to [accountId] came from. */
     @Query("select sourceAccountId from `transaction` where destinationAccountId = :accountId and not deleted order by recordedAt desc, recordSeq desc limit 1") suspend fun lastPayer(accountId: String): String?
@@ -147,6 +147,9 @@ interface LedgerDao {
 
     // ---- entries ----
     @Query("select * from account_entry where accountId = :accountId and sequence = :sequence") suspend fun entryAt(accountId: String, sequence: Long): AccountEntryEntity?
+    /** BR-TRX-030: the movements of an account placed when they happened, for its past balances. */
+    @Query("select e.transactionId, e.sequence, e.deltaMinor, coalesce(t.happenedAt, e.recordedAt) as happenedAt from account_entry e left join `transaction` t on t.id = e.transactionId where e.accountId = :accountId and not e.deleted")
+    suspend fun datedEntries(accountId: String): List<DatedEntry>
     @Query("select * from account_entry where transactionId = :transactionId") suspend fun entriesOf(transactionId: String): List<AccountEntryEntity>
     @Query("update account_entry set sequence = :to where accountId = :accountId and sequence = :from") suspend fun moveEntry(accountId: String, from: Long, to: Long)
     @Query("delete from account_entry where accountId = :accountId and transactionId = :transactionId") suspend fun deleteEntryRows(accountId: String, transactionId: String)

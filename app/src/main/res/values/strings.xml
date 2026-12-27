@@ -2229,4 +2229,12 @@
     <string name="history_older">There are later transactions: only its note, category and tags can change</string>
     <string name="history_older_transfer">There are later transactions: only its note and tags can change</string>
     <string name="home_loading">Loading…</string>
+    <string name="msg_c_date_future">Choose today or an earlier day</string>
+    <string name="msg_c_date_old">Choose a day of the last 30</string>
+    <string name="msg_rule_trx_030">Choose a day of the last 30</string>
+    <string name="trx_when">When was it?</string>
+    <string name="trx_when_hint">Up to 30 days ago</string>
+    <string name="trx_yesterday">Yesterday</string>
+    <string name="trx_other_day">Another day</string>
+    <string name="trx_recorded_on">Recorded on</string>
 </resources>

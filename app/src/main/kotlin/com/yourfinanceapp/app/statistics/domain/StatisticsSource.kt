@@ -106,7 +106,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val top = category?.parentId?.let(categories::get) ?: category
             OwnTransaction(
                 id = row.id, type = TransactionType.fromCode(row.type), origin = TransactionOrigin.fromCode(row.origin),
-                date = Instant.ofEpochMilli(row.recordedAt).atZone(zone).toLocalDate(), amountMinor = spent, grossAmountMinor = row.grossAmountMinor,
+                date = Instant.ofEpochMilli(row.happenedAt).atZone(zone).toLocalDate(), amountMinor = spent, grossAmountMinor = row.grossAmountMinor,
                 currency = row.currency, storedLocalRate = row.localRate, accountId = row.accountId,
                 accountExcluded = accounts[row.accountId]?.excludedFromStatistics == true, categoryId = row.categoryId, topCategoryId = top?.id,
                 nature = nature(category, top), tagIds = tags[row.id].orEmpty().toSet(), counterpartyId = row.counterpartyId,
@@ -175,14 +175,14 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val isNew = created?.isAfter(before) == true
             val first = rates.rateOfDay(account.currency, local, if (isNew) created!! else before)?.rate ?: continue
             val last = rates.rateOfDay(account.currency, local, period.end)?.rate ?: continue
-            val later = db.ledger().entries(account.id).filter { !it.deleted && dayOf(it.recordedAt).isAfter(before) }
-            val (inside, after) = later.partition { !dayOf(it.recordedAt).isAfter(period.end) }
+            val later = db.ledger().datedEntries(account.id).filter { dayOf(it.happenedAt).isAfter(before) }
+            val (inside, after) = later.partition { !dayOf(it.happenedAt).isAfter(period.end) }
             val atEnd = account.balanceMinor - after.sumOf { it.deltaMinor }
             val atStart = Conversion.convertExact(atEnd - inside.sumOf { it.deltaMinor }, first)
             if (isNew) added += atStart else opening += atStart
             closing += Conversion.convertExact(atEnd, last)
             inside.flatMapTo(moves) { entry ->
-                val day = dayOf(entry.recordedAt)
+                val day = dayOf(entry.happenedAt)
                 val row = rows[entry.transactionId]
                 val category = categories[row?.categoryId]
                 val stored = row?.localRate?.takeIf { row.currency == account.currency }?.let(::BigDecimal)
@@ -234,7 +234,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         return db.planning().accounts().mapNotNull { account ->
             if (account.createdAt?.let(::dayOf)?.isAfter(day) == true) return@mapNotNull null
             val rate = rates.rateOfDay(account.currency, local, day)?.rate ?: return@mapNotNull null
-            val later = db.ledger().entries(account.id).filter { !it.deleted && dayOf(it.recordedAt).isAfter(day) }.sumOf { it.deltaMinor }
+            val later = db.ledger().datedEntries(account.id).filter { dayOf(it.happenedAt).isAfter(day) }.sumOf { it.deltaMinor }
             StatAccount(account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor - later, rate, account.excludedFromStatistics, account.creditLimitMinor)
         }
     }
@@ -290,7 +290,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         val zone = zone()
         fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
         return db.planning().accounts().filter { it.type == AccountType.CREDIT_CARD.code && !it.excludedFromStatistics && (it.creditLimitMinor ?: 0) > 0 }.associate { card ->
-            val entries = db.ledger().entries(card.id).filter { !it.deleted }.map { dayOf(it.recordedAt) to it.deltaMinor }
+            val entries = db.ledger().datedEntries(card.id).map { dayOf(it.happenedAt) to it.deltaMinor }
             val limits = db.creditLimits().of(card.id).map { LimitChange(java.time.Instant.ofEpochMilli(it.effectiveAt), it.limitMinor) }
             val created = card.createdAt?.let(::dayOf)
             card to days.filter { created == null || !it.isBefore(created) }.map { day ->
@@ -311,7 +311,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         for (debt in db.planning().debts()) {
             val deltas = db.debts().records(debt.id).map { record ->
                 // A movement counts from the time of its transaction, the one the user saw it happen.
-                val at = db.ledger().transaction(record.transactionId)?.recordedAt ?: record.createdAt
+                val at = db.ledger().transaction(record.transactionId)?.happenedAt ?: record.createdAt
                 DebtDelta(java.time.Instant.ofEpochMilli(at), if (record.action == DebtAction.REPAY.code) -record.amountMinor else record.amountMinor)
             } + db.links().linkOf(debt.id)?.let { link ->
                 db.links().acceptedAdjustments(link.id).mapNotNull { e -> e.amountMinor?.let { DebtDelta(java.time.Instant.ofEpochMilli(e.decidedAt ?: e.createdAt), it) } }

@@ -142,6 +142,14 @@ object Migrations {
             "CREATE TABLE IF NOT EXISTS `goal_pocket` (`goalId` TEXT NOT NULL, `pocketId` TEXT NOT NULL, PRIMARY KEY(`goalId`, `pocketId`))",
             "CREATE INDEX IF NOT EXISTS `index_goal_pocket_pocketId` ON `goal_pocket` (`pocketId`)",
         ),
+        // DEC-258: the day a transaction happened. What is stored happened when it was recorded.
+        migration(
+            45, 46,
+            "ALTER TABLE `transaction` ADD COLUMN `occurredOn` TEXT",
+            "ALTER TABLE `transaction` ADD COLUMN `happenedAt` INTEGER NOT NULL DEFAULT 0",
+            "UPDATE `transaction` SET `happenedAt` = `recordedAt`",
+            "CREATE INDEX IF NOT EXISTS `index_transaction_happenedAt` ON `transaction` (`happenedAt`)",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

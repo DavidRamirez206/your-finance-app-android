@@ -248,4 +248,13 @@ class HistoryScreenTest {
         content("es") { HistoryScreen(emptyList(), HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All), options, HistoryActions()) }
         compose.onNodeWithText("Sin movimientos").assertExists()
     }
+
+    @Test
+    fun `BR-TRX-030 the detail of a movement of another day also says when it was recorded`() {
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), TransactionFacts(recordedLater = salary.recordedAt + 86_400_000)), options, PlayedTags(),
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
+        }
+        compose.onNodeWithText("Recorded on").assertExists()
+    }
 }

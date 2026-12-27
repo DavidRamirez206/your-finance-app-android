@@ -2233,4 +2233,12 @@
     <string name="history_older">Hay movimientos posteriores: solo cambian su nota, categoría y etiquetas</string>
     <string name="history_older_transfer">Hay movimientos posteriores: solo cambian su nota y etiquetas</string>
     <string name="home_loading">Cargando…</string>
+    <string name="msg_c_date_future">Elige hoy o un día anterior</string>
+    <string name="msg_c_date_old">Elige un día de los últimos 30</string>
+    <string name="msg_rule_trx_030">Elige un día de los últimos 30</string>
+    <string name="trx_when">¿Cuándo fue?</string>
+    <string name="trx_when_hint">Hasta 30 días atrás</string>
+    <string name="trx_yesterday">Ayer</string>
+    <string name="trx_other_day">Otro día</string>
+    <string name="trx_recorded_on">Registrado</string>
 </resources>

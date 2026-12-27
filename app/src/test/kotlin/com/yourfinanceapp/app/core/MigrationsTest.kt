@@ -305,4 +305,15 @@ class MigrationsTest {
         }
         v45.close()
     }
+
+    @Test
+    fun `DEC-258 45 to 46 what was recorded happened when it was recorded`() {
+        helper.createDatabase(45).apply {
+            execSQL("INSERT INTO `transaction` (id, type, amountMinor, currency, installments, origin, recordedAt, recordedZone, deleted, version, syncState, recordSeq, authorKnown, rejectedRepayment) VALUES ('t-1', 'expense', 100, 'COP', 1, 'manual', 1234, 'UTC', 0, 0, 'synced', 0, 0, 0)")
+            close()
+        }
+        val v46 = helper.runMigrationsAndValidate(46, Migrations.ALL.toList())
+        v46.prepare("select happenedAt, occurredOn is null, recordedAt from `transaction`").use { it.step(); assertEquals(listOf("1234", "1", "1234"), (0..2).map { i -> it.getText(i) }) }
+        v46.close()
+    }
 }

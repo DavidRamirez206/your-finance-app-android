@@ -49,6 +49,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.LatestTransaction
 import com.yourfinanceapp.rules.ledger.LedgerEntry
 import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.OccurredOn
 import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.TransactionDraft
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
@@ -63,7 +64,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 
-/** A transaction as the user filled it. There is no date: the system sets it (BR-TRX-007). */
+/** A transaction as the user filled it. The system sets when it is recorded (BR-TRX-007); [occurredOn] is the day it happened, when it was another (BR-TRX-030). */
 data class TransactionInput(
     val id: String = UUID.randomUUID().toString(),
     val type: TransactionType,
@@ -85,6 +86,7 @@ data class TransactionInput(
     val operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList(),
     /** BR-TRX-027: what the user typed, when it was in another currency than the account's. */
     val original: OriginalAmount? = null,
+    val occurredOn: java.time.LocalDate? = null,
 )
 
 /**
@@ -220,6 +222,7 @@ class TransactionUseCases(
     private fun entity(input: TransactionInput, prepared: Prepared, recordedAt: Long, zone: String, version: Long): TransactionEntity {
         val draft = prepared.draft
         val transfer = draft.type == TransactionType.TRANSFER
+        val day = OccurredOn.check(input.occurredOn, Instant.ofEpochMilli(recordedAt), zone).orStop()
         return TransactionEntity(
             id = input.id, type = draft.type.code, amountMinor = draft.amountMinor, currency = prepared.currency(input),
             accountId = if (transfer) null else input.accountId,
@@ -232,6 +235,7 @@ class TransactionUseCases(
             grossAmountMinor = draft.grossAmountMinor, installments = draft.installments,
             recordedAt = recordedAt, recordedZone = zone, version = version, syncState = SyncState.PENDING,
             originalAmountMinor = draft.original?.amountMinor, originalCurrency = draft.original?.currency, localRate = prepared.exactLocalRate,
+            occurredOn = day?.toString(), happenedAt = OccurredOn.instant(day, Instant.ofEpochMilli(recordedAt), zone).toEpochMilli(),
         )
     }
 
@@ -255,6 +259,7 @@ class TransactionUseCases(
         put("installments", t.installments)
         put("originalAmountMinor", t.originalAmountMinor)
         put("originalCurrency", t.originalCurrency)
+        put("occurredOn", t.occurredOn)
         putJsonArray("operatingCosts") { costs.forEach { c -> add(buildJsonObject { put("concept", c.concept.trim()); put("amountMinor", c.amountMinor) }) } }
     }
 
@@ -323,7 +328,7 @@ class TransactionUseCases(
         writer.replaceEffects(input.id, current.recordedAt, old, prepared.deltas)
         val entity = entity(input, prepared, current.recordedAt, current.recordedZone, current.version).let { edited ->
             // BR-CUR-002: the rate of its date stays while it is in the same currency; one that only gave back what was typed does not.
-            val kept = current.localRate.takeIf { current.currency == edited.currency && current.originalCurrency == null }
+            val kept = current.localRate.takeIf { current.currency == edited.currency && current.originalCurrency == null && current.occurredOn == edited.occurredOn }
             edited.copy(localRate = edited.localRate ?: kept, origin = current.origin, originRef = current.originRef)
         }
         db.ledger().updateTransaction(entity)

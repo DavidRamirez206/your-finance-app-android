@@ -55,6 +55,8 @@ data class TransactionFacts(
     val author: String? = null,
     /** DEC-141: a repayment the lender rejected. */
     val rejected: Boolean = false,
+    /** BR-TRX-030: when it was recorded, for one that happened another day. */
+    val recordedLater: Long? = null,
 )
 
 data class HistoryResult(val text: Int, val error: Boolean)
@@ -121,6 +123,7 @@ class HistoryViewModel @Inject constructor(
             shared = split.of(id),
             author = if (!t.authorKnown) "" else t.recordedBy?.let { t.authorName.orEmpty() },
             rejected = t.rejectedRepayment,
+            recordedLater = t.recordedAt.takeIf { t.occurredOn != null },
         )
         onOpened(OpenedTransaction(TransactionRows.of(db, names).of(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }

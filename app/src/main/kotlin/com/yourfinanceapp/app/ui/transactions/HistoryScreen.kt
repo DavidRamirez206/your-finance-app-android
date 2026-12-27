@@ -418,7 +418,11 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                         }
                         if (f.warrantyMonths != null) Detail(R.string.trx_detail_warranty, listOfNotNull(f.warrantyProduct, "${f.warrantyMonths} ${androidx.compose.ui.res.pluralStringResource(R.plurals.rec_months, f.warrantyMonths)}").joinToString(" · "))
                         originLabel(f.origin)?.let { Detail(R.string.trx_detail_origin, stringResource(it)) }
-                        Detail(R.string.history_date, com.yourfinanceapp.app.ui.home.dateAndTime(row.recordedAt, row.zone))
+                        if (f.recordedLater == null) Detail(R.string.history_date, com.yourfinanceapp.app.ui.home.dateAndTime(row.recordedAt, row.zone))
+                        else {
+                            Detail(R.string.history_date, shortDate(row.recordedAt, row.zone))
+                            Detail(R.string.trx_recorded_on, com.yourfinanceapp.app.ui.home.dateAndTime(f.recordedLater, row.zone))
+                        }
                         row.note?.let { Detail(R.string.trx_note, it) }
                         val named = options.tags.filter { it.id in opened.tagIds }.joinToString { it.name }
                         if (named.isNotEmpty()) Detail(R.string.trx_detail_tags, named)

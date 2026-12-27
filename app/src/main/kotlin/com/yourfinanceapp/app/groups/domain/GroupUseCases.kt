@@ -196,7 +196,7 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
             BudgetPeriod.fromCode(budget.period), clock.now().instant.atZone(zone).toLocalDate(), budget.monthStartDay,
             budget.startDate?.let(LocalDate::parse), budget.endDate?.let(LocalDate::parse),
         )
-        val mine = db.groups().attachedByMe(budget.groupId).map { Attached(it.type, it.origin, it.amountMinor, it.currency, it.recordedAt) }
+        val mine = db.groups().attachedByMe(budget.groupId).map { Attached(it.type, it.origin, it.amountMinor, it.currency, it.happenedAt) }
         val others = db.groups().attachedByOthers(budget.groupId).map { Attached(it.type, TransactionOrigin.MANUAL.code, it.amountMinor, it.currency, it.recordedAt) }
         val counted = (mine + others).mapNotNull { expense ->
             val date = Instant.ofEpochMilli(expense.recordedAt).atZone(zone).toLocalDate()

@@ -42,7 +42,7 @@ class TransactionRows private constructor(
         val original = t.originalCurrency?.let { currency -> t.originalAmountMinor?.let { AmountIn(it, currency) } }
         return TransactionRow(
             t.id, t.type, name(category), category?.icon, accounts[source]?.name, accounts[t.destinationAccountId]?.name,
-            shown.minor, shown.currency, t.note, t.recordedAt, t.recordedZone,
+            shown.minor, shown.currency, t.note, t.happenedAt, t.recordedZone,
             original = original, other = other, entered = entered,
             worth = if (listOfNotNull(shown, other, original).any { it.currency == local }) null else worth(t),
         )
@@ -53,7 +53,7 @@ class TransactionRows private constructor(
         if (local == null) return null
         // The rate kept with someone else's transaction is to their own local currency.
         val kept = t.localRate?.takeIf { t.recordedBy == null }?.let(::BigDecimal)
-        val rate = kept ?: Instant.ofEpochMilli(t.recordedAt).atZone(ZoneId.of(t.recordedZone)).toLocalDate().let { day ->
+        val rate = kept ?: Instant.ofEpochMilli(t.happenedAt).atZone(ZoneId.of(t.recordedZone)).toLocalDate().let { day ->
             known.getOrPut(t.currency to day) { rates.rate(t.currency, local, day)?.rate }
         }
         return rate?.let { AmountIn(Conversion.convert(t.amountMinor, it), local) }

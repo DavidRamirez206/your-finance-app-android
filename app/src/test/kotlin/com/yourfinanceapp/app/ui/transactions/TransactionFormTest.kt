@@ -311,4 +311,20 @@ class TransactionFormTest {
         // DEC-247: each person of a joint account has their own card.
         assertEquals(true, withCards.accounts.first { it.id == "s" }.copy(mine = false).takesDebitCard)
     }
+
+    @Test
+    fun `BR-TRX-030 the form keeps the day it happened and gives it back when editing`() {
+        val zone = "America/Bogota"
+        fun at(text: String) = java.time.Instant.parse(text).toEpochMilli()
+        val row = com.yourfinanceapp.app.core.db.TransactionEntity(id = "t", type = "expense", amountMinor = 1_000, currency = "COP", accountId = "a1", categoryId = "c1", paymentMethod = "cash",
+            recordedAt = at("2026-12-10T15:00:00Z"), recordedZone = zone, occurredOn = "2026-12-04", happenedAt = at("2026-12-04T15:00:00Z"))
+        val form = TransactionForm(NumberFormat.COMMA_DOT)
+        form.fill(row, emptyList(), emptyList())
+        val today = java.time.LocalDate.of(2026, 12, 20)
+        assertEquals(java.time.LocalDate.of(2026, 12, 4), form.day(today))
+        assertEquals(java.time.LocalDate.of(2026, 12, 10), form.recordedOn(today))
+        assertEquals(java.time.LocalDate.of(2026, 12, 4), (form.input(options) as RuleResult.Ok).value.occurredOn)
+        form.happenedOn(java.time.LocalDate.of(2026, 12, 10), today)
+        assertNull((form.input(options) as RuleResult.Ok).value.occurredOn)
+    }
 }

@@ -260,7 +260,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 authorKnown = !("author_id" in row && row.text("author_id") == null), groupId = row.text("group_id"),
                                 authorName = row.text("author_name"), rejectedRepayment = row.flag("rejected_repayment"),
                                 originalAmountMinor = row.number("original_amount_minor"), originalCurrency = row.text("original_currency")?.trim(),
-                                prepaidPlan = row.text("prepaid_plan"),
+                                prepaidPlan = row.text("prepaid_plan"), occurredOn = row.text("occurred_on"),
                             ),
                         )
                         ledger.deleteTags(id)

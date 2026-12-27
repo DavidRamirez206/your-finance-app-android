@@ -136,4 +136,16 @@ class AccountCriteriaTest : SharedThingsTest() {
         assertEquals(700, accounts.chart("a-old")!!.points.first { it.date.toString() == "2026-03-05" }.balanceMinor)
         assertTrue(accounts.chart("a-plain")!!.points.all { it.balanceMinor == 700L })
     }
+
+    @Test
+    fun `BR-TRX-030 the chart of an account places a movement on the day it happened`() = runBlocking {
+        val wallet = account("Wallet", balance = 10_000)
+        later(6 * 86_400)
+        val today = java.time.LocalDate.ofInstant(deviceNow, java.time.ZoneId.of("America/Bogota"))
+        ok(transactions.record(com.yourfinanceapp.app.transactions.domain.TransactionInput(type = com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, amountMinor = 4_000, accountId = wallet,
+            categoryId = groceries, paymentMethod = com.yourfinanceapp.rules.ledger.PaymentMethod.CASH, occurredOn = today.minusDays(2))))
+        val entry = db.ledger().datedEntries(wallet).single()
+        assertEquals(today.minusDays(2), java.time.Instant.ofEpochMilli(entry.happenedAt).atZone(java.time.ZoneId.of("America/Bogota")).toLocalDate())
+        assertEquals(6_000L, balance(wallet))
+    }
 }

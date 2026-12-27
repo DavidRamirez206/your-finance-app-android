@@ -318,4 +318,34 @@ class TransactionUseCasesTest : DatabaseTest() {
         assertNull(latest(wallet))
         assertEquals(listOf("CreateAccount"), outbox().map { it.type })
     }
+
+    private val now = java.time.LocalDate.parse("2026-03-10")
+    private fun messageOf(result: RuleResult<*>) = (result as RuleResult.Rejected).violation.let { it.ruleId to it.detail }
+
+    @Test
+    fun `AC-TRX-010-04 the day it happened goes with the movement and the order of recording still decides the latest`() = runBlocking {
+        val wallet = account("Wallet", balance = 100_000)
+        val first = record(expenseInput(wallet, 10_000))
+        val dated = record(expenseInput(wallet, 20_000).copy(occurredOn = now.minusDays(5)))
+        val stored = db.ledger().transaction(dated)!!
+        assertEquals("2026-03-05", stored.occurredOn)
+        assertEquals(Instant.ofEpochMilli(stored.recordedAt).minusSeconds(5 * 86_400), Instant.ofEpochMilli(stored.happenedAt))
+        assertEquals("2026-03-05", payload(outbox().last()).getValue("occurredOn").jsonPrimitive.content)
+        assertEquals(dated, latest(wallet))
+        assertEquals("BR-TRX-010", rule(transactions.delete(first)))
+        // Changing the day keeps when it was recorded; today needs no day.
+        ok(transactions.edit(expenseInput(wallet, 20_000, dated).copy(occurredOn = now.minusDays(30))))
+        assertEquals("2026-02-08" to stored.recordedAt, db.ledger().transaction(dated)!!.let { it.occurredOn to it.recordedAt })
+        ok(transactions.edit(expenseInput(wallet, 20_000, dated).copy(occurredOn = now)))
+        assertEquals(null to stored.recordedAt, db.ledger().transaction(dated)!!.let { it.occurredOn to it.happenedAt })
+        assertEquals(70_000L, balance(wallet))
+    }
+
+    @Test
+    fun `AC-TRX-010-05 a day in the future or more than 30 days ago is refused`() = runBlocking {
+        val wallet = account("Wallet", balance = 100_000)
+        assertEquals("BR-TRX-030" to "the date is in the future", messageOf(transactions.record(expenseInput(wallet, 100).copy(occurredOn = now.plusDays(1)))))
+        assertEquals("BR-TRX-030" to "the date is more than 30 days ago", messageOf(transactions.record(expenseInput(wallet, 100).copy(occurredOn = now.minusDays(31)))))
+        assertEquals(100_000L, balance(wallet))
+    }
 }
