@@ -175,12 +175,13 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             DebtEntity(
                                 id = id, kind = row.text("kind")!!, counterpartyId = counterparty, accountId = row.text("account_id")!!,
                                 currency = row.text("currency")!!.trim(), principalMinor = row.number("principal_minor")!!,
-                                outstandingMinor = row.number("outstanding_minor")!!, dueDate = row.text("due_date")!!, status = row.text("status")!!,
+                                outstandingMinor = row.number("outstanding_minor")!!, dueDate = row.text("due_date"), status = row.text("status")!!,
                                 originTransactionId = row.text("origin_transaction_id"), createdAt = row.instant("created_at"), version = change.version,
                                 source = row.text("source") ?: "person", interestRate = row.text("interest_rate"), rateType = row.text("rate_type"),
                                 termMonths = row.number("term_months")?.toInt(),
                                 sharedMinor = row.number("shared_minor"), sharedTransactionId = row.text("shared_transaction_id"),
                                 sharedAt = row.text("shared_at")?.let { row.instant("shared_at") }, sharedCategoryId = row.text("shared_category_id"),
+                                monthlyRate = row.text("monthly_rate"), forgivenMinor = row.number("forgiven_minor") ?: 0,
                             ),
                         )
                     }

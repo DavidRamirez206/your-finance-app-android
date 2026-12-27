@@ -207,6 +207,17 @@ class CatalogScreensTest {
     }
 
     @Test
+    fun `AC-CPT-001-05 a company is asked only for its name, and who is a friend is a person`() {
+        var saved: PersonDraft? = null
+        content { PersonSheet(PersonDraft(null, "", ""), onSave = { saved = it }, onDelete = null, onDismiss = {}) }
+        tap("person-kind-company")
+        compose.onNodeWithTag("person-last").assertDoesNotExist()
+        compose.onNodeWithTag("person-first").performTextInput("Netflix")
+        tap("person-sheet-save")
+        assertEquals(PersonDraft(null, "Netflix", "", com.yourfinanceapp.rules.counterparty.CounterpartyKind.COMPANY), saved)
+    }
+
+    @Test
     fun `FR-CPT-003 the person sheet returns both names`() {
         var saved: PersonDraft? = null
         content { PersonSheet(PersonDraft(null, "", ""), onSave = { saved = it }, onDelete = null, onDismiss = {}) }

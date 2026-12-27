@@ -143,6 +143,13 @@ object UserMessages {
         "BR-XCT-004.max:500" to R.string.msg_c_max_500,
         "BR-SOC-006.max:500" to R.string.msg_c_max_500,
         "BR-ACC-002.required" to R.string.msg_c_description_missing,
+        "BR-CPT-001.company_name:required" to R.string.msg_c_company_missing,
+        "BR-CPT-001.bank_name:required" to R.string.msg_c_bank_missing,
+        "BR-CPT-001.company_name:max:50" to R.string.msg_c_max_50,
+        "BR-CPT-001.bank_name:max:50" to R.string.msg_c_max_50,
+        "BR-CPT-001.linked" to R.string.msg_c_linked_is_person,
+        "BR-CPT-001.kind" to R.string.msg_c_kind_fixed,
+        "BR-CPT-003.not_person" to R.string.msg_c_link_only_person,
         "BR-CPT-001.first_name:required" to R.string.msg_c_first_name_missing,
         "BR-AUT-002.firstName" to R.string.msg_c_first_name_missing,
         "BR-CPT-001.last_name:required" to R.string.msg_c_last_name_missing,
@@ -214,6 +221,14 @@ object UserMessages {
         "BR-DBT-007.counterparty required" to R.string.msg_c_person_missing,
         "BR-DBT-009.account required" to R.string.msg_c_account_missing,
         "BR-TRX-002.the account is required" to R.string.msg_c_account_missing,
+        "BR-DBT-018.rate" to R.string.msg_c_monthly_rate,
+        "BR-DBT-018.linked" to R.string.msg_c_interest_linked,
+        "BR-DBT-018.bank" to R.string.msg_c_interest_bank,
+        "BR-DBT-019.bank" to R.string.msg_c_forgive_bank,
+        "BR-DBT-019.linked" to R.string.msg_c_forgive_linked,
+        "BR-DBT-019.part" to R.string.msg_c_forgive_part,
+        "BR-DBT-019.closed" to R.string.msg_c_forgive_closed,
+        "BR-DBT-019.not_forgiven" to R.string.msg_c_not_forgiven,
         "BR-DBT-009.due date required" to R.string.msg_c_due_missing,
         "BR-DBT-009.money is lent to a person" to R.string.msg_c_lent_to_person,
         "BR-DBT-010.debt movements have no category" to R.string.msg_c_debt_no_category,
@@ -494,7 +509,7 @@ object UserMessages {
      */
     fun reasonKey(reason: String?): String? {
         val r = reason?.trim() ?: return null
-        Regex("^(first_name|last_name) (.+)$").matchEntire(r)?.let { return it.groupValues[1] + ":" + reasonKey(it.groupValues[2]) }
+        Regex("^(first_name|last_name|company_name|bank_name) (.+)$").matchEntire(r)?.let { return it.groupValues[1] + ":" + reasonKey(it.groupValues[2]) }
         Regex("^at most (\\d+) characters$").matchEntire(r)?.let { return "max:" + it.groupValues[1] }
         return when {
             r.startsWith("balance would be below the allowed minimum") -> "below_minimum"

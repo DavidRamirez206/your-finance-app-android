@@ -316,4 +316,15 @@ class MigrationsTest {
         v46.prepare("select happenedAt, occurredOn is null, recordedAt from `transaction`").use { it.step(); assertEquals(listOf("1234", "1", "1234"), (0..2).map { i -> it.getText(i) }) }
         v46.close()
     }
+
+    @Test
+    fun `DEC-260 46 to 47 debts keep their due date and nothing was forgiven`() {
+        helper.createDatabase(46).apply {
+            execSQL("INSERT INTO `debt` (id, kind, counterpartyId, accountId, currency, principalMinor, outstandingMinor, dueDate, status, createdAt, version, source) VALUES ('d-1', 'lent', 'p-1', 'a-1', 'COP', 100, 40, '2026-12-30', 'active', 1234, 3, 'person')")
+            close()
+        }
+        val v47 = helper.runMigrationsAndValidate(47, Migrations.ALL.toList())
+        v47.prepare("select dueDate, monthlyRate is null, forgivenMinor, outstandingMinor, version from `debt`").use { it.step(); assertEquals(listOf("2026-12-30", "1", "0", "40", "3"), (0..4).map { i -> it.getText(i) }) }
+        v47.close()
+    }
 }

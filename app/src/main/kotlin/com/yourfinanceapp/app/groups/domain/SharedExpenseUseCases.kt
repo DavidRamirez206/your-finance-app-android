@@ -83,7 +83,7 @@ class SharedExpenseUseCases(private val db: AppDatabase, private val outbox: Out
         }
         val theirs = people.map { all.getValue(it.userId) }
         for (part in theirs) {
-            val checked = Debts.checkDefinition(DebtKind.LENT, DebtSource.PERSON, part.amountMinor, dueDate, today(), hasCounterparty = db.counterparties().counterparty(part.userId) != null, hasAccount = true)
+            val checked = Debts.checkDefinition(DebtKind.LENT, DebtSource.PERSON, part.amountMinor, dueDate, today(), hasCounterparty = db.counterparties().counterparty(part.userId) != null, hasAccount = true, needsDueDate = true)
             if (checked is RuleResult.Rejected) return checked
         }
         // Whoever has no app is not known to the friends: their part travels inside the payer's.

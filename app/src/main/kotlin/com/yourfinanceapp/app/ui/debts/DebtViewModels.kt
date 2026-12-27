@@ -156,6 +156,16 @@ class DebtDetailViewModel @Inject constructor(
         done(if (r is RuleResult.Rejected) outcome(Action.DEBT_EXTENDED, r) else null)
     }
 
+    fun checkForgive(debtId: String, undo: Boolean, done: (Outcome?) -> Unit) = viewModelScope.launch {
+        val r = debts.checkForgive(debtId, undo)
+        done(if (r is RuleResult.Rejected) outcome(Action.DEBT_FORGIVEN, r) else null)
+    }
+
+    /** FR-DBT-018: what is still owed is given up or, with [undo], owed again. */
+    fun forgive(debtId: String, undo: Boolean, done: (Outcome) -> Unit) = viewModelScope.launch {
+        done(outcome(if (undo) Action.DEBT_OWED_AGAIN else Action.DEBT_FORGIVEN, debts.forgive(debtId, undo)))
+    }
+
     fun extend(debtId: String, date: LocalDate, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.DEBT_EXTENDED, debts.extend(debtId, date))) }
 }
 
@@ -167,7 +177,12 @@ class DebtForm(val kind: DebtKind) {
 
     /** BR-DBT-003: the currency chosen for the debt; null is the account's. */
     var currency by mutableStateOf<String?>(null)
-    var dueDate by mutableStateOf<LocalDate?>(LocalDate.now().plusMonths(1))
+    /** BR-DBT-005: null is a debt without one. */
+    var dueDate by mutableStateOf<LocalDate?>(null)
+
+    /** FR-DBT-017: whether it has interest, and what each month costs, in percent. */
+    var interest by mutableStateOf(false)
+    var rate by mutableStateOf("")
     var note by mutableStateOf("")
 
     /** DEC-174: the automatic description is still to be added before the note; false once the user chose. */
@@ -175,6 +190,16 @@ class DebtForm(val kind: DebtKind) {
 
     /** FR-DBT-010: offered to the friend the person is, who accepts it and repays it. */
     var shared by mutableStateOf(false)
+
+    /** FR-DBT-010: a debt shared with a friend needs a due date, a month from [today] unless there is one, and has no interest (BR-DBT-018). */
+    fun share(on: Boolean, today: LocalDate = LocalDate.now()) {
+        shared = on
+        if (on) { interest = false; if (dueDate == null) dueDate = today.plusMonths(1) }
+    }
+
+    /** The rate typed, or null without interest or while it is not a valid one. */
+    fun monthlyRate(format: NumberFormat): java.math.BigDecimal? =
+        if (!interest) null else format.parse(rate.trimEnd(format.decimal))?.takeIf { com.yourfinanceapp.rules.debt.DebtInterest.check(it) is RuleResult.Ok }
 
     /** The currency of the debt: the chosen one or the account's; null until there is either. */
     fun currency(options: TransactionOptions): String? = currency ?: options.accounts.firstOrNull { it.id == accountId }?.currency
@@ -185,11 +210,13 @@ class DebtForm(val kind: DebtKind) {
     fun input(format: NumberFormat, options: TransactionOptions, exchange: Exchange? = null): RuleResult<DebtInput> {
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
         val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
+        val percent = monthlyRate(format)
+        if (interest && percent == null) return RuleResult.rejected(com.yourfinanceapp.rules.debt.DebtInterest.RULE, "rate")
         val inDebt = currency ?: account.currency
         val other = if (inDebt == account.currency) null
         else when (val recorded = exchange.between(inDebt, account.currency).record(minor)) { is RuleResult.Ok -> recorded.value; is RuleResult.Rejected -> return recorded }
         return RuleResult.ok(DebtInput(kind = kind, counterpartyId = personId, accountId = account.id, amountMinor = minor, currency = inDebt,
-            accountAmountMinor = other, dueDate = dueDate, note = note.trim().ifEmpty { null }))
+            accountAmountMinor = other, dueDate = dueDate, note = note.trim().ifEmpty { null }, monthlyRate = percent))
     }
 }
 

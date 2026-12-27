@@ -150,6 +150,14 @@ object Migrations {
             "UPDATE `transaction` SET `happenedAt` = `recordedAt`",
             "CREATE INDEX IF NOT EXISTS `index_transaction_happenedAt` ON `transaction` (`happenedAt`)",
         ),
+        // DEC-260: a debt may have no due date, a monthly interest and an amount that was forgiven.
+        migration(
+            46, 47,
+            "CREATE TABLE IF NOT EXISTS `debt_new` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `counterpartyId` TEXT NOT NULL, `accountId` TEXT NOT NULL, `currency` TEXT NOT NULL, `principalMinor` INTEGER NOT NULL, `outstandingMinor` INTEGER NOT NULL, `dueDate` TEXT, `status` TEXT NOT NULL, `originTransactionId` TEXT, `createdAt` INTEGER NOT NULL, `version` INTEGER NOT NULL, `source` TEXT NOT NULL, `interestRate` TEXT, `rateType` TEXT, `termMonths` INTEGER, `sharedMinor` INTEGER, `sharedTransactionId` TEXT, `sharedAt` INTEGER, `sharedCategoryId` TEXT, `monthlyRate` TEXT, `forgivenMinor` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "INSERT INTO `debt_new` (`id`, `kind`, `counterpartyId`, `accountId`, `currency`, `principalMinor`, `outstandingMinor`, `dueDate`, `status`, `originTransactionId`, `createdAt`, `version`, `source`, `interestRate`, `rateType`, `termMonths`, `sharedMinor`, `sharedTransactionId`, `sharedAt`, `sharedCategoryId`, `forgivenMinor`) SELECT `id`, `kind`, `counterpartyId`, `accountId`, `currency`, `principalMinor`, `outstandingMinor`, `dueDate`, `status`, `originTransactionId`, `createdAt`, `version`, `source`, `interestRate`, `rateType`, `termMonths`, `sharedMinor`, `sharedTransactionId`, `sharedAt`, `sharedCategoryId`, 0 FROM `debt`",
+            "DROP TABLE `debt`",
+            "ALTER TABLE `debt_new` RENAME TO `debt`",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

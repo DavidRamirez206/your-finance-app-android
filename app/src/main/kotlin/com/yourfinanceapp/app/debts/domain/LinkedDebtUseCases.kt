@@ -99,7 +99,7 @@ class LinkedDebtUseCases(private val db: AppDatabase, private val online: Online
 
     /** FR-DBT-013: a new due date, later than the current one, that the other accepts. */
     suspend fun proposeDueDate(linkId: String, dueDate: LocalDate): SocialAnswer<String> = propose(linkId) { debt ->
-        Debts.extendDueDate(DueDates(LocalDate.parse(debt.dueDate)), dueDate).orRefuse()
+        Debts.extendDueDate(DueDates(debt.dueDate?.let(LocalDate::parse)), dueDate, LocalDate.now()).orRefuse()
         buildJsonObject { put("kind", LinkProposal.DUE_DATE.code); put("dueDate", dueDate.toString()) }
     }
 

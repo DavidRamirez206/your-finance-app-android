@@ -49,7 +49,7 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
             val row = db.ledger().lastByHand(t.code) ?: return@mapNotNull null
             row.accountId?.let { id -> t to LastUse(id, PaymentMethod.entries.firstOrNull { it.code == row.paymentMethod }) }
         }.toMap(),
-        people = db.counterparties().all().filter { it.kind == "person" && it.saved }
+        people = db.counterparties().all().filter { it.kind != "bank" && it.saved }
             .map { NamedOption(it.id, listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ")) }.sortedBy { it.name.lowercase() },
         names = db.counterparties().all().associate { it.id to listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") },
         loaded = true,

@@ -105,7 +105,8 @@ data class DebtEntity(
     val currency: String,
     val principalMinor: Long,
     val outstandingMinor: Long,
-    val dueDate: String,
+    /** Null for a debt without one (BR-DBT-005). */
+    val dueDate: String?,
     val status: String,
     val originTransactionId: String?,
     val createdAt: Long,
@@ -122,6 +123,10 @@ data class DebtEntity(
     /** Of whoever owes it: the moment of the expense, and what they spent it on. */
     val sharedAt: Long? = null,
     val sharedCategoryId: String? = null,
+    /** BR-DBT-018: what each month costs, in percent of what is owed; null without interest. */
+    val monthlyRate: String? = null,
+    /** BR-DBT-019: what was forgiven; it is no longer in [outstandingMinor]. */
+    val forgivenMinor: Long = 0,
 )
 
 /** A repayment or an increase of a debt (FR-DBT-004); [transactionId] is its movement. */

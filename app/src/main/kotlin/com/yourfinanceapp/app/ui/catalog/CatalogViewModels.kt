@@ -93,10 +93,10 @@ class PeopleViewModel @Inject constructor(private val people: CounterpartyUseCas
     val items: StateFlow<List<CounterpartyEntity>?> = query.flatMapLatest { people.observe(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** BR-CPT-001 is checked here, before asking to confirm. */
-    fun check(first: String, last: String): Outcome? = (people.check(first, last) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
+    fun check(d: PersonDraft): Outcome? = (people.check(d.first, d.last, d.kind) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
 
-    fun save(id: String?, first: String, last: String, done: (Outcome) -> Unit) = viewModelScope.launch {
-        done(if (id == null) outcome(Action.COUNTERPARTY_CREATED, people.create(first, last)) else outcome(Action.COUNTERPARTY_RENAMED, people.rename(id, first, last)))
+    fun save(d: PersonDraft, done: (Outcome) -> Unit) = viewModelScope.launch {
+        done(if (d.id == null) outcome(Action.COUNTERPARTY_CREATED, people.create(d.first, d.last, kind = d.kind)) else outcome(Action.COUNTERPARTY_RENAMED, people.rename(d.id, d.first, d.last, d.kind)))
     }
 
     fun delete(id: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.COUNTERPARTY_DELETED, people.delete(id))) }

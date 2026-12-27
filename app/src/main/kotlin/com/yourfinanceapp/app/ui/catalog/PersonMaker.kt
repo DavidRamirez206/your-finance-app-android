@@ -47,10 +47,10 @@ fun NewPerson(maker: PersonMaker, onCreated: (String) -> Unit, onClose: () -> Un
 @HiltViewModel
 class NewPersonViewModel @Inject constructor(private val people: CounterpartyUseCases) : ViewModel() {
     /** What is wrong with the names, or null when the person can be created. */
-    fun check(draft: PersonDraft): Int? = people.check(draft.first, draft.last).let { r -> if (r is RuleResult.Rejected) ActionMessages.of(Action.COUNTERPARTY_CREATED, r) else null }
+    fun check(draft: PersonDraft): Int? = people.check(draft.first, draft.last, draft.kind).let { r -> if (r is RuleResult.Rejected) ActionMessages.of(Action.COUNTERPARTY_CREATED, r) else null }
 
     fun create(draft: PersonDraft, saved: Boolean, done: (text: Int, id: String?) -> Unit) = viewModelScope.launch {
-        val r = people.create(draft.first, draft.last, saved = saved)
+        val r = people.create(draft.first, draft.last, saved = saved, kind = draft.kind)
         done(ActionMessages.of(Action.COUNTERPARTY_CREATED, r), (r as? RuleResult.Ok)?.value)
     }
 }

@@ -41,7 +41,7 @@ class NetDebtUseCases(private val db: AppDatabase, private val debts: DebtUseCas
     private suspend fun open(all: List<DebtEntity>): List<OpenDebt> = all
         .filter { it.status == DebtStatus.ACTIVE.code && it.source == DebtSource.PERSON.code }
         .filter { debt -> db.links().linkOf(debt.id)?.let { it.borrowerDebtId != null } ?: true }
-        .map { OpenDebt(it.id, DebtKind.fromCode(it.kind), it.counterpartyId, it.currency, it.outstandingMinor, LocalDate.parse(it.dueDate)) }
+        .map { OpenDebt(it.id, DebtKind.fromCode(it.kind), it.counterpartyId, it.currency, it.outstandingMinor, it.dueDate?.let(LocalDate::parse)) }
 
     private fun NetSettlement.record(part: NetRepayment) = DebtRecordInput(debtId = part.debtId, action = DebtAction.REPAY, accountId = accountId, amountMinor = part.amountMinor)
 

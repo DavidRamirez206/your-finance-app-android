@@ -58,7 +58,7 @@ class DebtScreensTest {
     private val rates = PlayedRates("COP" to "4000")
     private val people = PlayedPeople()
 
-    private fun debt(id: String, kind: DebtKind, due: String, status: String = "active") =
+    private fun debt(id: String, kind: DebtKind, due: String?, status: String = "active") =
         DebtEntity(id, kind.code, "p1", "a1", "COP", 100_000_00, 40_000_00, due, status, "t-$id", 0)
     private val calls = mutableListOf<String>()
 
@@ -235,6 +235,36 @@ class DebtScreensTest {
         assertEquals(800_000_000_00L, input.accountAmountMinor)
         tap("debt-save")
         assertEquals(listOf("save"), calls)
+    }
+
+    @Test
+    fun `AC-DBT-017-01 the interest is worked out while typing, with the next six months`() {
+        val form = DebtForm(DebtKind.BORROWED).apply { personId = "p1"; accountId = "a1"; amount = "1000000" }
+        content { NewDebtScreen(form, options, onSave = {}, people = people) }
+        compose.onNodeWithTag("debt-rate").assertDoesNotExist()
+        tap("debt-has-interest")
+        assertEquals("rate", (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Rejected).violation.detail)
+        form.rate = "2,5"
+        compose.waitForIdle()
+        compose.onNodeWithTag("debt-interest-month", useUnmergedTree = true).assertTextEquals("25.000 COP of interest each month (2,5 %)")
+        tap("debt-interest-more")
+        compose.onNodeWithTag("debt-interest-after", useUnmergedTree = true).assertTextEquals("In 6 months: 150.000 COP of interest, and 1.000.000 COP still owed")
+        val input = (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Ok).value
+        assertEquals(listOf(null, java.math.BigDecimal("2.5")), listOf(input.dueDate, input.monthlyRate))
+    }
+
+    @Test
+    fun `FR-DBT-018 a debt without a due date is forgiven, its interest recorded, and what was forgiven owed again`() {
+        val state = androidx.compose.runtime.mutableStateOf(debt("d1", DebtKind.LENT, null).copy(monthlyRate = "2"))
+        content { DebtDetailScreen(DebtDetail(state.value, "Ana", null, emptyList(), emptyList()), onExtend = { calls += "date" }, onForgive = { calls += "forgive $it" }, onInterest = { calls += "interest $it" }, today = today) }
+        compose.onNodeWithTag("debt-due-date", useUnmergedTree = true).assertTextEquals("No due date")
+        tap("debt-extend"); tap("debt-interest-record"); tap("debt-forgive")
+        state.value = state.value.copy(outstandingMinor = 0, status = "closed", forgivenMinor = 40_000_00)
+        compose.waitForIdle()
+        compose.onNodeWithTag("debt-forgiven", useUnmergedTree = true).assertTextEquals("You forgave 40.000 COP")
+        compose.onNodeWithTag("debt-interest").assertDoesNotExist()
+        tap("debt-unforgive")
+        assertEquals(listOf("date", "interest 80000", "forgive false", "forgive true"), calls)
     }
 
     @Test

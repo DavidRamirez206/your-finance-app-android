@@ -49,6 +49,7 @@ import com.yourfinanceapp.app.ui.accounts.safeHex
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.common.colorOf
 import com.yourfinanceapp.app.ui.components.AppCard
+import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.ColorPicker
@@ -59,6 +60,7 @@ import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.inkOn
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 
 /** A searchable list with a "+" to create: the shape of the tags and people screens (UI-TAG-001, UI-CPT-001). */
 @Composable
@@ -176,16 +178,16 @@ fun TagsRoute(model: TagsViewModel = viewModel()) {
 // ---------------------------------------------------------------- people
 
 /** A counterparty being registered ([id] null) or renamed (FR-CPT-001, FR-CPT-003). */
-data class PersonDraft(val id: String?, val first: String, val last: String)
+data class PersonDraft(val id: String?, val first: String, val last: String, /** BR-CPT-001: a company has only a name. */ val kind: CounterpartyKind = CounterpartyKind.PERSON, /** A friend of the user, who is a person. */ val linked: Boolean = false)
 
 fun fullName(p: CounterpartyEntity): String = listOf(p.firstName, p.lastName).filter(String::isNotBlank).joinToString(" ")
 
 @Composable
 fun PeopleScreen(people: List<CounterpartyEntity>?, query: String, onQuery: (String) -> Unit, onEdit: (PersonDraft) -> Unit) {
     CatalogList("people", query, onQuery, people, { it.id }, R.string.cpt_empty_title to R.string.cpt_empty_body, R.string.cpt_new_title, { onEdit(PersonDraft(null, "", "")) }) { p, modifier ->
-        AppCard(modifier.fillMaxWidth().testTag("person-${p.id}"), onClick = { onEdit(PersonDraft(p.id, p.firstName, p.lastName)) }) {
+        AppCard(modifier.fillMaxWidth().testTag("person-${p.id}"), onClick = { onEdit(PersonDraft(p.id, p.firstName, p.lastName, CounterpartyKind.ofOrNull(p.kind) ?: CounterpartyKind.PERSON, linked = p.linkedUsername != null)) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge("nav_profile", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.size(40.dp))
+                IconBadge(if (p.kind == CounterpartyKind.COMPANY.code) "acc_type_checking" else "nav_profile", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.size(40.dp))
                 Spacer(Modifier.width(Spacing.m))
                 Column(Modifier.weight(1f)) {
                     Text(fullName(p), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -200,10 +202,16 @@ fun PeopleScreen(people: List<CounterpartyEntity>?, query: String, onQuery: (Str
 fun PersonSheet(draft: PersonDraft, onSave: (PersonDraft) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit, link: @Composable () -> Unit = {}) {
     var first by rememberSaveable { mutableStateOf(draft.first) }
     var last by rememberSaveable { mutableStateOf(draft.last) }
-    EditSheet(if (draft.id == null) R.string.cpt_new_title else R.string.cpt_edit_title, "person-sheet", { onSave(draft.copy(first = first, last = last)) }, onDelete, onDismiss, dirty = first != draft.first || last != draft.last) {
-        AppTextField(first, { first = it }, stringResource(R.string.cpt_first_name), Modifier.fillMaxWidth().testTag("person-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
-        AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = false))
-        link()
+    var company by rememberSaveable { mutableStateOf(draft.kind == CounterpartyKind.COMPANY) }
+    fun filled() = draft.copy(first = first, last = if (company) "" else last, kind = if (company) CounterpartyKind.COMPANY else CounterpartyKind.PERSON)
+    EditSheet(if (draft.id == null) R.string.cpt_new_title else R.string.cpt_edit_title, "person-sheet", { onSave(filled()) }, onDelete, onDismiss, dirty = filled() != draft) {
+        if (!draft.linked) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            AppChip(stringResource(R.string.cpt_person), !company, { company = false }, Modifier.testTag("person-kind-person"))
+            AppChip(stringResource(R.string.cpt_company), company, { company = true }, Modifier.testTag("person-kind-company"))
+        }
+        AppTextField(first, { first = it }, stringResource(if (company) R.string.cpt_company_name else R.string.cpt_first_name), Modifier.fillMaxWidth().testTag("person-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
+        if (!company) AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
+        if (!company) link()
     }
 }
 
@@ -217,13 +225,13 @@ fun PeopleRoute(model: PeopleViewModel = viewModel()) {
     var deleting by remember { mutableStateOf<String?>(null) }
     PeopleScreen(people, query, { model.query.value = it }, onEdit = { editing = it })
     editing?.let { d ->
-        PersonSheet(d, onSave = { changed -> val refused = model.check(changed.first, changed.last); if (refused != null) notice.show(refused.text, true) else { editing = null; confirming = changed } },
+        PersonSheet(d, onSave = { changed -> val refused = model.check(changed); if (refused != null) notice.show(refused.text, true) else { editing = null; confirming = changed } },
             onDelete = d.id?.let { id -> { editing = null; deleting = id } }, onDismiss = { editing = null },
             link = { if (com.yourfinanceapp.app.core.Features.social) d.id?.let { ContactLink(it) } })
     }
     confirming?.let { d ->
         ConfirmDialog(stringResource(if (d.id == null) R.string.cpt_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.cpt_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.save(d.id, d.first, d.last) { notice.show(it.text, it.error) } }, onDismiss = { confirming = null })
+            onConfirm = { confirming = null; model.save(d) { notice.show(it.text, it.error) } }, onDismiss = { confirming = null })
     }
     deleting?.let { id ->
         ConfirmDialog(stringResource(R.string.cpt_confirm_delete), stringResource(R.string.cpt_confirm_delete_body), stringResource(R.string.action_delete), stringResource(R.string.action_cancel),

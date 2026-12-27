@@ -176,7 +176,7 @@ fun DebtsScreen(active: List<DebtListEntry>?, closed: List<DebtListEntry>?, filt
 private fun DebtCard(e: DebtListEntry, today: LocalDate, modifier: Modifier, onOpen: () -> Unit, onRecord: (() -> Unit)?) {
     val d = e.debt
     val lent = d.kind == DebtKind.LENT.code
-    val overdue = d.status == "active" && LocalDate.parse(d.dueDate).isBefore(today)
+    val overdue = d.status == "active" && d.dueDate != null && LocalDate.parse(d.dueDate).isBefore(today)
     AppCard(modifier.fillMaxWidth().testTag("debt-${d.id}"), onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge("nav_debts", if (lent) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.errorContainer,
@@ -188,9 +188,9 @@ private fun DebtCard(e: DebtListEntry, today: LocalDate, modifier: Modifier, onO
             }
             Column(horizontalAlignment = Alignment.End) {
                 Money(d.outstandingMinor, d.currency, style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.dbt_due, longDate(d.dueDate)), style = MaterialTheme.typography.bodySmall,
+                Text(d.dueDate?.let { stringResource(R.string.dbt_due, longDate(it)) } ?: stringResource(R.string.dbt_no_due), style = MaterialTheme.typography.bodySmall,
                     color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (d.status == "active") DueLabel(com.yourfinanceapp.rules.debt.DebtDue.state(LocalDate.parse(d.dueDate), today), d.id)
+                if (d.status == "active" && d.dueDate != null) DueLabel(com.yourfinanceapp.rules.debt.DebtDue.state(LocalDate.parse(d.dueDate), today), d.id)
             }
         }
         if (d.principalMinor > 0) LinearProgressIndicator({ (1f - d.outstandingMinor.toFloat() / d.principalMinor).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
@@ -260,7 +260,10 @@ private const val RECORDS_PAGE = 5
 
 /** The debt, its records, and its due date with the changes it had (FR-DBT-007). */
 @Composable
-fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, onGiveUp: () -> Unit = {}, onCategory: () -> Unit = {}, linked: @Composable () -> Unit = {}) {
+fun DebtDetailScreen(
+    detail: DebtDetail?, onExtend: () -> Unit, onGiveUp: () -> Unit = {}, onCategory: () -> Unit = {}, /** FR-DBT-018: true to owe it again. */ onForgive: (Boolean) -> Unit = {},
+    /** FR-DBT-017: records the interest of a month. */ onInterest: (Long) -> Unit = {}, today: LocalDate = LocalDate.now(), linked: @Composable () -> Unit = {},
+) {
     if (detail == null) return
     val d = detail.debt
     val display = LocalDisplay.current
@@ -271,10 +274,24 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, onGiveUp: () -> 
             Money(d.outstandingMinor, d.currency, style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.dbt_of_total, display.shown(d.principalMinor, d.currency)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             detail.account?.let { Text("${stringResource(R.string.trx_account)}: $it", style = MaterialTheme.typography.bodyMedium) }
-            Text(stringResource(R.string.dbt_due, longDate(d.dueDate)), style = MaterialTheme.typography.bodyMedium)
+            Text(d.dueDate?.let { stringResource(R.string.dbt_due, longDate(it)) } ?: stringResource(R.string.dbt_no_due), Modifier.testTag("debt-due-date"), style = MaterialTheme.typography.bodyMedium)
             if (d.status == "active" && detail.linked) Unit
-            else if (d.status == "active") SecondaryButton(stringResource(R.string.dbt_extend), onExtend, Modifier.fillMaxWidth().testTag("debt-extend"), icon = "act_calendar")
+            else if (d.status == "active") SecondaryButton(stringResource(if (d.dueDate == null) R.string.dbt_set_due else R.string.dbt_extend), onExtend, Modifier.fillMaxWidth().testTag("debt-extend"), icon = "act_calendar")
             else Text(stringResource(R.string.dbt_closed_label), color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
+            // BR-DBT-019: what was forgiven is said, and can be owed again.
+            if (d.forgivenMinor > 0) {
+                Text(stringResource(if (d.kind == DebtKind.LENT.code) R.string.dbt_forgiven_lent else R.string.dbt_forgiven_borrowed, display.shown(d.forgivenMinor, d.currency)), Modifier.testTag("debt-forgiven"), style = MaterialTheme.typography.bodyMedium)
+                QuietButton(stringResource(R.string.dbt_unforgive), { onForgive(true) }, Modifier.testTag("debt-unforgive"))
+            } else if (d.status == "active" && !detail.linked && d.sharedMinor == null && d.source == com.yourfinanceapp.rules.debt.DebtSource.PERSON.code) {
+                QuietButton(stringResource(if (d.kind == DebtKind.LENT.code) R.string.dbt_forgive_lent else R.string.dbt_forgive_borrowed), { onForgive(false) }, Modifier.testTag("debt-forgive"))
+            }
+        }
+        if (d.status == "active") d.monthlyRate?.let { rate ->
+            AppCard(Modifier.fillMaxWidth().testTag("debt-interest")) {
+                val monthly = java.math.BigDecimal(rate)
+                InterestOutlook(d.outstandingMinor, d.currency, monthly, Instant.ofEpochMilli(d.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), today)
+                SecondaryButton(stringResource(R.string.dbt_interest_record), { onInterest(com.yourfinanceapp.rules.debt.DebtInterest.monthly(d.outstandingMinor, monthly)) }, Modifier.fillMaxWidth().testTag("debt-interest-record"), icon = "act_add")
+            }
         }
         if (d.sharedMinor != null) PartOfExpense(detail, onGiveUp, onCategory)
         if (detail.linked) linked()
@@ -301,6 +318,36 @@ fun DebtDetailScreen(detail: DebtDetail?, onExtend: () -> Unit, onGiveUp: () -> 
             }
         }
         Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/** FR-DBT-017: what the interest of a month is and, asked for, what the next six cost if nothing of the debt is repaid. */
+@Composable
+private fun InterestOutlook(outstandingMinor: Long, currency: String, monthlyPercent: java.math.BigDecimal, created: LocalDate, today: LocalDate) {
+    val display = LocalDisplay.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val monthly = com.yourfinanceapp.rules.debt.DebtInterest.monthly(outstandingMinor, monthlyPercent)
+    Text(stringResource(R.string.dbt_interest_month, display.shown(monthly, currency), display.format.plain(monthlyPercent.stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it })),
+        Modifier.testTag("debt-interest-month"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    QuietButton(stringResource(if (open) R.string.dbt_interest_less else R.string.dbt_interest_more), { open = !open }, Modifier.testTag("debt-interest-more"))
+    if (!open) return
+    val months = remember(outstandingMinor, monthlyPercent, created, today) { com.yourfinanceapp.rules.debt.DebtInterest.outlook(outstandingMinor, monthlyPercent, created, today) }
+    Column(Modifier.fillMaxWidth().testTag("debt-interest-months"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(stringResource(R.string.dbt_interest_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth()) {
+            listOf(R.string.dbt_interest_date, R.string.dbt_interest_cost, R.string.dbt_interest_total).forEachIndexed { i, label ->
+                Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = if (i == 0) TextAlign.Start else TextAlign.End)
+            }
+        }
+        months.forEach { m ->
+            Row(Modifier.fillMaxWidth().testTag("debt-interest-${m.date}")) {
+                Text(longDate(m.date.toString()), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(display.shown(m.interestMinor, currency), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+                Text(display.shown(m.accumulatedMinor, currency), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+            }
+        }
+        Text(stringResource(R.string.dbt_interest_after, months.size, display.shown(months.last().accumulatedMinor, currency), display.shown(outstandingMinor, currency)),
+            Modifier.testTag("debt-interest-after"), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -348,7 +395,7 @@ fun NewDebtScreen(
             SecondaryButton(options.names[form.personId] ?: stringResource(R.string.dbt_choose_person), { choosing = "person" }, Modifier.fillMaxWidth().testTag("debt-person"), icon = "nav_profile")
             // FR-DBT-010: only a lent debt is shared, with the friend the person is.
             if (form.kind == DebtKind.LENT) {
-                if (friend != null) com.yourfinanceapp.app.ui.components.SwitchRow(stringResource(R.string.lnk_share, friend), form.shared, { form.shared = it }, Modifier.testTag("debt-share"), description = stringResource(R.string.lnk_share_hint))
+                if (friend != null) com.yourfinanceapp.app.ui.components.SwitchRow(stringResource(R.string.lnk_share, friend), form.shared, { form.share(it) }, Modifier.testTag("debt-share"), description = stringResource(R.string.lnk_share_hint))
                 else form.personId?.let { link(it) }
             }
             SecondaryButton("${stringResource(if (form.kind == DebtKind.LENT) R.string.dbt_money_leaves else R.string.dbt_money_enters)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
@@ -362,8 +409,19 @@ fun NewDebtScreen(
                 error = over,
                 currency = form.currency(options) ?: LocalDisplay.current.localCurrency, onCurrency = { form.typeIn(it, options) }, currencyTag = "debt-currency")
             ExchangeNote(exchange, typed, R.string.cur_in_account, tag = "debt-converted")
-            SecondaryButton("${stringResource(R.string.dbt_due_date)}: ${form.dueDate?.let { longDate(it.toString()) } ?: stringResource(R.string.entry_choose)}",
+            SecondaryButton("${stringResource(R.string.dbt_due_date)}: ${form.dueDate?.let { longDate(it.toString()) } ?: stringResource(R.string.dbt_no_due)}",
                 { choosing = "date" }, Modifier.fillMaxWidth().testTag("debt-due"), icon = "act_calendar")
+            if (form.dueDate != null) QuietButton(stringResource(R.string.dbt_remove_due), { form.dueDate = null }, Modifier.testTag("debt-due-none"))
+            // FR-DBT-017: what each month costs is worked out while typing.
+            if (!form.shared) com.yourfinanceapp.app.ui.components.SwitchRow(stringResource(R.string.dbt_has_interest), form.interest, { form.interest = it }, Modifier.testTag("debt-has-interest"), description = stringResource(R.string.dbt_has_interest_hint))
+            if (form.interest) {
+                val format = LocalDisplay.current.format
+                val rate = form.monthlyRate(format)
+                AppTextField(form.rate, { form.rate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.dbt_interest_rate), Modifier.fillMaxWidth().testTag("debt-rate"),
+                    keyboard = KeyboardType.Decimal, suffix = "%", hint = stringResource(R.string.dbt_interest_rate_hint), error = if (form.rate.isNotEmpty() && rate == null) stringResource(R.string.msg_c_monthly_rate) else null)
+                val owed = typed?.takeIf { it > 0 }
+                if (rate != null && owed != null) InterestOutlook(owed, form.currency(options) ?: LocalDisplay.current.localCurrency, rate, LocalDate.now(), LocalDate.now())
+            }
             AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("debt-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
         }
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("debt-save"), icon = "act_save")
@@ -533,7 +591,17 @@ fun DebtDetailRoute(debtId: String, model: DebtDetailViewModel = viewModel()) {
     var classifying by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf<String?>(null) }
     val options by model.options.collectAsState()
-    DebtDetailScreen(detail, onExtend = { picking = true }, onGiveUp = { givingUp = true }, onCategory = { classifying = true }, linked = { LinkedDebtsRoute(debtId) })
+    var forgiving by remember { mutableStateOf<Boolean?>(null) }
+    val interestNote = stringResource(R.string.dbt_interest_note_of, detail?.person.orEmpty())
+    DebtDetailScreen(detail, onExtend = { picking = true }, onGiveUp = { givingUp = true }, onCategory = { classifying = true },
+        onForgive = { undo -> model.checkForgive(debtId, undo) { refused -> if (refused != null) notice.show(refused.text, true) else forgiving = undo } },
+        // BR-DBT-018: interest is an expense, or an income for whoever lent; the user completes it as any other.
+        onInterest = { minor -> detail?.debt?.let { d -> navigator.open(Route.NewTransaction(d.accountId, type = if (d.kind == DebtKind.LENT.code) "income" else "expense", amountMinor = minor, currency = d.currency, note = interestNote)) } },
+        linked = { LinkedDebtsRoute(debtId) })
+    forgiving?.let { undo ->
+        ConfirmDialog(stringResource(if (undo) R.string.dbt_unforgive_confirm else R.string.dbt_forgive_confirm), stringResource(if (undo) R.string.dbt_unforgive_body else R.string.dbt_forgive_body),
+            stringResource(if (undo) R.string.dbt_unforgive else R.string.dbt_forgive_yes), stringResource(R.string.action_cancel), onConfirm = { forgiving = null; model.forgive(debtId, undo, show) }, onDismiss = { forgiving = null })
+    }
     if (givingUp) ConfirmDialog(stringResource(R.string.part_give_up_confirm), stringResource(R.string.part_give_up_body), stringResource(R.string.part_give_up), stringResource(R.string.action_cancel),
         onConfirm = { givingUp = false; model.giveUp(debtId, show) }, onDismiss = { givingUp = false }, destructive = true)
     if (classifying) com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet(options, com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, detail?.debt?.sharedCategoryId,

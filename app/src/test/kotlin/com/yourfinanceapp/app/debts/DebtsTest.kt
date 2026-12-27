@@ -235,6 +235,38 @@ class DebtsTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-DBT-001-10 AC-DBT-007-03 AC-DBT-017-01 a debt with interest and without a due date, which it takes later`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val luis = person("Luis", "Gómez")
+        fun input(rate: String?) = DebtInput(kind = DebtKind.LENT, counterpartyId = luis, accountId = wallet, amountMinor = 1_000_000, dueDate = null, monthlyRate = rate?.toBigDecimal())
+        val debt = ok(debts.create(input("2.5")))
+        assertEquals(listOf(null, "2.5"), db.debts().debt(debt)!!.let { listOf(it.dueDate, it.monthlyRate) })
+        assertTrue(outbox().last().payload.contains("\"monthlyRate\":\"2.5\""))
+        later()
+        assertEquals("BR-DBT-018", rule(debts.create(input("0"))))
+        ok(debts.extend(debt, LocalDate.parse("2026-05-31")))
+        assertEquals("2026-05-31", db.debts().debt(debt)!!.dueDate)
+        assertTrue(db.debts().dueDateChanges(debt).isEmpty())
+    }
+
+    @Test
+    fun `AC-DBT-018-01 AC-DBT-018-02 what is owed is forgiven without moving money, and owed again`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
+        ok(record(debt, DebtAction.REPAY, wallet, 4_000_000).second)
+        val before = balance(wallet)
+        ok(debts.checkForgive(debt))
+        assertEquals("active", db.debts().debt(debt)!!.status)
+        ok(debts.forgive(debt))
+        assertEquals(listOf<Any>(0L, "closed", 6_000_000L), db.debts().debt(debt)!!.let { listOf(it.outstandingMinor, it.status, it.forgivenMinor) })
+        assertEquals(before, balance(wallet))
+        assertEquals("BR-DBT-019", rule(debts.forgive(debt)))
+        ok(debts.forgive(debt, undo = true))
+        assertEquals(listOf<Any>(6_000_000L, "active", 0L), db.debts().debt(debt)!!.let { listOf(it.outstandingMinor, it.status, it.forgivenMinor) })
+        assertEquals(listOf("ForgiveDebt", "ForgiveDebt"), outbox().takeLast(2).map { it.type })
+    }
+
+    @Test
     fun `AC-DBT-007-01 extend twice`() = runBlocking {
         val wallet = account("Wallet", balance = 30_000_000)
         val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))

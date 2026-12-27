@@ -57,6 +57,23 @@ class CounterpartiesTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-CPT-001-05 AC-CPT-003-04 a company has only a name and pays and is paid like a person`() = runBlocking {
+        val company = com.yourfinanceapp.rules.counterparty.CounterpartyKind.COMPANY
+        val store = ok(counterparties.create("Éxito", "ignored", kind = company))
+        assertEquals(listOf("Éxito" to ""), counterparties.observe().first().map { it.firstName to it.lastName })
+        assertTrue(db.outbox().all().last().payload.contains("\"kind\":\"company\""))
+        val wallet = account("Wallet", balance = 30_000_000)
+        assertEquals(store, db.ledger().transaction(expense(wallet, store))!!.counterpartyId)
+        val ana = create("Ana", "Pérez")
+        ok(counterparties.rename(ana, "Ana SAS", null, company))
+        assertEquals(listOf("company", ""), db.counterparties().counterparty(ana)!!.let { listOf(it.kind, it.lastName) })
+        // Whoever is linked to a friend is a person.
+        val luis = create("Luis", "Gómez")
+        db.counterparties().setLinkedUsername(luis, "luis.g")
+        assertEquals("BR-CPT-001", (counterparties.rename(luis, "Luis", null, company) as RuleResult.Rejected).violation.ruleId)
+    }
+
+    @Test
     fun `AC-CPT-001-01 register`() = runBlocking {
         val wallet = account("Wallet", balance = 50_000_000)
         val ana = create(" Ana ", "Pérez")

@@ -20,6 +20,7 @@ import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.transactions.domain.LedgerWriter
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtInterest
 import com.yourfinanceapp.rules.debt.DebtKind
 import com.yourfinanceapp.rules.debt.DebtListItem
 import com.yourfinanceapp.rules.debt.DebtMovement
@@ -70,6 +71,8 @@ data class DebtInput(
     val interestRate: java.math.BigDecimal? = null,
     val rateType: com.yourfinanceapp.rules.interest.RateType? = null,
     val termMonths: Int? = null,
+    /** BR-DBT-018: what each month costs, in percent; null without interest. */
+    val monthlyRate: java.math.BigDecimal? = null,
 )
 
 /** A repayment or an increase (FR-DBT-004); [amountMinor] is in the debt's currency. */
@@ -139,7 +142,7 @@ class DebtUseCases(
                 listOf(SearchSql.like("c.firstNameKey"), SearchSql.like("c.lastNameKey")),
             ),
         ).combine(db.counterparties().observeAll()) { debts, counterparties ->
-            val names = counterparties.associate { it.id to "${it.firstName} ${it.lastName}" }
+            val names = counterparties.associate { it.id to "${it.firstName} ${it.lastName}".trim() }
             val byId = debts.associateBy { it.id }
             val items = debts.map { DebtListItem(it.id, DebtKind.fromCode(it.kind), DebtStatus.fromCode(it.status), localTime(it.createdAt)) }
             val listed = if (recentOnly && status == DebtStatus.ACTIVE) Debts.recentActive(items.filter { kind == null || it.kind == kind }) else Debts.filter(items, status, kind)
@@ -164,7 +167,8 @@ class DebtUseCases(
         // BR-DBT-015: a bank loan's installments start one month after today; its due date is the last one.
         val schedule = if (bankLoan) Debts.bankLoanPlan(input.amountMinor, input.interestRate, input.rateType, input.termMonths, today(now)).orStop() else null
         val dueDate = schedule?.last()?.dueDate ?: input.dueDate
-        Debts.checkDefinition(input.kind, input.source, input.amountMinor, dueDate, today(now), hasCounterparty, hasAccount = true).orStop()
+        Debts.checkDefinition(input.kind, input.source, input.amountMinor, dueDate, today(now), hasCounterparty, hasAccount = true, needsDueDate = input.linked).orStop()
+        DebtInterest.check(input.monthlyRate, input.linked).orStop()
         if (bankLoan && input.currency != null && input.currency.uppercase() != account.currency) throw RuleStop("BR-DBT-003", "a bank loan is in its account's currency")
         // Lending from a credit card is a cash advance, recorded as such and then lent from the receiving account.
         if (input.kind == DebtKind.LENT && account.type == AccountType.CREDIT_CARD.code) throw RuleStop("BR-DBT-009", "credit_card")
@@ -177,10 +181,10 @@ class DebtUseCases(
         db.debts().upsert(
             DebtEntity(
                 id = input.id, kind = input.kind.code, counterpartyId = input.counterpartyId!!, accountId = account.id, currency = currency,
-                principalMinor = input.amountMinor, outstandingMinor = opened.outstandingMinor, dueDate = dueDate.toString(),
+                principalMinor = input.amountMinor, outstandingMinor = opened.outstandingMinor, dueDate = dueDate?.toString(),
                 status = opened.status.code, originTransactionId = input.transactionId, createdAt = time.instant.toEpochMilli(),
                 source = input.source.code, interestRate = input.interestRate?.toPlainString().takeIf { bankLoan }, rateType = input.rateType?.code.takeIf { bankLoan },
-                termMonths = input.termMonths.takeIf { bankLoan },
+                termMonths = input.termMonths.takeIf { bankLoan }, monthlyRate = input.monthlyRate?.toPlainString(),
             ),
         )
         // DEC-172: the installments of a bank loan, under the ids the server gives them too.
@@ -201,7 +205,8 @@ class DebtUseCases(
                 put("currency", currency)
                 put("amountMinor", input.amountMinor)
                 put("accountAmountMinor", accountAmount.takeIf { currency != account.currency })
-                put("dueDate", dueDate.toString())
+                put("dueDate", dueDate?.toString())
+                put("monthlyRate", input.monthlyRate?.toPlainString())
                 if (bankLoan) {
                     put("interestRate", input.interestRate!!.toPlainString())
                     put("rateType", input.rateType!!.code)
@@ -290,8 +295,9 @@ class DebtUseCases(
         if (debt.status != DebtStatus.ACTIVE.code) throw RuleStop("BR-DBT-005", "closed")
         // BR-DBT-013: the date of a linked debt changes only when both agree.
         if (db.links().linkOf(debt.id) != null) throw RuleStop(LinkedDebts.CHANGE_RULE, "both_agree")
-        val dates = Debts.extendDueDate(DueDates(LocalDate.parse(debt.dueDate)), dueDate).orStop()
-        db.debts().upsertDueDateChange(DebtDueDateChangeEntity(UUID.randomUUID().toString(), debt.id, debt.dueDate, dates.current.toString()))
+        val dates = Debts.extendDueDate(DueDates(debt.dueDate?.let(LocalDate::parse)), dueDate, today(now)).orStop()
+        // The first date of a debt that had none changes nothing before it.
+        if (debt.dueDate != null) db.debts().upsertDueDateChange(DebtDueDateChangeEntity(UUID.randomUUID().toString(), debt.id, debt.dueDate, dates.current.toString()))
         db.debts().upsert(debt.copy(dueDate = dates.current.toString()))
         outbox.enqueue(
             "ExtendDebtDueDate", debt.id,
@@ -301,6 +307,23 @@ class DebtUseCases(
             },
             now,
         )
+        return debt.id
+    }
+
+    // ---- forgiving ----
+
+    suspend fun checkForgive(debtId: String, undo: Boolean = false): RuleResult<String> = run("debts.check", dryRun = true) { now -> forgive(debtId, undo, now) }
+
+    /** FR-DBT-018, BR-DBT-019: what is still owed is given up, or with [undo] owed again; no account moves. */
+    suspend fun forgive(debtId: String, undo: Boolean = false): RuleResult<String> = run("debts.forgive", dryRun = false) { now -> forgive(debtId, undo, now) }
+
+    private suspend fun forgive(debtId: String, undo: Boolean, now: RecordedTime): String {
+        val debt = debt(debtId)
+        val state = DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status))
+        val next = (if (undo) Debts.unforgive(state, debt.forgivenMinor)
+        else Debts.forgive(state, DebtSource.fromCode(debt.source), linked = db.links().linkOf(debt.id) != null, part = debt.sharedMinor != null)).orStop()
+        db.debts().upsert(debt.copy(outstandingMinor = next.outstandingMinor, status = next.status.code, forgivenMinor = if (undo) 0 else debt.forgivenMinor + debt.outstandingMinor))
+        outbox.enqueue("ForgiveDebt", debt.id, buildJsonObject { put("debtId", debt.id); put("undo", undo) }, now)
         return debt.id
     }
 

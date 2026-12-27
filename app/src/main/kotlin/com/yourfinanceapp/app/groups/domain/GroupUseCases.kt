@@ -277,7 +277,7 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
         val (share, split) = pendingShare(shareId)
         val today = clock.now().let { it.instant.atZone(ZoneId.of(it.zone)).toLocalDate() }
         val hasAccount = db.ledger().account(accountId) != null
-        Debts.checkDefinition(DebtKind.BORROWED, DebtSource.PERSON, share.amountMinor, dueDate, today, hasCounterparty = true, hasAccount = hasAccount).orRefuse()
+        Debts.checkDefinition(DebtKind.BORROWED, DebtSource.PERSON, share.amountMinor, dueDate, today, hasCounterparty = true, hasAccount = hasAccount, needsDueDate = true).orRefuse()
         if (categoryId == null) throw refusal("BR-GRP-006", "category")
         if (db.ledger().category(categoryId)?.typeIn(TransactionType.EXPENSE) != TransactionType.EXPENSE) throw refusal("BR-CAT-008", "type")
         return Command(

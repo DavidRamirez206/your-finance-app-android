@@ -336,7 +336,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val amount = rates.propose(debt.outstandingMinor, debt.currency, local, today) ?: continue
             if (debt.kind == "lent") {
                 lent += amount
-                if (LocalDate.parse(debt.dueDate).isBefore(today)) overdue += amount
+                if (debt.dueDate != null && LocalDate.parse(debt.dueDate).isBefore(today)) overdue += amount
             } else {
                 borrowed += amount
             }

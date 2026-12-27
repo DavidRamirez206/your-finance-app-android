@@ -241,7 +241,7 @@ class PlannedPaymentUseCases(
                     query,
                     listOf(
                         payment.name, payment.description, category?.nameKey ?: category?.name, db.ledger().account(payment.accountId)?.name,
-                        counterparty?.let { "${it.firstName} ${it.lastName}" },
+                        counterparty?.let { "${it.firstName} ${it.lastName}".trim() },
                     ),
                 )
             }
