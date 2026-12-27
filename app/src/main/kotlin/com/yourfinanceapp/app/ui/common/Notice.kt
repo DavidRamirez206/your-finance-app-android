@@ -9,6 +9,9 @@ fun interface Notice {
     fun show(@StringRes text: Int, error: Boolean, values: List<String>)
 
     fun show(@StringRes text: Int, error: Boolean) = show(text, error, emptyList())
+
+    /** BR-XCT-010: what was just recorded, with a few seconds to take it back; [undo] answers with what to tell next. */
+    fun undoable(@StringRes text: Int, undo: suspend () -> Pair<Int, Boolean>) = show(text, false)
 }
 
 val LocalNotice = staticCompositionLocalOf { Notice { _, _, _ -> } }

@@ -39,8 +39,7 @@ class NewCategoryRouteTest : RouteTest() {
         assertEquals("income" to true, created.type to created.bothTypes)
         waitFor("the category in the form") { !exists("category-picker") && shown("Tutoring") }
         tap("method-${PaymentMethod.CASH.code}")
-        tap("save-transaction")
-        confirm(Action.TRANSACTION_RECORDED.done)
+        saved()
         assertEquals(25_000_000L, balance(cash))
         val recorded = runBlocking { db.ledger().transaction(db.ledger().latestEntry(cash)!!.transactionId)!! }
         assertEquals("income" to created.id, recorded.type to recorded.categoryId)

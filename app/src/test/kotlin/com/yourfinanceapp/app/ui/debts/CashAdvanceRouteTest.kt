@@ -66,8 +66,7 @@ class CashAdvanceRouteTest : RouteTest() {
         tap("installments-more")
         waitFor("the installments") { shown("260.000 COP") && shown("15.000 COP") }
         type("note", "For the trip")
-        tap("save-transaction")
-        confirm(Action.TRANSACTION_RECORDED.done)
+        saved()
         assertEquals("I took a cash advance from card Visa for 500.000 COP\nFor the trip", latest(card).note)
         assertEquals(listOf(-50_000_000L, 50_000_000L), listOf(balance(card), balance(checking)))
         // Its two installments are planned, as shown.
@@ -89,8 +88,7 @@ class CashAdvanceRouteTest : RouteTest() {
         waitFor("the question about the note") { shown("The note is too long") }
         tap("confirm-yes")
         told(R.string.dbt_note_edit_then_save, error = false)
-        tap("save-transaction")
-        confirm(Action.TRANSACTION_RECORDED.done)
+        saved()
         assertEquals("I took a cash advance from card Visa for 1.000 COP", latest(card).note)
     }
 
@@ -103,8 +101,7 @@ class CashAdvanceRouteTest : RouteTest() {
         keys("1000")
         tap("choose-to-account")
         tap("to-account-$savings")
-        tap("save-transaction")
-        confirm(Action.TRANSACTION_RECORDED.done)
+        saved()
         assertNull(latest(checking).note)
     }
 

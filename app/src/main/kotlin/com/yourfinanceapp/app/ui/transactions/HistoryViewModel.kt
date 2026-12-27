@@ -77,7 +77,11 @@ data class TransactionFacts(
     val interestFree: Boolean = false,
 )
 
-data class HistoryResult(val text: Int, val error: Boolean)
+/** BR-XCT-010: a movement just recorded is taken back as it is deleted; what to tell, and whether it failed. */
+suspend fun TransactionUseCases.undone(id: String): Pair<Int, Boolean> = delete(id).let { ActionMessages.of(Action.TRANSACTION_UNDONE, it) to (it is RuleResult.Rejected) }
+
+/** [id] is the movement that was recorded, which can be taken back. */
+data class HistoryResult(val text: Int, val error: Boolean, val id: String? = null)
 
 private val REPEATABLE = setOf(TransactionOrigin.MANUAL.code, TransactionOrigin.PLANNED_PAYMENT.code)
 
@@ -195,8 +199,10 @@ class HistoryViewModel @Inject constructor(
     /** FR-TRX-031: money of the expense [id] that came back. */
     fun refund(id: String, amountMinor: Long, cashback: Boolean, done: (HistoryResult) -> Unit) = viewModelScope.launch {
         val r = transactions.refund(id, amountMinor, cashback)
-        done(HistoryResult(ActionMessages.of(Action.EXPENSE_REFUNDED, r), r is RuleResult.Rejected))
+        done(HistoryResult(ActionMessages.of(Action.EXPENSE_REFUNDED, r), r is RuleResult.Rejected, (r as? RuleResult.Ok)?.value))
     }
+
+    suspend fun undo(id: String): Pair<Int, Boolean> = transactions.undone(id)
 
     fun delete(id: String, done: (HistoryResult) -> Unit) = viewModelScope.launch {
         // DEC-175: a debt's movement is deleted through its debt, which reverts the debt or the record too.

@@ -197,11 +197,25 @@ private fun ShellContent(
         }
     }
     val notice = remember(context) {
-        Notice { text, error, values ->
-            if (error) onError() else onSound(com.yourfinanceapp.app.ui.feedback.soundOf(runCatching { context.resources.getResourceEntryName(text) }.getOrDefault("")))
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                snackbar.showSnackbar(if (values.isEmpty()) context.getString(text) else context.getString(text, *values.toTypedArray()), withDismissAction = false, duration = SnackbarDuration.Short)
+        object : Notice {
+            private fun sound(text: Int, error: Boolean) =
+                if (error) onError() else onSound(com.yourfinanceapp.app.ui.feedback.soundOf(runCatching { context.resources.getResourceEntryName(text) }.getOrDefault("")))
+
+            override fun show(text: Int, error: Boolean, values: List<String>) {
+                sound(text, error)
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(if (values.isEmpty()) context.getString(text) else context.getString(text, *values.toTypedArray()), withDismissAction = false, duration = SnackbarDuration.Short)
+                }
+            }
+
+            override fun undoable(text: Int, undo: suspend () -> Pair<Int, Boolean>) {
+                sound(text, false)
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val answer = snackbar.showSnackbar(context.getString(text), context.getString(R.string.action_undo), withDismissAction = false, duration = SnackbarDuration.Long)
+                    if (answer == androidx.compose.material3.SnackbarResult.ActionPerformed) undo().let { (told, error) -> show(told, error) }
+                }
             }
         }
     }

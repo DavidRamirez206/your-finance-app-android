@@ -37,16 +37,6 @@ class NewTransactionViewModel @Inject constructor(
 
     private suspend fun load(): TransactionOptions = loadTransactionOptions(db, names, categoryCases)
 
-    /** Checks without writing, so the confirmation is only asked for something that can be saved. */
-    fun check(input: TransactionInput, onResult: (SaveResult?) -> Unit) {
-        viewModelScope.launch {
-            when (val r = transactions.checkRecord(input)) {
-                is RuleResult.Ok -> onResult(null)
-                is RuleResult.Rejected -> onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_RECORDED, r), error = true, done = false))
-            }
-        }
-    }
-
     /** FR-TRX-025: puts the transaction being edited in [form]. */
     suspend fun fill(id: String, form: TransactionForm) {
         db.ledger().transaction(id)?.let { form.fill(it, db.ledger().tagIds(id), db.ledger().operatingCosts(id).map { c -> com.yourfinanceapp.rules.ledger.OperatingCost(c.concept, c.amountMinor) }) }
@@ -70,4 +60,7 @@ class NewTransactionViewModel @Inject constructor(
             onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_RECORDED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
         }
     }
+
+    /** BR-XCT-010: takes back what was just recorded, with the rules of deleting it. */
+    suspend fun undo(id: String): Pair<Int, Boolean> = transactions.undone(id)
 }

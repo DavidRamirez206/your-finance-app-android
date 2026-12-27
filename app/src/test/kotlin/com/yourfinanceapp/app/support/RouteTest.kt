@@ -139,6 +139,8 @@ abstract class RouteTest : SharedThingsTest() {
 
     /** What the user was told: the text and whether it was an error. */
     protected val notices = mutableListOf<Pair<Int, Boolean>>()
+    /** What the last notice offers to take back. */
+    protected var undo: (suspend () -> Pair<Int, Boolean>)? = null
 
     /** What filled the last message, such as the name of what uses a currency. */
     protected var named = emptyList<String>()
@@ -286,7 +288,10 @@ abstract class RouteTest : SharedThingsTest() {
     protected fun show(hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent {
         Localized("en") {
             CompositionLocalProvider(
-                LocalViewModelStoreOwner provides owner, LocalNavigator provides navigator, LocalNotice provides Notice { text, error, values -> named = values; notices += text to error },
+                LocalViewModelStoreOwner provides owner, LocalNavigator provides navigator, LocalNotice provides object : Notice {
+                    override fun show(text: Int, error: Boolean, values: List<String>) { named = values; undo = null; notices += text to error }
+                    override fun undoable(text: Int, undo: suspend () -> Pair<Int, Boolean>) { show(text, false); this@RouteTest.undo = undo }
+                },
                 LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, localCurrency, "en"), LocalRates provides RateSource(DeviceRates(db)::observe),
             ) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { Column { body() } } }
         }
@@ -344,6 +349,13 @@ abstract class RouteTest : SharedThingsTest() {
         val before = notices.size
         tap("confirm-yes")
         told(text, error, before)
+    }
+
+    /** BR-XCT-010: a new movement is recorded without a question. */
+    protected fun saved(text: Int = com.yourfinanceapp.app.core.Action.TRANSACTION_RECORDED.done) {
+        val before = notices.size
+        tap("save-transaction")
+        told(text, error = false, before)
     }
 
     protected fun told(text: Int, error: Boolean = true, before: Int = 0) {

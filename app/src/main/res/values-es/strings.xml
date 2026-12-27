@@ -592,7 +592,6 @@
     <string name="trx_tags">Etiquetas, hasta 3</string>
     <string name="trx_method">Medio de pago</string>
     <string name="trx_installments">Cuotas</string>
-    <string name="trx_confirm_title">¿Guardar este movimiento?</string>
     <string name="trx_confirm_body">Solo el movimiento más reciente de una cuenta se puede cambiar por completo</string>
     <string name="method_cash">Efectivo</string>
     <string name="method_bank_transfer">Transferencia bancaria</string>
@@ -2337,4 +2336,6 @@
     <string name="msg_c_refund_divide">Un gasto con devolución no se puede dividir</string>
     <string name="msg_c_refund_follows">Cambia la nota y la categoría en el gasto</string>
     <string name="msg_c_interest_free">Solo las compras a cuotas con tarjeta pueden ir sin intereses</string>
+    <string name="action_undo">Deshacer</string>
+    <string name="msg_done_trx_undone">Movimiento deshecho</string>
 </resources>

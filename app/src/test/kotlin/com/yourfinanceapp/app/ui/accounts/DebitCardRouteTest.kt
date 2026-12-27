@@ -194,8 +194,7 @@ class DebitCardRouteTest : RouteTest() {
         assertFalse(exists("method-new-debit-card"))
         tap("choose-category")
         tap("pick-$restaurant")
-        tap("save-transaction")
-        confirm(Action.TRANSACTION_RECORDED.done)
+        saved()
         assertEquals("debit_card", latest(savings).paymentMethod)
         assertEquals(80_000_00L, balance(savings))
     }

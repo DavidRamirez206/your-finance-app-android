@@ -56,7 +56,7 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
             onPart = { debt -> onClose(); navigator.open(Route.DebtDetail(debt)) })
     }
     refunding?.let { target ->
-        RefundSheet(target, onConfirm = { amount, cashback -> refunding = null; model.refund(target.id, amount, cashback) { notice.show(it.text, it.error) } }, onDismiss = { refunding = null })
+        RefundSheet(target, onConfirm = { amount, cashback -> refunding = null; model.refund(target.id, amount, cashback) { r -> r.id?.let { notice.undoable(r.text) { model.undo(it) } } ?: notice.show(r.text, r.error) } }, onDismiss = { refunding = null })
     }
     splitting?.let { (expense, amount, currency) -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(expense, amount, currency, onDone = { splitting = null }) }
 }

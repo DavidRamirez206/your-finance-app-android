@@ -72,8 +72,7 @@ class PayCardRouteTest : RouteTest() {
         node("pays-debt").assertTextEquals("This pays what you owe: it is not a new expense")
         // The amount is there to be read, not to be typed over.
         assertFalse(exists("key-save"))
-        tap("save-transaction")
-        confirm(Action.TRANSACTION_RECORDED.done)
+        saved()
         assertEquals(listOf(40_000_000L, 0L), listOf(balance(checking), balance(card)))
         assertEquals(60_000_000L, runBlocking { statistics.cashFlow(PeriodOption.THIS_MONTH).expensesMinor })
         assertNull(toPay(card))

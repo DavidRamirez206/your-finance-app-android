@@ -557,9 +557,18 @@ fun NewTransactionRoute(
     var tooLong by remember { mutableStateOf<Pair<TransactionInput, String>?>(null) }
     var ownNote by rememberSaveable { mutableStateOf(false) }
     val advanceNote = stringResource(R.string.dbt_note_advance)
-    fun ask(value: TransactionInput) {
-        val answer: (SaveResult?) -> Unit = { refused -> if (refused != null) notice.show(refused.text, true) else confirming = value }
-        if (editId != null) model.checkEdit(value, answer) else model.check(value, answer)
+    // Only one save at a time: a second touch records nothing more.
+    var saving by remember { mutableStateOf(false) }
+    /** BR-XCT-010: a new movement is recorded at once and can be taken back; changing one that exists asks first. */
+    fun save(value: TransactionInput) {
+        if (editId != null) model.checkEdit(value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = value }
+        else if (!saving) {
+            saving = true
+            model.record(value) { result ->
+                if (result.done) { notice.undoable(result.text) { model.undo(value.id) }; navigator.finish() }
+                else { saving = false; notice.show(result.text, result.error) }
+            }
+        }
     }
     var receives by rememberSaveable { mutableStateOf(false) }
     val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, options.loaded) { id -> if (receives) form.toAccountId = id else form.accountId = id }
@@ -570,13 +579,13 @@ fun NewTransactionRoute(
                 is com.yourfinanceapp.rules.RuleResult.Rejected -> notice.show(com.yourfinanceapp.app.core.UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
                 is com.yourfinanceapp.rules.RuleResult.Ok -> {
                     val card = form.account(options)
-                    if (editId != null) ask(input.value.copy(id = editId))
-                    else if (card == null || !form.isAdvance(options) || ownNote) ask(input.value)
+                    if (editId != null) save(input.value.copy(id = editId))
+                    else if (card == null || !form.isAdvance(options) || ownNote) save(input.value)
                     else {
                         val automatic = advanceNote.format(card.name, display.format.money(input.value.amountMinor, card.currency))
                         when (val note = com.yourfinanceapp.rules.debt.DebtNotes.combine(automatic, input.value.note)) {
                             null -> tooLong = input.value to automatic
-                            else -> ask(input.value.copy(note = note))
+                            else -> save(input.value.copy(note = note))
                         }
                     }
                 }
@@ -587,15 +596,14 @@ fun NewTransactionRoute(
     )
     tooLong?.let { (input, automatic) ->
         com.yourfinanceapp.app.ui.debts.NoteTooLongDialog(automatic, onUse = { tooLong = null; form.note = automatic; ownNote = true; notice.show(R.string.dbt_note_edit_then_save, false) },
-            onKeepMine = { tooLong = null; ownNote = true; ask(input) })
+            onKeepMine = { tooLong = null; ownNote = true; save(input) })
     }
     confirming?.let { input ->
         ConfirmDialog(
-            stringResource(if (editId != null) R.string.trx_confirm_edit_title else R.string.trx_confirm_title), stringResource(R.string.trx_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            stringResource(R.string.trx_confirm_edit_title), stringResource(R.string.trx_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = {
                 confirming = null
-                val after: (SaveResult) -> Unit = { result -> notice.show(result.text, result.error); if (result.done) navigator.finish() }
-                if (editId != null) model.edit(input, after) else model.record(input, after)
+                model.edit(input) { result -> notice.show(result.text, result.error); if (result.done) navigator.finish() }
             },
             onDismiss = { confirming = null },
         )

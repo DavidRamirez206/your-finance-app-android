@@ -593,7 +593,6 @@
     <string name="trx_tags">Tags, up to 3</string>
     <string name="trx_method">Payment method</string>
     <string name="trx_installments">Installments</string>
-    <string name="trx_confirm_title">Save this transaction?</string>
     <string name="trx_confirm_body">Only the latest transaction of an account can be changed in full</string>
     <string name="method_cash">Cash</string>
     <string name="method_bank_transfer">Bank transfer</string>
@@ -2333,4 +2332,6 @@
     <string name="msg_c_refund_divide">An expense with a return cannot be divided</string>
     <string name="msg_c_refund_follows">Change the note and the category in the expense</string>
     <string name="msg_c_interest_free">Only card purchases in installments can have no interest</string>
+    <string name="action_undo">Undo</string>
+    <string name="msg_done_trx_undone">Transaction undone</string>
 </resources>
