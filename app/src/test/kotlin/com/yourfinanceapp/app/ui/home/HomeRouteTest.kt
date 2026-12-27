@@ -69,6 +69,24 @@ class HomeRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-STA-025-04 the cash flow of the home is detailed with its switch, and stays so in the statistics`() {
+        me()
+        val wallet = account("Wallet", balance = 100_000_000)
+        record(TransactionType.EXPENSE, 20_000_000, wallet, groceries)
+        show { HomeRoute() }
+        tap("add-cards")
+        type("catalog-search", "cash flow")
+        tap("catalog-${CardKind.CASH_FLOW.code}")
+        confirm(Action.HOME_CARD_ADDED.done)
+        assertFalse(exists("sta-statement"))
+        tap("sta-flow-detailed")
+        waitFor("the detailed cash flow") { exists("sta-statement") }
+        assertTrue(choice().on)
+        tap("sta-flow-detailed")
+        waitFor("the simple one") { !exists("sta-statement") }
+    }
+
+    @Test
     fun `FR-HOM-004 a card is added and FR-HOM-005 taken away, each told and saved`() {
         me()
         account("Wallet")

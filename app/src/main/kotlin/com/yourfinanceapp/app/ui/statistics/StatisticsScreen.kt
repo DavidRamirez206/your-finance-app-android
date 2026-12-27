@@ -99,7 +99,7 @@ data class StatisticsActions(
     val onComparison: (ComparisonView) -> Unit = {},
     val onByTag: (Boolean) -> Unit = {},
     val onIncomeView: (IncomeView) -> Unit = {},
-    /** FR-STA-025: turns the detailed cash flow on or off; null where only the simple one is shown. */
+    /** FR-STA-025: turns the detailed cash flow on or off; null where it cannot be changed. */
     val onDetailed: ((Boolean) -> Unit)? = null,
     /** FR-STA-026: up to how much an expense is small, null for the suggested limit; null where it is only told. */
     val onSmallLimit: ((Long?) -> Unit)? = null,
@@ -373,10 +373,11 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
         }
         is StatContent.Flow -> {
             actions.onDetailed?.let { choose ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    AppChip(stringResource(R.string.sta_flow_simple), content.statement == null, { choose(false) }, Modifier.testTag("sta-flow-simple"))
-                    AppChip(stringResource(R.string.sta_flow_detailed), content.statement != null, { choose(true) }, Modifier.testTag("sta-flow-detailed"))
-                }
+                val detailed = content.statement != null
+                com.yourfinanceapp.app.ui.components.SwitchRow(
+                    stringResource(R.string.sta_flow_detailed), detailed, choose, Modifier.testTag("sta-flow-detailed"),
+                    description = stringResource(if (detailed) R.string.sta_flow_detailed_on else R.string.sta_flow_detailed_off),
+                )
             }
             if (content.statement != null) {
                 StatementBody(content.statement)

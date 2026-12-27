@@ -36,18 +36,23 @@ class HomeViewModel @Inject constructor(
     private val streaks: com.yourfinanceapp.app.streaks.domain.StreakReporter,
     private val advisor: com.yourfinanceapp.app.statistics.domain.AdviceUseCases,
     private val firstSteps: com.yourfinanceapp.app.home.domain.FirstSteps,
+    private val detailedFlow: com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
     /** The choices inside the statistics cards of the home (by tag, comparison view, how income is grouped), as in the statistics area. */
-    private val choice = MutableStateFlow(com.yourfinanceapp.app.ui.statistics.CardOptions())
+    private val choice = MutableStateFlow(com.yourfinanceapp.app.ui.statistics.CardOptions(detailed = detailedFlow.on))
 
     fun byTag(on: Boolean) { choice.value = choice.value.copy(byTag = on) }
     fun comparison(view: com.yourfinanceapp.rules.statistics.ComparisonView) { choice.value = choice.value.copy(comparison = view) }
     fun income(view: com.yourfinanceapp.rules.statistics.IncomeView) { choice.value = choice.value.copy(income = view) }
 
+    /** FR-STA-025: the same choice as in the statistics area. */
+    fun detailed(on: Boolean) { detailedFlow.on = on }
+
     init {
+        viewModelScope.launch { detailedFlow.observe().collect { on -> choice.value = choice.value.copy(detailed = on) } }
         viewModelScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             // Any write to the finance tables (the first download included) recomputes what the home shows.

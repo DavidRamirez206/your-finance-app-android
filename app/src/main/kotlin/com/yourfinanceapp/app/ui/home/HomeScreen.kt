@@ -143,6 +143,8 @@ class HomeActions(
     val onAllAccounts: () -> Unit = {},
     val onComparison: (com.yourfinanceapp.rules.statistics.ComparisonView) -> Unit = {},
     val onIncomeView: (com.yourfinanceapp.rules.statistics.IncomeView) -> Unit = {},
+    /** FR-STA-025: turns the detailed cash flow on or off, here and in the statistics area. */
+    val onDetailed: (Boolean) -> Unit = {},
     /** FR-HOM-013: shares the card as the image it draws, so hidden amounts stay hidden (BR-XCT-011). */
     val onShare: (CardKind, androidx.compose.ui.graphics.layer.GraphicsLayer) -> Unit = { _, _ -> },
 )
@@ -532,7 +534,7 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
             is HomeCard.Latest -> LatestContent(card)
             is HomeCard.Upcoming -> UpcomingContent(card)
             is HomeCard.Statistic -> card.content?.let {
-                com.yourfinanceapp.app.ui.statistics.StatCardBody(it, com.yourfinanceapp.app.ui.statistics.StatisticsActions(onComparison = actions.onComparison, onByTag = actions.onByTag, onIncomeView = actions.onIncomeView))
+                com.yourfinanceapp.app.ui.statistics.StatCardBody(it, com.yourfinanceapp.app.ui.statistics.StatisticsActions(onComparison = actions.onComparison, onByTag = actions.onByTag, onIncomeView = actions.onIncomeView, onDetailed = actions.onDetailed))
             }
                 ?: Text(stringResource(R.string.sta_no_data), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

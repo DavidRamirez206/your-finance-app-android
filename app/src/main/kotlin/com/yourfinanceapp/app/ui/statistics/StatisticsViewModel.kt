@@ -41,6 +41,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +126,14 @@ class DetailedFlowChoice @Inject constructor(@ApplicationContext context: Contex
         get() = prefs.getBoolean(KEY, false)
         set(value) = prefs.edit().putBoolean(KEY, value).apply()
 
+    /** The choice now and each time it changes, so the home and the statistics area always show the same one. */
+    fun observe(): kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.callbackFlow {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY) trySend(on) }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(on)
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     private companion object {
         const val KEY = "detailed_cash_flow"
     }
@@ -145,6 +154,8 @@ class StatisticsViewModel @Inject constructor(
     val section: StateFlow<StatisticsSection> = _section.asStateFlow()
     private val options = MutableStateFlow(CardOptions(detailed = detailedFlow.on))
 
+    init { viewModelScope.launch { detailedFlow.observe().collect { on -> options.value = options.value.copy(detailed = on) } } }
+
     fun open(section: StatisticsSection) { _section.value = section }
 
     /** FR-STA-023, DEC-153: the period stays with the card, here and on the home; saving it computes the card again. */
@@ -152,10 +163,7 @@ class StatisticsViewModel @Inject constructor(
     fun comparison(view: ComparisonView) { options.value = options.value.copy(comparison = view) }
     fun byTag(on: Boolean) { options.value = options.value.copy(byTag = on) }
     fun income(view: IncomeView) { options.value = options.value.copy(income = view) }
-    fun detailed(on: Boolean) {
-        detailedFlow.on = on
-        options.value = options.value.copy(detailed = on)
-    }
+    fun detailed(on: Boolean) { detailedFlow.on = on }
 
     /** FR-STA-026: up to how much an expense is small, null for the suggested limit; it changes on every device of the user. */
     fun smallLimit(limitMinor: Long?, done: (text: Int, error: Boolean) -> Unit) {

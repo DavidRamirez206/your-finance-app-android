@@ -354,7 +354,7 @@ class StatisticsScreenTest {
     }
 
     @Test
-    fun `AC-STA-025-04 the user goes from the simple to the detailed cash flow and back on the card, and the home shows the simple one`() {
+    fun `AC-STA-025-04 the user goes from the simple to the detailed cash flow and back with the switch of the card`() {
         var shown by androidx.compose.runtime.mutableStateOf<StatContent>(flow.content!!)
         var home by androidx.compose.runtime.mutableStateOf(false)
         content { androidx.compose.foundation.layout.Column { StatCardBody(shown, if (home) StatisticsActions() else actions) } }
@@ -363,7 +363,7 @@ class StatisticsScreenTest {
         shown = statement()
         compose.waitForIdle()
         compose.onNodeWithTag("sta-net", useUnmergedTree = true).assertDoesNotExist()
-        tap("sta-flow-simple")
+        tap("sta-flow-detailed")
         assertEquals(listOf("detailed:true", "detailed:false"), calls)
         home = true
         shown = flow.content!!

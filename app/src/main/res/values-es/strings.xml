@@ -243,7 +243,7 @@
     <string name="menu_statistics">Estadísticas</string>
     <string name="menu_balance">Saldo</string>
     <string name="menu_outlook">Lo que viene</string>
-    <string name="menu_cash_flow">Entradas y salidas</string>
+    <string name="menu_cash_flow">Flujo de caja</string>
     <string name="menu_spending">Gastos</string>
     <string name="menu_credit">Crédito</string>
     <string name="menu_reports">Informes</string>
@@ -482,8 +482,8 @@
     <string name="card_planned_by_category">Planificado por categoría</string>
     <string name="card_planned_timeline">Calendario de pagos planificados</string>
     <string name="card_balance_forecast">Pronóstico del saldo</string>
-    <string name="card_cash_flow">Entradas y salidas</string>
-    <string name="card_cash_flow_trend">Entradas y salidas en el tiempo</string>
+    <string name="card_cash_flow">Flujo de caja</string>
+    <string name="card_cash_flow_trend">Flujo de caja en el tiempo</string>
     <string name="card_period_comparison">Comparación de períodos</string>
     <string name="card_spending_by_category">Gastos por categoría</string>
     <string name="card_spending_by_nature">Gastos por importancia</string>
@@ -514,7 +514,7 @@
     <string name="period_rest_of_month">Resto del mes</string>
     <string name="period_next_month">Próximo mes</string>
     <string name="gauge_balance">Respaldo</string>
-    <string name="gauge_cash_flow">Entradas y salidas</string>
+    <string name="gauge_cash_flow">Flujo de caja</string>
     <string name="gauge_outlook">Lo que viene</string>
     <string name="gauge_expenses">Gastos</string>
     <string name="gauge_credit">Crédito</string>
@@ -947,7 +947,7 @@
     <string name="sta_income">Ingresos</string>
     <string name="sta_expenses">Gastos</string>
     <string name="sta_net">Quedó</string>
-    <string name="sta_view_cash_flow">Entradas y salidas</string>
+    <string name="sta_view_cash_flow">Flujo de caja</string>
     <string name="sta_current">Este periodo</string>
     <string name="sta_previous">Anterior</string>
     <string name="sta_last_year">Año pasado</string>
@@ -1830,8 +1830,9 @@
     <string name="sta_by_payer">Por quién te paga</string>
     <string name="sta_no_payer">Sin elegir</string>
     <string name="sta_income_empty">Registra un ingreso y elige su categoría, o crea una con tus palabras, para ver aquí de dónde viene tu dinero</string>
-    <string name="sta_flow_simple">Sencillo</string>
-    <string name="sta_flow_detailed">Detallado</string>
+    <string name="sta_flow_detailed">Flujo de caja detallado</string>
+    <string name="sta_flow_detailed_off">Ahora: ingresos, gastos y lo que quedó. Actívalo para ver cómo pasó tu dinero del inicio al final del periodo</string>
+    <string name="sta_flow_detailed_on">Ahora: actividades de operación, inversión y financiación. Desactívalo para ver el simplificado</string>
     <string name="sta_flow_opening">Al inicio</string>
     <string name="sta_flow_closing">Al final</string>
     <string name="sta_flow_operating">Actividades de operación</string>

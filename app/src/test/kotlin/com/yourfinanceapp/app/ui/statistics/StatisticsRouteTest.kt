@@ -45,7 +45,7 @@ class StatisticsRouteTest : RouteTest() {
         node("sta-statement-operating").assert(hasAnyDescendant(hasText("420.000,00 COP")))
         // The next time the area is opened, it is still the detailed one.
         assertTrue(choice().on)
-        tap("sta-flow-simple")
+        tap("sta-flow-detailed")
         waitFor("the simple cash flow again") { exists("sta-net") }
         assertFalse(choice().on)
     }

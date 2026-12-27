@@ -244,7 +244,7 @@
     <string name="menu_statistics">Statistics</string>
     <string name="menu_balance">Balance</string>
     <string name="menu_outlook">What is ahead</string>
-    <string name="menu_cash_flow">Money in and out</string>
+    <string name="menu_cash_flow">Cash flow</string>
     <string name="menu_spending">Spending</string>
     <string name="menu_credit">Credit</string>
     <string name="menu_reports">Reports</string>
@@ -483,8 +483,8 @@
     <string name="card_planned_by_category">Planned by category</string>
     <string name="card_planned_timeline">Planned payments timeline</string>
     <string name="card_balance_forecast">Balance forecast</string>
-    <string name="card_cash_flow">Money in and out</string>
-    <string name="card_cash_flow_trend">Money in and out over time</string>
+    <string name="card_cash_flow">Cash flow</string>
+    <string name="card_cash_flow_trend">Cash flow over time</string>
     <string name="card_period_comparison">Period comparison</string>
     <string name="card_spending_by_category">Spending by category</string>
     <string name="card_spending_by_nature">Spending by importance</string>
@@ -515,7 +515,7 @@
     <string name="period_rest_of_month">Rest of the month</string>
     <string name="period_next_month">Next month</string>
     <string name="gauge_balance">Cushion</string>
-    <string name="gauge_cash_flow">Money in and out</string>
+    <string name="gauge_cash_flow">Cash flow</string>
     <string name="gauge_outlook">What is ahead</string>
     <string name="gauge_expenses">Expenses</string>
     <string name="gauge_credit">Credit</string>
@@ -948,7 +948,7 @@
     <string name="sta_income">Income</string>
     <string name="sta_expenses">Expenses</string>
     <string name="sta_net">Left</string>
-    <string name="sta_view_cash_flow">Money in and out</string>
+    <string name="sta_view_cash_flow">Cash flow</string>
     <string name="sta_current">This period</string>
     <string name="sta_previous">Previous</string>
     <string name="sta_last_year">Last year</string>
@@ -1829,8 +1829,9 @@
     <string name="sta_by_payer">By who pays you</string>
     <string name="sta_no_payer">No one chosen</string>
     <string name="sta_income_empty">Record an income and choose its category, or create one in your own words, to see here where your money comes from</string>
-    <string name="sta_flow_simple">Simple</string>
-    <string name="sta_flow_detailed">Detailed</string>
+    <string name="sta_flow_detailed">Detailed cash flow</string>
+    <string name="sta_flow_detailed_off">Now: income, expenses and what was left. Turn it on to see how your money got from the start to the end of the period</string>
+    <string name="sta_flow_detailed_on">Now: operating, investing and financing activities. Turn it off for the simple one</string>
     <string name="sta_flow_opening">At the start</string>
     <string name="sta_flow_closing">At the end</string>
     <string name="sta_flow_operating">Operating activities</string>
