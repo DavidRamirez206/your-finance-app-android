@@ -505,6 +505,7 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
         com.yourfinanceapp.app.ui.components.RateTypes(form.rateType, { form.rateType = it }, "loan-rate-type")
         AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.dbt_term), Modifier.fillMaxWidth().testTag("loan-term"),
             keyboard = KeyboardType.Number, hint = stringResource(if (form.existed) R.string.dbt_existed_term_hint else R.string.dbt_term_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
+        AmountField(form.insurance, { form.insurance = it }, stringResource(R.string.dbt_insurance), Modifier.fillMaxWidth().testTag("loan-insurance"), currency = account?.currency, hint = stringResource(R.string.dbt_insurance_hint))
         if (!form.existed) AppTextField(form.note, { form.note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("loan-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("loan-save"), icon = "act_save")
         Spacer(Modifier.navigationBarsPadding())

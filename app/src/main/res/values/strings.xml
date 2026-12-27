@@ -2374,4 +2374,9 @@
     <string name="trx_installments_only">Paid on %1$s</string>
     <string name="trx_installments_with">%1$d, with interest</string>
     <string name="msg_c_interest_card">Only purchases with a credit card can have interest</string>
+    <string name="dbt_insurance">Monthly insurance</string>
+    <string name="dbt_insurance_hint">Optional: what the bank charges for it besides the installment. It is recorded as an expense when you pay each one</string>
+    <string name="pln_insurance">Insurance</string>
+    <string name="msg_c_insurance_bank">Only a bank loan has insurance</string>
+    <string name="msg_c_insurance_amount">Check the amount of the insurance</string>
 </resources>

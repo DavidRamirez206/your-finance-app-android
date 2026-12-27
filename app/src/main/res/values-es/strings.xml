@@ -2378,4 +2378,9 @@
     <string name="trx_installments_only">Se paga el %1$s</string>
     <string name="trx_installments_with">%1$d, con intereses</string>
     <string name="msg_c_interest_card">Solo las compras con tarjeta de crédito pueden llevar intereses</string>
+    <string name="dbt_insurance">Seguro mensual</string>
+    <string name="dbt_insurance_hint">Opcional: lo que el banco cobra aparte de la cuota. Se registra como gasto al pagar cada una</string>
+    <string name="pln_insurance">Seguro</string>
+    <string name="msg_c_insurance_bank">Solo un préstamo bancario lleva seguro</string>
+    <string name="msg_c_insurance_amount">Revisa el valor del seguro</string>
 </resources>

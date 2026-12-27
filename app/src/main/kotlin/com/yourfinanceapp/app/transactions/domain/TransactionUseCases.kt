@@ -442,10 +442,11 @@ class TransactionUseCases(
 
     /**
      * DEC-172, BR-DBT-015: the principal repays the bank loan from the paying account (a debt record, its
-     * movement of origin debt) and the interest is an expense in "Loans, interest"; both or none.
+     * movement of origin debt), the interest is an expense in "Loans, interest" and its insurance another one in
+     * "Insurance" (BR-DBT-021); all or none.
      */
     private suspend fun confirmLoanInstallment(
-        now: com.yourfinanceapp.app.core.time.RecordedTime, occurrenceId: String, interestMinor: Long, principal: Long,
+        now: com.yourfinanceapp.app.core.time.RecordedTime, occurrence: com.yourfinanceapp.app.core.db.OccurrenceEntity, principal: Long,
         loan: com.yourfinanceapp.app.core.db.DebtEntity, paying: com.yourfinanceapp.app.core.db.AccountEntity, categoryId: String?,
     ): String {
         if (paying.currency != loan.currency) stop("BR-DBT-003", "currency")
@@ -454,6 +455,8 @@ class TransactionUseCases(
         val recordedAt = time.instant.toEpochMilli()
         val recordId = java.util.UUID.randomUUID().toString()
         val interestId = java.util.UUID.randomUUID().toString()
+        val insuranceId = java.util.UUID.randomUUID().toString()
+        val occurrenceId = occurrence.id
         db.ledger().insertTransaction(
             TransactionEntity(
                 id = recordId, type = "expense", amountMinor = principal, currency = paying.currency, accountId = paying.id, counterpartyId = loan.counterpartyId,
@@ -463,16 +466,18 @@ class TransactionUseCases(
         writer.replaceEffects(recordId, recordedAt, emptyMap(), mapOf(paying.id to -principal))
         db.debts().upsertRecord(com.yourfinanceapp.app.core.db.DebtRecordEntity(recordId, loan.id, DebtAction.REPAY.code, paying.id, principal, null, recordId, recordedAt))
         db.debts().upsert(loan.copy(outstandingMinor = next.outstandingMinor, status = next.status.code))
-        if (interestMinor > 0) {
-            val interest = TransactionInput(
-                id = interestId, type = TransactionType.EXPENSE, amountMinor = interestMinor, accountId = paying.id,
-                categoryId = categoryId ?: db.ledger().categoryIdByKey(InstallmentSchedules.INTEREST_CATEGORY),
+        suspend fun charge(id: String, amountMinor: Long, category: String?) {
+            val expense = TransactionInput(
+                id = id, type = TransactionType.EXPENSE, amountMinor = amountMinor, accountId = paying.id, categoryId = category,
                 paymentMethod = Transactions.paymentMethods(TransactionType.EXPENSE, AccountType.fromCode(paying.type)).let { m -> m.firstOrNull { it == PaymentMethod.BANK_TRANSFER } ?: m.first() },
             )
-            val prepared = prepare(interest)
-            db.ledger().insertTransaction(entity(interest, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.INSTALLMENT.code, originRef = occurrenceId))
-            writer.replaceEffects(interestId, recordedAt, emptyMap(), prepared.deltas)
+            val prepared = prepare(expense)
+            db.ledger().insertTransaction(entity(expense, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.INSTALLMENT.code, originRef = occurrenceId))
+            writer.replaceEffects(id, recordedAt, emptyMap(), prepared.deltas)
         }
+        val interest = occurrence.interestMinor ?: 0
+        if (interest > 0) charge(interestId, interest, categoryId ?: db.ledger().categoryIdByKey(InstallmentSchedules.INTEREST_CATEGORY))
+        if (occurrence.insuranceMinor > 0) charge(insuranceId, occurrence.insuranceMinor, db.ledger().categoryIdByKey(InstallmentSchedules.INSURANCE_CATEGORY))
         db.plans().occurrence(occurrenceId)?.let { db.plans().upsertOccurrence(it.copy(state = "confirmed", transactionId = recordId)) }
         outbox.enqueue(
             "ConfirmOccurrence", occurrenceId,
@@ -481,6 +486,7 @@ class TransactionUseCases(
                 put("payingAccountId", paying.id)
                 put("transferId", recordId)
                 put("interestId", interestId)
+                if (occurrence.insuranceMinor > 0) put("insuranceId", insuranceId)
             },
             time,
         )
@@ -511,7 +517,7 @@ class TransactionUseCases(
         val paying = db.ledger().account(payingAccountId) ?: stop("BR-XCT-008", "the account no longer exists")
         // DEC-172: an installment of a bank loan repays the loan and pays its interest.
         val loan = pendingInstallments.loanOf(payment)
-        if (loan != null) return@change confirmLoanInstallment(now, occurrenceId, occurrence.interestMinor ?: 0, principal, loan, paying, payment.categoryId)
+        if (loan != null) return@change confirmLoanInstallment(now, occurrence, principal, loan, paying, payment.categoryId)
         // BR-PLN-010: in another currency the caller gives the converted amounts, proposed with the current rate.
         val sameCurrency = paying.currency == payment.currency
         val paid = InstallmentPayment.amounts(sameCurrency, principal, occurrence.interestMinor ?: 0, paidPrincipalMinor, paidInterestMinor).orStop()
@@ -695,7 +701,7 @@ class TransactionUseCases(
      */
     private suspend fun deleteInstallment(current: TransactionEntity) {
         val occurrenceId = current.originRef ?: stop("BR-XCT-008", "the installment is not known")
-        // In the order they were recorded: the transfer, then the interest.
+        // In the order they were recorded: the principal, then the interest and the insurance.
         val pair = db.ledger().installmentTransactions(occurrenceId)
         val effects = pair.associate { t -> t.id to db.ledger().activeEntries(t.id).associate { it.accountId to it.deltaMinor } }
         val entries = effects.values.flatMap { it.keys }.distinct().associateWith { accountId ->
@@ -705,6 +711,12 @@ class TransactionUseCases(
         for (transaction in pair.reversed()) {
             writer.replaceEffects(transaction.id, transaction.recordedAt, effects.getValue(transaction.id), emptyMap())
             db.ledger().updateTransaction(transaction.copy(deleted = true, syncState = SyncState.PENDING))
+            // BR-DBT-015: the principal of a bank loan is owed again.
+            val record = db.debts().recordOf(transaction.id) ?: continue
+            val debt = db.debts().debt(record.debtId) ?: continue
+            db.debts().deleteRecord(record.id)
+            val before = Debts.revertRecord(DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status)), DebtAction.fromCode(record.action), record.amountMinor)
+            db.debts().upsert(debt.copy(outstandingMinor = before.outstandingMinor, status = before.status.code))
         }
         db.plans().occurrence(occurrenceId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
     }

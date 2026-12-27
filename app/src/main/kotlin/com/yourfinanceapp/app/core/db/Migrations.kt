@@ -179,6 +179,8 @@ object Migrations {
         migration(51, 52, "ALTER TABLE `debt` ADD COLUMN `existed` INTEGER NOT NULL DEFAULT 0"),
         // DEC-271: card movements in one installment with interest.
         migration(52, 53, "ALTER TABLE `transaction` ADD COLUMN `interestInOne` INTEGER NOT NULL DEFAULT 0"),
+        // DEC-272: the insurance of a bank loan.
+        migration(53, 54, "ALTER TABLE `occurrence` ADD COLUMN `insuranceMinor` INTEGER NOT NULL DEFAULT 0"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

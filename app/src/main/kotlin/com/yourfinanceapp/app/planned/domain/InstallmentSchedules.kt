@@ -107,7 +107,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         db.plans().upsertPayment(
             PlannedPaymentEntity(
                 id = paymentId, type = "expense", name = name, categoryId = db.ledger().categoryIdByKey(INTEREST_CATEGORY), accountId = account.id,
-                amountMinor = first.principalMinor + first.interestMinor, currency = account.currency,
+                amountMinor = first.amountMinor, currency = account.currency,
                 paymentMethod = PaymentMethod.BANK_TRANSFER.code, paymentDate = first.dueDate.toString(), installmentPlanId = planId, nameAuto = true,
                 planRate = monthlyRate.toPlainString(), planMethod = method.code,
             ),
@@ -116,7 +116,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
             db.plans().upsertOccurrence(
                 OccurrenceEntity(
                     id = OccurrenceIds.of(paymentId, installment.dueDate), plannedPaymentId = paymentId, dueDate = installment.dueDate.toString(),
-                    principalMinor = installment.principalMinor, interestMinor = installment.interestMinor,
+                    principalMinor = installment.principalMinor, interestMinor = installment.interestMinor, insuranceMinor = installment.insuranceMinor,
                 ),
             )
         }
@@ -124,6 +124,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
 
     companion object {
         const val INTEREST_CATEGORY = "financial_expenses_loans_interest"
+        const val INSURANCE_CATEGORY = "financial_expenses_insurance"
     }
 }
 
@@ -143,7 +144,7 @@ class PendingInstallments(private val db: AppDatabase) {
             db.plans().upsertOccurrence(
                 OccurrenceEntity(
                     id = id, plannedPaymentId = paymentId, dueDate = installment.dueDate.toString(), principalMinor = installment.principalMinor,
-                    interestMinor = installment.interestMinor, version = existing[id]?.version ?: 0,
+                    interestMinor = installment.interestMinor, insuranceMinor = installment.insuranceMinor, version = existing[id]?.version ?: 0,
                 ),
             )
         }
@@ -163,6 +164,6 @@ class PendingInstallments(private val db: AppDatabase) {
 
     companion object {
         fun installment(index: Int, occurrence: OccurrenceEntity) =
-            Installment(index + 1, LocalDate.parse(occurrence.dueDate), occurrence.principalMinor ?: 0, occurrence.interestMinor ?: 0)
+            Installment(index + 1, LocalDate.parse(occurrence.dueDate), occurrence.principalMinor ?: 0, occurrence.interestMinor ?: 0, occurrence.insuranceMinor)
     }
 }

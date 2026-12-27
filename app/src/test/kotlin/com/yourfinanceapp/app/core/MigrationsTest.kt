@@ -393,4 +393,15 @@ class MigrationsTest {
         v53.prepare("select interestInOne, amountMinor, version from `transaction`").use { it.step(); assertEquals(listOf(0L, 100L, 7L), (0..2).map { i -> it.getLong(i) }) }
         v53.close()
     }
+
+    @Test
+    fun `DEC-272 53 to 54 the installments there were have no insurance`() {
+        helper.createDatabase(53).apply {
+            execSQL("INSERT INTO `occurrence` (id, plannedPaymentId, dueDate, state, principalMinor, interestMinor, version) VALUES ('o-1', 'p-1', '2026-04-10', 'pending', 100, 2, 7)")
+            close()
+        }
+        val v54 = helper.runMigrationsAndValidate(54, Migrations.ALL.toList())
+        v54.prepare("select insuranceMinor, principalMinor, interestMinor, version from `occurrence`").use { it.step(); assertEquals(listOf(0L, 100L, 2L, 7L), (0..3).map { i -> it.getLong(i) }) }
+        v54.close()
+    }
 }

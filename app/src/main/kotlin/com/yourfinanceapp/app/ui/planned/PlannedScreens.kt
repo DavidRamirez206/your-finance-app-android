@@ -311,9 +311,11 @@ private fun ChargeSheet(accounts: List<AccountOption>, chosen: String?, onPick: 
 fun PayInstallmentSheet(
     occurrenceId: String, principalMinor: Long, interestMinor: Long, currency: String, accounts: List<AccountOption>, onConfirm: (OccurrencePayment) -> Unit, onDismiss: () -> Unit,
     lastPayer: String? = null,
+    /** BR-DBT-021: only a bank loan has it, and it is paid from an account in its currency. */
+    insuranceMinor: Long = 0,
 ) {
     val display = LocalDisplay.current
-    val total = principalMinor + interestMinor
+    val total = principalMinor + interestMinor + insuranceMinor
     var accountId by rememberSaveable { mutableStateOf(CreditCards.payer(accounts.map { PayingAccount(it.id, it.currency, it.payableMinor) }, currency, total, lastPayer)) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val account = accounts.firstOrNull { it.id == accountId }
@@ -323,7 +325,7 @@ fun PayInstallmentSheet(
     val leaves = when {
         principal is RuleResult.Rejected -> principal
         interest is RuleResult.Rejected -> interest
-        else -> RuleResult.ok((principal as RuleResult.Ok).value + (interest as RuleResult.Ok).value)
+        else -> RuleResult.ok((principal as RuleResult.Ok).value + (interest as RuleResult.Ok).value + insuranceMinor)
     }
     val short = account != null && leaves is RuleResult.Ok && leaves.value > account.payableMinor
     val notice = LocalNotice.current
@@ -335,6 +337,7 @@ fun PayInstallmentSheet(
                 Money(total, currency, Modifier.testTag("installment-total"), style = MaterialTheme.typography.headlineSmall)
                 Fact(R.string.pln_principal, display.shown(principalMinor, currency))
                 Fact(R.string.pln_interest, display.shown(interestMinor, currency))
+                if (insuranceMinor > 0) Fact(R.string.pln_insurance, display.shown(insuranceMinor, currency))
                 Text(stringResource(R.string.pln_pay_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SecondaryButton("${stringResource(R.string.pln_pay_from)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
                     { if (accounts.isEmpty()) notice.show(R.string.pln_pay_no_account, true) else choosing = true }, Modifier.fillMaxWidth().testTag("installment-account"), icon = "nav_accounts")
@@ -644,7 +647,7 @@ fun PlannedDetailRoute(planId: String, occurrenceId: String? = null, skip: Boole
         // The sheet stays under the question: declining it, or a refusal, loses nothing typed.
         val accept: (OccurrencePayment) -> Unit = { paying = it }
         val principal = occurrence.principalMinor
-        if (d.payment.installmentPlanId != null && principal != null) PayInstallmentSheet(occurrence.id, principal, occurrence.interestMinor ?: 0, d.payment.currency, d.paying, accept, onDismiss = { confirming = null }, lastPayer = d.lastPayer)
+        if (d.payment.installmentPlanId != null && principal != null) PayInstallmentSheet(occurrence.id, principal, occurrence.interestMinor ?: 0, d.payment.currency, d.paying, accept, onDismiss = { confirming = null }, lastPayer = d.lastPayer, insuranceMinor = occurrence.insuranceMinor)
         else ConfirmOccurrenceSheet(occurrence.id, d.payment.amountMinor, d.payment.currency, d.accountCurrency, accept, onDismiss = { confirming = null }, type = TransactionType.fromCode(d.payment.type),
             plannedAccountId = d.payment.accountId, plannedMethod = PaymentMethod.fromCode(d.payment.paymentMethod), accounts = d.chargeable, destination = d.destination)
     }

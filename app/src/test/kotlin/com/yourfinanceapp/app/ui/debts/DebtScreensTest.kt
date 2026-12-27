@@ -326,6 +326,7 @@ class DebtScreensTest {
         compose.onNodeWithTag("loan-rate").performTextInput("24,5%")
         tap("loan-rate-type-namv")
         compose.onNodeWithTag("loan-term").performTextInput("12")
+        typeAmount("loan-insurance", "15000")
         tap("loan-bank")
         tap("loan-new-bank")
         compose.onNodeWithTag("bank-name").performTextInput("Banco Dos")
@@ -339,6 +340,7 @@ class DebtScreensTest {
         assertEquals(0, java.math.BigDecimal("24.5").compareTo(input.interestRate))
         assertEquals(com.yourfinanceapp.rules.interest.RateType.NAMV, input.rateType)
         assertEquals(12, input.termMonths)
+        assertEquals(15_000_00L, input.insuranceMinor)
         assertEquals(1_200_000_00L, input.amountMinor)
         assertEquals(listOf("bank Banco Dos", "bank Banco Dos"), calls)
     }

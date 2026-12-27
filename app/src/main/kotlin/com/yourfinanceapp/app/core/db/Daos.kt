@@ -142,7 +142,8 @@ interface LedgerDao {
     @Query("delete from transaction_tag where transactionId not in (select id from `transaction`)") suspend fun deleteOrphanTags()
 
     /** What confirmed an occurrence: the transfer and the interest of an installment, or the transaction of a planned payment. */
-    @Query("select * from `transaction` where origin in ('installment', 'planned_payment') and originRef = :occurrenceId and not deleted order by type desc") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
+    /** What confirming an occurrence recorded, in that order; of an installment of a bank loan, its repayment first (BR-DBT-015). */
+    @Query("select * from `transaction` where not deleted and ((origin in ('installment', 'planned_payment') and originRef = :occurrenceId) or id = (select transactionId from occurrence where id = :occurrenceId)) order by type desc, recordSeq") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
     @Query("update `transaction` set syncState = :state where originRef = :originRef") suspend fun setTransactionSyncByOrigin(originRef: String, state: SyncState)
     @Query("update `transaction` set syncState = :state where originRef is not null and originRef = (select originRef from `transaction` where id = :id)") suspend fun setSiblingSync(id: String, state: SyncState)
     @Query("select id from category where defaultKey = :key") suspend fun categoryIdByKey(key: String): String?

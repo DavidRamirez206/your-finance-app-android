@@ -138,7 +138,7 @@ class OutboxUploader(
                     prepaid?.let { PendingInstallments(db).restore(it) }
                 }
                 "ConfirmOccurrence" -> {
-                    // In reverse order: the interest, then the transfer.
+                    // In reverse order: the insurance, the interest, then the principal.
                     for (transaction in db.ledger().installmentTransactions(command.entityId).reversed()) {
                         for (entry in db.ledger().entriesOf(transaction.id).filter { !it.deleted }) {
                             val account = db.ledger().account(entry.accountId) ?: continue
@@ -146,6 +146,8 @@ class OutboxUploader(
                         }
                         db.ledger().deleteEntriesOfTransaction(transaction.id)
                         db.ledger().deleteTransactionRow(transaction.id)
+                        // The repayment of a bank loan: what it owes returns when the device reloads.
+                        db.debts().recordOf(transaction.id)?.let { db.debts().deleteRecord(it.id) }
                     }
                     db.plans().occurrence(command.entityId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null)) }
                 }

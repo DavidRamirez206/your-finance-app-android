@@ -285,6 +285,8 @@ class BankLoanForm {
     var rate by mutableStateOf("")
     var rateType by mutableStateOf(com.yourfinanceapp.rules.interest.RateType.EA)
     var term by mutableStateOf("")
+    /** BR-DBT-021: what the bank charges each month for the insurance of the loan, besides the installment. */
+    var insurance by mutableStateOf("")
     /** BR-DBT-020: the amount and the term are what is left today, and no money arrives. */
     var existed by mutableStateOf(false)
     var note by mutableStateOf("")
@@ -296,8 +298,9 @@ class BankLoanForm {
         val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
         val percent = format.parse(rate) ?: return RuleResult.rejected("BR-DBT-015", "rate")
         val months = term.trim().toIntOrNull() ?: return RuleResult.rejected("BR-DBT-015", "term")
+        val monthly = if (insurance.isBlank()) 0 else parseMinor(format, insurance) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
         return RuleResult.ok(DebtInput(kind = DebtKind.BORROWED, counterpartyId = bankId, accountId = account.id, amountMinor = minor, currency = account.currency,
-            dueDate = null, note = note.trim().ifEmpty { null }.takeIf { !existed }, existed = existed, source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN, interestRate = percent, rateType = rateType, termMonths = months))
+            dueDate = null, note = note.trim().ifEmpty { null }.takeIf { !existed }, existed = existed, source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN, interestRate = percent, rateType = rateType, termMonths = months, insuranceMinor = monthly))
     }
 }
 

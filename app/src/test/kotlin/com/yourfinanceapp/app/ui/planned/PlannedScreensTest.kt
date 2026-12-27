@@ -419,4 +419,16 @@ class PlannedScreensTest {
         form.choose(TransactionType.EXPENSE, two)
         assertNull(form.destinationId)
     }
+
+    @Test
+    fun `AC-DBT-020-01 an installment with insurance says it, and its account has to reach it too`() {
+        val sent = mutableListOf<OccurrencePayment>()
+        content { PayInstallmentSheet("o1", 60_000_00, 30_000_00, "COP", payers, onConfirm = { sent += it }, onDismiss = {}, insuranceMinor = 15_000_00) }
+        compose.onNodeWithText("105.000 COP").assertExists()
+        compose.onNodeWithText("15.000 COP").assertExists()
+        // "Wallet", with 100,000.00, does not reach it.
+        compose.onNodeWithText("Account that pays: Checking").assertExists()
+        tap("installment-confirm")
+        assertEquals(listOf(OccurrencePayment("o1", payingAccountId = "a2")), sent)
+    }
 }

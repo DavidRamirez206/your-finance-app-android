@@ -332,7 +332,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 id = id, plannedPaymentId = row.text("planned_payment_id")!!, dueDate = row.text("due_date")!!,
                                 state = row.text("state") ?: "pending", transactionId = row.text("transaction_id"),
                                 principalMinor = row.number("principal_minor"), interestMinor = row.number("interest_minor"),
-                                effectiveRate = row.text("effective_rate"), version = change.version,
+                                effectiveRate = row.text("effective_rate"), version = change.version, insuranceMinor = row.number("insurance_minor") ?: 0,
                             ),
                         )
                     }

@@ -71,6 +71,8 @@ data class DebtInput(
     val interestRate: java.math.BigDecimal? = null,
     val rateType: com.yourfinanceapp.rules.interest.RateType? = null,
     val termMonths: Int? = null,
+    /** BR-DBT-021: what the bank charges each month for the insurance of the loan; 0 without one. */
+    val insuranceMinor: Long = 0,
     /** BR-DBT-018: what each month costs, in percent; null without interest. */
     val monthlyRate: java.math.BigDecimal? = null,
     /** BR-DBT-020: it was owed before the user records it: no balance changes and there is no movement, note or tags. */
@@ -167,7 +169,8 @@ class DebtUseCases(
         val party = input.counterpartyId?.let { db.counterparties().counterparty(it) }
         val hasCounterparty = party != null && (party.kind == "bank") == bankLoan
         // BR-DBT-015: a bank loan's installments start one month after today; its due date is the last one.
-        val schedule = if (bankLoan) Debts.bankLoanPlan(input.amountMinor, input.interestRate, input.rateType, input.termMonths, today(now)).orStop() else null
+        val schedule = if (bankLoan) Debts.bankLoanPlan(input.amountMinor, input.interestRate, input.rateType, input.termMonths, today(now), input.insuranceMinor).orStop() else null
+        if (!bankLoan) Debts.checkInsurance(false, input.insuranceMinor).orStop()
         val dueDate = schedule?.last()?.dueDate ?: input.dueDate
         Debts.checkDefinition(input.kind, input.source, input.amountMinor, dueDate, today(now), hasCounterparty, hasAccount = true, needsDueDate = input.linked, existed = input.existed).orStop()
         DebtInterest.check(input.monthlyRate, input.linked).orStop()
@@ -215,6 +218,7 @@ class DebtUseCases(
                     put("interestRate", input.interestRate!!.toPlainString())
                     put("rateType", input.rateType!!.code)
                     put("termMonths", input.termMonths!!)
+                    put("insuranceMinor", input.insuranceMinor)
                 }
                 put("note", input.note)
                 put("linked", input.linked)
@@ -359,6 +363,8 @@ class DebtUseCases(
             db.debts().upsert(debt.copy(outstandingMinor = reverted.outstandingMinor, status = reverted.status.code))
             // BR-ACC-029: one that paid installments of a bank loan ahead gives them back, with its due date.
             com.yourfinanceapp.rules.interest.PrepaidPlan.decode(stored.prepaidPlan)?.let { com.yourfinanceapp.app.planned.domain.PendingInstallments(db).restore(it) }
+            // BR-PLN-013: one that paid an installment, without interest or insurance after it, leaves it pending again.
+            db.plans().occurrenceOfTransaction(transactionId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
         } else {
             forget(debt)
         }

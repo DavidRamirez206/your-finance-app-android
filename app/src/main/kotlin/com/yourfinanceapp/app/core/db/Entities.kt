@@ -311,7 +311,12 @@ data class OccurrenceEntity(
     /** Planned currency per unit of the paying account's currency, when they differ (BR-PLN-010). */
     val effectiveRate: String? = null,
     val version: Long = 0,
-)
+    /** BR-DBT-021: the insurance paid with an installment of a bank loan. */
+    val insuranceMinor: Long = 0,
+) {
+    /** What an installment costs: principal, interest and insurance; null for any other occurrence. */
+    val installmentMinor: Long? get() = principalMinor?.let { it + (interestMinor ?: 0) + insuranceMinor }
+}
 
 /** One account's view of a transaction, in recording order (BR-TRX-009). */
 @Entity(tableName = "account_entry", primaryKeys = ["accountId", "sequence"], indices = [Index("transactionId")])

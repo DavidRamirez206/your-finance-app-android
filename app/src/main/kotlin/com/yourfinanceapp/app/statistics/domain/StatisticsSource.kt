@@ -250,8 +250,8 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             // BR-PLN-019: a planned transfer is neither an income nor an expense.
             val payment = payments[occurrence.plannedPaymentId]?.takeIf { it.type != TransactionType.TRANSFER.code } ?: return@mapNotNull null
             val rate = rates.rate(payment.currency, local, today)?.rate ?: return@mapNotNull null
-            // An installment is its principal plus its interest; any other occurrence, the planned amount.
-            val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor
+            // An installment is its principal, its interest and its insurance; any other occurrence, the planned amount.
+            val amount = occurrence.installmentMinor ?: payment.amountMinor
             val category = categories[payment.categoryId]
             PlannedOccurrence(
                 occurrence.id, TransactionType.fromCode(payment.type), OccurrenceState.fromCode(occurrence.state), LocalDate.parse(occurrence.dueDate), amount, rate,
@@ -274,7 +274,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val payment = payments[occurrence.plannedPaymentId] ?: return@mapNotNull null
             val loanInterest = payment.frequency == "recurring" && categories[payment.categoryId]?.defaultKey == LOANS_INTEREST
             if (occurrence.state == "skipped" || (payment.installmentPlanId == null && !loanInterest)) return@mapNotNull null
-            val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor
+            val amount = occurrence.installmentMinor ?: payment.amountMinor
             val converted = rates.propose(amount, payment.currency, local, today) ?: return@mapNotNull null
             DebtPayment(payment.installmentPlanId ?: payment.id, LocalDate.parse(occurrence.dueDate), converted, recurring = true)
         }
