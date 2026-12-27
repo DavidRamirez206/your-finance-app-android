@@ -5,6 +5,8 @@
     android:initialLayout="@layout/widget_summary"
     android:minWidth="250dp"
     android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="80dp"
     android:previewImage="@mipmap/ic_launcher"
     android:previewLayout="@layout/widget_summary"
     android:resizeMode="horizontal|vertical"

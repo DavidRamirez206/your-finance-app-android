@@ -201,6 +201,12 @@ class MainActivity : FragmentActivity() {
             val route = Route.NewTransaction(type = openings.takeRecord()?.code)
             if (backStack.lastOrNull() != route) backStack.add(route)
         }
+        val pendingScreen = openings.screen
+        androidx.compose.runtime.LaunchedEffect(pendingScreen, signedIn, locked.value) {
+            if (pendingScreen == null || !signedIn || locked.value) return@LaunchedEffect
+            val route = openings.takeScreen()?.let { com.yourfinanceapp.app.widget.WidgetScreens.route(db, it) } ?: return@LaunchedEffect
+            if (backStack.lastOrNull() != route) backStack.add(route)
+        }
         androidx.compose.runtime.LaunchedEffect(signedIn) {
             if (!signedIn) shown.removeState(SHELL)
             if (!signedIn && (backStack.size != 1 || backStack.firstOrNull() != Route.Home)) { backStack.clear(); backStack.add(Route.Home) }

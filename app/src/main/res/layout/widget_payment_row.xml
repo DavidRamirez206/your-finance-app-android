@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FR-HOM-015, ADR-0041: texts, figures and colors are set when it is drawn. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="46dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="?android:attr/selectableItemBackground">
+
+    <ImageView
+        android:id="@+id/widget_row_icon"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/nav_planned_payments" />
+
+    <LinearLayout
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:layout_marginStart="10dp"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_row_name"
+            android:layout_width="match_parent"
+            android:layout_height="20dp"
+            style="@style/Widget.Row"
+            android:text="@string/widget_payments_name" />
+
+        <TextView
+            android:id="@+id/widget_row_date"
+            android:layout_width="match_parent"
+            android:layout_height="16dp"
+            style="@style/Widget.Label"
+            android:text="" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_row_amount"
+        android:layout_width="130dp"
+        android:layout_height="match_parent"
+        style="@style/Widget.Value.End"
+        android:text="120.00"
+        android:layout_marginStart="8dp" />
+</LinearLayout>

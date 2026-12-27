@@ -166,11 +166,11 @@ class HomeRouteTest : RouteTest() {
     private fun phonePlacesWidgets(can: Boolean) = org.robolectric.Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(androidx.test.core.app.ApplicationProvider.getApplicationContext())).setRequestPinAppWidgetSupported(can)
 
     @Test
-    fun `AC-HOM-015-05 a phone that can place widgets offers both`() {
+    fun `AC-HOM-015-05 a phone that can place widgets offers them, seen with the figures of the user`() {
         phonePlacesWidgets(true)
         show { WidgetSectionRoute() }
         tap("widget-summary")
-        tap("widget-record")
+        tap("widget-payments")
         assertFalse(exists("widget-by-hand"))
     }
 
@@ -179,6 +179,6 @@ class HomeRouteTest : RouteTest() {
         phonePlacesWidgets(false)
         show { WidgetSectionRoute() }
         assertTrue(exists("widget-by-hand"))
-        assertFalse(exists("widget-record"))
+        assertFalse(exists("widget-hint"))
     }
 }

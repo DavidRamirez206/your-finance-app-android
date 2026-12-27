@@ -235,12 +235,13 @@ class OtherSettingsTest {
     @Test
     fun `AC-HOM-015-05 the settings ask the phone to place a widget, or explain how to do it`() {
         var byHand by androidx.compose.runtime.mutableStateOf(false)
-        content { androidx.compose.foundation.layout.Column { WidgetSection(if (byHand) null else { widget -> calls += widget.simpleName }) } }
-        listOf("widget-summary", "widget-record").forEach { compose.onNodeWithTag(it).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
-        assertEquals(listOf("SummaryWidget", "RecordWidget"), calls)
+        content { androidx.compose.foundation.layout.Column { WidgetSection(onAdd = if (byHand) null else { kind -> calls += kind.tag }) } }
+        com.yourfinanceapp.app.widget.WidgetKind.entries.map { "widget-${it.tag}" }.forEach { compose.onNodeWithTag(it).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
+        assertEquals(listOf("summary", "record", "flow", "budget", "goal", "payments"), calls)
         byHand = true
         compose.waitForIdle()
-        compose.onNodeWithTag("widget-summary").assertDoesNotExist()
+        // They are still seen, but the phone is the one that adds them.
+        compose.onNode(androidx.compose.ui.test.hasTestTag("widget-summary") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
         compose.onNodeWithTag("widget-by-hand").assertExists()
     }
 }

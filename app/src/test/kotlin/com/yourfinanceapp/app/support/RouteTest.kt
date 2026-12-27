@@ -166,6 +166,14 @@ abstract class RouteTest : SharedThingsTest() {
     private val linkedDebts by lazy { LinkedDebtUseCases(db, online, debts) }
     private val source by lazy { StatisticsSource(db, DeviceRates(db), clock) }
     private val statistics by lazy { StatisticsUseCases(source) }
+    private val widgets by lazy {
+        val nothing = object : com.yourfinanceapp.app.settings.domain.SecretStore {
+            override fun get(key: String): ByteArray? = null
+            override fun put(key: String, value: ByteArray) = Unit
+            override fun remove(key: String) = Unit
+        }
+        com.yourfinanceapp.app.widget.MoneyWidgets(ApplicationProvider.getApplicationContext(), db, statistics, budgets, goals, planned, com.yourfinanceapp.app.settings.domain.DeviceLock(nothing, { false }))
+    }
     protected val advisor by lazy { AdviceUseCases(source, statistics, budgets, HiddenAdvice(ApplicationProvider.getApplicationContext())) }
 
     /** What the device remembers of the detailed cash flow; each reader is a new opening of the app. */
@@ -192,6 +200,7 @@ abstract class RouteTest : SharedThingsTest() {
     }
 
     private fun model(type: Class<*>): ViewModel = when (type) {
+        com.yourfinanceapp.app.ui.settings.WidgetsViewModel::class.java -> com.yourfinanceapp.app.ui.settings.WidgetsViewModel(widgets)
         CurrencyPickerViewModel::class.java -> CurrencyPickerViewModel(db, currencies)
         RatesViewModel::class.java -> RatesViewModel(db, refresher, currencies)
         PlannedDetailViewModel::class.java -> PlannedDetailViewModel(db, planned, names)

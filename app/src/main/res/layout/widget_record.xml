@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- FR-HOM-015, ADR-0041: texts, figures and colors are set when it is drawn. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -10,15 +11,26 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
-        android:scaleType="fitXY"
-        android:src="@drawable/widget_card" />
+        android:src="@drawable/widget_card"
+        android:scaleType="fitXY" />
+
+    <TextView
+        android:id="@+id/widget_message"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        style="@style/Widget.Message"
+        android:text="@string/widget_signed_out"
+        android:visibility="gone" />
 
     <LinearLayout
-        android:id="@+id/widget_buttons"
+        android:id="@+id/widget_body"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="horizontal"
-        android:padding="8dp">
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
 
         <FrameLayout
             android:id="@+id/widget_expense"
@@ -26,30 +38,41 @@
             android:layout_height="match_parent"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="4dp"
-            android:layout_weight="1">
+            android:layout_weight="10">
 
             <ImageView
                 android:id="@+id/widget_expense_shape"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
-                android:scaleType="fitXY"
-                android:src="@drawable/widget_button" />
+                android:src="@drawable/widget_button"
+                android:scaleType="fitXY" />
 
-            <TextView
-                android:id="@+id/widget_expense_text"
+            <LinearLayout
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="8dp"
+                android:background="?android:attr/selectableItemBackground"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:autoSizeMaxTextSize="14sp"
-                android:autoSizeMinTextSize="9sp"
-                android:autoSizeTextType="uniform"
-                android:textColor="#1b1d21"
-                android:gravity="center"
-                android:maxLines="1"
-                android:paddingStart="6dp"
-                android:paddingEnd="6dp"
-                android:text="@string/trx_expense"
-                android:textStyle="bold" />
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/widget_expense_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/trx_expense" />
+
+                <TextView
+                    android:id="@+id/widget_expense_text"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    style="@style/Widget.Button"
+                    android:text="@string/trx_expense"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp" />
+            </LinearLayout>
         </FrameLayout>
 
         <FrameLayout
@@ -58,30 +81,41 @@
             android:layout_height="match_parent"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="4dp"
-            android:layout_weight="1">
+            android:layout_weight="10">
 
             <ImageView
                 android:id="@+id/widget_earn_shape"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
-                android:scaleType="fitXY"
-                android:src="@drawable/widget_button" />
+                android:src="@drawable/widget_button"
+                android:scaleType="fitXY" />
 
-            <TextView
-                android:id="@+id/widget_earn_text"
+            <LinearLayout
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="8dp"
+                android:background="?android:attr/selectableItemBackground"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:autoSizeMaxTextSize="14sp"
-                android:autoSizeMinTextSize="9sp"
-                android:autoSizeTextType="uniform"
-                android:textColor="#1b1d21"
-                android:gravity="center"
-                android:maxLines="1"
-                android:paddingStart="6dp"
-                android:paddingEnd="6dp"
-                android:text="@string/trx_income"
-                android:textStyle="bold" />
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/widget_earn_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/trx_income" />
+
+                <TextView
+                    android:id="@+id/widget_earn_text"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    style="@style/Widget.Button"
+                    android:text="@string/trx_income"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp" />
+            </LinearLayout>
         </FrameLayout>
 
         <FrameLayout
@@ -90,30 +124,41 @@
             android:layout_height="match_parent"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="4dp"
-            android:layout_weight="1">
+            android:layout_weight="14">
 
             <ImageView
                 android:id="@+id/widget_transfer_shape"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
-                android:scaleType="fitXY"
-                android:src="@drawable/widget_button" />
+                android:src="@drawable/widget_button"
+                android:scaleType="fitXY" />
 
-            <TextView
-                android:id="@+id/widget_transfer_text"
+            <LinearLayout
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="8dp"
+                android:background="?android:attr/selectableItemBackground"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:autoSizeMaxTextSize="14sp"
-                android:autoSizeMinTextSize="9sp"
-                android:autoSizeTextType="uniform"
-                android:textColor="#1b1d21"
-                android:gravity="center"
-                android:maxLines="1"
-                android:paddingStart="6dp"
-                android:paddingEnd="6dp"
-                android:text="@string/trx_transfer"
-                android:textStyle="bold" />
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/widget_transfer_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/trx_transfer" />
+
+                <TextView
+                    android:id="@+id/widget_transfer_text"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    style="@style/Widget.Button"
+                    android:text="@string/trx_transfer"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp" />
+            </LinearLayout>
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>

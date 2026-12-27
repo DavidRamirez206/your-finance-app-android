@@ -367,8 +367,8 @@ object AppModule {
     /** ADR-0041: the widgets of the phone's home screen. */
     @Provides
     @Singleton
-    fun widgets(@ApplicationContext context: Context, db: AppDatabase, statistics: StatisticsUseCases, lock: DeviceLock): com.yourfinanceapp.app.widget.MoneyWidgets =
-        com.yourfinanceapp.app.widget.MoneyWidgets(context, db, statistics, lock)
+    fun widgets(@ApplicationContext context: Context, db: AppDatabase, statistics: StatisticsUseCases, budgets: com.yourfinanceapp.app.budgets.domain.BudgetUseCases, goals: com.yourfinanceapp.app.goals.domain.GoalUseCases, planned: com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases, lock: DeviceLock): com.yourfinanceapp.app.widget.MoneyWidgets =
+        com.yourfinanceapp.app.widget.MoneyWidgets(context, db, statistics, budgets, goals, planned, lock)
 
     /** One per process: the app starts locked when the lock is on (BR-SET-005). */
     @Provides

@@ -154,7 +154,7 @@ fun darkFeminineIconColors(colors: DarkIconColors): Pair<String, String> = when 
     DarkIconColors.ORCHID_LAVENDER -> "#f292d3" to "#bda8fc"
 }
 
-private fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
+fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
     // DEC-181: the variant colors the icons too, in both modes.
     val c = feminineColors(choice.darkIconColors, choice.dark)
     AppColors(hex("#8fe1a1"), hex("#fda19a"), hex("#8cbaf7"), hex(c.tertiary), hex(c.surfaceVariant), hex(c.icon), hex(c.iconAccent))

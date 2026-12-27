@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The texts of the widgets (FR-HOM-015): a figure gets smaller before it is cut, a name is cut. -->
+<resources>
+    <style name="Widget.Label" parent="">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">normal</item>
+    </style>
+    <style name="Widget.Label.Center" parent="">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">normal</item>
+    </style>
+    <style name="Widget.Value" parent="">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">16sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Value.End" parent="">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center_vertical|end</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Figure" parent="">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">12sp</item>
+        <item name="android:autoSizeMaxTextSize">30sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Lead" parent="">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">20sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Percent" parent="">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">16sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Button" parent="">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Title" parent="">
+        <item name="android:textSize">15sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Title.Center" parent="">
+        <item name="android:textSize">14sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Row" parent="">
+        <item name="android:textSize">14sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">#1b1d21</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Widget.Message" parent="">
+        <item name="android:textSize">14sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:textColor">#1b1d21</item>
+    </style>
+</resources>

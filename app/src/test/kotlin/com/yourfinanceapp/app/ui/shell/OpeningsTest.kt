@@ -39,6 +39,14 @@ class OpeningsTest {
     }
 
     @Test
+    fun `AC-HOM-015-10 the screen of a widget waits and is followed once`() {
+        val waiting = Bundle().also(Openings().apply { start(Intent().putExtra(Openings.EXTRA_SCREEN, "budgets"), null) }::save)
+        val open = Openings().apply { start(null, waiting) }
+        assertEquals("budgets", open.takeScreen())
+        assertNull(open.takeScreen())
+    }
+
+    @Test
     fun `AC-HOM-015-04 a touched notification is followed once too`() {
         val open = Openings().apply { start(Intent().putExtra(SystemNotifications.EXTRA_NOTIFICATION, "n-1"), null) }
         assertEquals("n-1", open.takeNotification())
