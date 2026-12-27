@@ -511,6 +511,7 @@ private fun originLabel(origin: String): Int? = when (origin) {
     "planned_payment" -> R.string.trx_origin_planned
     "installment" -> R.string.trx_origin_installment
     "debt" -> R.string.trx_origin_debt
+    "card_cashback" -> R.string.trx_card_cashback_name
     else -> null
 }
 

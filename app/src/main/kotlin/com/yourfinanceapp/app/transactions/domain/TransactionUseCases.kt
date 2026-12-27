@@ -55,6 +55,7 @@ import com.yourfinanceapp.rules.ledger.RefundableExpense
 import com.yourfinanceapp.rules.ledger.Refunds
 import com.yourfinanceapp.rules.ledger.TransactionDraft
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
+import com.yourfinanceapp.rules.ledger.CardCashback
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.ledger.Transactions
 import com.yourfinanceapp.rules.text.TextLimits
@@ -420,7 +421,7 @@ class TransactionUseCases(
             outbox.enqueue("DeleteTransaction", id, buildJsonObject { put("id", id) }, now)
             return@change id
         }
-        if (TransactionOrigin.fromCode(current.origin).givesBack) {
+        if (TransactionOrigin.fromCode(current.origin).givesBack || current.origin == TransactionOrigin.CARD_CASHBACK.code) {
             deletePrepayment(current)
             current.originRef?.let { db.ledger().transaction(it) }?.let { db.ledger().updateTransaction(it.copy(refundedMinor = it.refundedMinor - current.amountMinor)) }
             outbox.enqueue("DeleteTransaction", id, buildJsonObject { put("id", id) }, now)
@@ -618,6 +619,29 @@ class TransactionUseCases(
             },
             time,
         )
+        id
+    }
+
+    /** FR-TRX-034, BR-TRX-034: what the bank credits to the card [accountId] for its purchases, as its newest transaction, exactly as the server does. */
+    suspend fun cardCashback(accountId: String, amountMinor: Long): RuleResult<String> =
+        online.throughJoint(db, { listOf(accountId) }) { cardCashbackHere(accountId, amountMinor) }
+
+    private suspend fun cardCashbackHere(accountId: String, amountMinor: Long): RuleResult<String> = change { now ->
+        val card = db.ledger().account(accountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        if (card.disabled) stop("BR-ACC-026", "disabled")
+        CardCashback.check(AccountType.fromCode(card.type), amountMinor).orStop()
+        val time = writer.notBeforeLatest(now, listOf(card.id))
+        val recordedAt = time.instant.toEpochMilli()
+        val id = UUID.randomUUID().toString()
+        db.ledger().insertTransaction(
+            TransactionEntity(
+                id = id, type = TransactionType.INCOME.code, amountMinor = amountMinor, currency = card.currency, accountId = card.id,
+                categoryId = db.ledger().categoryIdByKey(CardCashback.CATEGORY) ?: stop("BR-XCT-008", "the category no longer exists"),
+                paymentMethod = Refunds.method(AccountType.CREDIT_CARD).code, origin = TransactionOrigin.CARD_CASHBACK.code, recordedAt = recordedAt, recordedZone = time.zone,
+            ),
+        )
+        writer.replaceEffects(id, recordedAt, emptyMap(), mapOf(card.id to amountMinor))
+        outbox.enqueue("RecordCardCashback", id, buildJsonObject { put("id", id); put("accountId", card.id); put("amountMinor", amountMinor) }, time)
         id
     }
 

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
+import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.accounts.domain.CardToPay
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
@@ -151,5 +152,41 @@ class PayCardRouteTest : RouteTest() {
         node("card-billed")
         node("card-pay-by")
         node("card-next-cut")
+    }
+
+    @Test
+    fun `AC-TRX-034-01 the cashback of a card is an income that lowers what it owes, and goes while it is the latest`() {
+        me()
+        runBlocking { db.ledger().upsertCategory(com.yourfinanceapp.app.core.db.CategoryEntity("cat-refunds", null, "income", null, "income_refunds", icon = "cat_income_refund")) }
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        val card = visa()
+        bought(card, 30_000_000)
+        later()
+        show { AccountDetailRoute(card) }
+        tap("card-cashback")
+        amount("cashback-amount", "35000")
+        tap("cashback-save")
+        assertEquals(-26_500_000L, balance(card))
+        assertEquals(26_500_000L, toPay(card)!!.debt.owedMinor)
+        val made = runBlocking { db.ledger().transaction(db.ledger().latestEntry(card)!!.transactionId)!! }
+        assertEquals(listOf("income", "card_cashback", null, "bank_transfer", "cat-refunds"), listOf(made.type, made.origin, made.originRef, made.paymentMethod, made.categoryId))
+        assertEquals("RecordCardCashback", outbox().last().type)
+        runBlocking {
+            // Neither fully edited nor repeated; deleted while it is the latest.
+            assertEquals(listOf(false, true, true), transactions.actions(made.id).let { listOf(it.fullEdit, it.reclassify, it.delete) })
+            assertEquals("BR-TRX-034", rule(transactions.cardCashback(checking, 100)))
+            assertEquals("BR-TRX-001", rule(transactions.cardCashback(card, 0)))
+            ok(transactions.delete(made.id))
+        }
+        assertEquals(-30_000_000L, balance(card))
+    }
+
+    @Test
+    fun `BR-TRX-034 only a credit card has where to record its cashback`() {
+        me()
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        show { AccountDetailRoute(checking) }
+        node("account-detail")
+        assertFalse(exists("card-cashback"))
     }
 }

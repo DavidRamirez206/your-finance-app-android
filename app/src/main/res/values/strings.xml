@@ -2236,7 +2236,7 @@
     <string name="trx_other_day">Another day</string>
     <string name="trx_recorded_on">Recorded on</string>
     <string name="msg_c_same_balance">That is the balance already</string>
-    <string name="msg_c_card_owes_less">A card owes less when it is paid: record the payment</string>
+    <string name="msg_c_card_owes_less">A card owes less when it is paid or gives cashback: record that</string>
     <string name="msg_c_choose_type">Choose the type of account</string>
     <string name="acc_type_choose">Choose what the account is</string>
     <string name="acc_adjust">Adjust balance</string>
@@ -2379,4 +2379,11 @@
     <string name="pln_insurance">Insurance</string>
     <string name="msg_c_insurance_bank">Only a bank loan has insurance</string>
     <string name="msg_c_insurance_amount">Check the amount of the insurance</string>
+    <string name="trx_card_cashback">Record cashback</string>
+    <string name="trx_card_cashback_name">Cashback of the card</string>
+    <string name="trx_card_cashback_intro">What the bank gave you for the purchases of the month. %1$s owes that much less, and it counts as income</string>
+    <string name="trx_card_cashback_amount">Cashback received</string>
+    <string name="trx_card_cashback_hint">That of a single purchase is recorded in that purchase</string>
+    <string name="msg_done_card_cashback">Cashback recorded</string>
+    <string name="msg_c_cashback_card">This cashback goes to a credit card</string>
 </resources>

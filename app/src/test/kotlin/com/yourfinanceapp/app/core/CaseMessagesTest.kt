@@ -116,6 +116,7 @@ class CaseMessagesTest {
             "BR-DBT-019" to "part",
             "BR-DBT-019" to "closed",
             "BR-DBT-019" to "not_forgiven",
+            "BR-TRX-034" to "card_only",
             "BR-DBT-021" to "bank_only",
             "BR-DBT-021" to "amount",
             "BR-DBT-020" to "linked",

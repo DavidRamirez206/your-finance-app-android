@@ -187,7 +187,7 @@ fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").m
 @Composable
 fun AccountDetailScreen(
     detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {},
-    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, onAdjust: ((com.yourfinanceapp.rules.account.BalanceAdjustment) -> Unit)? = null, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {}, pockets: @Composable () -> Unit = {},
+    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, onAdjust: ((com.yourfinanceapp.rules.account.BalanceAdjustment) -> Unit)? = null, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {}, onCashback: ((Long) -> Unit)? = null, pockets: @Composable () -> Unit = {},
 ) {
     if (detail == null) return
     val account = detail.account
@@ -232,6 +232,11 @@ fun AccountDetailScreen(
             SecondaryButton(stringResource(R.string.acc_enable), onEnable, Modifier.fillMaxWidth().testTag("account-enable"), icon = "act_add")
         }
         detail.card?.let { CardOwed(it, account.currency, onPay = { onPay(it) }, onInstallments) }
+        if (onCashback != null && type == AccountType.CREDIT_CARD && !account.disabled) {
+            var recording by rememberSaveable { mutableStateOf(false) }
+            SecondaryButton(stringResource(R.string.trx_card_cashback), { recording = true }, Modifier.fillMaxWidth().testTag("card-cashback"), icon = "act_add")
+            if (recording) com.yourfinanceapp.app.ui.transactions.CardCashbackSheet(account.name, account.currency, onConfirm = { recording = false; onCashback(it) }, onDismiss = { recording = false })
+        }
         pockets()
         cards()
         people()
@@ -324,6 +329,7 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
         onPay = { navigator.open(Route.NewTransaction(it.payFrom, type = "transfer", toAccountId = accountId, amountMinor = it.amountMinor)) },
         onInstallments = { navigator.open(Route.PlannedPayments) },
         onAdjust = { navigator.open(Route.NewTransaction(accountId, type = it.type.code, amountMinor = it.amountMinor, note = adjustNote)) },
+        onCashback = { amount -> model.cashback(accountId, amount) { r -> r.id?.let { notice.undoable(r.text) { model.undo(it) } } ?: notice.show(r.text, r.error) } },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.ACCOUNT, accountId) },
         cards = { AccountCardsRoute(accountId) },
         pockets = { PocketsRoute(accountId) },

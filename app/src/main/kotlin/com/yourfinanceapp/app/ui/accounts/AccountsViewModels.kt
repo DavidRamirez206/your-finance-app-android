@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.accounts
 
+import com.yourfinanceapp.app.ui.transactions.undone
 import com.yourfinanceapp.rules.RuleResult
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -90,12 +91,21 @@ class AccountDetailViewModel @Inject constructor(
     private val db: AppDatabase,
     private val accounts: AccountUseCases,
     private val names: DefaultCategoryNames,
+    private val transactions: com.yourfinanceapp.app.transactions.domain.TransactionUseCases,
 ) : ViewModel() {
     private val _detail = MutableStateFlow<AccountDetail?>(null)
     val detail: StateFlow<AccountDetail?> = _detail.asStateFlow()
     private val _gone = MutableStateFlow(false)
     val gone: StateFlow<Boolean> = _gone.asStateFlow()
     private var watching: String? = null
+
+    /** FR-TRX-034: what the bank gave the card for its purchases. */
+    fun cashback(accountId: String, amountMinor: Long, done: (com.yourfinanceapp.app.ui.transactions.HistoryResult) -> Unit) = viewModelScope.launch {
+        val r = transactions.cardCashback(accountId, amountMinor)
+        done(com.yourfinanceapp.app.ui.transactions.HistoryResult(com.yourfinanceapp.app.core.ActionMessages.of(com.yourfinanceapp.app.core.Action.CARD_CASHBACK_RECORDED, r), r is RuleResult.Rejected, (r as? RuleResult.Ok)?.value))
+    }
+
+    suspend fun undo(id: String): Pair<Int, Boolean> = transactions.undone(id)
 
     /** DEC-177: a disabled account is offered again. */
     fun enable(accountId: String, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {

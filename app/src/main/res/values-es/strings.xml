@@ -2240,7 +2240,7 @@
     <string name="trx_other_day">Otro día</string>
     <string name="trx_recorded_on">Registrado</string>
     <string name="msg_c_same_balance">Ese ya es el saldo</string>
-    <string name="msg_c_card_owes_less">La tarjeta debe menos cuando la pagas: registra el pago</string>
+    <string name="msg_c_card_owes_less">La tarjeta debe menos cuando la pagas o te da cashback: registra eso</string>
     <string name="msg_c_choose_type">Elige el tipo de cuenta</string>
     <string name="acc_type_choose">Elige qué es la cuenta</string>
     <string name="acc_adjust">Ajustar saldo</string>
@@ -2383,4 +2383,11 @@
     <string name="pln_insurance">Seguro</string>
     <string name="msg_c_insurance_bank">Solo un préstamo bancario lleva seguro</string>
     <string name="msg_c_insurance_amount">Revisa el valor del seguro</string>
+    <string name="trx_card_cashback">Registrar cashback</string>
+    <string name="trx_card_cashback_name">Cashback de la tarjeta</string>
+    <string name="trx_card_cashback_intro">Lo que el banco te abonó por las compras del mes. %1$s debe eso menos y cuenta como ingreso</string>
+    <string name="trx_card_cashback_amount">Cashback recibido</string>
+    <string name="trx_card_cashback_hint">El de una sola compra se registra en esa compra</string>
+    <string name="msg_done_card_cashback">Cashback registrado</string>
+    <string name="msg_c_cashback_card">Este cashback va a una tarjeta de crédito</string>
 </resources>

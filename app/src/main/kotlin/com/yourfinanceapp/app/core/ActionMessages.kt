@@ -58,6 +58,7 @@ enum class Action(@StringRes val done: Int) {
     TRANSACTION_EDITED(R.string.msg_done_trx_edited),
     TRANSACTION_RECLASSIFIED(R.string.msg_done_trx_reclassified),
     EXPENSE_REFUNDED(R.string.msg_done_trx_refunded),
+    CARD_CASHBACK_RECORDED(R.string.msg_done_card_cashback),
     TRANSACTION_UNDONE(R.string.msg_done_trx_undone),
     TRANSACTION_DELETED(R.string.msg_done_trx_deleted),
     CURRENCY_ADDED(R.string.msg_done_cur_added),

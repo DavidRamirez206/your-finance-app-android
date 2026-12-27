@@ -114,7 +114,7 @@ class OutboxUploader(
                     db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
                     (db.debts().debtCreatedBy(command.entityId) ?: db.debts().debt(command.entityId))?.let { db.debts().delete(it.id) }
                 }
-                "RecordTransaction" -> {
+                "RecordTransaction", "RecordCardCashback" -> {
                     for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
                         val account = db.ledger().account(entry.accountId) ?: continue
                         db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
@@ -196,7 +196,7 @@ class OutboxUploader(
     }
 
     companion object {
-        private val MOVEMENT = Regex("Transaction|RefundExpense|Debt|Occurrence|PocketMoney")
+        private val MOVEMENT = Regex("Transaction|RefundExpense|RecordCardCashback|Debt|Occurrence|PocketMoney")
 
         /** A movement or something created that waits ahead of a movement. */
         private fun chains(type: String) = MOVEMENT.containsMatchIn(type) || type.startsWith("Create")

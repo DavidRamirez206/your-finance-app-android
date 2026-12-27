@@ -35,6 +35,8 @@ import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.CardCashback
 import com.yourfinanceapp.rules.ledger.RefundableExpense
 import com.yourfinanceapp.rules.ledger.Refunds
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
@@ -77,6 +79,36 @@ fun RefundSheet(target: RefundTarget, onConfirm: (Long, Boolean) -> Unit, onDism
                         else -> onConfirm(typed, cashback)
                     }
                 }, Modifier.fillMaxWidth().testTag("refund-save"), icon = "act_check")
+                Spacer(Modifier.height(Spacing.l))
+            }
+        }
+    }
+}
+
+/** FR-TRX-034, UI-ACC-001: what the bank gave a card for all its purchases; that of one purchase is recorded in it. */
+@Composable
+fun CardCashbackSheet(card: String, currency: String, onConfirm: (Long) -> Unit, onDismiss: () -> Unit) {
+    val display = LocalDisplay.current
+    val notice = LocalNotice.current
+    val keep = keepLanguage()
+    var amount by rememberSaveable { mutableStateOf("") }
+    val typed = parseMinor(display.format, amount)
+    FormSheet(onDismiss, dirty = amount.isNotBlank()) {
+        keep {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("cashback-sheet"),
+                verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            ) {
+                Text(stringResource(R.string.trx_card_cashback_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.trx_card_cashback_intro, card), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AmountField(amount, { amount = it }, stringResource(R.string.trx_card_cashback_amount), Modifier.fillMaxWidth().testTag("cashback-amount"), currency = currency, hint = stringResource(R.string.trx_card_cashback_hint))
+                PrimaryButton(stringResource(R.string.trx_card_cashback), {
+                    when (val checked = typed?.let { CardCashback.check(AccountType.CREDIT_CARD, it) }) {
+                        null -> notice.show(R.string.msg_c_amount_malformed, true)
+                        is RuleResult.Rejected -> notice.show(UserMessages.refusal(checked.violation.ruleId, checked.violation.detail), true)
+                        is RuleResult.Ok -> onConfirm(checked.value)
+                    }
+                }, Modifier.fillMaxWidth().testTag("cashback-save"), icon = "act_check")
                 Spacer(Modifier.height(Spacing.l))
             }
         }

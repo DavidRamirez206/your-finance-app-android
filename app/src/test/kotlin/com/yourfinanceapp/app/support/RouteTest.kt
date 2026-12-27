@@ -230,7 +230,7 @@ abstract class RouteTest : SharedThingsTest() {
         EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
         EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories)
         EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts, cards)
-        AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names)
+        AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names, transactions)
         CardsViewModel::class.java -> CardsViewModel(db, cards)
         PocketsViewModel::class.java -> PocketsViewModel(db, pockets)
         NewPersonViewModel::class.java -> NewPersonViewModel(people)
