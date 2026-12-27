@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.shopping
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -91,5 +93,20 @@ class ShoppingScreensTest {
         }
         compose.onNodeWithTag("shopping-delete").assertDoesNotExist()
         compose.onNodeWithTag("shopping-add-card").assertExists()
+    }
+
+    @Test
+    fun `AC-SHP-010-01 what is bought can be recorded, and nothing bought offers nothing`() {
+        var recorded = 0
+        var totals by androidx.compose.runtime.mutableStateOf(ListTotals(800_000, 800_000))
+        themed {
+            ShoppingListScreen(list, listOf(milk, rice), totals, ListRole.MEMBER,
+                onAdd = { _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {}, onRecord = { recorded++ })
+        }
+        compose.onNodeWithTag("shopping-record").assertDoesNotExist()
+        totals = ListTotals(800_000, 300_000)
+        compose.waitForIdle()
+        compose.onNodeWithTag("shopping-record").performClick()
+        assertEquals(1, recorded)
     }
 }

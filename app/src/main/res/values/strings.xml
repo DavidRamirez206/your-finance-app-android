@@ -1424,7 +1424,7 @@
     <string name="chl_title">Savings challenges</string>
     <string name="chl_new">New challenge</string>
     <string name="chl_create">Create challenge</string>
-    <string name="chl_hint">Each person takes part with one of their goals. Everyone sees only the percentage reached</string>
+    <string name="chl_hint">Everyone starts at 0 % with one of their goals. Whoever saves the most of what they were missing wins. Only the percentage is seen</string>
     <string name="chl_name_hint">Up to 30 characters</string>
     <string name="chl_end_date">Ends</string>
     <string name="chl_end_hint">From 7 days to 12 months ahead</string>
@@ -2040,4 +2040,6 @@
         <item quantity="one">%1$d installment left, of %2$s</item>
         <item quantity="other">%1$d installments left, the next one of %2$s</item>
     </plurals>
+    <string name="shp_record">Record the purchase: %1$s</string>
+    <string name="shp_record_hint">It becomes your expense. Only whoever paid records it</string>
 </resources>

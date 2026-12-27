@@ -187,7 +187,7 @@ private fun Int.dpx() = androidx.compose.ui.unit.Dp(this.toFloat())
 fun ShoppingListScreen(
     list: ShoppingListEntity, items: List<ShoppingItemEntity>, totals: ListTotals, role: ListRole,
     onAdd: (String, Long) -> Unit, onCheck: (ShoppingItemEntity, Boolean) -> Unit, onEditItem: (ShoppingItemEntity) -> Unit,
-    onEditList: () -> Unit, onDeleteList: () -> Unit, onCheckAll: (Boolean) -> Unit = {}, people: @Composable () -> Unit = {},
+    onEditList: () -> Unit, onDeleteList: () -> Unit, onCheckAll: (Boolean) -> Unit = {}, onRecord: () -> Unit = {}, people: @Composable () -> Unit = {},
 ) {
     val display = LocalDisplay.current
     var name by rememberSaveable { mutableStateOf("") }
@@ -206,6 +206,12 @@ fun ShoppingListScreen(
                         Text(stringResource(R.string.shp_remaining), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(display.shown(totals.remainingMinor, list.currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("shopping-remaining"))
                     }
+                }
+                // FR-SHP-010: what is already bought becomes the expense of whoever paid it.
+                val bought = totals.totalMinor - totals.remainingMinor
+                if (bought > 0) {
+                    PrimaryButton(stringResource(R.string.shp_record, display.shown(bought, list.currency)), onRecord, Modifier.fillMaxWidth().testTag("shopping-record"), icon = "act_add")
+                    Text(stringResource(R.string.shp_record_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (role == ListRole.OWNER) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     SecondaryButton(stringResource(R.string.action_edit), onEditList, Modifier.weight(1f).testTag("shopping-edit"), icon = "act_edit")
@@ -343,6 +349,9 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
         onEditItem = { editingItem = it },
         onEditList = { editingList = true }, onDeleteList = { deleting = true },
         onCheckAll = { model.checkAll(l.id, it, notice::show) },
+        onRecord = {
+            navigator.open(Route.NewTransaction(type = "expense", amountMinor = totals.totalMinor - totals.remainingMinor, currency = l.currency, note = l.name))
+        },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.LIST, listId) })
     if (editingList) ShoppingListSheet(l, currencies.ifEmpty { listOf(l.currency) }, l.currency, onSave = { n, d, c, i ->
         model.checkSave(l.id, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else { editingList = false; savingList = listOf(n, d, c, i) } }

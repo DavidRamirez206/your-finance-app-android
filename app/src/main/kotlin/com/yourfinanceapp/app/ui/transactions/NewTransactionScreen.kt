@@ -469,6 +469,7 @@ fun methodLabel(method: PaymentMethod): Int = when (method) {
 @Composable
 fun NewTransactionRoute(
     accountId: String?, type: String? = null, editId: String? = null, toAccountId: String? = null, amountMinor: Long? = null,
+    currency: String? = null, note: String? = null,
     model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
 ) {
     val options by model.options.collectAsState()
@@ -482,6 +483,9 @@ fun NewTransactionRoute(
             // FR-ACC-023: paying a card opens with the card and what it owes.
             f.toAccountId = toAccountId
             amountMinor?.let(f::propose)
+            // FR-SHP-010: what was bought is in the currency of its list, whatever the account that pays it.
+            f.typedIn = currency
+            note?.let { f.note = it }
         }
     }
     // FR-TRX-025: editing the latest transaction loads it and saves it in place.

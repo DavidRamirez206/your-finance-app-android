@@ -168,4 +168,21 @@ class PeopleRouteTest : RouteTest() {
         tap("people-card")
         assertEquals(listOf<Route>(Route.SharedPeople("account", house)), opened)
     }
+
+    @Test
+    fun `AC-SHP-010-01 AC-SHP-010-02 the purchase of a list becomes the expense of whoever paid it`() {
+        val list = market()
+        val checking = account("Checking", AccountType.CHECKING, 5_000_000)
+        show { ShoppingListRoute(list) }
+        // Only the milk, 4,000.00, is bought; the rice is not.
+        tap("shopping-record")
+        val route = Route.NewTransaction(type = "expense", amountMinor = 400_000, currency = "COP", note = "Market")
+        assertEquals(listOf<Route>(route), opened)
+        val options = runBlocking { com.yourfinanceapp.app.ui.transactions.loadTransactionOptions(db, names, categories) }
+        val form = com.yourfinanceapp.app.ui.transactions.TransactionForm(com.yourfinanceapp.rules.money.NumberFormat.DOT_COMMA, checking)
+        form.typedIn = route.currency
+        form.propose(route.amountMinor!!)
+        // In the currency of the account there is nothing to convert.
+        assertEquals(null, form.conversion(options))
+    }
 }
