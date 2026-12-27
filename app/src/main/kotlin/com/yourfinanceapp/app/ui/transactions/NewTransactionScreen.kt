@@ -511,7 +511,7 @@ fun methodLabel(method: PaymentMethod): Int = when (method) {
 @Composable
 fun NewTransactionRoute(
     accountId: String?, type: String? = null, editId: String? = null, toAccountId: String? = null, amountMinor: Long? = null,
-    currency: String? = null, note: String? = null, repeatId: String? = null,
+    currency: String? = null, note: String? = null, repeatId: String? = null, list: RecordedList? = null,
     model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
 ) {
     val options by model.options.collectAsState()
@@ -564,8 +564,8 @@ fun NewTransactionRoute(
         if (editId != null) model.checkEdit(value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = value }
         else if (!saving) {
             saving = true
-            model.record(value) { result ->
-                if (result.done) { notice.undoable(result.text) { model.undo(value.id) }; navigator.finish() }
+            model.record(value, list) { result ->
+                if (result.done) { notice.undoable(result.text) { model.undo(value.id, list) }; navigator.finish() }
                 else { saving = false; notice.show(result.text, result.error) }
             }
         }

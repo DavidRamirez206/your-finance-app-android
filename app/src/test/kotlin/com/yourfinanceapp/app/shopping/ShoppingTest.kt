@@ -232,4 +232,35 @@ class ShoppingTest : SharedThingsTest() {
         assertEquals(listOf("CreateShoppingList"), types())
         assertEquals(listOf("Bread"), shopping.observeItems(id).first().map { it.name })
     }
+
+    @Test
+    fun `AC-SHP-005-02 BR-SHP-007 an item costs its price by its quantity, here and for who added it`() = runBlocking {
+        me()
+        val id = list("Market", ItemInput("Eggs", 400_000, quantity = 3))
+        val milk = ok(shopping.addItem(id, ItemInput("Milk", 100_000, quantity = 2)))
+        assertEquals(ListTotals(1_400_000, 1_400_000, 0), shopping.observeTotals(id).first())
+        assertEquals(mapOf<String?, ListContribution>("me" to ListContribution(2, 1_400_000)), shopping.contributions(id))
+        ok(shopping.updateItem(milk, "Milk", 150_000))
+        assertEquals(2, db.shopping().item(milk)!!.quantity)
+        ok(shopping.updateItem(milk, "Milk", 150_000, 5))
+        assertEquals(5, db.shopping().item(milk)!!.quantity)
+        assertEquals("BR-SHP-007", rule(shopping.updateItem(milk, "Milk", 150_000, 0)))
+        assertEquals("BR-SHP-007", rule(shopping.addItem(id, ItemInput("Rice", 1, quantity = 1_000))))
+    }
+
+    @Test
+    fun `AC-SHP-010-03 BR-SHP-008 only what is bought is recorded, once, until it is bought again`() = runBlocking {
+        me()
+        val id = list("Market", ItemInput("Eggs", 400_000, bought = true), ItemInput("Milk", 100_000))
+        val (eggs, milk) = db.shopping().items(id).map { it.id }
+        ok(shopping.markRecorded(id, listOf(eggs, milk)))
+        ok(shopping.markRecorded(id, listOf(eggs, milk)))
+        assertEquals(listOf(true, false), db.shopping().items(id).map { it.recorded })
+        assertEquals(ListTotals(500_000, 100_000, 0), shopping.observeTotals(id).first())
+        assertEquals(listOf("CreateShoppingList", "RecordShoppingItems"), types())
+        ok(shopping.check(eggs, false))
+        ok(shopping.check(eggs, true))
+        assertEquals(ListTotals(500_000, 100_000, 400_000), shopping.observeTotals(id).first())
+        assertEquals("BR-XCT-008", rule(shopping.markRecorded("l-none", listOf(eggs))))
+    }
 }

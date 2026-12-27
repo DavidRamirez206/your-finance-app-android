@@ -196,8 +196,7 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
         if (p.split != null) shared() else AppCard(Modifier.fillMaxWidth().testTag("planned-occurrences")) {
             Text(stringResource(R.string.pln_upcoming), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (detail.pending.isEmpty()) Text(stringResource(R.string.pln_no_next), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // Due ones and the next one can be confirmed or skipped; the rest are shown for planning.
-            val actionable = detail.pending.filter { !LocalDate.parse(it.dueDate).isAfter(today) }.map { it.id } + listOfNotNull(detail.pending.firstOrNull { LocalDate.parse(it.dueDate).isAfter(today) }?.id)
+            val actionable = detail.actionable(today)
             if (detail.pending.take(12).any { it.id !in actionable }) Text(stringResource(R.string.pln_next_only), Modifier.testTag("planned-next-only"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             detail.pending.take(12).forEach { o ->
                 val due = LocalDate.parse(o.dueDate)
@@ -600,8 +599,14 @@ fun PlannedListRoute(model: PlannedListViewModel = viewModel()) {
     PlannedListScreen(rows, query, { model.query.value = it }, onOpen = { navigator.open(Route.PlannedDetail(it)) }, onNew = { navigator.open(Route.EditPlanned()) })
 }
 
+/** Due ones and the next one can be confirmed or skipped; the rest are shown for planning. */
+fun PlannedDetail.actionable(today: LocalDate): List<String> {
+    val (later, due) = pending.partition { LocalDate.parse(it.dueDate).isAfter(today) }
+    return due.map { it.id } + listOfNotNull(later.firstOrNull()?.id)
+}
+
 @Composable
-fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel()) {
+fun PlannedDetailRoute(planId: String, occurrenceId: String? = null, skip: Boolean = false, model: PlannedDetailViewModel = viewModel()) {
     LaunchedEffect(planId) { model.watch(planId) }
     val detail by model.detail.collectAsState()
     val gone by model.gone.collectAsState()
@@ -615,6 +620,15 @@ fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel
     var prepaying by rememberSaveable { mutableStateOf(false) }
     var ahead by remember { mutableStateOf<PrepayRequest?>(null) }
     val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
+    // BR-NOT-009: answered on its reminder, the question is already open; once, also after turning the phone.
+    var answered by rememberSaveable { mutableStateOf(occurrenceId == null) }
+    LaunchedEffect(detail != null) {
+        val d = detail ?: return@LaunchedEffect
+        if (answered) return@LaunchedEffect
+        answered = true
+        if (occurrenceId in d.actionable(LocalDate.now())) { if (skip) skipping = occurrenceId else confirming = occurrenceId }
+        else if (d.pending.none { it.id == occurrenceId }) notice.show(R.string.pln_answered_already, true)
+    }
     PlannedDetailScreen(detail, LocalDate.now(), PlannedDetailActions(
         onEdit = { navigator.open(Route.EditPlanned(planId)) },
         onDelete = { deleting = true },

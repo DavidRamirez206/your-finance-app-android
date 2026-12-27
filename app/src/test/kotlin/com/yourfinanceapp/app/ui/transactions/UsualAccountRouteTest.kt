@@ -81,4 +81,31 @@ class UsualAccountRouteTest : RouteTest() {
         waitFor("the chosen account") { shown("Wallet") }
         assertEquals(false, shown("Savings"))
     }
+
+    @Test
+    fun `AC-SHP-010-03 the purchase of a list marks its items, and taking it back leaves them to record`() {
+        me()
+        val wallet = account("Wallet", AccountType.CASH, 10_000_00)
+        val list = runBlocking { ok(shopping.create("Market", null, "COP", listOf(com.yourfinanceapp.app.shopping.domain.ItemInput("Eggs", 1_000_00, bought = true)))) }
+        val eggs = runBlocking { db.shopping().items(list).single().id }
+        show { NewTransactionRoute(wallet, type = "expense", amountMinor = 1_000_00, currency = "COP", note = "Market", list = RecordedList(list, listOf(eggs))) }
+        tap("choose-category")
+        tap("pick-$groceries")
+        saved()
+        assertEquals(9_000_00L, balance(wallet))
+        assertEquals(true, runBlocking { db.shopping().item(eggs)!!.recorded })
+        assertEquals(false, runBlocking { undo!!() }.second)
+        assertEquals(false, runBlocking { db.shopping().item(eggs)!!.recorded })
+    }
+
+    @Test
+    fun `AC-SHP-010-04 the expense stays when the list can no longer be marked`() {
+        me()
+        val wallet = account("Wallet", AccountType.CASH, 10_000_00)
+        show { NewTransactionRoute(wallet, type = "expense", amountMinor = 1_000_00, currency = "COP", note = "Market", list = RecordedList("l-none", listOf("i-1"))) }
+        tap("choose-category")
+        tap("pick-$groceries")
+        saved(R.string.shp_record_unmarked)
+        assertEquals(9_000_00L, balance(wallet))
+    }
 }

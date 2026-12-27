@@ -2,12 +2,17 @@ package com.yourfinanceapp.app.ui.planned
 
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.upsertCategory
+import com.yourfinanceapp.app.notifications.domain.PushAnswer
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.app.ui.notifications.NotificationTargets
+import com.yourfinanceapp.app.ui.shell.PushTarget
+import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -183,4 +188,57 @@ class PlannedRouteTest : RouteTest() {
         tap("prepay-confirm")
         assertEquals(-120_000_000L, balance(card))
     }
+
+    @Test
+    fun `AC-PLN-006-04 paying from the reminder opens the question, and records only when it is confirmed`() {
+        me()
+        currencies("USD" to "1", "COP" to "4000")
+        val plan = hosting
+        val first = hosting(account("Checking", AccountType.CHECKING, 100_000_000))
+        val route = runBlocking { follow("n-1", first, PushAnswer.PAY) }
+        assertEquals(Route.PlannedDetail(plan, first), route)
+        show { PlannedDetailRoute(plan, first) }
+        node("occurrence-confirm")
+        assertEquals("pending", runBlocking { db.plans().occurrence(first)!!.state })
+    }
+
+    @Test
+    fun `AC-PLN-006-05 skipping from the reminder asks first, and one already answered says so`() {
+        me()
+        currencies("USD" to "1", "COP" to "4000")
+        val plan = hosting
+        val first = hosting(account("Checking", AccountType.CHECKING, 100_000_000))
+        assertEquals(Route.PlannedDetail(plan, first, skip = true), runBlocking { follow("n-1", first, PushAnswer.SKIP) })
+        show { PlannedDetailRoute(plan, first, skip = true) }
+        waitFor("the question") { exists("confirm-yes") }
+        assertEquals("pending", runBlocking { db.plans().occurrence(first)!!.state })
+        confirm(Action.PLANNED_SKIPPED.done)
+        assertEquals("skipped", runBlocking { db.plans().occurrence(first)!!.state })
+    }
+
+    @Test
+    fun `AC-PLN-006-05 an occurrence already answered opens its plan and says it`() {
+        me()
+        currencies("USD" to "1", "COP" to "4000")
+        val plan = hosting
+        val first = hosting(account("Checking", AccountType.CHECKING, 100_000_000))
+        runBlocking { ok(planned.skip(first)) }
+        show { PlannedDetailRoute(plan, first) }
+        told(R.string.pln_answered_already)
+        assertEquals(false, exists("confirm-yes"))
+    }
+
+    @Test
+    fun `FR-NOT-004 a notification whose entry is not downloaded yet opens what the push said`() = runBlocking {
+        me()
+        currencies("USD" to "1", "COP" to "4000")
+        val plan = hosting
+        val first = hosting(account("Checking", AccountType.CHECKING, 100_000_000))
+        assertEquals(Route.PlannedDetail(plan), follow("n-1", first, null))
+        assertEquals(Route.Notifications, follow("n-1", "o-none", PushAnswer.PAY))
+        assertEquals(null, NotificationTargets.follow(db, null, null))
+    }
+
+    private suspend fun follow(id: String, occurrence: String, answer: PushAnswer?) =
+        NotificationTargets.follow(db, null, PushTarget("occurrence", occurrence, answer)).also { assertEquals(null, db.notifications().notification(id)) }
 }

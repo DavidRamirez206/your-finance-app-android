@@ -167,6 +167,12 @@ object Migrations {
             "ALTER TABLE `transaction` ADD COLUMN `interestFree` INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE `shared_transaction` ADD COLUMN `refundedMinor` INTEGER NOT NULL DEFAULT 0",
         ),
+        // DEC-267: how many of each item of a shopping list, and which ones were recorded as an expense.
+        migration(
+            49, 50,
+            "ALTER TABLE `shopping_item` ADD COLUMN `quantity` INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE `shopping_item` ADD COLUMN `recorded` INTEGER NOT NULL DEFAULT 0",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

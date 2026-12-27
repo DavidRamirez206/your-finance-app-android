@@ -189,10 +189,14 @@ class MainActivity : FragmentActivity() {
         val pendingOpen = openings.notification
         androidx.compose.runtime.LaunchedEffect(pendingOpen, signedIn, locked.value) {
             if (pendingOpen == null || !signedIn || locked.value) return@LaunchedEffect
-            val opened = openings.takeNotification()?.let { notifications.open(it) } ?: return@LaunchedEffect
-            val target = com.yourfinanceapp.app.ui.notifications.NotificationTargets.of(db, opened.targetType, opened.targetId)
-            val route = (target as? com.yourfinanceapp.app.ui.notifications.Target.Open)?.route ?: com.yourfinanceapp.app.ui.shell.Route.Notifications
-            if (backStack.lastOrNull() != route) backStack.add(route)
+            val id = openings.takeNotification() ?: return@LaunchedEffect
+            val pushed = openings.takeTarget()
+            // Taking it changes the key of this effect, which would stop it halfway: the rest runs on its own.
+            scope.launch {
+                com.yourfinanceapp.app.notifications.push.SystemNotifications(this@MainActivity).answered(id)
+                val route = com.yourfinanceapp.app.ui.notifications.NotificationTargets.follow(db, notifications.open(id), pushed) ?: return@launch
+                if (backStack.lastOrNull() != route) backStack.add(route)
+            }
         }
         // FR-HOM-015: and a button of a widget, a new transaction of its type; what was open stays under it.
         val pendingRecord = openings.record
@@ -204,8 +208,11 @@ class MainActivity : FragmentActivity() {
         val pendingScreen = openings.screen
         androidx.compose.runtime.LaunchedEffect(pendingScreen, signedIn, locked.value) {
             if (pendingScreen == null || !signedIn || locked.value) return@LaunchedEffect
-            val route = openings.takeScreen()?.let { com.yourfinanceapp.app.widget.WidgetScreens.route(db, it) } ?: return@LaunchedEffect
-            if (backStack.lastOrNull() != route) backStack.add(route)
+            val name = openings.takeScreen() ?: return@LaunchedEffect
+            scope.launch {
+                val route = com.yourfinanceapp.app.widget.WidgetScreens.route(db, name) ?: return@launch
+                if (backStack.lastOrNull() != route) backStack.add(route)
+            }
         }
         androidx.compose.runtime.LaunchedEffect(signedIn) {
             if (!signedIn) shown.removeState(SHELL)

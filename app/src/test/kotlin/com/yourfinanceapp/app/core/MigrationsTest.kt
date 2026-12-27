@@ -349,4 +349,15 @@ class MigrationsTest {
         v49.prepare("select refundedMinor, interestFree, amountMinor, version from `transaction`").use { it.step(); assertEquals(listOf(0L, 0L, 100L, 7L), (0..3).map { i -> it.getLong(i) }) }
         v49.close()
     }
+
+    @Test
+    fun `DEC-267 49 to 50 there is one of each item and nothing was recorded yet`() {
+        helper.createDatabase(49).apply {
+            execSQL("INSERT INTO `shopping_item` (id, listId, name, priceMinor, bought, createdBy, createdAt, version) VALUES ('i-1', 'l-1', 'Milk', 100, 1, 'me', 5, 3)")
+            close()
+        }
+        val v50 = helper.runMigrationsAndValidate(50, Migrations.ALL.toList())
+        v50.prepare("select quantity, recorded, priceMinor, bought, version from `shopping_item`").use { it.step(); assertEquals(listOf(1L, 0L, 100L, 1L, 3L), (0..4).map { i -> it.getLong(i) }) }
+        v50.close()
+    }
 }

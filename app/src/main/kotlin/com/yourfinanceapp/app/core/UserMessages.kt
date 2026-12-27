@@ -407,6 +407,7 @@ object UserMessages {
         "BR-SHP-002" to R.string.msg_rule_shp_002,
         "BR-SHP-005" to R.string.msg_rule_shp_005,
         "BR-SHP-006" to R.string.msg_rule_shp_006,
+        "BR-SHP-007" to R.string.msg_rule_shp_007,
         "BR-XCT-005" to R.string.msg_rule_xct_005,
         // BR-XCT-009: the change needs a connection.
         "BR-XCT-009" to R.string.msg_offline,

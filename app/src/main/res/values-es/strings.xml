@@ -2338,4 +2338,15 @@
     <string name="msg_c_interest_free">Solo las compras a cuotas con tarjeta pueden ir sin intereses</string>
     <string name="action_undo">Deshacer</string>
     <string name="msg_done_trx_undone">Movimiento deshecho</string>
+    <string name="push_pay">Pagar</string>
+    <string name="push_receive">Recibido</string>
+    <string name="pln_answered_already">Ese pago ya se respondió</string>
+    <string name="shp_item_quantity">Cantidad</string>
+    <string name="shp_item_quantity_hint">Cuántas unidades, de 1 a 999. El precio es de una</string>
+    <string name="shp_item_each">%1$d × %2$s</string>
+    <string name="shp_item_many">%1$d unidades</string>
+    <string name="shp_item_recorded">Ya registrado</string>
+    <string name="shp_recorded_all">Lo comprado ya está registrado como gasto</string>
+    <string name="shp_record_unmarked">Movimiento registrado, pero su lista no quedó marcada</string>
+    <string name="msg_rule_shp_007">Cantidad de 1 a 999</string>
 </resources>

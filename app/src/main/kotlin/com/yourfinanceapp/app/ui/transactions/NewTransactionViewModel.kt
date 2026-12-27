@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import com.yourfinanceapp.app.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
@@ -17,6 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** The items of a shopping list whose purchase is being recorded (BR-SHP-008). */
+data class RecordedList(val id: String, val items: List<String>)
+
 /** A save ended or was refused: the text that tells it and whether it failed. */
 data class SaveResult(val text: Int, val error: Boolean, val done: Boolean)
 
@@ -26,6 +30,7 @@ class NewTransactionViewModel @Inject constructor(
     private val transactions: TransactionUseCases,
     private val names: DefaultCategoryNames,
     private val categoryCases: CategoryUseCases,
+    private val shopping: com.yourfinanceapp.app.shopping.domain.ShoppingUseCases,
 ) : ViewModel() {
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
@@ -54,13 +59,17 @@ class NewTransactionViewModel @Inject constructor(
         onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_EDITED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
     }
 
-    fun record(input: TransactionInput, onResult: (SaveResult) -> Unit) {
+    /** The expense is recorded even when the [list] cannot be marked, which a shared one needs a connection for: that is told. */
+    fun record(input: TransactionInput, list: RecordedList? = null, onResult: (SaveResult) -> Unit) {
         viewModelScope.launch {
             val r = transactions.record(input)
-            onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_RECORDED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
+            val unmarked = r is RuleResult.Ok && list != null && shopping.markRecorded(list.id, list.items) is RuleResult.Rejected
+            onResult(SaveResult(if (unmarked) R.string.shp_record_unmarked else ActionMessages.of(Action.TRANSACTION_RECORDED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
         }
     }
 
     /** BR-XCT-010: takes back what was just recorded, with the rules of deleting it. */
-    suspend fun undo(id: String): Pair<Int, Boolean> = transactions.undone(id)
+    suspend fun undo(id: String, list: RecordedList? = null): Pair<Int, Boolean> = transactions.undone(id).also { (_, failed) ->
+        if (!failed && list != null) shopping.markRecorded(list.id, list.items, recorded = false)
+    }
 }

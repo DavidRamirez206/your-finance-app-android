@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.ui.notifications
 
+import com.yourfinanceapp.app.notifications.domain.OpenedNotification
+import com.yourfinanceapp.app.notifications.domain.PushAnswer
+import com.yourfinanceapp.app.notifications.domain.PushHandler
+import com.yourfinanceapp.app.ui.shell.PushTarget
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.ui.shell.Route
 
@@ -32,6 +36,20 @@ object NotificationTargets {
             "debt_link" -> Target.Open(Route.Debts)
             else -> Target.Nowhere
         }
+    }
+
+    /**
+     * FR-NOT-004: the screen of a touched notification: by its inbox entry, [opened], or by what the push itself
+     * said when the entry is not here yet. An answer chosen on it opens its question (BR-NOT-009). Null opens nothing.
+     */
+    suspend fun follow(db: AppDatabase, opened: OpenedNotification?, pushed: PushTarget?): Route? {
+        if (pushed?.type == PushHandler.OCCURRENCE && pushed.answer != null) {
+            db.plans().occurrence(pushed.id)?.let { return Route.PlannedDetail(it.plannedPaymentId, it.id, skip = pushed.answer == PushAnswer.SKIP) }
+        }
+        val type = opened?.targetType ?: pushed?.type
+        val id = opened?.targetId ?: pushed?.id
+        if (opened == null && type == null) return null
+        return (of(db, type, id) as? Target.Open)?.route ?: Route.Notifications
     }
 
     private suspend fun socialTarget(db: AppDatabase, type: String, id: String): Target {

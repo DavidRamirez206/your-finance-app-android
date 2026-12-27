@@ -22,14 +22,15 @@ class PushHandler(
     fun received(push: IncomingPush) {
         if (!guarded("push session", false) { signedIn() }) return
         if (SyncTriggers.isChangeNotice(push.data)) return startSync()
-        val title = push.title?.trim()?.takeIf { it.isNotEmpty() }
-        val body = push.body?.trim()?.takeIf { it.isNotEmpty() }
+        val title = (push.title ?: push.data["title"])?.trim()?.takeIf { it.isNotEmpty() }
+        val body = (push.body ?: push.data["body"])?.trim()?.takeIf { it.isNotEmpty() }
         if (title != null && body != null) {
             val id = push.data["notificationId"]?.takeIf(::isId) ?: UNNAMED
             val targetType = push.data["targetType"]?.takeIf(::isId)
             val targetId = push.data["targetId"]?.takeIf { targetType != null && isId(it) }
             // The permission can be withdrawn while it is shown: the sync goes on anyway.
-            guarded("show push", Unit) { notifications.show(id, title.take(MAX_TITLE), body.take(MAX_BODY), targetType, targetId) }
+            val answers = if (targetType == OCCURRENCE && targetId != null) PushAnswer.listOf(push.data["answers"]) else emptyList()
+            guarded("show push", Unit) { notifications.show(id, title.take(MAX_TITLE), body.take(MAX_BODY), targetType, targetId, answers) }
         }
         startSync()
     }
@@ -43,6 +44,9 @@ class PushHandler(
     companion object {
         /** The id of a push that does not name its entry: a later one of the same kind replaces it. */
         const val UNNAMED = "push"
+
+        /** The kind of entry that can be answered: one payment of a planned payment (BR-NOT-009). */
+        const val OCCURRENCE = "occurrence"
 
         const val MAX_TITLE = 200
         const val MAX_BODY = 2_000

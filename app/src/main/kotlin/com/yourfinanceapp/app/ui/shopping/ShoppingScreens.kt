@@ -117,8 +117,8 @@ class ShoppingViewModel @Inject constructor(private val db: AppDatabase, private
         val r = shopping.delete(id); report(R.string.shp_deleted, r, show); if (r is RuleResult.Ok) done()
     }
 
-    fun addItem(listId: String, name: String, priceMinor: Long, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val r = shopping.addItem(listId, ItemInput(name.trim(), priceMinor))
+    fun addItem(listId: String, name: String, priceMinor: Long, quantity: Int, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        val r = shopping.addItem(listId, ItemInput(name.trim(), priceMinor, quantity = quantity))
         if (r is RuleResult.Rejected) report(0, r, show)
     }
 
@@ -130,8 +130,8 @@ class ShoppingViewModel @Inject constructor(private val db: AppDatabase, private
         report(if (bought) R.string.shp_all_checked else R.string.shp_all_unchecked, shopping.checkAll(listId, bought), show)
     }
 
-    fun updateItem(itemId: String, name: String, priceMinor: Long, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        report(R.string.shp_item_saved, shopping.updateItem(itemId, name.trim(), priceMinor), show)
+    fun updateItem(itemId: String, name: String, priceMinor: Long, quantity: Int, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        report(R.string.shp_item_saved, shopping.updateItem(itemId, name.trim(), priceMinor, quantity), show)
     }
 
     fun removeItem(itemId: String, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
@@ -186,12 +186,13 @@ private fun Int.dpx() = androidx.compose.ui.unit.Dp(this.toFloat())
 @Composable
 fun ShoppingListScreen(
     list: ShoppingListEntity, items: List<ShoppingItemEntity>, totals: ListTotals, role: ListRole,
-    onAdd: (String, Long) -> Unit, onCheck: (ShoppingItemEntity, Boolean) -> Unit, onEditItem: (ShoppingItemEntity) -> Unit,
+    onAdd: (String, Long, Int) -> Unit, onCheck: (ShoppingItemEntity, Boolean) -> Unit, onEditItem: (ShoppingItemEntity) -> Unit,
     onEditList: () -> Unit, onDeleteList: () -> Unit, onCheckAll: (Boolean) -> Unit = {}, onRecord: () -> Unit = {}, people: @Composable () -> Unit = {},
 ) {
     val display = LocalDisplay.current
     var name by rememberSaveable { mutableStateOf("") }
     var price by rememberSaveable { mutableStateOf("") }
+    var quantity by rememberSaveable { mutableStateOf("1") }
     LazyColumn(Modifier.fillMaxSize().imePadding().testTag("shopping-list"), contentPadding = PaddingValues(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         item {
             AppCard(Modifier.fillMaxWidth()) {
@@ -208,11 +209,11 @@ fun ShoppingListScreen(
                     }
                 }
                 // FR-SHP-010: what is already bought becomes the expense of whoever paid it.
-                val bought = totals.totalMinor - totals.remainingMinor
+                val bought = totals.toRecordMinor
                 if (bought > 0) {
                     PrimaryButton(stringResource(R.string.shp_record, display.shown(bought, list.currency)), onRecord, Modifier.fillMaxWidth().testTag("shopping-record"), icon = "act_add")
                     Text(stringResource(R.string.shp_record_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                } else if (items.any { it.recorded }) Text(stringResource(R.string.shp_recorded_all), Modifier.testTag("shopping-recorded-all"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (role == ListRole.OWNER) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     SecondaryButton(stringResource(R.string.action_edit), onEditList, Modifier.weight(1f).testTag("shopping-edit"), icon = "act_edit")
                     SecondaryButton(stringResource(R.string.shp_delete), onDeleteList, Modifier.weight(1f).testTag("shopping-delete"), icon = "act_delete")
@@ -224,8 +225,9 @@ fun ShoppingListScreen(
             AppCard(Modifier.fillMaxWidth().testTag("shopping-add-card")) {
                 AppTextField(name, { name = it }, stringResource(R.string.shp_item_name), Modifier.fillMaxWidth().testTag("shopping-item-name"), text = TextSpec.name(), hint = stringResource(R.string.shp_item_name_hint))
                 AmountField(price, { price = it }, "${stringResource(R.string.shp_item_price)} (${list.currency})", Modifier.fillMaxWidth().testTag("shopping-item-price"), hint = stringResource(R.string.shp_item_price_hint))
+                QuantityField(quantity, { quantity = it }, "shopping-item-quantity")
                 PrimaryButton(stringResource(R.string.shp_add_item), {
-                    if (name.isNotBlank()) { onAdd(name, parseMinor(display.format, price) ?: 0); name = ""; price = "" }
+                    if (name.isNotBlank()) { onAdd(name, parseMinor(display.format, price) ?: 0, quantity.toIntOrNull() ?: 1); name = ""; price = ""; quantity = "1" }
                 }, Modifier.fillMaxWidth().testTag("shopping-add"), icon = "act_add", enabled = name.isNotBlank())
             }
         }
@@ -240,13 +242,25 @@ fun ShoppingListScreen(
         items(items, key = { it.id }) { item ->
             Row(Modifier.fillMaxWidth().clickable(enabled = role != ListRole.NONE) { onEditItem(item) }.padding(vertical = Spacing.xs).testTag("shopping-item-${item.id}"), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(item.bought, { onCheck(item, it) }, Modifier.testTag("shopping-check-${item.id}"), enabled = role != ListRole.NONE)
-                Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    textDecoration = if (item.bought) TextDecoration.LineThrough else null, color = if (item.bought) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                if (item.priceMinor > 0) Text(display.shown(item.priceMinor, list.currency), style = MaterialTheme.typography.bodyMedium)
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        textDecoration = if (item.bought) TextDecoration.LineThrough else null, color = if (item.bought) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                    // BR-SHP-007, BR-SHP-008: how many and the price of each, and that its purchase is already an expense.
+                    val many = when { item.quantity < 2 -> null; item.priceMinor > 0 -> stringResource(R.string.shp_item_each, item.quantity, display.shown(item.priceMinor, list.currency)); else -> stringResource(R.string.shp_item_many, item.quantity) }
+                    val details = listOfNotNull(many, if (item.recorded) stringResource(R.string.shp_item_recorded) else null).joinToString(" · ")
+                    if (details.isNotEmpty()) Text(details, Modifier.testTag("shopping-details-${item.id}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (item.priceMinor > 0) Text(display.shown(com.yourfinanceapp.rules.shopping.ShoppingLists.cost(item.priceMinor, item.quantity), list.currency), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
 }
+
+/** BR-SHP-007: how many of the item; empty counts as one. */
+@Composable
+private fun QuantityField(value: String, onChange: (String) -> Unit, tag: String) =
+    AppTextField(value, onChange, stringResource(R.string.shp_item_quantity), Modifier.fillMaxWidth().testTag(tag), keyboard = androidx.compose.ui.text.input.KeyboardType.Number,
+        hint = stringResource(R.string.shp_item_quantity_hint), text = TextSpec.number(3, com.yourfinanceapp.rules.shopping.ShoppingLists.QUANTITY))
 
 /** FR-SHP-001: the name, an optional description and the currency of a list. */
 @Composable
@@ -285,20 +299,22 @@ fun ShoppingListSheet(initial: ShoppingListEntity?, currencies: List<String>, lo
     if (choosingIcon) com.yourfinanceapp.app.ui.catalog.IconPickerSheet(icon ?: "", onPick = { icon = it; choosingIcon = false }, onDismiss = { choosingIcon = false })
 }
 
-/** An item's name and price, or removing it (FR-SHP-003). */
+/** An item's name, price and quantity, or removing it (FR-SHP-003). */
 @Composable
-fun ShoppingItemSheet(item: ShoppingItemEntity, currency: String, onSave: (String, Long) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+fun ShoppingItemSheet(item: ShoppingItemEntity, currency: String, onSave: (String, Long, Int) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     val format = LocalDisplay.current.format
     var name by rememberSaveable { mutableStateOf(item.name) }
     var price by rememberSaveable { mutableStateOf(if (item.priceMinor > 0) format.format(item.priceMinor).replace(format.thousands.toString(), "") else "") }
+    var quantity by rememberSaveable { mutableStateOf("${item.quantity}") }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = name != item.name || (parseMinor(format, price) ?: 0) != item.priceMinor) {
+    FormSheet(onDismiss, dirty = name != item.name || (parseMinor(format, price) ?: 0) != item.priceMinor || (quantity.toIntOrNull() ?: 1) != item.quantity) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("shopping-item-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.shp_item_edit), style = MaterialTheme.typography.titleLarge)
                 AppTextField(name, { name = it }, stringResource(R.string.shp_item_name), Modifier.fillMaxWidth().testTag("shopping-item-edit-name"), text = TextSpec.name())
                 AmountField(price, { price = it }, "${stringResource(R.string.shp_item_price)} ($currency)", Modifier.fillMaxWidth().testTag("shopping-item-edit-price"))
-                PrimaryButton(stringResource(R.string.action_save), { onSave(name, parseMinor(format, price) ?: 0) }, Modifier.fillMaxWidth().testTag("shopping-item-save"), icon = "act_save", enabled = name.isNotBlank())
+                QuantityField(quantity, { quantity = it }, "shopping-item-edit-quantity")
+                PrimaryButton(stringResource(R.string.action_save), { onSave(name, parseMinor(format, price) ?: 0, quantity.toIntOrNull() ?: 1) }, Modifier.fillMaxWidth().testTag("shopping-item-save"), icon = "act_save", enabled = name.isNotBlank())
                 SecondaryButton(stringResource(R.string.shp_item_remove), onRemove, Modifier.fillMaxWidth().testTag("shopping-item-remove"), icon = "act_delete")
             }
         }
@@ -344,13 +360,14 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
     androidx.compose.runtime.LaunchedEffect(list == null) { if (list != null) opened = true else if (opened) navigator.back() }
     val l = list ?: return
     ShoppingListScreen(l, items, totals, role,
-        onAdd = { n, p -> model.addItem(l.id, n, p, notice::show) },
+        onAdd = { n, p, q -> model.addItem(l.id, n, p, q, notice::show) },
         onCheck = { item, on -> model.check(item.id, on, notice::show) },
         onEditItem = { editingItem = it },
         onEditList = { editingList = true }, onDeleteList = { deleting = true },
         onCheckAll = { model.checkAll(l.id, it, notice::show) },
         onRecord = {
-            navigator.open(Route.NewTransaction(type = "expense", amountMinor = totals.totalMinor - totals.remainingMinor, currency = l.currency, note = l.name))
+            navigator.open(Route.NewTransaction(type = "expense", amountMinor = totals.toRecordMinor, currency = l.currency, note = l.name,
+                listId = l.id, itemIds = items.filter { it.bought && !it.recorded }.map { it.id }))
         },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.LIST, listId) })
     if (editingList) ShoppingListSheet(l, currencies.ifEmpty { listOf(l.currency) }, l.currency, onSave = { n, d, c, i ->
@@ -361,7 +378,7 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
             onConfirm = { savingList = null; model.save(l.id, n!!, d, c, i, notice::show) }, onDismiss = { savingList = null })
     }
     editingItem?.let { item ->
-        ShoppingItemSheet(item, l.currency, onSave = { n, p -> editingItem = null; model.updateItem(item.id, n, p, notice::show) },
+        ShoppingItemSheet(item, l.currency, onSave = { n, p, q -> editingItem = null; model.updateItem(item.id, n, p, q, notice::show) },
             onRemove = { editingItem = null; removing = item }, onDismiss = { editingItem = null })
     }
     removing?.let { item ->

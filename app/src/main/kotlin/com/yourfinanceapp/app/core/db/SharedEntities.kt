@@ -32,6 +32,10 @@ data class ShoppingItemEntity(
     /** Order in which it was added. */
     val createdAt: Long,
     val version: Long = 0,
+    /** BR-SHP-007: how many; the price is of one. */
+    val quantity: Int = 1,
+    /** BR-SHP-008: bought, and already recorded as an expense by whoever paid. */
+    val recorded: Boolean = false,
 )
 
 /** A group the user is in (FR-GRP-001). */

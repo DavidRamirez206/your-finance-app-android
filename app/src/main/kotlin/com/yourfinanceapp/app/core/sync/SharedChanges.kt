@@ -55,7 +55,7 @@ class SharedChanges(private val db: AppDatabase) {
             "shopping_item" -> db.shopping().upsertItem(
                 ShoppingItemEntity(
                     row.text("id")!!, row.text("list_id")!!, row.text("name")!!, row.number("price_minor")!!, row.flag("bought"), row.text("created_by"),
-                    row.instant("created_at"), version,
+                    row.instant("created_at"), version, row.number("quantity")?.toInt() ?: 1, row.flag("recorded"),
                 ),
             )
             "grp" -> db.groups().upsertGroup(GroupEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, row.text("color")!!, version))

@@ -15,7 +15,7 @@ fun AppScreen(route: Route) {
         Route.Tags -> com.yourfinanceapp.app.ui.catalog.TagsRoute()
         Route.People -> com.yourfinanceapp.app.ui.catalog.PeopleRoute()
         Route.PlannedPayments -> com.yourfinanceapp.app.ui.planned.PlannedListRoute()
-        is Route.PlannedDetail -> com.yourfinanceapp.app.ui.planned.PlannedDetailRoute(route.planId)
+        is Route.PlannedDetail -> com.yourfinanceapp.app.ui.planned.PlannedDetailRoute(route.planId, route.occurrenceId, route.skip)
         is Route.EditPlanned -> com.yourfinanceapp.app.ui.planned.EditPlannedRoute(route.planId)
         Route.Debts -> com.yourfinanceapp.app.ui.debts.DebtsRoute()
         is Route.DebtDetail -> com.yourfinanceapp.app.ui.debts.DebtDetailRoute(route.debtId)
@@ -56,7 +56,7 @@ fun AppScreen(route: Route) {
         is Route.Card -> com.yourfinanceapp.app.ui.accounts.CardRoute(route.cardId)
         is Route.EditAccount -> com.yourfinanceapp.app.ui.accounts.EditAccountRoute(route.accountId, route.type)
         is Route.NewTransaction -> com.yourfinanceapp.app.ui.transactions.NewTransactionRoute(route.accountId, route.type, toAccountId = route.toAccountId, amountMinor = route.amountMinor,
-            currency = route.currency, note = route.note, repeatId = route.repeatId)
+            currency = route.currency, note = route.note, repeatId = route.repeatId, list = route.listId?.let { com.yourfinanceapp.app.ui.transactions.RecordedList(it, route.itemIds) })
         else -> PlannedScreen(route)
     }
 }

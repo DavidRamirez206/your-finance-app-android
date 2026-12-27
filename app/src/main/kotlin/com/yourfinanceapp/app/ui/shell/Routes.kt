@@ -42,10 +42,10 @@ sealed interface Route : NavKey {
     @Serializable data object Profile : Route
     @Serializable data object Privacy : Route
 
-    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account; to pay a card, also to it and for what it owes (FR-ACC-023); of a shopping list, with its [note] and in its [currency] (FR-SHP-010); or the same as [repeatId] (FR-TRX-030). */
+    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account; to pay a card, also to it and for what it owes (FR-ACC-023); of a shopping list, with its [note], in its [currency] and marking its [itemIds] as recorded (FR-SHP-010, BR-SHP-008); or the same as [repeatId] (FR-TRX-030). */
     @Serializable data class NewTransaction(
         val accountId: String? = null, val type: String? = null, val toAccountId: String? = null, val amountMinor: Long? = null,
-        val currency: String? = null, val note: String? = null, val repeatId: String? = null,
+        val currency: String? = null, val note: String? = null, val repeatId: String? = null, val listId: String? = null, val itemIds: List<String> = emptyList(),
     ) : Route
 
     /** FR-TRX-025: the latest transaction of its accounts, edited in every field. */
@@ -75,8 +75,8 @@ sealed interface Route : NavKey {
     /** FR-CPT-001 to FR-CPT-004. */
     @Serializable data object People : Route
 
-    /** FR-PLN-003 to FR-PLN-008: one planned payment, and its form. */
-    @Serializable data class PlannedDetail(val planId: String) : Route
+    /** FR-PLN-003 to FR-PLN-008: one planned payment, with the question of paying or skipping [occurrenceId] when a reminder was answered (BR-NOT-009), and its form. */
+    @Serializable data class PlannedDetail(val planId: String, val occurrenceId: String? = null, val skip: Boolean = false) : Route
     @Serializable data class EditPlanned(val planId: String? = null) : Route
 
     /** FR-DBT-001 to FR-DBT-007: one debt, a new one of [kind], and the choice of where a borrowing comes from. */

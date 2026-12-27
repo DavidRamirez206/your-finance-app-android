@@ -53,4 +53,19 @@ class OpeningsTest {
         assertNull(open.takeNotification())
         assertNull(open.record)
     }
+
+    @Test
+    fun `BR-NOT-009 the answer chosen on a notification waits with it and is followed once`() {
+        val intent = Intent().putExtra(SystemNotifications.EXTRA_NOTIFICATION, "n-1").putExtra(SystemNotifications.EXTRA_TARGET_TYPE, "occurrence")
+            .putExtra(SystemNotifications.EXTRA_TARGET_ID, "o-1").putExtra(SystemNotifications.EXTRA_ANSWER, "skip")
+        val waiting = Bundle().also(Openings().apply { start(intent, null) }::save)
+        val open = Openings().apply { start(null, waiting) }
+        assertEquals("n-1", open.takeNotification())
+        assertEquals(PushTarget("occurrence", "o-1", com.yourfinanceapp.app.notifications.domain.PushAnswer.SKIP), open.takeTarget())
+        assertNull(open.takeTarget())
+        // The next one, without a target, does not inherit it.
+        open.take(intent)
+        open.take(Intent().putExtra(SystemNotifications.EXTRA_NOTIFICATION, "n-2"))
+        assertNull(open.takeTarget())
+    }
 }

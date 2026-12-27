@@ -93,6 +93,34 @@ class PushTest {
     }
 
     @Test
+    fun `BR-NOT-009 a reminder with answers is shown by the app, each answer opening its question`() {
+        allow(true)
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
+            .setComponent(ComponentName(app.packageName, "com.yourfinanceapp.app.DebugActivity"))
+        shadowOf(app.packageManager).addResolveInfoForIntent(launcher, android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply { packageName = app.packageName; name = "com.yourfinanceapp.app.DebugActivity" }
+        })
+        val notifications = SystemNotifications(app)
+        val push = PushHandler(notifications) { syncs++ }
+        fun data(vararg more: Pair<String, String>) = mapOf("notificationId" to "n-1", "title" to "Planned payment", "body" to "Rent", "targetType" to "occurrence", "targetId" to "o-1") + more
+        push.received(IncomingPush(data("answers" to "pay,skip,delete"), null, null))
+        val shown = shadowOf(manager).allNotifications.single()
+        assertEquals("Rent", shown.extras.getString("android.text"))
+        assertEquals(listOf("Pay", "Skip"), shown.actions.map { it.title.toString() })
+        val intents = shown.actions.map { shadowOf(it.actionIntent).savedIntent }
+        assertEquals(listOf("pay", "skip"), intents.map { it.getStringExtra(SystemNotifications.EXTRA_ANSWER) })
+        assertEquals(listOf("o-1", "o-1"), intents.map { it.getStringExtra(SystemNotifications.EXTRA_TARGET_ID) })
+        assertNull(shadowOf(shown.contentIntent).savedIntent.getStringExtra(SystemNotifications.EXTRA_ANSWER))
+        notifications.answered("n-1")
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        // An income is received, and only a planned payment can be answered.
+        push.received(IncomingPush(data("answers" to "receive,skip"), null, null))
+        assertEquals(listOf("Received", "Skip"), shadowOf(manager).allNotifications.single().actions.map { it.title.toString() })
+        push.received(IncomingPush(data("answers" to "pay", "targetType" to "budget"), null, null))
+        assertNull(shadowOf(manager).allNotifications.single().actions)
+    }
+
+    @Test
     fun `ADR-0012 a new push token starts the sync that registers it, a blank one does not`() {
         handler.tokenChanged("token-2")
         handler.tokenChanged(" ")

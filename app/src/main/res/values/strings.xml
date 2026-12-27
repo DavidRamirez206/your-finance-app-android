@@ -2334,4 +2334,15 @@
     <string name="msg_c_interest_free">Only card purchases in installments can have no interest</string>
     <string name="action_undo">Undo</string>
     <string name="msg_done_trx_undone">Transaction undone</string>
+    <string name="push_pay">Pay</string>
+    <string name="push_receive">Received</string>
+    <string name="pln_answered_already">That payment was already answered</string>
+    <string name="shp_item_quantity">Quantity</string>
+    <string name="shp_item_quantity_hint">How many units, from 1 to 999. The price is for one</string>
+    <string name="shp_item_each">%1$d × %2$s</string>
+    <string name="shp_item_many">%1$d units</string>
+    <string name="shp_item_recorded">Already recorded</string>
+    <string name="shp_recorded_all">What was bought is already recorded as an expense</string>
+    <string name="shp_record_unmarked">Transaction recorded, but its list was not marked</string>
+    <string name="msg_rule_shp_007">Quantity from 1 to 999</string>
 </resources>

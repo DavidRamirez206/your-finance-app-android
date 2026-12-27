@@ -236,7 +236,7 @@ abstract class RouteTest : SharedThingsTest() {
         NewPersonViewModel::class.java -> NewPersonViewModel(people)
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
         NewCategoryViewModel::class.java -> NewCategoryViewModel(categories)
-        NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories)
+        NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories, shopping)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
         HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories, shared)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories, NetDebtUseCases(db, debts, linkedDebts))
