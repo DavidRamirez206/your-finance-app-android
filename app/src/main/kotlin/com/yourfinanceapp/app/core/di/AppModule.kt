@@ -278,6 +278,11 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun netDebts(db: AppDatabase, debts: DebtUseCases, linked: LinkedDebtUseCases): com.yourfinanceapp.app.debts.domain.NetDebtUseCases =
+        com.yourfinanceapp.app.debts.domain.NetDebtUseCases(db, debts, linked)
+
+    @Provides
+    @Singleton
     fun statisticsSource(db: AppDatabase, rates: DeviceRates, clock: ServerClock): StatisticsSource = StatisticsSource(db, rates, clock)
 
     @Provides

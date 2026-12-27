@@ -302,6 +302,7 @@ interface DebtDao {
     @Query("select * from debt where id = :id") suspend fun debt(id: String): DebtEntity?
     @Query("select * from debt where originTransactionId = :transactionId") suspend fun debtCreatedBy(transactionId: String): DebtEntity?
     @Query("select * from debt") fun observeAll(): Flow<List<DebtEntity>>
+    @Query("select * from debt where status = 'active'") suspend fun active(): List<DebtEntity>
     @RawQuery(observedEntities = [DebtEntity::class, CounterpartyEntity::class]) fun observeQuery(query: SupportSQLiteQuery): Flow<List<DebtEntity>>
     @Query("select * from debt_record where transactionId = :transactionId") suspend fun recordOf(transactionId: String): DebtRecordEntity?
     @Query("select * from debt_record where debtId = :debtId order by createdAt") suspend fun records(debtId: String): List<DebtRecordEntity>

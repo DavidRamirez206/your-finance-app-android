@@ -511,6 +511,7 @@ fun DebtsRoute(model: DebtsViewModel = viewModel()) {
         header = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 if (com.yourfinanceapp.app.core.Features.social) { LinkedDebtsRoute(); PendingShares() }
+                if (filters.kind == null && filters.query.isBlank()) NetDebts(options.accounts, model)
                 if (filters.kind != DebtKind.LENT && filters.query.isBlank()) CardDebts(options.accounts, onOpen = { navigator.open(Route.AccountDetail(it)) })
             }
         },

@@ -21,6 +21,9 @@ import com.yourfinanceapp.app.debts.domain.DebtInput
 import com.yourfinanceapp.app.debts.domain.DebtListEntry
 import com.yourfinanceapp.app.debts.domain.DebtRecordInput
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
+import com.yourfinanceapp.app.debts.domain.NetDebtUseCases
+import com.yourfinanceapp.app.debts.domain.NetSettlement
+import com.yourfinanceapp.app.debts.domain.NetWithPerson
 import com.yourfinanceapp.app.ui.catalog.Outcome
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.loadTransactionOptions
@@ -67,8 +70,22 @@ class DebtsViewModel @Inject constructor(
     private val linked: com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases,
     private val names: DefaultCategoryNames,
     private val categories: CategoryUseCases,
+    private val net: NetDebtUseCases,
 ) : ViewModel() {
     val filters = MutableStateFlow(DebtFilters())
+
+    /** FR-DBT-016: the people who owe the user and are owed by them. */
+    val nets: StateFlow<List<NetWithPerson>> = net.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun checkNet(settlement: NetSettlement, done: (Outcome?) -> Unit) = viewModelScope.launch {
+        val r = net.check(settlement)
+        done(if (r is RuleResult.Rejected) outcome(Action.DEBTS_NETTED, r) else null)
+    }
+
+    fun settleNet(settlement: NetSettlement, done: (Outcome) -> Unit) = viewModelScope.launch {
+        val r = net.settle(settlement)
+        done(if (r is RuleResult.Ok && r.value.done < r.value.total) Outcome(com.yourfinanceapp.app.R.string.net_done_part, true, true) else outcome(Action.DEBTS_NETTED, r))
+    }
 
     /** BR-DBT-008: the 10 most recent active debts, or all of them once "View all" is chosen. */
     val active: StateFlow<List<DebtListEntry>?> = filters.flatMapLatest { f -> debts.observe(DebtStatus.ACTIVE, f.kind, f.query, recentOnly = !f.showAll) }

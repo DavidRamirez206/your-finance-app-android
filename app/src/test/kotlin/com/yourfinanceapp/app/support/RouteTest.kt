@@ -50,6 +50,7 @@ import com.yourfinanceapp.app.ui.settings.RatesViewModel
 import java.time.LocalDate
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
+import com.yourfinanceapp.app.debts.domain.NetDebtUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.groups.domain.GroupUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
@@ -232,7 +233,7 @@ abstract class RouteTest : SharedThingsTest() {
         NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
         HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories, shared)
-        DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories)
+        DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories, NetDebtUseCases(db, debts, linkedDebts))
         DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts, shared, names, categories)
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts, advisor)
         SplitWithFriendsViewModel::class.java -> SplitWithFriendsViewModel(db, shared, http)

@@ -2212,4 +2212,22 @@
     <string name="msg_pck_account_linked">La cuenta completa ya ahorra para una meta</string>
     <string name="msg_pck_pocket_linked">Un bolsillo de esta cuenta ahorra para otra meta</string>
     <string name="gol_pockets_hint">Lo que tienen cuenta como ahorrado</string>
+    <string name="net_title">%1$s y tú se deben entre sí</string>
+    <string name="net_they_owe">Al final, %1$s te debe</string>
+    <string name="net_you_owe">Al final, le debes a %1$s</string>
+    <string name="net_even">Al final, quedan a mano</string>
+    <string name="net_settle">Cruzar cuentas</string>
+    <string name="net_all">Saldar todo</string>
+    <string name="net_cross">Solo cruzar</string>
+    <string name="net_what_receive">%1$s te paga %2$s y se cierran todas las deudas entre ustedes</string>
+    <string name="net_what_pay">Le pagas a %1$s %2$s y se cierran todas las deudas entre ustedes</string>
+    <string name="net_what_cross">Nadie paga: se cruzan %1$s de cada lado. %2$s: %3$s</string>
+    <string name="net_what_even">Nadie paga: se deben lo mismo y se cierran todas las deudas entre ustedes</string>
+    <string name="net_records">Cada deuda recibe su abono en la cuenta que elijas; juntos suman lo que de verdad se paga</string>
+    <string name="net_no_account">Necesitas una cuenta en %1$s para cruzarlas</string>
+    <string name="net_confirm">¿Cruzar las cuentas?</string>
+    <string name="net_done">Cuentas cruzadas</string>
+    <string name="net_done_part">Se registraron unos abonos y otros no: revisa tus deudas</string>
+    <string name="msg_net_one_side">Ya no se deben entre sí en esta moneda</string>
+    <string name="msg_net_currency">Elige una cuenta en la moneda de las deudas</string>
 </resources>

@@ -2208,4 +2208,22 @@
     <string name="msg_pck_account_linked">The whole account already saves for a goal</string>
     <string name="msg_pck_pocket_linked">A pocket of this account saves for another goal</string>
     <string name="gol_pockets_hint">What they hold counts as saved</string>
+    <string name="net_title">You and %1$s owe each other</string>
+    <string name="net_they_owe">In the end, %1$s owes you</string>
+    <string name="net_you_owe">In the end, you owe %1$s</string>
+    <string name="net_even">In the end, you are even</string>
+    <string name="net_settle">Settle</string>
+    <string name="net_all">Settle everything</string>
+    <string name="net_cross">Only cancel out</string>
+    <string name="net_what_receive">%1$s pays you %2$s and all the debts between you are closed</string>
+    <string name="net_what_pay">You pay %1$s %2$s and all the debts between you are closed</string>
+    <string name="net_what_cross">Nobody pays: %1$s cancels out on each side. %2$s: %3$s</string>
+    <string name="net_what_even">Nobody pays: you owe each other the same and all the debts between you are closed</string>
+    <string name="net_records">Each debt gets its own repayment in the account you choose; together they add up to what is really paid</string>
+    <string name="net_no_account">You need an account in %1$s to settle it</string>
+    <string name="net_confirm">Settle the debts?</string>
+    <string name="net_done">Debts settled</string>
+    <string name="net_done_part">Some repayments were recorded and others were not: check your debts</string>
+    <string name="msg_net_one_side">You no longer owe each other in this currency</string>
+    <string name="msg_net_currency">Choose an account in the currency of the debts</string>
 </resources>

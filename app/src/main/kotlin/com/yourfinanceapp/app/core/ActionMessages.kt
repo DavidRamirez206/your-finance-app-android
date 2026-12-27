@@ -40,6 +40,7 @@ enum class Action(@StringRes val done: Int) {
     COUNTERPARTY_DELETED(R.string.msg_done_cpt_deleted),
     DEBT_CREATED(R.string.msg_done_dbt_created),
     DEBT_RECORD_ADDED(R.string.msg_done_dbt_record_added),
+    DEBTS_NETTED(R.string.net_done),
     DEBT_EXTENDED(R.string.msg_done_dbt_extended),
     PART_GIVEN_UP(R.string.part_given_up),
     PART_CLASSIFIED(R.string.part_category_done),
