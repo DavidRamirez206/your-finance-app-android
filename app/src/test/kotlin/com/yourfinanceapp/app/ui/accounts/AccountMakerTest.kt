@@ -24,6 +24,7 @@ class AccountMakerTest {
     val compose = createComposeRule()
 
     private var accounts by mutableStateOf(listOf(option("a")))
+    private var loaded by mutableStateOf(true)
     private val opened = mutableListOf<Route>()
     private val created = mutableListOf<String>()
     private lateinit var make: (AccountType?) -> Unit
@@ -34,7 +35,7 @@ class AccountMakerTest {
     private fun screen() = StateRestorationTester(compose).also { tester ->
         tester.setContent {
             CompositionLocalProvider(LocalNavigator provides object : Navigator { override fun open(route: Route) { opened += route }; override fun back() = Unit }) {
-                make = rememberAccountMaker(accounts) { created += it }
+                make = rememberAccountMaker(accounts, loaded) { created += it }
             }
         }
     }
@@ -63,5 +64,20 @@ class AccountMakerTest {
         accounts = accounts + option("b")
         compose.waitForIdle()
         assertEquals(emptyList<String>(), created)
+    }
+
+    @Test
+    fun `AC-DBT-003-05 the accounts there were are not taken for the new one while they are being read`() {
+        accounts = emptyList()
+        loaded = false
+        screen()
+        compose.runOnIdle { make(AccountType.CREDIT_CARD) }
+        accounts = listOf(option("a"))
+        loaded = true
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), created)
+        accounts = accounts + option("b")
+        compose.waitForIdle()
+        assertEquals(listOf("b"), created)
     }
 }

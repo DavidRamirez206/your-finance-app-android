@@ -76,6 +76,8 @@ data class TransactionOptions(
     val frequent: Map<TransactionType, List<String>> = emptyMap(),
     /** BR-TRX-029: how the user recorded the last income and the last expense by hand. */
     val last: Map<TransactionType, LastUse> = emptyMap(),
+    /** False until they are read from the device: an empty list does not mean there are none yet. */
+    val loaded: Boolean = false,
 ) {
     /** The account a new record of [type] starts with: the last one used for it, while it is still offered. */
     fun usualAccount(type: TransactionType): String? = last[type]?.accountId?.takeIf { id -> accountsFor(type).any { it.id == id } }

@@ -516,7 +516,7 @@ fun NewTransactionRoute(
         if (editId != null) model.checkEdit(value, answer) else model.check(value, answer)
     }
     var receives by rememberSaveable { mutableStateOf(false) }
-    val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts) { id -> if (receives) form.toAccountId = id else form.accountId = id }
+    val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, options.loaded) { id -> if (receives) form.toAccountId = id else form.accountId = id }
     NewTransactionScreen(
         form, options,
         onSave = {

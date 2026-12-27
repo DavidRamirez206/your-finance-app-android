@@ -48,6 +48,7 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
         people = db.counterparties().all().filter { it.kind == "person" && it.saved }
             .map { NamedOption(it.id, listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ")) }.sortedBy { it.name.lowercase() },
         names = db.counterparties().all().associate { it.id to listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") },
+        loaded = true,
     )
 }
 

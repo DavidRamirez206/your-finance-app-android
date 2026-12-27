@@ -606,7 +606,7 @@ fun BorrowChoiceRoute(model: NewDebtViewModel = viewModel()) {
     // FR-TRX-029: a cash advance is a transfer out of the card.
     val advance: (String) -> Unit = { navigator.open(Route.NewTransaction(it, type = "transfer")) }
     // FR-DBT-003: a card created here goes on with its cash advance.
-    val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, onCreated = advance)
+    val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, options.loaded, onCreated = advance)
     BorrowChoiceScreen(options,
         onPerson = { navigator.open(Route.NewDebt(DebtKind.BORROWED.code)) },
         onBank = { navigator.open(Route.NewBankLoan) },

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -21,12 +22,20 @@ private const val READ_TIME = 3_000L
  * that screen, [onCreated] gets the account created, so the user goes on without looking for it (FR-DBT-003).
  */
 @Composable
-fun rememberAccountMaker(accounts: List<AccountOption>, onCreated: (String) -> Unit): (AccountType?) -> Unit {
+fun rememberAccountMaker(accounts: List<AccountOption>, loaded: Boolean, onCreated: (String) -> Unit): (AccountType?) -> Unit {
     val navigator = LocalNavigator.current
     val created by rememberUpdatedState(onCreated)
     // The accounts there were when the user left to create one; null when nothing is being created.
     var before by rememberSaveable { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(accounts) {
+    // Asked for before the accounts were read: the ones that arrive first are the ones there were, none of them new.
+    var early by remember { mutableStateOf(false) }
+    LaunchedEffect(accounts, loaded) {
+        if (!loaded) return@LaunchedEffect
+        if (early) {
+            early = false
+            before = accounts.map { it.id }
+            return@LaunchedEffect
+        }
         val known = before ?: return@LaunchedEffect
         accounts.singleOrNull { it.id !in known }?.let { before = null; created(it.id) }
     }
@@ -37,5 +46,5 @@ fun rememberAccountMaker(accounts: List<AccountOption>, onCreated: (String) -> U
             before = null
         }
     }
-    return { type -> before = accounts.map { it.id }; navigator.open(Route.EditAccount(type = type?.code)) }
+    return { type -> if (loaded) before = accounts.map { it.id } else early = true; navigator.open(Route.EditAccount(type = type?.code)) }
 }
