@@ -196,8 +196,8 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
             BudgetPeriod.fromCode(budget.period), clock.now().instant.atZone(zone).toLocalDate(), budget.monthStartDay,
             budget.startDate?.let(LocalDate::parse), budget.endDate?.let(LocalDate::parse),
         )
-        val mine = db.groups().attachedByMe(budget.groupId).map { Attached(it.type, it.origin, it.amountMinor, it.currency, it.happenedAt) }
-        val others = db.groups().attachedByOthers(budget.groupId).map { Attached(it.type, TransactionOrigin.MANUAL.code, it.amountMinor, it.currency, it.recordedAt) }
+        val mine = db.groups().attachedByMe(budget.groupId).map { Attached(it.type, it.origin, it.amountMinor - it.refundedMinor, it.currency, it.happenedAt) }
+        val others = db.groups().attachedByOthers(budget.groupId).map { Attached(it.type, TransactionOrigin.MANUAL.code, it.amountMinor - it.refundedMinor, it.currency, it.recordedAt) }
         val counted = (mine + others).mapNotNull { expense ->
             val date = Instant.ofEpochMilli(expense.recordedAt).atZone(zone).toLocalDate()
             val rate = rates.rate(expense.currency, budget.currency, date)?.rate ?: return@mapNotNull null
@@ -226,6 +226,7 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
         val expense = db.groups().ownTransaction(transactionId) ?: throw refusal("BR-XCT-008", "not_found")
         if (expense.type != TransactionType.EXPENSE.code || expense.origin == TransactionOrigin.DEBT.code) throw refusal(Groups.SPLIT_RULE, "not_expense")
         if (db.groups().isSplit(transactionId) || db.debts().partsOf(transactionId).isNotEmpty()) throw refusal(Groups.SPLIT_RULE, "already_split")
+        com.yourfinanceapp.rules.ledger.Refunds.checkDivide(expense.refundedMinor).orRefuse()
         // The debt of the payer is theirs alone, so it needs an account of theirs.
         if (expense.accountId?.let { db.groups().ownAccount(it) } == null) throw refusal(Groups.SPLIT_RULE, "joint_account")
         if (groupId != null) {

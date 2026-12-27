@@ -83,6 +83,8 @@ data class TransactionRow(
     val entered: Boolean? = null,
     /** Of a movement of a debt: which one it is and with whom. */
     val debt: DebtSide? = null,
+    /** BR-TRX-031: `refund` or `cashback` when it is money of an expense that came back. */
+    val back: String? = null,
 )
 
 /** A movement of a debt, money [lent] by the user or borrowed, with [person]. */

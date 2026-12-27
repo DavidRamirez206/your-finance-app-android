@@ -393,7 +393,7 @@ private const val ALL = "__all__"
 
 /** The transaction's information with "Close" and "Edit"; only note, category and tags when it is not the latest (BR-TRX-011). */
 @Composable
-fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onRepeat: (() -> Unit)? = null, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}) {
+fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onRepeat: (() -> Unit)? = null, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}, onRefund: (() -> Unit)? = null, onOpen: (String) -> Unit = {}) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var costs by rememberSaveable { mutableStateOf(false) }
@@ -414,13 +414,18 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                         // In a joint account, whoever recorded it when it was someone else (BR-ACC-021, BR-ACC-024).
                         f.author?.let { Text(stringResource(R.string.ppl_from_other, it.ifBlank { stringResource(R.string.activity_deleted_user) }), Modifier.testTag("transaction-author"), style = MaterialTheme.typography.bodyMedium) }
                         if (f.rejected) Text(stringResource(R.string.lnk_done_reject), Modifier.testTag("transaction-rejected"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                        Detail(R.string.trx_detail_type, stringResource(typeLabel(row.type)))
+                        if (f.refundOf == null) Detail(R.string.trx_detail_type, stringResource(typeLabel(row.type)))
+                        // BR-TRX-031: what counts as spent is what did not come back.
+                        if (f.refundedMinor > 0) {
+                            Detail(R.string.trx_refunded, LocalDisplay.current.shown(f.refundedMinor, row.currency))
+                            Detail(R.string.trx_refund_spent, LocalDisplay.current.shown(row.amountMinor - f.refundedMinor, row.currency))
+                        }
                         Detail(R.string.trx_account, if (row.type == "transfer") listOfNotNull(row.account, row.toAccount).joinToString(" → ") else row.account.orEmpty())
                         ConversionDetails(row)
                         row.category?.let { Detail(R.string.trx_category, it) }
                         f.person?.let { Detail(if (row.type == "income") R.string.trx_payer else R.string.trx_payee, it) }
                         f.method?.let { m -> com.yourfinanceapp.rules.ledger.PaymentMethod.fromCode(m)?.let { Detail(R.string.trx_method, stringResource(methodLabel(it))) } }
-                        if (f.installments > 1) Detail(R.string.trx_installments, f.installments.toString())
+                        if (f.installments > 1) Detail(R.string.trx_installments, if (f.interestFree) stringResource(R.string.trx_installments_free, f.installments) else f.installments.toString())
                         // DEC-190: an income with a gross amount shows it, and its operating costs one by one.
                         if (f.grossMinor != null) Detail(R.string.trx_detail_gross, com.yourfinanceapp.app.ui.common.LocalDisplay.current.shown(f.grossMinor, row.currency))
                         if (f.operatingCosts.isNotEmpty()) {
@@ -443,6 +448,8 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                             Modifier.testTag("transaction-older"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         f.shared?.let { SharedParts(it, row.currency, onPart) }
+                        if (f.refundOf != null) SecondaryButton(stringResource(R.string.trx_refund_see), { onOpen(f.refundOf) }, Modifier.fillMaxWidth().testTag("transaction-refund-of"), icon = "act_search")
+                        if (f.refundableMinor > 0 && onRefund != null) SecondaryButton(stringResource(if (f.onCard) R.string.trx_refund_card else R.string.trx_refund), onRefund, Modifier.fillMaxWidth().testTag("transaction-refund"), icon = "act_back")
                         if (f.repeatable && onRepeat != null) SecondaryButton(stringResource(R.string.trx_repeat), onRepeat, Modifier.fillMaxWidth().testTag("transaction-repeat"), icon = "act_add")
                         if (opened.facts.splittable && onSplit != null) {
                             SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")

@@ -72,12 +72,12 @@ interface LedgerDao {
     @Query("select count(*) from `transaction` where categoryId = :id") suspend fun transactionsWithCategory(id: String): Long
     @Query("select count(*) from planned_payment where categoryId = :id") suspend fun plannedPaymentsWithCategory(id: String): Long
     /** BR-CAT-005: category and time of the transactions of [type] recorded since [since], deleted ones left out. */
-    @Query("select categoryId, recordedAt from `transaction` where not deleted and type = :type and categoryId is not null and recordedAt >= :since")
+    @Query("select categoryId, recordedAt from `transaction` where not deleted and type = :type and origin not in ('refund', 'cashback') and categoryId is not null and recordedAt >= :since")
     suspend fun categoryUses(type: String, since: Long): List<CategoryUseRow>
     /** BR-CAT-011: the types of the records with the category [id] or one of its subcategories; a budget and a share of a plan are expenses. */
     @Query(
         """with family as (select id from category where id = :id or parentId = :id)
-        select type from `transaction` where categoryId in family
+        select case when origin in ('refund', 'cashback') then 'expense' else type end from `transaction` where categoryId in family
         union select type from planned_payment where categoryId in family
         union select 'expense' from budget_scope where kind = 'category' and refId in family
         union select 'expense' from plan_member where categoryId in family""",
@@ -99,6 +99,8 @@ interface LedgerDao {
     @Query("select exists (select 1 from `transaction` where not deleted and recordedBy is null)") suspend fun anyTransaction(): Boolean
 
     /** BR-TRX-029: the last one of [type] the user recorded by hand. */
+    /** BR-TRX-031: what came back of the expense [id]. */
+    @Query("select * from `transaction` where originRef = :id and origin in ('refund', 'cashback') and not deleted") suspend fun refundsOf(id: String): List<TransactionEntity>
     @Query("select * from `transaction` where type = :type and origin = 'manual' and recordedBy is null and not deleted order by recordedAt desc, recordSeq desc limit 1") suspend fun lastByHand(type: String): TransactionEntity?
     @Insert suspend fun insertTags(tags: List<TransactionTagEntity>)
 

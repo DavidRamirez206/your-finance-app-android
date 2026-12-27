@@ -48,6 +48,7 @@ class TransactionRows private constructor(
             t.id, t.type, name(category), category?.icon, accounts[source]?.name, accounts[t.destinationAccountId]?.name,
             shown.minor, shown.currency, t.note, t.happenedAt, t.recordedZone,
             original = original, other = other, entered = entered, debt = if (t.categoryId == null) t.originRef?.let(debts::get) else null,
+            back = t.origin.takeIf { com.yourfinanceapp.rules.ledger.TransactionOrigin.fromCode(it).givesBack },
             worth = if (listOfNotNull(shown, other, original).any { it.currency == local }) null else worth(t),
         )
     }

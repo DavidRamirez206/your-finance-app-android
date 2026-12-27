@@ -99,9 +99,10 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         val tags = db.planning().transactionTags().groupBy({ it.transactionId }, { it.tagId })
         val debts = db.planning().debts()
         val owed = othersParts(debts)
-        val mine = db.planning().ownTransactions().filter { !it.deleted }.mapNotNull { row ->
-            val spent = SharedExpenses.ownPart(row.amountMinor, owed[row.id] ?: 0)
-            if (spent == 0L && row.id in owed) return@mapNotNull null
+        val mine = db.planning().ownTransactions().filter { !it.deleted && !TransactionOrigin.fromCode(it.origin).givesBack }.mapNotNull { row ->
+            // BR-TRX-031: what came back of an expense was not spent, on the day of the expense.
+            val spent = SharedExpenses.ownPart(row.amountMinor, (owed[row.id] ?: 0) + row.refundedMinor)
+            if (spent == 0L && (row.id in owed || row.refundedMinor > 0)) return@mapNotNull null
             val category = categories[row.categoryId]
             val top = category?.parentId?.let(categories::get) ?: category
             OwnTransaction(
@@ -192,7 +193,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
                     stored ?: rates.rateOfDay(account.currency, local, day)?.rate ?: last,
                     row?.let { TransactionOrigin.fromCode(it.origin) } ?: TransactionOrigin.MANUAL,
                     // An income keeps the category chosen; an expense counts under its top-level one, as in the other cards.
-                    categoryId = if (row?.type == TransactionType.EXPENSE.code) category?.parentId ?: category?.id else category?.id,
+                    categoryId = if (row?.type == TransactionType.EXPENSE.code || row != null && TransactionOrigin.fromCode(row.origin).givesBack) category?.parentId ?: category?.id else category?.id,
                     debt = debts[row?.originRef],
                     // An account the user no longer sees is just another account.
                     other = if (otherId in everyday) null else accounts[otherId]?.let { AccountType.fromCode(it.type) } ?: AccountType.GENERAL,

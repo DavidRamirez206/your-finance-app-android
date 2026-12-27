@@ -214,6 +214,10 @@ data class TransactionEntity(
     val prepaidPlan: String? = null,
     /** BR-TRX-030: the ISO day it happened, when it was recorded later; null when it is the day of [recordedAt]. */
     val occurredOn: String? = null,
+    /** BR-TRX-031: how much of an expense came back; what counts as spent is the rest. */
+    val refundedMinor: Long = 0,
+    /** BR-TRX-032: the installments of the purchase have no interest. */
+    val interestFree: Boolean = false,
     /** When it happened, for the history, the statistics and the rates; kept by the DAO writes. [recordedAt] still says which one is the latest. */
     val happenedAt: Long = recordedAt,
 )

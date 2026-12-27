@@ -74,6 +74,7 @@ class SharedExpenseUseCases(private val db: AppDatabase, private val outbox: Out
         val me = db.profile().myId()
         val expense = db.groups().ownTransaction(transactionId) ?: return RuleResult.rejected("BR-XCT-008", "not_found")
         if (expense.type != TransactionType.EXPENSE.code || expense.origin == TransactionOrigin.DEBT.code) return RuleResult.rejected(Groups.SPLIT_RULE, "not_expense")
+        com.yourfinanceapp.rules.ledger.Refunds.checkDivide(expense.refundedMinor).let { if (it is RuleResult.Rejected) return it }
         if (db.groups().isSplit(transactionId) || db.debts().partsOf(transactionId).isNotEmpty()) return RuleResult.rejected(Groups.SPLIT_RULE, "already_split")
         if (expense.accountId?.let { db.groups().ownAccount(it) } == null) return RuleResult.rejected(Groups.SPLIT_RULE, "joint_account")
         if (shares.count { it.userId != me } > Groups.MAX_FRIENDS_IN_SPLIT) return RuleResult.rejected(Groups.SPLIT_RULE, "too_many")

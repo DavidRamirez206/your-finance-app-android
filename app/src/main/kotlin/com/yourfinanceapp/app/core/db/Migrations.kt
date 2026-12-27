@@ -160,6 +160,13 @@ object Migrations {
         ),
         // DEC-262: a planned transfer has a destination.
         migration(47, 48, "ALTER TABLE `planned_payment` ADD COLUMN `destinationAccountId` TEXT"),
+        // DEC-263, DEC-264: what came back of an expense, and installments without interest.
+        migration(
+            48, 49,
+            "ALTER TABLE `transaction` ADD COLUMN `refundedMinor` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `transaction` ADD COLUMN `interestFree` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `shared_transaction` ADD COLUMN `refundedMinor` INTEGER NOT NULL DEFAULT 0",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

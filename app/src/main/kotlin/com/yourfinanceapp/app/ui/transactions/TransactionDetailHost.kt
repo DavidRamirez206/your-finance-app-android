@@ -39,7 +39,10 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
     var opened by remember(id) { mutableStateOf<OpenedTransaction?>(null) }
     // Its id, amount and currency: what the split needs, kept when the phone turns.
     var splitting by rememberSaveable { mutableStateOf<Triple<String, Long, String>?>(null) }
-    LaunchedEffect(id) { if (id != null) model.open(id) { if (it == null) onClose() else opened = it } }
+    var refunding by rememberSaveable { mutableStateOf<RefundTarget?>(null) }
+    // From what came back to its expense.
+    var shown by rememberSaveable(id) { mutableStateOf(id) }
+    LaunchedEffect(shown) { if (shown != null) model.open(shown!!) { if (it == null) onClose() else opened = it } }
     opened?.let { o ->
         TransactionDialog(o, options, rememberTagMaker(),
             onReclassify = { note, category, tags -> onClose(); model.reclassify(o.row.id, note, category, tags) { notice.show(it.text, it.error) } },
@@ -48,7 +51,12 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
             onFullEdit = { onClose(); navigator.open(Route.EditTransaction(o.row.id)) },
             onRepeat = { onClose(); navigator.open(Route.NewTransaction(repeatId = o.row.id)) },
             onSplit = { onClose(); splitting = Triple(o.row.id, o.row.amountMinor, o.row.currency) },
+            onRefund = { onClose(); refunding = RefundTarget(o.row.id, o.facts.refundableMinor, o.row.currency, o.row.account.orEmpty(), o.facts.onCard, o.facts.pendingInstallments) },
+            onOpen = { opened = null; shown = it },
             onPart = { debt -> onClose(); navigator.open(Route.DebtDetail(debt)) })
+    }
+    refunding?.let { target ->
+        RefundSheet(target, onConfirm = { amount, cashback -> refunding = null; model.refund(target.id, amount, cashback) { notice.show(it.text, it.error) } }, onDismiss = { refunding = null })
     }
     splitting?.let { (expense, amount, currency) -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(expense, amount, currency, onDone = { splitting = null }) }
 }

@@ -123,8 +123,11 @@ class OutboxUploader(
                     db.ledger().deleteTags(command.entityId)
                     db.ledger().deleteTransactionRow(command.entityId)
                 }
-                "PrepayOccurrences" -> {
-                    val prepaid = PrepaidPlan.decode(db.ledger().transaction(command.entityId)?.prepaidPlan)
+                "PrepayOccurrences", "RefundExpense" -> {
+                    val movement = db.ledger().transaction(command.entityId)
+                    val prepaid = PrepaidPlan.decode(movement?.prepaidPlan)
+                    // BR-TRX-031: the expense counts whole again.
+                    if (command.type == "RefundExpense") movement?.originRef?.let { db.ledger().transaction(it) }?.let { db.ledger().updateTransactionRow(it.copy(refundedMinor = it.refundedMinor - movement.amountMinor)) }
                     for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
                         val account = db.ledger().account(entry.accountId) ?: continue
                         db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
@@ -191,7 +194,7 @@ class OutboxUploader(
     }
 
     companion object {
-        private val MOVEMENT = Regex("Transaction|Debt|Occurrence|PocketMoney")
+        private val MOVEMENT = Regex("Transaction|RefundExpense|Debt|Occurrence|PocketMoney")
 
         /** A movement or something created that waits ahead of a movement. */
         private fun chains(type: String) = MOVEMENT.containsMatchIn(type) || type.startsWith("Create")

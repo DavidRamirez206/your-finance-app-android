@@ -407,13 +407,14 @@ private fun Installments(form: TransactionForm, options: TransactionOptions, exc
             IconButton({ if (form.installments < INSTALLMENTS.last()) form.installments++ }, Modifier.testTag("installments-more")) { Text("+", style = MaterialTheme.typography.titleLarge) }
         }
         FlowChips(INSTALLMENTS.map { "$it" to "$it" }, setOf("${form.installments}"), tag = "installments") { form.installments = it.toInt() }
+        if (!advance && form.installments > 1) com.yourfinanceapp.app.ui.components.SwitchRow(stringResource(R.string.trx_interest_free), form.interestFree, { form.interestFree = it }, Modifier.testTag("interest-free"), description = stringResource(R.string.trx_interest_free_hint))
         val plan = form.installmentPlan(options, form.preview(form.shownAmount), exchange, today)
         when {
             plan != null -> {
                 PlanLine(stringResource(R.string.trx_installments_first, longDate(plan.first().dueDate.toString())), display.shown(plan.first().amountMinor, card.currency), "installments-first")
                 PlanLine(stringResource(R.string.trx_installments_last, longDate(plan.last().dueDate.toString())), display.shown(plan.last().amountMinor, card.currency), "installments-last")
                 PlanLine(stringResource(R.string.trx_installments_interest), display.shown(plan.sumOf { it.interestMinor }, card.currency), "installments-interest")
-                Explanation(R.string.trx_installments_why, "installments-why")
+                if (!form.interestFree) Explanation(R.string.trx_installments_why, "installments-why")
             }
             form.installments > 1 && form.cardRate(options) == null -> Explanation(R.string.trx_installments_no_rate, "installments-no-rate")
             form.installments == 1 && advance -> Explanation(R.string.trx_installments_one, "installments-one")

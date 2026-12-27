@@ -616,6 +616,7 @@ fun rowTitle(row: TransactionRow): String {
     val income = row.type == "income"
     return when {
         row.type == "transfer" -> stringResource(R.string.trx_transfer)
+        row.back != null -> stringResource(if (row.back == "cashback") R.string.trx_cashback_of else R.string.trx_refund_of, row.category.orEmpty())
         row.category != null -> row.category
         row.debt == null -> stringResource(R.string.trx_debt)
         row.debt.lent -> stringResource(if (income) R.string.trx_debt_paid_me else R.string.trx_debt_lent, row.debt.person)

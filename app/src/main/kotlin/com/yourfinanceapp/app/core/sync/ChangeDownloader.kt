@@ -262,6 +262,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 authorName = row.text("author_name"), rejectedRepayment = row.flag("rejected_repayment"),
                                 originalAmountMinor = row.number("original_amount_minor"), originalCurrency = row.text("original_currency")?.trim(),
                                 prepaidPlan = row.text("prepaid_plan"), occurredOn = row.text("occurred_on"),
+                                refundedMinor = row.number("refunded_minor") ?: 0, interestFree = row.flag("interest_free"),
                             ),
                         )
                         ledger.deleteTags(id)

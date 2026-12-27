@@ -338,4 +338,15 @@ class MigrationsTest {
         v48.prepare("select destinationAccountId is null, name, version from `planned_payment`").use { it.step(); assertEquals(listOf("1", "Rent", "3"), (0..2).map { i -> it.getText(i) }) }
         v48.close()
     }
+
+    @Test
+    fun `DEC-263 48 to 49 nothing came back yet and every installment keeps its interest`() {
+        helper.createDatabase(48).apply {
+            execSQL("INSERT INTO `transaction` (id, type, amountMinor, currency, accountId, categoryId, installments, origin, recordedAt, recordedZone, deleted, version, syncState, recordSeq, authorKnown, rejectedRepayment, happenedAt) VALUES ('t-1', 'expense', 100, 'COP', 'a-1', 'c-1', 3, 'manual', 5, 'UTC', 0, 7, 'SYNCED', 1, 1, 0, 5)")
+            close()
+        }
+        val v49 = helper.runMigrationsAndValidate(49, Migrations.ALL.toList())
+        v49.prepare("select refundedMinor, interestFree, amountMinor, version from `transaction`").use { it.step(); assertEquals(listOf(0L, 0L, 100L, 7L), (0..3).map { i -> it.getLong(i) }) }
+        v49.close()
+    }
 }

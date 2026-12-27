@@ -79,6 +79,8 @@ data class SharedTransactionEntity(
     val recordedAt: Long,
     val deleted: Boolean,
     val version: Long = 0,
+    /** BR-TRX-031: how much of it came back. */
+    val refundedMinor: Long = 0,
 )
 
 /**

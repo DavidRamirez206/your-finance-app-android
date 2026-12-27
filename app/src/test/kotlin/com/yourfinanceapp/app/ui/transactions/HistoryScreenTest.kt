@@ -299,4 +299,48 @@ class HistoryScreenTest {
         tap("transaction-repeat")
         assertEquals(1, repeated)
     }
+
+    @Test
+    fun `FR-TRX-031 a refund says of what it is and leads to its expense`() {
+        val back = salary.copy(category = "Ropa", back = "refund")
+        var seen: String? = null
+        content("es") {
+            HistoryScreen(listOf(HistoryLine.Recorded(back.copy(id = "r1"), null), HistoryLine.Recorded(back.copy(id = "r2", back = "cashback"), null)), filters, options, HistoryActions())
+            TransactionDialog(OpenedTransaction(back, null, emptyList(), TransactionActions(fullEdit = false, reclassify = false, delete = true), TransactionFacts(origin = "refund", refundOf = "e1")), options, PlayedTags(),
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onOpen = { seen = it })
+        }
+        compose.onNodeWithText("Cashback · Ropa").assertExists()
+        compose.onNodeWithTag("transaction-refund").assertDoesNotExist()
+        tap("transaction-refund-of")
+        assertEquals("e1", seen)
+    }
+
+    @Test
+    fun `AC-TRX-031-01 the detail of an expense offers the refund and says what was spent`() {
+        var asked = 0
+        val shoes = salary.copy(type = "expense", category = "Ropa", amountMinor = 100_000_00)
+        content("es") {
+            TransactionDialog(OpenedTransaction(shoes, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), TransactionFacts(refundedMinor = 40_000_00, refundableMinor = 60_000_00)), options, PlayedTags(),
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onRefund = { asked++ })
+        }
+        compose.onNodeWithText("Te devolvieron").assertExists()
+        compose.onNodeWithText("60.000 COP").assertExists()
+        tap("transaction-refund")
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun `AC-TRX-031-03 the refund asks how much, up to what is left, and of a card whether it is cashback`() {
+        val sent = mutableListOf<Pair<Long, Boolean>>()
+        content("es") { RefundSheet(RefundTarget("e1", 60_000_00, "COP", "Visa", onCard = true, pendingInstallments = true), { minor, cashback -> sent += minor to cashback }, {}) }
+        compose.onNodeWithTag("refund-installments").assertExists()
+        tap("refund-save")
+        assertTrue(sent.isEmpty())
+        tap("refund-all")
+        tap("refund-save")
+        tap("refund-kind-cashback")
+        compose.onNodeWithTag("refund-all").assertDoesNotExist()
+        tap("refund-save")
+        assertEquals(listOf(60_000_00L to false, 60_000_00L to true), sent)
+    }
 }

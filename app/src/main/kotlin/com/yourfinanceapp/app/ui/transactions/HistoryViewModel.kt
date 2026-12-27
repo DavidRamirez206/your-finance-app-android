@@ -66,6 +66,15 @@ data class TransactionFacts(
     val recordedLater: Long? = null,
     /** FR-TRX-030: recorded by the user, so it can be recorded again. */
     val repeatable: Boolean = false,
+    /** FR-TRX-031: how much of the expense came back, and how much still can; 0 when nothing can. */
+    val refundedMinor: Long = 0,
+    val refundableMinor: Long = 0,
+    /** Paid with a credit card, which may give cashback; [pendingInstallments] tells that some are still to be paid. */
+    val onCard: Boolean = false,
+    val pendingInstallments: Boolean = false,
+    /** The expense this money came back from. */
+    val refundOf: String? = null,
+    val interestFree: Boolean = false,
 )
 
 data class HistoryResult(val text: Int, val error: Boolean)
@@ -161,13 +170,19 @@ class HistoryViewModel @Inject constructor(
             pending = t.syncState != com.yourfinanceapp.app.core.db.SyncState.SYNCED,
             grossMinor = t.grossAmountMinor,
             operatingCosts = db.ledger().operatingCosts(id).map { it.concept to it.amountMinor },
-            splittable = t.type == com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE.code && t.origin != com.yourfinanceapp.rules.ledger.TransactionOrigin.DEBT.code && t.recordedBy == null && t.authorKnown && !t.deleted && !db.groups().isSplit(id) && db.debts().partsOf(id).isEmpty() &&
+            splittable = t.type == com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE.code && t.origin != com.yourfinanceapp.rules.ledger.TransactionOrigin.DEBT.code && t.recordedBy == null && t.authorKnown && !t.deleted && !db.groups().isSplit(id) && db.debts().partsOf(id).isEmpty() && t.refundedMinor == 0L &&
                 t.accountId?.let { db.groups().ownAccount(it) } != null,
             shared = split.of(id),
             author = if (!t.authorKnown) "" else t.recordedBy?.let { t.authorName.orEmpty() },
             rejected = t.rejectedRepayment,
             recordedLater = t.recordedAt.takeIf { t.occurredOn != null },
             repeatable = t.recordedBy == null && t.authorKnown && !t.deleted && !t.rejectedRepayment && t.origin in REPEATABLE,
+            refundedMinor = t.refundedMinor,
+            refundableMinor = transactions.refundable(id)?.takeIf { com.yourfinanceapp.rules.ledger.Refunds.checkExpense(it) is RuleResult.Ok }?.leftMinor ?: 0,
+            onCard = t.accountId?.let { db.ledger().account(it) }?.type == com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD.code,
+            pendingInstallments = t.installments > 1 && db.plans().occurrencesOf(com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(id))).any { it.state == "pending" },
+            refundOf = t.originRef.takeIf { TransactionOrigin.fromCode(t.origin).givesBack },
+            interestFree = t.interestFree,
         )
         onOpened(OpenedTransaction(TransactionRows.of(db, names).of(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }
@@ -175,6 +190,12 @@ class HistoryViewModel @Inject constructor(
     fun reclassify(id: String, note: String?, categoryId: String?, tagIds: List<String>, done: (HistoryResult) -> Unit) = viewModelScope.launch {
         val r = transactions.reclassify(id, note, categoryId, tagIds)
         done(HistoryResult(ActionMessages.of(Action.TRANSACTION_RECLASSIFIED, r), r is RuleResult.Rejected))
+    }
+
+    /** FR-TRX-031: money of the expense [id] that came back. */
+    fun refund(id: String, amountMinor: Long, cashback: Boolean, done: (HistoryResult) -> Unit) = viewModelScope.launch {
+        val r = transactions.refund(id, amountMinor, cashback)
+        done(HistoryResult(ActionMessages.of(Action.EXPENSE_REFUNDED, r), r is RuleResult.Rejected))
     }
 
     fun delete(id: String, done: (HistoryResult) -> Unit) = viewModelScope.launch {

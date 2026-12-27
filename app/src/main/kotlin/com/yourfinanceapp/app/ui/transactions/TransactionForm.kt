@@ -161,6 +161,8 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     var warrantyMonths by mutableStateOf("")
     var warrantyProduct by mutableStateOf("")
     var installments by mutableIntStateOf(1)
+    /** BR-TRX-032: the installments of the purchase have no interest. */
+    var interestFree by mutableStateOf(false)
     /** DEC-190: the itemized operating costs of an income with a gross amount. */
     val costs = mutableStateListOf<com.yourfinanceapp.rules.ledger.OperatingCost>()
 
@@ -183,7 +185,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         if (method?.allowedFor(newType) == false) method = null
         if (newType != TransactionType.TRANSFER) toAccountId = null else typedIn = null
         if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
-        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = "" }
+        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; interestFree = false }
         if (newType == TransactionType.INCOME) installments = 1
     }
 
@@ -259,7 +261,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun installmentPlan(options: TransactionOptions, typedMinor: Long?, current: Exchange?, today: java.time.LocalDate): List<Installment>? {
         if (!allowsInstallments(options) || installments <= 1) return null
         val principal = inAccount(options, typedMinor, current)?.takeIf { it > 0 } ?: return null
-        return Amortization.constantPrincipal(principal, installments, cardRate(options) ?: return null, day(today))
+        return Amortization.constantPrincipal(principal, installments, if (interestFree) java.math.BigDecimal.ZERO else cardRate(options) ?: return null, day(today))
     }
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
@@ -281,6 +283,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         warrantyMonths = t.warrantyMonths?.toString().orEmpty()
         warrantyProduct = t.warrantyProduct.orEmpty()
         installments = t.installments
+        interestFree = t.interestFree
         costs.clear(); costs.addAll(operatingCosts)
         stored = StoredAmounts(typed, t.originalCurrency ?: t.currency, accountId, toAccountId,
             convertedMinor = if (transfer) t.destinationAmountMinor else t.amountMinor.takeIf { t.originalCurrency != null },
@@ -351,6 +354,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
                 warrantyProduct = warrantyProduct.trim().ifEmpty { null }.takeIf { months != null },
                 grossAmountMinor = grossMinor,
                 installments = if (allowsInstallments(options)) installments else 1,
+                interestFree = interestFree && allowsInstallments(options) && installments > 1,
                 operatingCosts = if (grossFirst) costs.toList() else emptyList(),
                 occurredOn = occurredOn,
                 original = if (transfer || converted == null) null else OriginalAmount.of(typedMinor, amountCurrency(options)),

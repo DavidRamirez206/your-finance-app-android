@@ -175,7 +175,7 @@ class SharedChanges(private val db: AppDatabase) {
                         groupId = row.text("group_id"), recordedAt = com.yourfinanceapp.rules.ledger.OccurredOn.instant(
                             row.text("occurred_on")?.let(java.time.LocalDate::parse), java.time.Instant.ofEpochMilli(row.instant("recorded_at")), row.text("recorded_zone") ?: "UTC",
                         ).toEpochMilli(),
-                        deleted = row.flag("deleted"), version = version,
+                        deleted = row.flag("deleted"), version = version, refundedMinor = row.number("refunded_minor") ?: 0,
                     ),
                 )
             }
