@@ -90,6 +90,8 @@ import com.yourfinanceapp.app.ui.transactions.AccountOption
 import com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.methodLabel
+import com.yourfinanceapp.app.ui.transactions.nowText
+import com.yourfinanceapp.app.ui.transactions.overText
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.RuleResult
@@ -271,7 +273,7 @@ fun PayInstallmentSheet(
 ) {
     val display = LocalDisplay.current
     val total = principalMinor + interestMinor
-    var accountId by rememberSaveable { mutableStateOf(CreditCards.payer(accounts.map { PayingAccount(it.id, it.currency, it.balanceMinor) }, currency, total, lastPayer)) }
+    var accountId by rememberSaveable { mutableStateOf(CreditCards.payer(accounts.map { PayingAccount(it.id, it.currency, it.payableMinor) }, currency, total, lastPayer)) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val account = accounts.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(currency, account?.currency)
@@ -282,7 +284,7 @@ fun PayInstallmentSheet(
         interest is RuleResult.Rejected -> interest
         else -> RuleResult.ok((principal as RuleResult.Ok).value + (interest as RuleResult.Ok).value)
     }
-    val short = account != null && leaves is RuleResult.Ok && leaves.value > account.balanceMinor
+    val short = account != null && leaves is RuleResult.Ok && leaves.value > account.payableMinor
     val notice = LocalNotice.current
     val keep = keepLanguage()
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = false) {
@@ -295,16 +297,16 @@ fun PayInstallmentSheet(
                 Text(stringResource(R.string.pln_pay_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SecondaryButton("${stringResource(R.string.pln_pay_from)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
                     { if (accounts.isEmpty()) notice.show(R.string.pln_pay_no_account, true) else choosing = true }, Modifier.fillMaxWidth().testTag("installment-account"), icon = "nav_accounts")
-                if (account != null) Text(stringResource(R.string.trx_balance_now, display.shown(account.balanceMinor, account.currency)), Modifier.testTag("installment-balance"),
+                if (account != null) Text(account.nowText(), Modifier.testTag("installment-balance"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (exchange != null && !exchange.loading) RecordedNote(exchange, leaves, R.string.cur_leaves_as, tag = "installment-converted")
-                if (short) Text(stringResource(R.string.trx_more_than_balance, display.shown(account!!.balanceMinor, account.currency)), Modifier.testTag("installment-short"),
+                if (short) Text(account!!.overText((leaves as RuleResult.Ok).value).orEmpty(), Modifier.testTag("installment-short"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 PrimaryButton(stringResource(R.string.pln_confirm), {
                     when {
                         account == null -> notice.show(if (accounts.isEmpty()) R.string.pln_pay_no_account else R.string.msg_c_account_missing, true)
                         leaves is RuleResult.Rejected -> notice.show(UserMessages.refusal(leaves.violation.ruleId, leaves.violation.detail), true)
-                        short -> notice.show(R.string.msg_c_insufficient_balance, true)
+                        short -> notice.show(if ((leaves as RuleResult.Ok).value <= account!!.balanceMinor) R.string.msg_pck_in_pockets else R.string.msg_c_insufficient_balance, true)
                         exchange == null -> onConfirm(OccurrencePayment(occurrenceId, payingAccountId = account.id))
                         else -> onConfirm(OccurrencePayment(occurrenceId, payingAccountId = account.id, principalMinor = (principal as RuleResult.Ok).value, interestMinor = (interest as RuleResult.Ok).value))
                     }
@@ -313,7 +315,7 @@ fun PayInstallmentSheet(
             }
         }
     }
-    if (choosing) SearchSheet(stringResource(R.string.pln_pay_from), accounts.map { SheetRow(it.id, it.name, display.shown(it.balanceMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == accountId) },
+    if (choosing) SearchSheet(stringResource(R.string.pln_pay_from), accounts.map { SheetRow(it.id, it.name, display.shown(it.payableMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == accountId) },
         onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "installment-accounts")
 }
 
@@ -400,7 +402,7 @@ fun EditPlannedScreen(
         Spacer(Modifier.navigationBarsPadding())
     }
     when (choosing) {
-        PlanChoosing.ACCOUNT -> SearchSheet(stringResource(R.string.trx_account), options.accountsFor(form.type).map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
+        PlanChoosing.ACCOUNT -> SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
             onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-accounts")
         PlanChoosing.CATEGORY -> CategoryPickerSheet(options, form.type, form.categoryId, onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null })
         PlanChoosing.PERSON -> SearchSheet(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),

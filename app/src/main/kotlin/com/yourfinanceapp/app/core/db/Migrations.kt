@@ -132,6 +132,16 @@ object Migrations {
             "ALTER TABLE `debt` ADD COLUMN `sharedCategoryId` TEXT",
             "UPDATE `sync_state` SET `resyncNeeded` = 1 WHERE EXISTS (SELECT 1 FROM `debt_link`)",
         ),
+        // DEC-253: pockets, which nobody has yet.
+        migration(
+            44, 45,
+            "CREATE TABLE IF NOT EXISTS `pocket` (`id` TEXT NOT NULL, `accountId` TEXT NOT NULL, `name` TEXT NOT NULL, `color` TEXT NOT NULL, `icon` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_pocket_accountId` ON `pocket` (`accountId`)",
+            "CREATE TABLE IF NOT EXISTS `pocket_move` (`id` TEXT NOT NULL, `pocketId` TEXT NOT NULL, `deltaMinor` INTEGER NOT NULL, `amountAfterMinor` INTEGER NOT NULL, `recordedAt` INTEGER NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_pocket_move_pocketId` ON `pocket_move` (`pocketId`)",
+            "CREATE TABLE IF NOT EXISTS `goal_pocket` (`goalId` TEXT NOT NULL, `pocketId` TEXT NOT NULL, PRIMARY KEY(`goalId`, `pocketId`))",
+            "CREATE INDEX IF NOT EXISTS `index_goal_pocket_pocketId` ON `goal_pocket` (`pocketId`)",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

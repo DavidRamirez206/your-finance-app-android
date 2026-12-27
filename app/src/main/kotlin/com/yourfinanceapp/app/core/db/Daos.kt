@@ -36,6 +36,7 @@ interface LedgerDao {
     @Query(
         """select (select count(*) from budget_scope where kind = 'account' and refId = :accountId)
         + (select count(*) from goal_account where accountId = :accountId)
+        + (select count(*) from goal_pocket join pocket on pocket.id = goal_pocket.pocketId where pocket.accountId = :accountId)
         + (select count(*) from planned_payment where accountId = :accountId and installmentPlanId is null)
         + (select count(*) from debt where accountId = :accountId)""",
     )

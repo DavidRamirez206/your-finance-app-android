@@ -52,7 +52,7 @@ class SharingUseCases(
         val owner = if (members.isEmpty()) ownsAlone(kind, thingId, me) else members.any { it.userId == me && it.role == OWNER }
         if (owner && kind == ShareKind.ACCOUNT.code) {
             val account = db.ledger().account(thingId) ?: return@guardedSuspend SocialAnswer.Refused("BR-SHR-001", "not_found")
-            (JointAccounts.checkShareable(AccountType.fromCode(account.type), db.groups().isShared(thingId)) as? RuleResult.Rejected)
+            (JointAccounts.checkShareable(AccountType.fromCode(account.type), db.groups().isShared(thingId), db.pockets().of(thingId).size) as? RuleResult.Rejected)
                 ?.let { return@guardedSuspend SocialAnswer.Refused(it.violation.ruleId, it.violation.detail) }
         }
         // BR-XCT-005: what is still waiting to be uploaded does not exist for the server yet.

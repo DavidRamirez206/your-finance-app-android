@@ -24,6 +24,10 @@ import com.yourfinanceapp.app.auth.ProfileEditor
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.CardEntity
+import com.yourfinanceapp.app.core.db.PocketEntity
+import com.yourfinanceapp.app.core.db.PocketMoveEntity
+import com.yourfinanceapp.app.core.db.remove
+import com.yourfinanceapp.app.core.db.removeOf
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
 import com.yourfinanceapp.app.core.db.DebtDueDateChangeEntity
@@ -117,6 +121,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.ledger().deleteUnsyncedTransactions()
                 db.ledger().deleteUnsyncedAccounts()
                 db.cards().deleteUnsynced()
+                db.pockets().deleteUnsyncedMoves()
+                db.pockets().deleteUnsynced()
                 db.ledger().deleteOrphanTags()
                 db.plans().deleteUnsyncedPayments()
                 db.plans().deleteUnsyncedOccurrences()
@@ -223,6 +229,17 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         val id = row.text("id")!!
                         if (id in busy) continue
                         db.cards().upsert(CardEntity(id, row.text("kind")!!, row.text("name"), row.text("account_id"), change.version))
+                    }
+                    "pocket" -> {
+                        val id = row.text("id")!!
+                        if (id in busy) continue
+                        db.pockets().upsert(PocketEntity(id, row.text("account_id")!!, row.text("name")!!, row.text("color")!!, row.text("icon")!!, row.number("amount_minor")!!, change.version))
+                    }
+                    "pocket_move" -> {
+                        val pocketId = row.text("pocket_id")!!
+                        // One the user is deleting here takes its history with it.
+                        if (pocketId in busy && db.pockets().pocket(pocketId) == null) continue
+                        db.pockets().addMove(PocketMoveEntity(row.text("id")!!, pocketId, row.number("delta_minor")!!, row.number("amount_after_minor")!!, row.instant("recorded_at"), change.version))
                     }
                     "transaction" -> {
                         val id = row.text("id")!!
@@ -441,11 +458,13 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.creditLimits().deleteOf(gone.id)
                 ledger.deleteEntriesOfAccount(gone.id)
                 ledger.deleteAccount(gone.id)
+                db.pockets().removeOf(gone.id)
                 // A joint account the user left: what the others recorded in it goes too (BR-ACC-025).
                 ledger.deleteOthersTransactionsOf(gone.id)
                 leftThing("account", gone.id)
             }
             "card" -> db.cards().delete(gone.id)
+            "pocket" -> db.pockets().remove(gone.id)
             "category" -> ledger.deleteCategory(gone.id)
             // Only after the user deleted all data (FR-SET-009).
             "transaction" -> {

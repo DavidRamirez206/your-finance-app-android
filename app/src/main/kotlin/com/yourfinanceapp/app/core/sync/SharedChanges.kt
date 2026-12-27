@@ -10,6 +10,7 @@ import com.yourfinanceapp.app.core.db.ChallengeEntity
 import com.yourfinanceapp.app.core.db.ChallengeEntryEntity
 import com.yourfinanceapp.app.core.db.GoalAccountEntity
 import com.yourfinanceapp.app.core.db.GoalEntity
+import com.yourfinanceapp.app.core.db.GoalPocketEntity
 import com.yourfinanceapp.app.core.db.ActivityEntity
 import com.yourfinanceapp.app.core.db.ConversationEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEntity
@@ -137,6 +138,8 @@ class SharedChanges(private val db: AppDatabase) {
                 )
                 db.planning().unlinkAccounts(id)
                 db.planning().linkAccounts(row.ids("account_ids").map { GoalAccountEntity(id, it) })
+                db.pockets().unlinkGoal(id)
+                db.pockets().link(row.ids("pocket_ids").map { GoalPocketEntity(id, it) })
             }
             "budget" -> {
                 val id = row.text("id")!!
@@ -231,6 +234,7 @@ class SharedChanges(private val db: AppDatabase) {
             "transaction" -> db.groups().deleteSharedTransaction(id)
             "goal" -> {
                 db.planning().unlinkAccounts(id)
+                db.pockets().unlinkGoal(id)
                 db.planning().deleteGoal(id)
             }
             "plan_member" -> db.sharedPlans().deleteSettings(id)

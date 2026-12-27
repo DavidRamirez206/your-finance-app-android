@@ -5,6 +5,7 @@ import kotlinx.coroutines.launch
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.planned.domain.monthlyRate
 import com.yourfinanceapp.rules.ledger.AccountType
@@ -15,11 +16,12 @@ import kotlinx.coroutines.flow.first
 /** The accounts the user records in, with what each holds. */
 suspend fun loadAccountOptions(db: AppDatabase, disabled: Boolean = false): List<AccountOption> {
     val cards = db.cards().all().filter { it.name != null && it.accountId != null }.groupBy({ it.accountId!! }, { it.name!! })
+    val inPockets = db.pockets().pocketedByAccount()
     return db.ledger().observeAccountsOnce().filter { disabled || !it.disabled }.map {
         val card = it.type == AccountType.CREDIT_CARD.code
         AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, creditLimitMinor = it.creditLimitMinor,
             purchaseRate = if (card) it.monthlyRate() else null, advanceRate = if (card) it.monthlyRate(advance = true) else null, debitCards = cards[it.id].orEmpty(),
-            inInstallmentsMinor = if (AccountType.fromCode(it.type).isDebt) db.plans().pendingPrincipal(it.id) else 0)
+            inInstallmentsMinor = if (AccountType.fromCode(it.type).isDebt) db.plans().pendingPrincipal(it.id) else 0, pocketedMinor = inPockets[it.id] ?: 0)
     }
 }
 

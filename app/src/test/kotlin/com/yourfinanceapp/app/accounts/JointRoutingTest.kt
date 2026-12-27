@@ -90,11 +90,15 @@ class JointRoutingTest : SharedThingsTest() {
     }
 
     @Test
-    fun `BR-ACC-019 an income is never recorded into a joint account`(): Unit = runBlocking {
+    fun `AC-ACC-017-07 BR-ACC-019 an income straight in a joint account goes to the server at once`(): Unit = runBlocking {
         val house = house()
         val income = TransactionInput(type = TransactionType.INCOME, amountMinor = 100, accountId = house, categoryId = salary, paymentMethod = PaymentMethod.CASH)
-        assertEquals("BR-ACC-019", rule(routed.record(income)))
-        assertTrue(api.sent.isEmpty())
+        ok(routed.record(income))
+        assertEquals(listOf(OnlineCommands.jointAccount(house) to "RecordTransaction"), api.sent.map { it.first to it.second.type })
+        assertTrue(outbox().isEmpty())
+        // Without a connection it is refused at once, as everything else in it.
+        isOnline = false
+        assertEquals("BR-XCT-009 offline", detail(routed.record(income)))
     }
 
     @Test

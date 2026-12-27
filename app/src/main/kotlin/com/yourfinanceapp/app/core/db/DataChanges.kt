@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 object DataChanges {
     val FINANCE = arrayOf(
         "account", "card", "account_entry", "category", "tag", "counterparty", "transaction", "transaction_tag", "planned_payment", "occurrence",
-        "currency", "exchange_rate", "debt", "debt_record", "debt_due_date_change", "budget", "budget_scope", "goal", "goal_account",
+        "currency", "exchange_rate", "debt", "debt_record", "debt_due_date_change", "budget", "budget_scope", "goal", "goal_account", "pocket", "goal_pocket",
         "home_layout", "preferences", "credit_limit_change", "shared_account", "profile",
     )
 

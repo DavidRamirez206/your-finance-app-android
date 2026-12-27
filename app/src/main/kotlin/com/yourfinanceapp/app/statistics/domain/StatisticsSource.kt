@@ -13,6 +13,7 @@ import com.yourfinanceapp.rules.statistics.CreditLimits
 import com.yourfinanceapp.rules.statistics.LimitChange
 import com.yourfinanceapp.rules.statistics.DebtPayment
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
@@ -211,9 +212,13 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
     suspend fun accounts(): List<StatAccount> {
         val local = localCurrency() ?: return emptyList()
         val today = today()
+        val inPockets = db.pockets().pocketedByAccount()
         return db.planning().accounts().mapNotNull { account ->
             val rate = rates.rate(account.currency, local, today)?.rate ?: return@mapNotNull null
-            StatAccount(account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor, rate, account.excludedFromStatistics, account.creditLimitMinor)
+            StatAccount(
+                account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor, rate, account.excludedFromStatistics, account.creditLimitMinor,
+                pocketedMinor = inPockets[account.id] ?: 0,
+            )
         }
     }
 

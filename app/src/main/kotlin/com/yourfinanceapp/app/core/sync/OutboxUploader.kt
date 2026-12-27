@@ -4,6 +4,7 @@ import com.yourfinanceapp.app.planned.domain.PendingInstallments
 import com.yourfinanceapp.rules.interest.PrepaidPlan
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.remove
 import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.db.SyncState
@@ -149,6 +150,7 @@ class OutboxUploader(
                     db.ledger().deleteEntriesOfAccount(command.entityId)
                     db.ledger().deleteAccount(command.entityId)
                 }
+                "CreatePocket" -> db.pockets().remove(command.entityId)
             }
             val state = db.sync().get() ?: SyncStateEntity()
             db.sync().save(state.copy(resyncNeeded = true))
@@ -189,7 +191,7 @@ class OutboxUploader(
     }
 
     companion object {
-        private val MOVEMENT = Regex("Transaction|Debt|Occurrence")
+        private val MOVEMENT = Regex("Transaction|Debt|Occurrence|PocketMoney")
 
         /** A movement or something created that waits ahead of a movement. */
         private fun chains(type: String) = MOVEMENT.containsMatchIn(type) || type.startsWith("Create")

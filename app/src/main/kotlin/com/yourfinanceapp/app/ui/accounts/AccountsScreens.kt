@@ -187,7 +187,7 @@ fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").m
 @Composable
 fun AccountDetailScreen(
     detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {},
-    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {},
+    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {}, pockets: @Composable () -> Unit = {},
 ) {
     if (detail == null) return
     val account = detail.account
@@ -209,6 +209,12 @@ fun AccountDetailScreen(
             }
             Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.headlineMedium.merge(ink), color = ink.color)
             LocalWorth(account.balanceMinor, account.currency, style = MaterialTheme.typography.bodyMedium.merge(ink), color = ink.color)
+            // BR-ACC-032: what of the balance can be spent.
+            if (detail.pocketedMinor > 0) {
+                val display = com.yourfinanceapp.app.ui.common.LocalDisplay.current
+                Text(stringResource(R.string.pck_available_now, display.shown(account.balanceMinor - detail.pocketedMinor, account.currency), display.shown(detail.pocketedMinor, account.currency)),
+                    Modifier.testTag("account-available"), style = MaterialTheme.typography.bodyMedium.merge(ink))
+            }
             if (account.description.isNotBlank()) Text(account.description, style = MaterialTheme.typography.bodyMedium.merge(ink))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -221,6 +227,7 @@ fun AccountDetailScreen(
             SecondaryButton(stringResource(R.string.acc_enable), onEnable, Modifier.fillMaxWidth().testTag("account-enable"), icon = "act_add")
         }
         detail.card?.let { CardOwed(it, account.currency, onPay = { onPay(it) }, onInstallments) }
+        pockets()
         cards()
         people()
         AppCard(Modifier.fillMaxWidth().testTag("account-chart")) {
@@ -301,6 +308,7 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
         onInstallments = { navigator.open(Route.PlannedPayments) },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.ACCOUNT, accountId) },
         cards = { AccountCardsRoute(accountId) },
+        pockets = { PocketsRoute(accountId) },
     )
     if (enabling) {
         com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.acc_confirm_enable), stringResource(R.string.acc_confirm_enable_body),

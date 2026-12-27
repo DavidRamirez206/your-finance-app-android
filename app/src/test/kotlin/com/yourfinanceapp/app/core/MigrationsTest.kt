@@ -291,4 +291,18 @@ class MigrationsTest {
         v44.prepare("select resyncNeeded from sync_state").use { it.step(); assertEquals("1", it.getText(0)) }
         v44.close()
     }
+
+    @Test
+    fun `DEC-253 44 to 45 adds the pockets, empty, and keeps the goals`() {
+        helper.createDatabase(44).apply {
+            execSQL("INSERT INTO `goal` (id, name, targetMinor, currency, manualSavedMinor, desiredDate, color, icon, version) VALUES ('g-1', 'Trip', 100, 'COP', 5, '2027-01-01', '#000000', 'goal_trip', 3)")
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 0)")
+            close()
+        }
+        val v45 = helper.runMigrationsAndValidate(45, Migrations.ALL.toList())
+        v45.prepare("select (select count(*) from pocket), (select count(*) from pocket_move), (select count(*) from goal_pocket), (select name from goal), (select resyncNeeded from sync_state)").use {
+            it.step(); assertEquals(listOf("0", "0", "0", "Trip", "0"), (0..4).map { i -> it.getText(i) })
+        }
+        v45.close()
+    }
 }

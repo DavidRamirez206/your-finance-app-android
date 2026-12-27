@@ -93,6 +93,7 @@ import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.nowText
+import com.yourfinanceapp.app.ui.transactions.overText
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.debt.DebtAction
 import com.yourfinanceapp.rules.debt.DebtKind
@@ -228,8 +229,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
                 val leaves = (draft.debt.kind == "lent" && action == DebtAction.INCREASE) || (draft.debt.kind == "borrowed" && action == DebtAction.REPAY)
                 val owedProblem = if (action == DebtAction.REPAY && typed != null && typed > draft.debt.outstandingMinor)
                     stringResource(R.string.dbt_more_than_owed, display.shown(draft.debt.outstandingMinor, draft.debt.currency)) else null
-                val balanceProblem = if (leaves && account != null && !account.type.isDebt && moved != null && moved > account.balanceMinor)
-                    stringResource(R.string.trx_more_than_balance, display.shown(account.balanceMinor, account.currency)) else null
+                val balanceProblem = if (leaves && account != null && !account.type.isDebt) account.overText(moved) else null
                 val zero = if (typed == 0L) stringResource(R.string.msg_c_amount_positive) else null
                 AmountField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("record-amount"),
                     error = owedProblem ?: zero ?: balanceProblem, currency = draft.debt.currency)
@@ -240,7 +240,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
                         account == null -> notice.show(R.string.msg_c_account_missing, true)
                         typed == null -> notice.show(R.string.msg_c_amount_malformed, true)
                         owedProblem != null -> notice.show(R.string.msg_rule_dbt_004, true)
-                        balanceProblem != null -> notice.show(R.string.msg_rule_acc_004, true)
+                        balanceProblem != null -> notice.show(if (moved!! <= account.balanceMinor) R.string.msg_pck_in_pockets else R.string.msg_rule_acc_004, true)
                         zero != null -> notice.show(R.string.msg_c_amount_positive, true)
                         recorded is RuleResult.Rejected -> notice.show(UserMessages.refusal(recorded.violation.ruleId, recorded.violation.detail), true)
                         else -> onSave(DebtRecordInput(debtId = draft.debt.id, action = action, accountId = account.id, amountMinor = typed, accountAmountMinor = (recorded as? RuleResult.Ok)?.value))
@@ -357,9 +357,9 @@ fun NewDebtScreen(
             // BR-DBT-006: lending more than the account holds is said while typing.
             val typed = parseMinor(LocalDisplay.current.format, form.amount)
             val moved = if (exchange == null) typed else typed?.let(exchange::convert)
-            val over = form.kind == DebtKind.LENT && account != null && moved != null && moved > account.balanceMinor
+            val over = if (form.kind == DebtKind.LENT) account?.overText(moved) else null
             AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("debt-amount"),
-                error = if (over) stringResource(R.string.trx_more_than_balance, LocalDisplay.current.shown(account!!.balanceMinor, account.currency)) else null,
+                error = over,
                 currency = form.currency(options) ?: LocalDisplay.current.localCurrency, onCurrency = { form.typeIn(it, options) }, currencyTag = "debt-currency")
             ExchangeNote(exchange, typed, R.string.cur_in_account, tag = "debt-converted")
             SecondaryButton("${stringResource(R.string.dbt_due_date)}: ${form.dueDate?.let { longDate(it.toString()) } ?: stringResource(R.string.entry_choose)}",

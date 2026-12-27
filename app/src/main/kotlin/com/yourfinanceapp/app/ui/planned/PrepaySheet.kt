@@ -47,6 +47,8 @@ import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.nowText
+import com.yourfinanceapp.app.ui.transactions.overText
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.account.PayingAccount
@@ -82,11 +84,11 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
     val typed = parseMinor(display.format, amount)
     val checked = typed?.let { Prepayment.check(pending, it, detail.today) }
     // The account proposed follows the amount until the user picks one.
-    val accountId = picked ?: CreditCards.payer(detail.paying.map { PayingAccount(it.id, it.currency, it.balanceMinor) }, currency, typed ?: 0, detail.lastPayer)
+    val accountId = picked ?: CreditCards.payer(detail.paying.map { PayingAccount(it.id, it.currency, it.payableMinor) }, currency, typed ?: 0, detail.lastPayer)
     val account = detail.paying.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(currency, account?.currency)
     val leaves = when { typed == null -> null; exchange == null -> RuleResult.ok(typed); else -> exchange.record(typed) }
-    val short = account != null && leaves is RuleResult.Ok && leaves.value > account.balanceMinor
+    val short = account != null && leaves is RuleResult.Ok && leaves.value > account.payableMinor
     val notice = LocalNotice.current
     val keep = keepLanguage()
     FormSheet(onDismiss, dirty = amount.isNotBlank()) {
@@ -115,9 +117,9 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
                 }
                 SecondaryButton("${stringResource(R.string.pln_pay_from)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
                     { if (detail.paying.isEmpty()) notice.show(R.string.pln_pay_no_account, true) else choosing = true }, Modifier.fillMaxWidth().testTag("prepay-account"), icon = "nav_accounts")
-                if (account != null) Text(stringResource(R.string.trx_balance_now, display.shown(account.balanceMinor, account.currency)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (account != null) Text(account.nowText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (exchange != null && !exchange.loading && leaves != null) RecordedNote(exchange, leaves, R.string.cur_leaves_as, tag = "prepay-converted")
-                if (short) Text(stringResource(R.string.trx_more_than_balance, display.shown(account!!.balanceMinor, account.currency)), Modifier.testTag("prepay-short"),
+                if (short) Text(account!!.overText((leaves as RuleResult.Ok).value).orEmpty(), Modifier.testTag("prepay-short"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 PrimaryButton(stringResource(R.string.pre_confirm), {
                     when {
@@ -125,7 +127,7 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
                         checked is RuleResult.Rejected -> notice.show(UserMessages.refusal(checked.violation.ruleId, checked.violation.detail), true)
                         account == null -> notice.show(if (detail.paying.isEmpty()) R.string.pln_pay_no_account else R.string.msg_c_account_missing, true)
                         leaves is RuleResult.Rejected -> notice.show(UserMessages.refusal(leaves.violation.ruleId, leaves.violation.detail), true)
-                        short -> notice.show(R.string.msg_c_insufficient_balance, true)
+                        short -> notice.show(if ((leaves as RuleResult.Ok).value <= account!!.balanceMinor) R.string.msg_pck_in_pockets else R.string.msg_c_insufficient_balance, true)
                         else -> onConfirm(PrepayRequest(account.id, typed, mode, paidMinor = (leaves as RuleResult.Ok).value.takeIf { exchange != null }))
                     }
                 }, Modifier.fillMaxWidth().testTag("prepay-confirm"), icon = "act_check")
@@ -133,7 +135,7 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
             }
         }
     }
-    if (choosing) SearchSheet(stringResource(R.string.pln_pay_from), detail.paying.map { SheetRow(it.id, it.name, display.shown(it.balanceMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == accountId) },
+    if (choosing) SearchSheet(stringResource(R.string.pln_pay_from), detail.paying.map { SheetRow(it.id, it.name, display.shown(it.payableMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == accountId) },
         onPick = { picked = it; choosing = false }, onDismiss = { choosing = false }, tag = "prepay-accounts")
 }
 

@@ -46,6 +46,7 @@ import com.yourfinanceapp.app.budgets.domain.BudgetInput
 import com.yourfinanceapp.app.budgets.domain.BudgetStatus
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.goals.domain.GoalInput
+import com.yourfinanceapp.app.goals.domain.PocketOption
 import com.yourfinanceapp.app.ui.accounts.safeHex
 import com.yourfinanceapp.app.ui.catalog.IconPickerSheet
 import com.yourfinanceapp.app.ui.common.Labels
@@ -240,11 +241,11 @@ fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Uni
     }
 }
 
-private enum class GoalChoosing { CURRENCY, DATE, ICON, ACCOUNTS }
+private enum class GoalChoosing { CURRENCY, DATE, ICON, ACCOUNTS, POCKETS }
 
 /** UI-GOL-001: "What are you saving for?" with name, description, target, already saved, date, color and icon. */
 @Composable
-fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: List<String>, readOnly: Boolean, onSave: () -> Unit, onDelete: (() -> Unit)?, shared: SharedGoalState? = null) {
+fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: List<String>, readOnly: Boolean, onSave: () -> Unit, onDelete: (() -> Unit)?, shared: SharedGoalState? = null, pockets: List<PocketOption> = emptyList()) {
     var choosing by rememberSaveable { mutableStateOf<GoalChoosing?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-goal"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         Text(stringResource(R.string.gol_question), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -267,6 +268,11 @@ fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: Li
             SecondaryButton("${stringResource(R.string.gol_accounts)}: ${linkable.filter { it.id in form.accountIds }.joinToString { it.name }.ifEmpty { "–" }}",
                 { if (!readOnly) choosing = GoalChoosing.ACCOUNTS }, Modifier.fillMaxWidth().testTag("gol-accounts"), icon = "acc_type_savings")
             Text(stringResource(R.string.gol_accounts_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (pockets.isNotEmpty()) {
+                SecondaryButton("${stringResource(R.string.pck_title)}: ${pockets.filter { it.pocket.id in form.pocketIds }.joinToString { it.pocket.name }.ifEmpty { "–" }}",
+                    { if (!readOnly) choosing = GoalChoosing.POCKETS }, Modifier.fillMaxWidth().testTag("gol-pockets"), icon = "cat_finance_savings")
+                Text(stringResource(R.string.gol_pockets_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
             ColorPicker(form.color, { if (!readOnly) form.color = it }, form.name.ifBlank { stringResource(R.string.acc_name) })
         }
@@ -282,6 +288,8 @@ fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: Li
         GoalChoosing.ICON -> IconPickerSheet(form.icon, onPick = { form.icon = it; choosing = null }, onDismiss = { choosing = null })
         GoalChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.gol_accounts), linkable.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type), selected = it.id in form.accountIds) },
             onPick = { id -> if (id in form.accountIds) form.accountIds.remove(id) else form.accountIds.add(id) }, onDismiss = { choosing = null }, tag = "gol-account-list")
+        GoalChoosing.POCKETS -> SearchSheet(stringResource(R.string.pck_title), pockets.map { SheetRow(it.pocket.id, it.pocket.name, "${it.account.name} · ${it.account.currency}", it.pocket.icon, selected = it.pocket.id in form.pocketIds) },
+            onPick = { id -> if (id in form.pocketIds) form.pocketIds.remove(id) else form.pocketIds.add(id) }, onDismiss = { choosing = null }, tag = "gol-pocket-list")
         null -> Unit
     }
 }
@@ -384,6 +392,7 @@ fun EditGoalRoute(goalId: String?, model: EditGoalViewModel = viewModel()) {
     LaunchedEffect(goalId) { model.watch(goalId) }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
     val linkable by model.linkable.collectAsState()
+    val pockets by model.pockets.collectAsState()
     val currencies by model.currencies.collectAsState()
     val readOnly by model.readOnly.collectAsState()
     val shared by model.shared.collectAsState()
@@ -396,7 +405,7 @@ fun EditGoalRoute(goalId: String?, model: EditGoalViewModel = viewModel()) {
             is RuleResult.Rejected -> notice.show(R.string.msg_c_amount_malformed, true)
             is RuleResult.Ok -> model.check(goalId, input.value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
         }
-    }, onDelete = goalId?.let { { deleting = true } }, shared = shared)
+    }, onDelete = goalId?.let { { deleting = true } }, shared = shared, pockets = pockets)
     confirming?.let { input ->
         ConfirmDialog(stringResource(if (goalId == null) R.string.gol_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.gol_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { confirming = null; model.save(goalId, input) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } }, onDismiss = { confirming = null })

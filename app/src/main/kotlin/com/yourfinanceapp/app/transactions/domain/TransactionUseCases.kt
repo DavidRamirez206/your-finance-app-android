@@ -136,8 +136,6 @@ class TransactionUseCases(
         val transfer = input.type == TransactionType.TRANSFER
         val ids = if (transfer) listOfNotNull(input.sourceAccountId, input.destinationAccountId) else listOfNotNull(input.accountId)
         val accounts = ids.distinct().associateWith { db.ledger().account(it) ?: stop("BR-XCT-008", "the account no longer exists") }
-        // BR-ACC-019: money enters a joint account only by a transfer.
-        com.yourfinanceapp.rules.account.JointAccounts.checkRecord(input.type, ids.any { db.sharing().isJoint(it) }).orStop()
         val account = if (transfer) null else input.accountId?.let(accounts::get)
         val source = if (transfer) input.sourceAccountId?.let(accounts::get) else null
         val destination = if (transfer) input.destinationAccountId?.let(accounts::get) else null

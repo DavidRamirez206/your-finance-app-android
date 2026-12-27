@@ -133,7 +133,7 @@ fun NewTransactionScreen(
             val to = choosing == Choosing.TO_ACCOUNT
             SearchSheet(
                 stringResource(if (to) R.string.trx_to_account else if (form.type == TransactionType.TRANSFER) R.string.trx_from_account else R.string.trx_account),
-                options.accountsFor(form.type).filter { !to || it.id != form.accountId }.map { a ->
+                options.accounts.filter { !to || it.id != form.accountId }.map { a ->
                     SheetRow(a.id, a.name, "${stringResource(Labels.accountType(a.type))} · ${a.currency}" + if (a.joint) " · ${stringResource(R.string.acc_joint)}" else "", Labels.accountIcon(a.type.code),
                         colorOf(a.color, MaterialTheme.colorScheme.secondaryContainer), inkOn(a.color.takeIf { it.length == 7 } ?: "#888888").color,
                         selected = a.id == (if (to) form.toAccountId else form.accountId))
@@ -203,9 +203,9 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions, cu
     if (typed != null && typed > 0 && exchange?.to != display.localCurrency) LocalWorth(typed, currency, Modifier.fillMaxWidth(), textAlign = TextAlign.End)
     // BR-ACC-004: more than an account holds is said while typing, not only when saving, in the account's currency.
     val leaves = form.inAccount(options, typed, current)
-    val available = from?.availableMinor
-    if (form.type != TransactionType.INCOME && from != null && available != null && leaves != null && leaves > available) {
-        Text(stringResource(if (from.type.isDebt) R.string.trx_more_than_limit else R.string.trx_more_than_balance, display.shown(available, from.currency)), Modifier.fillMaxWidth().testTag("amount-over-balance"),
+    val over = if (form.type != TransactionType.INCOME) from?.overText(leaves) else null
+    if (over != null) {
+        Text(over, Modifier.fillMaxWidth().testTag("amount-over-balance"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
     }
     // BR-XCT-001: an amount too large is said at once.
@@ -259,8 +259,23 @@ fun AccountOption.nowText(receives: Boolean = false): String {
     return when {
         type == AccountType.CREDIT_CARD && receives -> stringResource(R.string.trx_card_debt, display.shown(maxOf(0, -balanceMinor), currency))
         credit != null -> stringResource(R.string.trx_available_credit, display.shown(credit, currency))
+        // BR-ACC-032: what its pockets hold is not spent.
+        pocketedMinor > 0 && !receives -> stringResource(R.string.pck_available_now, display.shown(payableMinor, currency), display.shown(pocketedMinor, currency))
         else -> stringResource(R.string.trx_balance_now, display.shown(balanceMinor, currency))
     }
+}
+
+/** BR-ACC-004, BR-ACC-032: why [leaves] cannot leave the account, whether there is not so much or it is in its pockets; null when it can. */
+@Composable
+fun AccountOption.overText(leaves: Long?): String? {
+    val available = availableMinor
+    if (leaves == null || available == null || leaves <= available) return null
+    val text = when {
+        type.isDebt -> R.string.trx_more_than_limit
+        leaves <= balanceMinor -> R.string.pck_over_available
+        else -> R.string.trx_more_than_balance
+    }
+    return stringResource(text, LocalDisplay.current.shown(available, currency))
 }
 
 @Composable
@@ -492,8 +507,6 @@ fun NewTransactionRoute(
     com.yourfinanceapp.app.ui.common.FillOnce(editId) { editId?.let { model.fill(it, form) } }
     // DEC-173: a cash advance arrives by default in an account of the local currency.
     LaunchedEffect(options.accounts, form.type) {
-        // BR-ACC-019: an income is never recorded in a joint account.
-        if (form.type == TransactionType.INCOME && form.account(options)?.joint == true) form.accountId = null
         // BR-TRX-029: a new record starts with the account used the last time.
         if (editId == null && form.accountId == null && form.type != TransactionType.TRANSFER) form.accountId = options.usualAccount(form.type)
         val card = form.account(options)

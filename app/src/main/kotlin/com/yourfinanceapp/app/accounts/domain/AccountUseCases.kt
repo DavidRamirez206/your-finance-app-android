@@ -17,6 +17,8 @@ import java.time.ZoneId
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CardEntity
+import com.yourfinanceapp.app.core.db.pocketedByAccount
+import com.yourfinanceapp.app.core.db.removeOf
 import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.sync.inOnlineWrite
@@ -30,6 +32,7 @@ import com.yourfinanceapp.rules.account.Accounts
 import com.yourfinanceapp.rules.account.CardDebt
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.account.PayingAccount
+import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.text.TextKey
@@ -132,6 +135,10 @@ class AccountUseCases(
             if (db.ledger().goalLinks(input.id) > 0 && (input.type.code != current.type || input.initialBalanceMinor != current.initialBalanceMinor)) {
                 return@withTransaction RuleResult.rejected("BR-ACC-008", "type and initial balance are locked while a goal is linked")
             }
+            // BR-ACC-032: the pockets keep needing the type, the currency and the money of the account.
+            val pockets = db.pockets().of(input.id)
+            Pockets.checkAccountChange(pockets.size, pockets.sumOf { it.amountMinor }, input.type, input.currency == current.currency, if (locked) current.balanceMinor else input.initialBalanceMinor)
+                .let { if (it is RuleResult.Rejected) return@withTransaction it }
             // A locked initial balance is history: only the current balance is held against a new credit limit.
             val toCheck = if (locked) input.definition().copy(initialBalanceMinor = 0) else input.definition()
             val definition = when (val checked = Accounts.check(toCheck)) {
@@ -171,6 +178,7 @@ class AccountUseCases(
             db.cards().delete(id)
             db.cards().deleteDebitOf(id)
             db.cards().unlink(id)
+            db.pockets().removeOf(id)
             outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)
         }
@@ -217,7 +225,8 @@ class AccountUseCases(
     suspend fun cardToPay(accountId: String): CardToPay? {
         val card = db.ledger().account(accountId)?.takeIf { it.type == AccountType.CREDIT_CARD.code } ?: return null
         val debt = CreditCards.debt(card.balanceMinor, db.plans().pendingPrincipal(accountId)).takeIf { it.owedMinor > 0 } ?: return null
-        val able = db.ledger().observeAccountsOnce().filter { !it.disabled && !AccountType.fromCode(it.type).isDebt }.map { PayingAccount(it.id, it.currency, it.balanceMinor) }
+        val inPockets = db.pockets().pocketedByAccount()
+        val able = db.ledger().observeAccountsOnce().filter { !it.disabled && !AccountType.fromCode(it.type).isDebt }.map { PayingAccount(it.id, it.currency, Pockets.availableMinor(it.balanceMinor, inPockets[it.id] ?: 0)) }
         // The account the user said it is paid from (DEC-247), or the last one that paid it.
         val payer = CreditCards.payer(able, card.currency, debt.toPayMinor, db.cards().card(accountId)?.accountId ?: db.ledger().lastPayer(accountId))
         return CardToPay(debt, payer, debt.toPayMinor.takeIf { able.firstOrNull { it.id == payer }?.currency == card.currency })

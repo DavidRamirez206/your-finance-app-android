@@ -19,6 +19,7 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.GoalEntity
 import com.yourfinanceapp.app.goals.domain.GoalInput
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
+import com.yourfinanceapp.app.goals.domain.PocketOption
 import com.yourfinanceapp.app.ui.catalog.Outcome
 import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
@@ -156,20 +157,21 @@ class GoalForm(private val format: NumberFormat) {
     var color by mutableStateOf("#2e7d32")
     var icon by mutableStateOf("cat_finance_savings")
     val accountIds = mutableStateListOf<String>()
+    val pocketIds = mutableStateListOf<String>()
 
-    /** BR-GOL-003: the amount saved is typed only while no account is linked. */
-    val savedEditable: Boolean get() = accountIds.isEmpty()
+    /** BR-GOL-003: the amount saved is typed only while no account nor pocket is linked. */
+    val savedEditable: Boolean get() = accountIds.isEmpty() && pocketIds.isEmpty()
 
     fun input(): RuleResult<GoalInput> {
         val targetMinor = parseMinor(format, target) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
         val savedMinor = if (!savedEditable || saved.isBlank()) 0 else parseMinor(format, saved) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
-        return RuleResult.ok(GoalInput(name.trim(), description.trim().ifEmpty { null }, targetMinor, currency, savedMinor, date, color, icon, accountIds.toList()))
+        return RuleResult.ok(GoalInput(name.trim(), description.trim().ifEmpty { null }, targetMinor, currency, savedMinor, date, color, icon, accountIds.toList(), pocketIds.toList()))
     }
 
-    fun fill(g: GoalEntity, accounts: List<String>) {
+    fun fill(g: GoalEntity, accounts: List<String>, pockets: List<String>) {
         id = g.id; name = g.name; description = g.description.orEmpty(); target = text(format, g.targetMinor); currency = g.currency
         saved = if (g.manualSavedMinor > 0) text(format, g.manualSavedMinor) else ""; date = LocalDate.parse(g.desiredDate); color = g.color; icon = g.icon
-        accountIds.clear(); accountIds.addAll(accounts)
+        accountIds.clear(); accountIds.addAll(accounts); pocketIds.clear(); pocketIds.addAll(pockets)
     }
 }
 
@@ -180,6 +182,10 @@ data class SharedGoalState(val contributions: List<com.yourfinanceapp.app.goals.
 class EditGoalViewModel @Inject constructor(private val db: AppDatabase, private val goals: GoalUseCases) : ViewModel() {
     private val _linkable = MutableStateFlow<List<AccountEntity>>(emptyList())
     val linkable: StateFlow<List<AccountEntity>> = _linkable.asStateFlow()
+    private val _pockets = MutableStateFlow<List<PocketOption>>(emptyList())
+
+    /** BR-GOL-009: the pockets the goal can save in. */
+    val pockets: StateFlow<List<PocketOption>> = _pockets.asStateFlow()
     val currencies: StateFlow<List<String>> = db.currencies().observeOwned().map { l -> l.sortedByDescending { it.isLocal }.map { it.code } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _readOnly = MutableStateFlow(false)
@@ -193,6 +199,7 @@ class EditGoalViewModel @Inject constructor(private val db: AppDatabase, private
     /** What the screen of the goal shows besides the form: the accounts to link and who contributed. */
     fun watch(id: String?) = viewModelScope.launch {
         _linkable.value = goals.linkableAccounts(id)
+        _pockets.value = goals.linkablePockets(id)
         _readOnly.value = id?.let { db.planning().goal(it) }?.ownerId != null
         id?.let { goalId -> db.planning().jointAccountOf(goalId) }?.let { db.ledger().account(it) }?.let { account ->
             _shared.value = SharedGoalState(goals.contributions(id), account.currency, db.profile().myId())
@@ -202,7 +209,7 @@ class EditGoalViewModel @Inject constructor(private val db: AppDatabase, private
     /** The goal as it is stored, or the local currency for a new one. */
     suspend fun fill(form: GoalForm, id: String?) {
         val goal = id?.let { db.planning().goal(it) }
-        if (goal != null) form.fill(goal, db.planning().goalAccounts(goal.id))
+        if (goal != null) form.fill(goal, db.planning().goalAccounts(goal.id), db.pockets().ofGoal(goal.id))
         else db.currencies().local()?.let { form.currency = it.code }
     }
 

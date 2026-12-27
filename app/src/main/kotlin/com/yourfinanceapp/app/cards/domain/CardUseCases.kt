@@ -7,6 +7,7 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CardEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
+import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.time.ServerClock
@@ -14,6 +15,7 @@ import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.planned.domain.recurrenceSpec
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.card.CardKind
 import com.yourfinanceapp.rules.card.Cards
 import com.yourfinanceapp.rules.card.FeeCharge
@@ -47,21 +49,22 @@ data class FeePaid(val paid: Int, val total: Int)
  * of any card (FR-ACC-025, FR-ACC-026). Every change is queued for the server.
  */
 class CardUseCases(private val db: AppDatabase, private val outbox: Outbox, private val clock: ServerClock, private val planned: PlannedPaymentUseCases) {
-    fun observe(): Flow<List<CardView>> = combine(db.cards().observe(), db.ledger().observeAccounts(), db.plans().observePayments(), db.plans().observeOccurrences()) { cards, accounts, payments, occurrences ->
+    fun observe(): Flow<List<CardView>> = combine(db.cards().observe(), db.ledger().observeAccounts(), db.plans().observePayments(), combine(db.plans().observeOccurrences(), db.pockets().observePocketed()) { o, p -> o to p }) { cards, accounts, payments, (occurrences, pocketed) ->
         val today = planned.today()
         val byId = accounts.associateBy { it.id }
         val fees = payments.filter { it.cardId != null }.associateBy { it.cardId }
-        cards.mapNotNull { view(it, byId, fees[it.id], occurrences, today) }.sortedWith(compareBy({ it.kind }, { it.name.lowercase() }))
+        val inPockets = pocketed.associate { it.accountId to it.amountMinor }
+        cards.mapNotNull { view(it, byId, fees[it.id], occurrences, today, inPockets) }.sortedWith(compareBy({ it.kind }, { it.name.lowercase() }))
     }
 
-    private fun view(card: CardEntity, accounts: Map<String, AccountEntity>, fee: PlannedPaymentEntity?, occurrences: List<OccurrenceEntity>, today: LocalDate): CardView? {
+    private fun view(card: CardEntity, accounts: Map<String, AccountEntity>, fee: PlannedPaymentEntity?, occurrences: List<OccurrenceEntity>, today: LocalDate, inPockets: Map<String, Long>): CardView? {
         val account = card.accountId?.let(accounts::get)
         val charged = if (card.kind == CardKind.CREDIT.code) accounts[card.id] else account
         val name = card.name ?: charged?.name ?: return null
         if (fee == null || charged == null) return CardView(card, name, account, charged)
         val pending = occurrences.filter { it.plannedPaymentId == fee.id && it.state == "pending" }.map { FeeCharge(it.id, LocalDate.parse(it.dueDate), fee.amountMinor) }
-        // BR-ACC-004: a credit card spends up to its limit.
-        val available = charged.balanceMinor + if (card.kind == CardKind.CREDIT.code) charged.creditLimitMinor ?: 0 else 0
+        // BR-ACC-004, BR-ACC-032: a credit card spends up to its limit, and no account what its pockets hold.
+        val available = Pockets.availableMinor(charged.balanceMinor, inPockets[charged.id] ?: 0) + if (card.kind == CardKind.CREDIT.code) charged.creditLimitMinor ?: 0 else 0
         return CardView(card, name, account, charged, fee, Cards.owed(pending, today, available), pending.map { it.dueDate }.filter { it > today }.minOrNull())
     }
 
@@ -156,7 +159,7 @@ class CardUseCases(private val db: AppDatabase, private val outbox: Outbox, priv
     suspend fun payOwed(cardId: String): RuleResult<FeePaid> = safely("cards.pay") {
         val fee = db.cards().fee(cardId) ?: return RuleResult.rejected("BR-XCT-008", "the fee no longer exists")
         val card = db.cards().card(cardId) ?: return RuleResult.rejected("BR-XCT-008", "the card no longer exists")
-        val owed = view(card, db.ledger().observeAccountsOnce().associateBy { it.id }, fee, db.plans().occurrencesOf(fee.id), planned.today())?.owed ?: return RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+        val owed = view(card, db.ledger().observeAccountsOnce().associateBy { it.id }, fee, db.plans().occurrencesOf(fee.id), planned.today(), db.pockets().pocketedByAccount())?.owed ?: return RuleResult.rejected("BR-XCT-008", "the account no longer exists")
         if (owed.charges.isEmpty()) return RuleResult.rejected("BR-ACC-031", "nothing_owed")
         if (owed.covered.isEmpty()) return RuleResult.rejected("BR-ACC-031", "not_enough")
         var paid = 0

@@ -83,7 +83,7 @@ data class AccountTotals(val local: String, val localMinor: Long, val missing: L
 
 
 /** UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; [card] is what a credit card owes (FR-ACC-023). */
-data class AccountDetail(val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val card: CardToPay? = null)
+data class AccountDetail(val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val card: CardToPay? = null, val pocketedMinor: Long = 0)
 
 @HiltViewModel
 class AccountDetailViewModel @Inject constructor(
@@ -107,13 +107,13 @@ class AccountDetailViewModel @Inject constructor(
         if (watching == accountId) return
         watching = accountId
         viewModelScope.launch {
-            combine(db.ledger().observeAccounts(), db.ledger().observeHistory()) { list, history -> list to history }.collectLatest { (list, history) ->
+            combine(db.ledger().observeAccounts(), db.ledger().observeHistory(), db.pockets().observe(accountId)) { list, history, _ -> list to history }.collectLatest { (list, history) ->
                 val account = list.firstOrNull { it.id == accountId }
                 if (account == null) { _gone.value = true; return@collectLatest }
                 val rows = TransactionRows.of(db, names)
                 val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
                     .map { rows.of(it, inAccount = accountId) }
-                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, attempt { accounts.cardToPay(accountId) }.getOrNull())
+                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, attempt { accounts.cardToPay(accountId) }.getOrNull(), db.pockets().pocketedMinor(accountId))
             }
         }
     }

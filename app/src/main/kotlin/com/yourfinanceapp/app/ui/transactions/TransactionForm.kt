@@ -17,6 +17,7 @@ import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.money.AmountExpression
 import com.yourfinanceapp.rules.money.NumberFormat
@@ -33,6 +34,8 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val debitCards: List<String> = emptyList(),
     /** BR-ACC-028: what of its debt is paid by installments still pending. */
     val inInstallmentsMinor: Long = 0,
+    /** BR-ACC-032: what its pockets set aside. */
+    val pocketedMinor: Long = 0,
 ) {
     /** BR-ACC-027: whether a debit card can be registered here to pay with: a savings or checking account without one of the user. */
     val takesDebitCard: Boolean get() = type.acceptsDebitCard && debitCards.isEmpty()
@@ -42,10 +45,13 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
 
     /** BR-ACC-004: what can still leave the account; null when it has no floor. */
     val availableMinor: Long? get() = when {
-        !type.isDebt -> balanceMinor
+        !type.isDebt -> Pockets.availableMinor(balanceMinor, pocketedMinor)
         type == AccountType.CREDIT_CARD && creditLimitMinor != null -> balanceMinor + creditLimitMinor
         else -> null
     }
+
+    /** What it can pay now. */
+    val payableMinor: Long get() = availableMinor ?: balanceMinor
 }
 
 /** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name; [both] serves for income and expense. */
@@ -80,10 +86,7 @@ data class TransactionOptions(
     val loaded: Boolean = false,
 ) {
     /** The account a new record of [type] starts with: the last one used for it, while it is still offered. */
-    fun usualAccount(type: TransactionType): String? = last[type]?.accountId?.takeIf { id -> accountsFor(type).any { it.id == id } }
-
-    /** BR-ACC-019: no income is recorded in a joint account; money enters it by a transfer. */
-    fun accountsFor(type: TransactionType): List<AccountOption> = if (type == TransactionType.INCOME) accounts.filter { !it.joint } else accounts
+    fun usualAccount(type: TransactionType): String? = last[type]?.accountId?.takeIf { id -> accounts.any { it.id == id } }
 
     /** The same choices without the joint accounts, for what is only the user's: debts (BR-ACC-020). */
     fun withoutJoint(): TransactionOptions = copy(accounts = accounts.filter { !it.joint })

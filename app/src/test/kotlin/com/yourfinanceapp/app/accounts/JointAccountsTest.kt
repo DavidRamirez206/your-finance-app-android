@@ -176,13 +176,13 @@ class JointAccountsTest : SharedThingsTest() {
     }
 
     @Test
-    fun `AC-SHR-005-01 each member's contribution is transfers in minus the outflows they recorded`() = runBlocking {
+    fun `AC-SHR-005-01 each member's contribution is transfers and incomes in minus the outflows they recorded`() = runBlocking {
         val (house, _) = house()
         fed("t-1", house, "me", "me", type = "transfer", amount = 80_000, access = false)
         fed("t-2", house, "u-luis", "u-luis", type = "transfer", amount = 50_000)
         fed("t-3", house, "u-luis", "u-luis", amount = 20_000)
         fed("t-4", house, "me", null, amount = 5_000, access = false)
-        // Money that came in before the account was shared, as an income, adds nothing to anyone's contribution.
+        // DEC-254: an income straight in the account is put in by whoever records it.
         fed("t-6", house, "me", "me", type = "income", amount = 9_000, access = false)
         feed.row(
             "transaction",
@@ -192,7 +192,7 @@ class JointAccountsTest : SharedThingsTest() {
         )
         download()
         val all = joint.contributions(house, 0, Long.MAX_VALUE)
-        assertEquals(mapOf("me" to 80_000L, "u-luis" to 70_000L, null to -5_000L), all)
+        assertEquals(mapOf("me" to 89_000L, "u-luis" to 70_000L, null to -5_000L), all)
         assertEquals(emptyMap(), joint.contributions(house, 0, 1))
     }
 
@@ -218,8 +218,8 @@ class JointAccountsTest : SharedThingsTest() {
         val (house, wallet) = house()
         api.willAnswer(CommandResult.Rejected("BR-XCT-007", "error.br_xct_007"))
         assertEquals("BR-XCT-007 ", refused(joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) }))
-        api.willAnswer(CommandResult.Rejected("BR-ACC-019", "error.br_acc_019.income"))
-        assertEquals("BR-ACC-019 income", refused(joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) }))
+        api.willAnswer(CommandResult.Rejected("BR-ACC-004", "error.br_acc_004.below_minimum"))
+        assertEquals("BR-ACC-004 below_minimum", refused(joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) }))
         api.willAnswer(CommandResult.TechnicalFailure("signed_out"))
         assertEquals(SocialAnswer.NoConnection, joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) })
         assertEquals(3, refreshes)

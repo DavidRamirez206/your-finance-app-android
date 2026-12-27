@@ -18,7 +18,8 @@ import java.time.Instant
  * (transactions, installments, debts). Runs inside the caller's local transaction and raises [RuleStop].
  */
 class LedgerWriter(private val db: AppDatabase) {
-    fun limits(account: AccountEntity) = AccountLimits(AccountType.fromCode(account.type), account.creditLimitMinor)
+    /** What bounds the balance: its floor, and what its pockets set aside (BR-ACC-004, BR-ACC-032). */
+    suspend fun limits(account: AccountEntity) = AccountLimits(AccountType.fromCode(account.type), account.creditLimitMinor, db.pockets().pocketedMinor(account.id))
 
     /**
      * Replaces the effect [old] of a transaction with [new] in one operation (BR-TRX-012); every
