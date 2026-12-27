@@ -13,13 +13,15 @@ import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlinx.coroutines.flow.first
 
 /** The accounts the user records in, with what each holds. */
-suspend fun loadAccountOptions(db: AppDatabase, disabled: Boolean = false): List<AccountOption> = db.ledger().observeAccountsOnce().filter { disabled || !it.disabled }
-    .map {
+suspend fun loadAccountOptions(db: AppDatabase, disabled: Boolean = false): List<AccountOption> {
+    val cards = db.cards().all().filter { it.name != null && it.accountId != null }.groupBy({ it.accountId!! }, { it.name!! })
+    return db.ledger().observeAccountsOnce().filter { disabled || !it.disabled }.map {
         val card = it.type == AccountType.CREDIT_CARD.code
         AccountOption(it.id, it.name, AccountType.fromCode(it.type), it.currency, it.shownColor, it.balanceMinor, joint = db.sharing().isJoint(it.id), mine = it.ownerId == null, creditLimitMinor = it.creditLimitMinor,
-            purchaseRate = if (card) it.monthlyRate() else null, advanceRate = if (card) it.monthlyRate(advance = true) else null, debitCard = it.debitCard,
+            purchaseRate = if (card) it.monthlyRate() else null, advanceRate = if (card) it.monthlyRate(advance = true) else null, debitCards = cards[it.id].orEmpty(),
             inInstallmentsMinor = if (AccountType.fromCode(it.type).isDebt) db.plans().pendingPrincipal(it.id) else 0)
     }
+}
 
 /**
  * The accounts the user records in, the joint ones of others included (BR-ACC-020), visible categories with their

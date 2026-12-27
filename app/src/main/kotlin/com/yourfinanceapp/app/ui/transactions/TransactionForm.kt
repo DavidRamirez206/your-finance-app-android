@@ -29,16 +29,16 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val creditLimitMinor: Long? = null,
     /** BR-ACC-012: what a credit card charges each month for purchases and for cash advances. */
     val purchaseRate: java.math.BigDecimal? = null, val advanceRate: java.math.BigDecimal? = null,
-    /** DEC-235: the name of its debit card. */
-    val debitCard: String? = null,
+    /** DEC-247: the names of the user's debit cards that spend from it. */
+    val debitCards: List<String> = emptyList(),
     /** BR-ACC-028: what of its debt is paid by installments still pending. */
     val inInstallmentsMinor: Long = 0,
 ) {
-    /** BR-ACC-027: whether the user can register its debit card: a savings or checking account of their own without one. */
-    val takesDebitCard: Boolean get() = mine && type.acceptsDebitCard && debitCard == null
+    /** BR-ACC-027: whether a debit card can be registered here to pay with: a savings or checking account without one of the user. */
+    val takesDebitCard: Boolean get() = type.acceptsDebitCard && debitCards.isEmpty()
 
     /** DEC-235: what is suggested to pay from it: its debit card, for an expense. */
-    fun suggestedMethod(type: TransactionType): PaymentMethod? = PaymentMethod.DEBIT_CARD.takeIf { type == TransactionType.EXPENSE && debitCard != null }
+    fun suggestedMethod(type: TransactionType): PaymentMethod? = PaymentMethod.DEBIT_CARD.takeIf { type == TransactionType.EXPENSE && debitCards.isNotEmpty() }
 
     /** BR-ACC-004: what can still leave the account; null when it has no floor. */
     val availableMinor: Long? get() = when {

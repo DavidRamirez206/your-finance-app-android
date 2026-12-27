@@ -12,7 +12,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import com.yourfinanceapp.app.cards.domain.CardView
 import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.CardEntity
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.home.TransactionRow
@@ -244,13 +248,13 @@ class AccountScreensTest {
             compose.onNodeWithTag("acc-debit").run { if (type.acceptsDebitCard) assertExists() else assertDoesNotExist() }
         }
         tap("acc-type-savings")
-        assertNull((form.input() as RuleResult.Ok).value.debitCard)
+        assertNull((form.cards("Fee") as RuleResult.Ok).value.debit)
         tap("acc-debit")
         compose.onNodeWithTag("acc-debit-name").performTextInput("Visa debit")
-        assertEquals("Visa debit", (form.input() as RuleResult.Ok).value.debitCard)
+        assertEquals("Visa debit", (form.cards("Fee") as RuleResult.Ok).value.debit)
         // Turned to another type, the card is not sent.
         tap("acc-type-general")
-        assertNull((form.input() as RuleResult.Ok).value.debitCard)
+        assertNull((form.cards("Fee") as RuleResult.Ok).value.debit)
     }
 
     @Test
@@ -270,18 +274,20 @@ class AccountScreensTest {
     }
 
     @Test
-    fun `AC-ACC-022-05 the card is seen in the list and in its account, and finds it`() {
-        val bank = account("a7", "Bank", "COP", 10_00).copy(type = "savings", debitCard = "Visa debit")
-        content { AccountsScreen(list + bank, onOpen = {}, onNew = {}) }
-        compose.onNodeWithText("Savings · Visa debit").assertExists()
+    fun `AC-ACC-022-05 the cards are apart from the accounts, and are found by their name and that of their account`() {
+        val bank = account("a7", "Bank", "COP", 10_00).copy(type = "savings")
+        val credit = account("a8", "Gold", "COP", -5_00).copy(type = "credit_card")
+        val visa = CardView(CardEntity("k1", "debit", "Visa debit", "a7"), "Visa debit", bank, bank)
+        content { AccountsScreen(list + bank + credit, onOpen = { calls += it }, onNew = {}, cards = listOf(visa), onCard = { calls += it }, onNewDebit = { calls += "debit" }, onNewCredit = { calls += "credit" }) }
+        fun reach(tag: String) = compose.onNodeWithTag("accounts-list").performScrollToNode(hasTestTag(tag))
+        reach("card-row-k1"); compose.onNodeWithText("Debit card · Bank").assertExists(); tap("card-row-k1")
+        reach("account-row-a8"); tap("account-row-a8")
+        reach("cards-new-debit"); tap("cards-new-debit"); tap("cards-new-credit")
+        assertEquals(listOf("k1", "a8", "debit", "credit"), calls)
+        reach("accounts-search")
         compose.onNodeWithTag("accounts-search").performTextInput("visa")
-        compose.onNodeWithTag("account-row-a7").assertExists()
-        compose.onNodeWithTag("account-row-a1").assertDoesNotExist()
-    }
-
-    @Test
-    fun `AC-ACC-022-05 the detail of an account names its debit card`() {
-        content { AccountDetailScreen(AccountDetail(list[0].copy(type = "savings", debitCard = "Visa debit"), null, emptyList()), onEdit = {}, onNewTransaction = {}, onShowMore = {}) }
-        compose.onNodeWithText("Debit card: Visa debit").assertExists()
+        compose.onNodeWithTag("card-row-k1").assertExists()
+        compose.onNodeWithTag("account-row-a7").assertDoesNotExist()
+        compose.onNodeWithTag("cards-new-debit").assertDoesNotExist()
     }
 }

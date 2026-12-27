@@ -391,7 +391,7 @@ fun EditPlannedScreen(
         }
         AppCard(Modifier.fillMaxWidth()) {
             val from = options.accounts.firstOrNull { it.id == form.accountId }
-            LaunchedEffect(form.type, from?.id, from?.type, from?.debitCard) { form.followAccount(options) }
+            LaunchedEffect(form.type, from?.id, from?.type, from?.debitCards) { form.followAccount(options) }
             com.yourfinanceapp.app.ui.transactions.MethodField(form.type, from, form.methods(options), form.payment, cards, tag = "pln-method")
             Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.names[form.personId], "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
             com.yourfinanceapp.app.ui.catalog.TagsField(stringResource(R.string.trx_tags), options.tags, form.tagIds, { form.tagIds.clear(); form.tagIds.addAll(it) }, tags)

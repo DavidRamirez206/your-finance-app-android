@@ -36,8 +36,6 @@ data class AccountEntity(
     val termMonths: Int? = null,
     /** DEC-173: a credit card's cash advance rate, decimal text. */
     val cashAdvanceRate: String? = null,
-    /** DEC-235: the name of the debit card of a savings or checking account. */
-    val debitCard: String? = null,
     /** DEC-177: a disabled account is not offered for new movements; it keeps its history. */
     val disabled: Boolean = false,
     /** Highest sequence used by this account's entries. */
@@ -258,6 +256,8 @@ data class PlannedPaymentEntity(
     /** Of an installment plan, the monthly rate and the method it was made with (BR-ACC-029); null until they are downloaded. */
     val planRate: String? = null,
     val planMethod: String? = null,
+    /** BR-ACC-030: the card it is the handling fee of; null for any other planned payment. */
+    val cardId: String? = null,
 )
 
 @Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])

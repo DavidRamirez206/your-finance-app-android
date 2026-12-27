@@ -86,9 +86,23 @@ class AccountForm(private val format: NumberFormat) {
     var maxThreshold by mutableStateOf("")
     var excluded by mutableStateOf(false)
 
-    /** DEC-235: whether a savings or checking account has a debit card, and its name. */
+    /** DEC-247: the debit card a new savings or checking account is created with, and its name. */
     var hasDebitCard by mutableStateOf(false)
     var debitCard by mutableStateOf("")
+
+    /** FR-ACC-025: the handling fee of the card created here, of debit or of credit. */
+    val fee = FeeForm(format)
+
+    /** DEC-247: the account a credit card is paid from; null when it has none. */
+    var paidFrom by mutableStateOf<String?>(null)
+    val newDebitCard: Boolean get() = id == null && hasDebitCard && type.acceptsDebitCard
+
+    /** What the account brings with it besides itself; [feeName] is how its fee is called. */
+    fun cards(feeName: String): RuleResult<AccountCards> {
+        val credit = type == AccountType.CREDIT_CARD
+        val charged = if (id == null && (credit || newDebitCard)) when (val r = fee.input(feeName)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r } else null
+        return RuleResult.ok(AccountCards(debitCard.takeIf { newDebitCard }, paidFrom.takeIf { credit }, charged))
+    }
 
     /** Currency, type and initial balance cannot change once the account has transactions (BR-ACC-008). */
     var locked by mutableStateOf(false)
@@ -113,7 +127,6 @@ class AccountForm(private val format: NumberFormat) {
         minAlert = account.minAlertEnabled; minThreshold = account.minAlertThresholdMinor?.let(::text).orEmpty()
         maxAlert = account.maxAlertEnabled; maxThreshold = account.maxAlertThresholdMinor?.let(::text).orEmpty()
         excluded = account.excludedFromStatistics; this.locked = locked; disabled = account.disabled
-        hasDebitCard = account.debitCard != null; debitCard = account.debitCard.orEmpty()
     }
 
     private fun text(minor: Long): String = format.format(minor).replace(format.thousands.toString(), "")
@@ -144,40 +157,52 @@ class AccountForm(private val format: NumberFormat) {
                 minAlertEnabled = minAlert, minAlertThresholdMinor = if (minAlert) min else null,
                 maxAlertEnabled = maxAlert, maxAlertThresholdMinor = if (maxAlert) max else null,
                 creditLimitMinor = limit, interestRate = rateValue, rateType = if (hasRate) rateType else null, termMonths = termValue, cashAdvanceRate = advanceValue,
-                debitCard = debitCard.takeIf { hasDebitCard && type.acceptsDebitCard },
             ),
         )
     }
 }
 
+/** The cards an account is saved with: a new [debit] one by its name, the account a credit card is [paidFrom], and the [fee] of the new card. */
+data class AccountCards(val debit: String? = null, val paidFrom: String? = null, val fee: com.yourfinanceapp.app.cards.domain.FeeInput? = null)
+
 data class AccountSaved(val text: Int, val error: Boolean, val done: Boolean)
 
 @HiltViewModel
-class EditAccountViewModel @Inject constructor(private val db: AppDatabase, private val accounts: AccountUseCases) : ViewModel() {
+class EditAccountViewModel @Inject constructor(private val db: AppDatabase, private val accounts: AccountUseCases, private val cards: com.yourfinanceapp.app.cards.domain.CardUseCases) : ViewModel() {
     /** FR-CUR-002: every currency, the user's first; one not added yet is added when chosen. */
     val currencies: StateFlow<List<com.yourfinanceapp.app.core.db.CurrencyEntity>> = db.currencies().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    /** DEC-235: the user's own savings and checking accounts that have no debit card yet. */
+    /** BR-ACC-027: the savings and checking accounts, the ones a card can have. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val withoutDebitCard: StateFlow<List<com.yourfinanceapp.app.ui.transactions.AccountOption>> = db.ledger().observeAccounts()
-        .mapLatest { com.yourfinanceapp.app.ui.transactions.loadAccountOptions(db).filter { it.takesDebitCard } }
+    val forCards: StateFlow<List<com.yourfinanceapp.app.ui.transactions.AccountOption>> = db.ledger().observeAccounts()
+        .mapLatest { com.yourfinanceapp.app.ui.transactions.loadAccountOptions(db).filter { it.type.acceptsDebitCard } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The account as it is stored, or the local currency for a new one. */
     suspend fun fill(form: AccountForm, accountId: String?) {
-        if (accountId != null) db.ledger().account(accountId)?.let { form.fill(it, db.ledger().entryCount(it.id) > 0); form.goalLinked = db.ledger().goalLinks(it.id) > 0 }
+        if (accountId != null) db.ledger().account(accountId)?.let { form.fill(it, db.ledger().entryCount(it.id) > 0); form.goalLinked = db.ledger().goalLinks(it.id) > 0; form.paidFrom = db.cards().card(it.id)?.accountId }
         else db.currencies().local()?.let { form.currency = it.code }
     }
 
     private fun action(editing: Boolean) = if (editing) Action.ACCOUNT_UPDATED else Action.ACCOUNT_CREATED
 
-    fun check(input: AccountInput, editing: Boolean, onResult: (AccountSaved?) -> Unit) = viewModelScope.launch {
-        val r = db.dryRun { if (editing) accounts.update(input) else accounts.create(input) }
+    /** The account and its cards, all or nothing. */
+    private suspend fun write(input: AccountInput, with: AccountCards, editing: Boolean): RuleResult<String> {
+        val saved = if (editing) accounts.update(input) else accounts.create(input)
+        if (saved is RuleResult.Rejected) return saved
+        if (with.debit != null) return cards.createDebit(with.debit, input.id, with.fee)
+        if (input.type != AccountType.CREDIT_CARD) return saved
+        if (with.paidFrom != db.cards().card(input.id)?.accountId) cards.update(input.id, "", with.paidFrom).let { if (it is RuleResult.Rejected) return it }
+        return if (with.fee != null) cards.setFee(input.id, with.fee) else saved
+    }
+
+    fun check(input: AccountInput, with: AccountCards, editing: Boolean, onResult: (AccountSaved?) -> Unit) = viewModelScope.launch {
+        val r = db.dryRun { write(input, with, editing) }
         onResult(if (r is RuleResult.Rejected) AccountSaved(ActionMessages.of(action(editing), r), true, false) else null)
     }
 
-    fun save(input: AccountInput, editing: Boolean, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
-        val r = if (editing) accounts.update(input) else accounts.create(input)
+    fun save(input: AccountInput, with: AccountCards, editing: Boolean, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
+        val r = write(input, with, editing)
         onResult(AccountSaved(ActionMessages.of(action(editing), r), r is RuleResult.Rejected, r is RuleResult.Ok))
     }
 
@@ -205,7 +230,7 @@ fun EditAccountScreen(
     form: AccountForm, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity>, onSave: () -> Unit, onDelete: (() -> Unit)?,
     onToggleDisabled: (() -> Unit)? = null,
     onAddCurrency: (String, (Boolean) -> Unit) -> (() -> Unit) = { _, done -> done(false); {} },
-    onDebitCard: (() -> Unit)? = null,
+    onDebitCard: (() -> Unit)? = null, payers: List<com.yourfinanceapp.app.ui.transactions.AccountOption> = emptyList(),
 ) {
     var choosingCurrency by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -255,9 +280,21 @@ fun EditAccountScreen(
                 if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
             }
         }
-        if (!form.disabled && form.type.acceptsDebitCard) Section(R.string.method_debit_card) {
+        if (form.id == null && form.type.acceptsDebitCard) Section(R.string.method_debit_card) {
             SwitchRow(stringResource(R.string.acc_debit_has), form.hasDebitCard, { form.hasDebitCard = it }, Modifier.testTag("acc-debit"), description = stringResource(R.string.acc_debit_has_hint))
             if (form.hasDebitCard) DebitCardName(form.debitCard, { form.debitCard = it }, "acc-debit-name")
+            if (form.hasDebitCard) FeeFields(form.fee, form.currency.ifEmpty { null })
+        }
+        if (!form.disabled && form.type == AccountType.CREDIT_CARD) Section(R.string.card_section_credit) {
+            if (payers.isNotEmpty()) {
+                Text(stringResource(R.string.card_paid_from), style = MaterialTheme.typography.labelLarge)
+                Hint(R.string.card_paid_from_hint)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    AppChip(stringResource(R.string.card_paid_from_none), form.paidFrom == null, { form.paidFrom = null }, Modifier.testTag("acc-paid-none"))
+                    payers.forEach { a -> AppChip(a.name, form.paidFrom == a.id, { form.paidFrom = a.id }, Modifier.testTag("acc-paid-${a.id}")) }
+                }
+            }
+            if (form.id == null) FeeFields(form.fee, form.currency.ifEmpty { null })
         }
         if (!form.disabled) Section(R.string.acc_section_notifications) {
             SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"), description = stringResource(R.string.acc_min_alert_hint))
@@ -304,7 +341,9 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
     val picker: com.yourfinanceapp.app.ui.components.CurrencyPickerViewModel = viewModel()
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
-    var confirming by remember { mutableStateOf<AccountInput?>(null) }
+    var confirming by remember { mutableStateOf<Pair<AccountInput, AccountCards>?>(null) }
+    val forCards by model.forCards.collectAsState()
+    val feeName = stringResource(R.string.card_fee_name, if (form.newDebitCard) form.debitCard.trim() else form.name.trim())
     var deleting by remember { mutableStateOf(false) }
     var toggling by remember { mutableStateOf(false) }
     var debitCard by rememberSaveable { mutableStateOf(false) }
@@ -314,7 +353,10 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
         onSave = {
             when (val input = form.input()) {
                 is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
-                is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }
+                is RuleResult.Ok -> when (val with = form.cards(feeName)) {
+                    is RuleResult.Rejected -> notice.show(UserMessages.refusal(with.violation.ruleId, with.violation.detail), true)
+                    is RuleResult.Ok -> model.check(input.value, with.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value to with.value }
+                }
             }
         },
         onDelete = if (editing) ({ deleting = true }) else null,
@@ -328,18 +370,17 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
             cancel
         },
         // A form opened for the account that something needs, of one type, creates that one.
-        onDebitCard = if (editing || type != null) null else ({ debitCard = true }),
+        onDebitCard = if (editing || type != null) null else ({ debitCard = true }), payers = forCards,
     )
     if (debitCard) {
-        val accounts by model.withoutDebitCard.collectAsState()
-        DebitCardSheet(accounts, rememberDebitCardMaker(), onSaved = { debitCard = false; navigator.back() }, onDismiss = { debitCard = false },
+        DebitCardSheet(forCards, rememberDebitCardMaker(), onSaved = { debitCard = false; navigator.back() }, onDismiss = { debitCard = false },
             onNewAccount = { t, name -> debitCard = false; form.type = t; form.hasDebitCard = true; form.debitCard = name })
     }
-    confirming?.let { input ->
+    confirming?.let { (input, with) ->
         ConfirmDialog(
             stringResource(if (editing) R.string.acc_confirm_edit else R.string.acc_confirm_new), stringResource(R.string.acc_confirm_body),
             stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.save(input, editing) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } },
+            onConfirm = { confirming = null; model.save(input, with, editing) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } },
             onDismiss = { confirming = null },
         )
     }

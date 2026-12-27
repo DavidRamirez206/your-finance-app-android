@@ -109,6 +109,20 @@ object Migrations {
             "ALTER TABLE `planned_payment` ADD COLUMN `planMethod` TEXT",
             "UPDATE `sync_state` SET `resyncNeeded` = 1 WHERE EXISTS (SELECT 1 FROM `planned_payment` WHERE `installmentPlanId` IS NOT NULL)",
         ),
+        // DEC-247, DEC-248: cards are things of their own, with the ids the server gives the ones there were; an account no longer has the name of one.
+        migration(
+            42, 43,
+            "CREATE TABLE IF NOT EXISTS `card` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `name` TEXT, `accountId` TEXT, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_card_accountId` ON `card` (`accountId`)",
+            "INSERT INTO `card` (`id`, `kind`, `name`, `accountId`, `version`) SELECT `id`, 'debit', `debitCard`, `id`, 0 FROM `account` WHERE `debitCard` IS NOT NULL AND `ownerId` IS NULL",
+            "INSERT OR IGNORE INTO `card` (`id`, `kind`, `version`) SELECT `id`, 'credit', 0 FROM `account` WHERE `type` = 'credit_card'",
+            "CREATE TABLE IF NOT EXISTS `account_new` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `nameKey` TEXT NOT NULL, `description` TEXT NOT NULL, `type` TEXT NOT NULL, `currency` TEXT NOT NULL, `color` TEXT NOT NULL, `initialBalanceMinor` INTEGER NOT NULL, `balanceMinor` INTEGER NOT NULL, `excludedFromStatistics` INTEGER NOT NULL, `minAlertEnabled` INTEGER NOT NULL, `minAlertThresholdMinor` INTEGER, `maxAlertEnabled` INTEGER NOT NULL, `maxAlertThresholdMinor` INTEGER, `creditLimitMinor` INTEGER, `interestRate` TEXT, `rateType` TEXT, `termMonths` INTEGER, `cashAdvanceRate` TEXT, `disabled` INTEGER NOT NULL, `lastSequence` INTEGER NOT NULL, `version` INTEGER NOT NULL, `syncState` TEXT NOT NULL, `ownerId` TEXT, `createdAt` INTEGER, PRIMARY KEY(`id`))",
+            "INSERT INTO `account_new` (`id`, `name`, `nameKey`, `description`, `type`, `currency`, `color`, `initialBalanceMinor`, `balanceMinor`, `excludedFromStatistics`, `minAlertEnabled`, `minAlertThresholdMinor`, `maxAlertEnabled`, `maxAlertThresholdMinor`, `creditLimitMinor`, `interestRate`, `rateType`, `termMonths`, `cashAdvanceRate`, `disabled`, `lastSequence`, `version`, `syncState`, `ownerId`, `createdAt`) SELECT `id`, `name`, `nameKey`, `description`, `type`, `currency`, `color`, `initialBalanceMinor`, `balanceMinor`, `excludedFromStatistics`, `minAlertEnabled`, `minAlertThresholdMinor`, `maxAlertEnabled`, `maxAlertThresholdMinor`, `creditLimitMinor`, `interestRate`, `rateType`, `termMonths`, `cashAdvanceRate`, `disabled`, `lastSequence`, `version`, `syncState`, `ownerId`, `createdAt` FROM `account`",
+            "DROP TABLE `account`",
+            "ALTER TABLE `account_new` RENAME TO `account`",
+            "CREATE INDEX IF NOT EXISTS `index_account_nameKey` ON `account` (`nameKey`)",
+            "ALTER TABLE `planned_payment` ADD COLUMN `cardId` TEXT",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

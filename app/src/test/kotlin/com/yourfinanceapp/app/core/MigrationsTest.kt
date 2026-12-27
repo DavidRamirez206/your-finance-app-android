@@ -256,4 +256,23 @@ class MigrationsTest {
         v42.prepare("select count(*) from pragma_table_info('transaction') where name = 'prepaidPlan'").use { it.step(); assertEquals("1", it.getText(0)) }
         v42.close()
     }
+
+    @Test
+    fun `DEC-247 DEC-248 42 to 43 makes a card of each debit card and credit card, and keeps the accounts without the name`() {
+        helper.createDatabase(42).apply {
+            for ((id, type, card, owner) in listOf(listOf("a-1", "savings", "'Visa debit'", "null"), listOf("a-2", "credit_card", "null", "null"), listOf("a-3", "checking", "'Of another'", "'luis'"), listOf("a-4", "cash", "null", "null"))) {
+                execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, debitCard, disabled, lastSequence, version, syncState, ownerId) " +
+                    "VALUES ('$id', 'N $id', '$id', '', '$type', 'COP', '#000000', 0, 1500, 0, 0, 0, $card, 0, 4, 9, 'SYNCED', $owner)")
+            }
+            close()
+        }
+        val v43 = helper.runMigrationsAndValidate(43, Migrations.ALL.toList())
+        v43.prepare("select id, kind, coalesce(name, '-'), coalesce(accountId, '-') from card order by id").use {
+            it.step(); assertEquals(listOf("a-1", "debit", "Visa debit", "a-1"), (0..3).map { i -> it.getText(i) })
+            it.step(); assertEquals(listOf("a-2", "credit", "-", "-"), (0..3).map { i -> it.getText(i) })
+            assertEquals(false, it.step())
+        }
+        v43.prepare("select count(*), sum(balanceMinor), min(lastSequence), min(version), count(ownerId) from account").use { it.step(); assertEquals(listOf("4", "6000", "4", "9", "1"), (0..4).map { i -> it.getText(i) }) }
+        v43.close()
+    }
 }

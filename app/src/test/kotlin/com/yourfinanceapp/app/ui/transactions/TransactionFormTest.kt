@@ -259,8 +259,8 @@ class TransactionFormTest {
         assertNull(form.installmentPlan(some, 125_00, dollars, today))
     }
 
-    private val bank = AccountOption("b", "Bank", AccountType.SAVINGS, "COP", "#1565c0", 0, debitCard = "Visa debit")
-    private val withCards = TransactionOptions(accounts = listOf(bank, AccountOption("p", "Payroll", AccountType.CHECKING, "COP", "#1565c0", 0, debitCard = "Payroll debit"),
+    private val bank = AccountOption("b", "Bank", AccountType.SAVINGS, "COP", "#1565c0", 0, debitCards = listOf("Visa debit"))
+    private val withCards = TransactionOptions(accounts = listOf(bank, AccountOption("p", "Payroll", AccountType.CHECKING, "COP", "#1565c0", 0, debitCards = listOf("Payroll debit")),
         AccountOption("s", "Savings", AccountType.SAVINGS, "COP", "#1565c0", 0), AccountOption("w", "Wallet", AccountType.CASH, "COP", "#1565c0", 0)))
 
     @Test
@@ -306,8 +306,9 @@ class TransactionFormTest {
     }
 
     @Test
-    fun `BR-ACC-027 only an own savings or checking account without a card offers to register one`() {
+    fun `BR-ACC-027 a savings or checking account without a card of the user offers to register one, also a joint one`() {
         assertEquals(listOf("s"), withCards.accounts.filter { it.takesDebitCard }.map { it.id })
-        assertEquals(false, withCards.accounts.first { it.id == "s" }.copy(mine = false).takesDebitCard)
+        // DEC-247: each person of a joint account has their own card.
+        assertEquals(true, withCards.accounts.first { it.id == "s" }.copy(mine = false).takesDebitCard)
     }
 }

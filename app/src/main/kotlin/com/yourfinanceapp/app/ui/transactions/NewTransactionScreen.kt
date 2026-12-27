@@ -362,7 +362,7 @@ private fun Key(key: String, modifier: Modifier, onClick: () -> Unit) {
 @Composable
 private fun Method(form: TransactionForm, options: TransactionOptions, cards: DebitCardMaker) {
     val account = form.account(options)
-    LaunchedEffect(form.type, account?.id, account?.type, account?.debitCard, form.toAccount(options)?.type) { form.followAccounts(options) }
+    LaunchedEffect(form.type, account?.id, account?.type, account?.debitCards, form.toAccount(options)?.type) { form.followAccounts(options) }
     MethodField(form.type, account, form.methods(options), form.payment, cards, tag = "method")
 }
 

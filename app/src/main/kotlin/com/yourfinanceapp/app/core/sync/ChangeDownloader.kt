@@ -23,6 +23,7 @@ import com.yourfinanceapp.app.core.db.ProfileEntity
 import com.yourfinanceapp.app.auth.ProfileEditor
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.core.db.CardEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
 import com.yourfinanceapp.app.core.db.DebtDueDateChangeEntity
@@ -115,6 +116,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.ledger().deleteStaleEntries(state.generation)
                 db.ledger().deleteUnsyncedTransactions()
                 db.ledger().deleteUnsyncedAccounts()
+                db.cards().deleteUnsynced()
                 db.ledger().deleteOrphanTags()
                 db.plans().deleteUnsyncedPayments()
                 db.plans().deleteUnsyncedOccurrences()
@@ -205,7 +207,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 minAlertThresholdMinor = row.number("min_alert_threshold_minor"), maxAlertEnabled = row.flag("max_alert_enabled"),
                                 maxAlertThresholdMinor = row.number("max_alert_threshold_minor"), creditLimitMinor = row.number("credit_limit_minor"),
                                 interestRate = row.text("interest_rate"), rateType = row.text("rate_type"), termMonths = row.number("term_months")?.toInt(),
-                                cashAdvanceRate = row.text("cash_advance_rate"), debitCard = row.text("debit_card"), disabled = row.flag("disabled"),
+                                cashAdvanceRate = row.text("cash_advance_rate"), disabled = row.flag("disabled"),
                                 // Entries of changes still waiting on this device may be numbered above the server's.
                                 lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
                                 version = change.version, syncState = SyncState.SYNCED,
@@ -214,6 +216,11 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 createdAt = row.text("created_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
                             ),
                         )
+                    }
+                    "card" -> {
+                        val id = row.text("id")!!
+                        if (id in busy) continue
+                        db.cards().upsert(CardEntity(id, row.text("kind")!!, row.text("name"), row.text("account_id"), change.version))
                     }
                     "transaction" -> {
                         val id = row.text("id")!!
@@ -288,7 +295,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recCount = row.number("rec_count")?.toInt(), version = change.version,
                                 split = row.text("split"), perPerson = row["per_person"]?.takeIf { it !is JsonNull }?.toString(),
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
-                                planRate = row.text("plan_rate"), planMethod = row.text("plan_method"),
+                                planRate = row.text("plan_rate"), planMethod = row.text("plan_method"), cardId = row.text("card_id"),
                             ),
                         )
                         plans.deleteTags(id)
@@ -436,6 +443,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 ledger.deleteOthersTransactionsOf(gone.id)
                 leftThing("account", gone.id)
             }
+            "card" -> db.cards().delete(gone.id)
             "category" -> ledger.deleteCategory(gone.id)
             // Only after the user deleted all data (FR-SET-009).
             "transaction" -> {

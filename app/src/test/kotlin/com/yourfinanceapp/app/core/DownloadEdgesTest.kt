@@ -27,7 +27,8 @@ class DownloadEdgesTest : SharedThingsTest() {
         )
         feed.row("occurrence", """{"id":"o-1","planned_payment_id":"p-1","due_date":"2026-03-20"}""")
         feed.row("account", """{"id":"a-loan","user_id":"me","name":"Loan","type":"loan","currency":"COP","color":"#000000","initial_balance_minor":0,"balance_minor":0,"interest_rate":"18.5","rate_type":"ea","term_months":12}""")
-        feed.row("account", """{"id":"a-bank","user_id":"me","name":"Bank","type":"savings","currency":"COP","color":"#000000","initial_balance_minor":0,"balance_minor":0,"debit_card":"Visa debit"}""")
+        feed.row("account", """{"id":"a-bank","user_id":"me","name":"Bank","type":"savings","currency":"COP","color":"#000000","initial_balance_minor":0,"balance_minor":0}""")
+        feed.row("card", """{"id":"k-visa","user_id":"me","kind":"debit","name":"Visa debit","account_id":"a-bank","credit_account_id":null}""")
         feed.row(
             "transaction",
             """{"id":"t-1","user_id":"me","author_id":"me","type":"expense","amount_minor":100,"currency":"COP","account_id":"$wallet","category_id":"$restaurant","payment_method":"cash","recorded_at":"2026-03-09T12:00:00Z","recorded_zone":"America/Bogota","deleted":false,"warranty_months":12,"warranty_product":"Blender"}""",
@@ -38,8 +39,8 @@ class DownloadEdgesTest : SharedThingsTest() {
         assertEquals(2, db.plans().payment("p-1")!!.recOrdinal)
         assertEquals("pending", db.plans().occurrence("o-1")!!.state)
         assertEquals("18.5", db.ledger().account("a-loan")!!.interestRate)
-        // DEC-235: the debit card of an account, and an account without one.
-        assertEquals(listOf("Visa debit", null), listOf("a-bank", "a-loan").map { db.ledger().account(it)!!.debitCard })
+        // DEC-247: a debit card and the account it spends from.
+        assertEquals(listOf("debit", "Visa debit", "a-bank"), db.cards().card("k-visa")!!.let { listOf(it.kind, it.name, it.accountId) })
         assertEquals("manual" to 12, db.ledger().transaction("t-1")!!.let { it.origin to it.warrantyMonths })
     }
 

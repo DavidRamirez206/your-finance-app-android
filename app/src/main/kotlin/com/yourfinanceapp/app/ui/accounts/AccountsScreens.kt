@@ -38,6 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.cards.domain.CardView
+import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.rules.card.CardKind
 import com.yourfinanceapp.app.accounts.domain.CardToPay
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.ui.common.Labels
@@ -66,11 +69,12 @@ import com.yourfinanceapp.rules.text.Search
 fun AccountsScreen(
     accounts: List<AccountEntity>?, onOpen: (String) -> Unit, onNew: () -> Unit,
     totals: AccountTotals? = null, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity> = emptyList(), onToggleCurrency: (String) -> Boolean = { true },
+    cards: List<CardView> = emptyList(), onCard: (String) -> Unit = {}, onNewDebit: () -> Unit = {}, onNewCredit: () -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(accounts, query) { Search.filter(accounts.orEmpty(), query) { listOf(it.name, it.description, it.currency, it.debitCard.orEmpty()) } }
+    val shown = remember(accounts, query) { Search.filter(accounts.orEmpty(), query) { listOf(it.name, it.description, it.currency) } }
     Box(Modifier.fillMaxSize().testTag("accounts")) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("accounts-list"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             item(key = "search") {
                 AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("accounts-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
             }
@@ -83,10 +87,23 @@ fun AccountsScreen(
                         PrimaryButton(stringResource(R.string.acc_new_title), onNew, Modifier.testTag("accounts-empty-new"), icon = "act_add")
                     }
                 }
-            } else if (accounts != null && shown.isEmpty()) {
+            } else if (accounts != null && shown.isEmpty() && Search.filter(cards, query) { listOf(it.name, it.account?.name) }.isEmpty()) {
                 item(key = "none") { Text(stringResource(R.string.search_none), Modifier.padding(Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            items(shown, key = { it.id }) { AccountRow(it, Modifier.animateItem()) { onOpen(it.id) } }
+            // DEC-247: the accounts, and apart from them the cards: the debit ones, and the credit ones with what they owe.
+            val (credit, own) = shown.partition { it.type == AccountType.CREDIT_CARD.code }
+            val debit = Search.filter(cards.filter { it.kind == CardKind.DEBIT }, query) { listOf(it.name, it.account?.name) }
+            if (own.isNotEmpty()) item(key = "title-accounts") { ListTitle(R.string.menu_accounts) }
+            items(own, key = { it.id }) { AccountRow(it, Modifier.animateItem()) { onOpen(it.id) } }
+            if (accounts != null && (query.isBlank() || credit.isNotEmpty() || debit.isNotEmpty())) item(key = "title-cards") { ListTitle(R.string.card_section) }
+            items(debit, key = { "card-${it.id}" }) { CardRow(it, Modifier.animateItem()) { onCard(it.id) } }
+            items(credit, key = { it.id }) { AccountRow(it, Modifier.animateItem()) { onOpen(it.id) } }
+            if (accounts != null && query.isBlank()) item(key = "new-card") {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    AppChip("+ ${stringResource(R.string.method_debit_card)}", false, onNewDebit, Modifier.testTag("cards-new-debit"))
+                    AppChip("+ ${stringResource(R.string.acc_type_credit_card)}", false, onNewCredit, Modifier.testTag("cards-new-credit"))
+                }
+            }
         }
         FloatingActionButton(onNew, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l).testTag("accounts-new"),
             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
@@ -140,6 +157,9 @@ private fun Totals(accounts: List<AccountEntity>, totals: AccountTotals?, curren
 }
 
 @Composable
+private fun ListTitle(text: Int) = Text(stringResource(text), Modifier.padding(top = Spacing.s), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+
+@Composable
 private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -> Unit) {
     val type = AccountType.fromCode(account.type)
     AppCard(modifier.fillMaxWidth().testTag("account-row-${account.id}"), onClick = onClick) {
@@ -149,7 +169,7 @@ private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -
             Column(Modifier.weight(1f)) {
                 Text(account.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val joint = if (account.ownerId != null) " · ${stringResource(R.string.acc_joint)}" else ""
-                Text(stringResource(Labels.accountType(type)) + joint + account.debitCard?.let { " · $it" }.orEmpty() + if (account.disabled) " · " + stringResource(R.string.acc_disabled_label) else "",
+                Text(stringResource(Labels.accountType(type)) + joint + if (account.disabled) " · " + stringResource(R.string.acc_disabled_label) else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -167,7 +187,7 @@ fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").m
 @Composable
 fun AccountDetailScreen(
     detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {},
-    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, people: @Composable () -> Unit = {},
+    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {},
 ) {
     if (detail == null) return
     val account = detail.account
@@ -185,7 +205,6 @@ fun AccountDetailScreen(
                 Column(Modifier.weight(1f)) {
                     Text(account.name, style = MaterialTheme.typography.titleLarge.merge(ink), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(stringResource(Labels.accountType(type)), style = MaterialTheme.typography.bodyMedium.merge(ink))
-                    account.debitCard?.let { Text("${stringResource(R.string.method_debit_card)}: $it", Modifier.testTag("account-debit-card"), style = MaterialTheme.typography.bodyMedium.merge(ink)) }
                 }
             }
             Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.headlineMedium.merge(ink), color = ink.color)
@@ -202,6 +221,7 @@ fun AccountDetailScreen(
             SecondaryButton(stringResource(R.string.acc_enable), onEnable, Modifier.fillMaxWidth().testTag("account-enable"), icon = "act_add")
         }
         detail.card?.let { CardOwed(it, account.currency, onPay = { onPay(it) }, onInstallments) }
+        cards()
         people()
         AppCard(Modifier.fillMaxWidth().testTag("account-chart")) {
             Text(stringResource(R.string.acc_chart), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -224,13 +244,21 @@ fun AccountDetailScreen(
 }
 
 @Composable
-fun AccountsRoute(model: AccountsViewModel = viewModel()) {
+fun AccountsRoute(model: AccountsViewModel = viewModel(), cardsModel: CardsViewModel = viewModel()) {
+    val cards by cardsModel.all.collectAsState()
+    val spending by cardsModel.accounts.collectAsState()
+    var newDebit by rememberSaveable { mutableStateOf(false) }
     val accounts by model.accounts.collectAsState()
     val navigator = LocalNavigator.current
     val totals by model.totals.collectAsState()
     val currencies by model.currencies.collectAsState()
     AccountsScreen(accounts, onOpen = { navigator.open(Route.AccountDetail(it)) }, onNew = { navigator.open(Route.EditAccount()) },
-        totals = totals, currencies = currencies, onToggleCurrency = model::toggle)
+        totals = totals, currencies = currencies, onToggleCurrency = model::toggle, cards = cards.orEmpty(), onCard = { navigator.open(Route.Card(it)) },
+        onNewDebit = { newDebit = true }, onNewCredit = { navigator.open(Route.EditAccount(type = AccountType.CREDIT_CARD.code)) })
+    // BR-ACC-027: without a savings or checking account it is created first; back here, the sheet goes on with it.
+    val newAccount = rememberAccountMaker(spending.orEmpty(), loaded = spending != null) { newDebit = true }
+    if (newDebit && spending != null) DebitCardSheet(spending.orEmpty(), rememberDebitCardMaker(cardsModel), onSaved = { newDebit = false }, onDismiss = { newDebit = false },
+        onNewAccount = { type, _ -> newDebit = false; newAccount(type) })
 }
 
 /** FR-ACC-023, DEC-236: what the card owes, what of it goes by installments, and the rest, paid by a transfer that is no expense. */
@@ -272,6 +300,7 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
         onPay = { navigator.open(Route.NewTransaction(it.payFrom, type = "transfer", toAccountId = accountId, amountMinor = it.amountMinor)) },
         onInstallments = { navigator.open(Route.PlannedPayments) },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.ACCOUNT, accountId) },
+        cards = { AccountCardsRoute(accountId) },
     )
     if (enabling) {
         com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.acc_confirm_enable), stringResource(R.string.acc_confirm_enable_body),

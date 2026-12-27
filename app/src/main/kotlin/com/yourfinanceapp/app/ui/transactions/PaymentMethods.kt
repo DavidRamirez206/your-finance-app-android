@@ -27,7 +27,7 @@ import com.yourfinanceapp.rules.ledger.Transactions
  * method it has, [kept], while it stays in its account, although the account no longer offers it.
  */
 fun AccountOption?.methods(type: TransactionType, kept: PaymentMethod? = null): List<PaymentMethod> {
-    val offered = Transactions.paymentMethods(type, this?.type, debitCard = this?.debitCard != null || kept == PaymentMethod.DEBIT_CARD)
+    val offered = Transactions.paymentMethods(type, this?.type, debitCard = this?.debitCards.orEmpty().isNotEmpty() || kept == PaymentMethod.DEBIT_CARD)
     return if (kept == null || kept in offered || offered.size == 1 || !kept.allowedFor(type)) offered else offered + kept
 }
 

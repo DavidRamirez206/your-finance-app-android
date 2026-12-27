@@ -432,6 +432,11 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun cards(db: AppDatabase, outbox: Outbox, clock: ServerClock, planned: PlannedPaymentUseCases): com.yourfinanceapp.app.cards.domain.CardUseCases =
+        com.yourfinanceapp.app.cards.domain.CardUseCases(db, outbox, clock, planned)
+
+    @Provides
+    @Singleton
     fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases): SharedPlanUseCases =
         SharedPlanUseCases(db, online, planned)
 

@@ -13,6 +13,8 @@ import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.RuleViolation
+import com.yourfinanceapp.rules.card.CardKind
+import com.yourfinanceapp.rules.card.Cards
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -65,6 +67,8 @@ data class PlannedPaymentInput(
     val split: PlanSplit? = null,
     /** BR-PLN-015: member id to amount, when [split] is per person. */
     val perPerson: Map<String, Long>? = null,
+    /** BR-ACC-030: the card a new planned payment is the handling fee of; an existing one keeps its own. */
+    val cardId: String? = null,
 )
 
 /** A planned payment as the list shows it, with its next pending date (FR-PLN-002). */
@@ -152,6 +156,15 @@ class PlannedPaymentUseCases(
     private suspend fun sharedOnline(shared: Boolean, accountId: String?, change: suspend () -> RuleResult<String>): RuleResult<String> =
         if (shared) online.throughJoint(db, { listOf(accountId) }, change) else change()
 
+    /** BR-ACC-030: the fee of a card is one, charged where the card spends; it stays so when it is edited. */
+    private suspend fun checkFee(input: PlannedPaymentInput, cardId: String, creating: Boolean) {
+        val card = db.cards().card(cardId) ?: stop("BR-XCT-008", "the card no longer exists")
+        if (creating && db.cards().fee(cardId) != null) stop("BR-ACC-030", "has_fee_already")
+        if (input.accountId != (if (card.kind == CardKind.CREDIT.code) card.id else card.accountId) || input.split != null) stop("BR-ACC-030", "account")
+        val account = db.ledger().account(input.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        Cards.checkFee(input.type, input.paymentDate, input.recurrence, input.currency, account.currency).orStop()
+    }
+
     private fun entity(input: PlannedPaymentInput, checked: CheckedPlanned, current: PlannedPaymentEntity?): PlannedPaymentEntity {
         val draft = checked.draft
         val r = draft.recurrence
@@ -162,7 +175,7 @@ class PlannedPaymentUseCases(
             description = draft.description, counterpartyId = input.counterpartyId, reminder = earliest(input) ?: draft.reminder, reminders = stored(input),
             recUnit = r?.unit, recEvery = r?.every, recWeekdays = r?.weekdays, recMonthlyMode = r?.monthlyMode, recMonthDay = r?.monthDay,
             recOrdinal = r?.ordinal, recWeekday = r?.weekday, recEnd = r?.end, recUntil = r?.untilDate?.toString(), recCount = r?.count,
-            version = current?.version ?: 0, split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
+            version = current?.version ?: 0, cardId = if (current == null) input.cardId else current.cardId, split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
         )
     }
 
@@ -196,6 +209,7 @@ class PlannedPaymentUseCases(
         put("reminder", p.reminder)
         p.reminders?.let { list -> putJsonArray("reminders") { list.split(',').filter { it.isNotEmpty() }.forEach { add(JsonPrimitive(it)) } } }
         put("split", p.split)
+        put("cardId", p.cardId)
         p.perPerson?.let { put("perPerson", Json.parseToJsonElement(it)) }
         p.recurrenceSpec()?.let { r ->
             putJsonObject("recurrence") {
@@ -240,6 +254,7 @@ class PlannedPaymentUseCases(
 
     private suspend fun createHere(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
         val input = shared(raw, null)
+        input.cardId?.let { checkFee(input, it, creating = true) }
         val checked = check(input, today, paymentDateChanged = true)
         val payment = entity(input, checked, null)
         db.plans().upsertPayment(payment)
@@ -280,6 +295,7 @@ class PlannedPaymentUseCases(
             outbox.enqueue("UpdatePlannedPayment", input.id, payload(changed, input.tagIds.distinct()), time)
             return@change input.id
         }
+        current.cardId?.let { checkFee(input, it, creating = false) }
         val checked = check(input, today, paymentDateChanged = input.paymentDate.toString() != current.paymentDate)
         val payment = entity(input, checked, current)
         db.plans().upsertPayment(payment)

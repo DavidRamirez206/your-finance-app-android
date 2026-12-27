@@ -91,7 +91,8 @@ import org.junit.Rule
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import kotlin.test.assertEquals
-import com.yourfinanceapp.app.ui.accounts.DebitCardViewModel
+import com.yourfinanceapp.app.cards.domain.CardUseCases
+import com.yourfinanceapp.app.ui.accounts.CardsViewModel
 import com.yourfinanceapp.app.ui.accounts.AccountDetailViewModel
 import com.yourfinanceapp.app.ui.accounts.EditAccountViewModel
 import com.yourfinanceapp.app.ui.catalog.NewCategoryViewModel
@@ -157,6 +158,7 @@ abstract class RouteTest : SharedThingsTest() {
     private val http by lazy { ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock) }
     protected val people by lazy { CounterpartyUseCases(db, Outbox(db.outbox()), clock, CounterpartyApi { _, _ -> contactAnswer }) }
     protected val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online) }
+    protected val cards by lazy { CardUseCases(db, Outbox(db.outbox()), clock, planned) }
     protected val shopping by lazy { ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline } }
     protected val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
     protected val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), source) }
@@ -216,9 +218,9 @@ abstract class RouteTest : SharedThingsTest() {
         ShoppingViewModel::class.java -> ShoppingViewModel(db, shopping)
         EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
         EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories)
-        EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts)
+        EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts, cards)
         AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names)
-        DebitCardViewModel::class.java -> DebitCardViewModel(db, accounts)
+        CardsViewModel::class.java -> CardsViewModel(db, cards)
         NewPersonViewModel::class.java -> NewPersonViewModel(people)
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
         NewCategoryViewModel::class.java -> NewCategoryViewModel(categories)

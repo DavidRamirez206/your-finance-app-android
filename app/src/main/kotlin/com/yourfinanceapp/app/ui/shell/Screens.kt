@@ -53,6 +53,7 @@ fun AppScreen(route: Route) {
         is Route.AccountHistory -> com.yourfinanceapp.app.ui.transactions.HistoryRoute(route.accountId)
         Route.Accounts -> com.yourfinanceapp.app.ui.accounts.AccountsRoute()
         is Route.AccountDetail -> com.yourfinanceapp.app.ui.accounts.AccountDetailRoute(route.accountId)
+        is Route.Card -> com.yourfinanceapp.app.ui.accounts.CardRoute(route.cardId)
         is Route.EditAccount -> com.yourfinanceapp.app.ui.accounts.EditAccountRoute(route.accountId, route.type)
         is Route.NewTransaction -> com.yourfinanceapp.app.ui.transactions.NewTransactionRoute(route.accountId, route.type, toAccountId = route.toAccountId, amountMinor = route.amountMinor,
             currency = route.currency, note = route.note)

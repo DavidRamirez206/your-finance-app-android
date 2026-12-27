@@ -1,15 +1,16 @@
 package com.yourfinanceapp.app.support
 
+import com.yourfinanceapp.app.ui.accounts.CardDraft
 import com.yourfinanceapp.app.ui.accounts.DebitCardMaker
 
-/** The debit cards a screen asked to register: the account of each and its name, unless the name is in [refused]. */
+/** The debit cards a screen asked to register, unless the name is in [refused]. */
 class PlayedCards(private val refused: Set<String> = emptySet()) : DebitCardMaker {
-    val saved = mutableListOf<Pair<String, String>>()
+    val saved = mutableListOf<CardDraft>()
 
-    override fun check(accountId: String, name: String, ok: () -> Unit) { if (name !in refused) ok() }
+    override fun check(draft: CardDraft, ok: () -> Unit) { if (draft.name !in refused) ok() }
 
-    override fun save(accountId: String, name: String, onSaved: () -> Unit) {
-        saved += accountId to name
+    override fun save(draft: CardDraft, onSaved: () -> Unit) {
+        saved += draft
         onSaved()
     }
 }
