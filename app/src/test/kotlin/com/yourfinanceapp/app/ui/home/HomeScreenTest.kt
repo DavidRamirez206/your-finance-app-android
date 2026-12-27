@@ -115,13 +115,13 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `AC-HOM-002-01 AC-HOM-002-03 net worth first, then gauges and accounts, one section and the streak above the button`() {
+    fun `AC-HOM-002-01 AC-HOM-002-03 net worth first, then accounts and gauges, one section and the streak above the button`() {
         show()
         compose.onNodeWithText("2.600.000,00 COP").assertExists()
         compose.onNodeWithText("1.200.000,00 COP").assertExists()
         compose.onNodeWithTag("home-tab-1").assertDoesNotExist()
         compose.onNodeWithTag("home-streak").assertExists()
-        val order = listOf("net-worth", "gauges", "accounts-card").map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
+        val order = listOf("net-worth", "accounts-card", "gauges").map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(order.sorted(), order)
     }
 

@@ -38,7 +38,7 @@ import com.yourfinanceapp.rules.settings.DarkIconColors
 import com.yourfinanceapp.rules.settings.Theme
 
 /**
- * FR-SET-002, DEC-181, DEC-229: the neutral or the feminine theme and, with the feminine one, its three variants
+ * FR-SET-002, DEC-181, DEC-243: the neutral or the feminine theme and, with the feminine one, its three variants
  * and, in dark mode, white or black texts. It applies at once (BR-XCT-010).
  */
 @Composable
@@ -89,7 +89,7 @@ private fun VariantOption(name: String, colors: Pair<String, String>, selected: 
     }
 }
 
-/** The feminine theme as it is stored, inside the profile. */
+/** The feminine theme as it is stored, inside the appearance settings. */
 @Composable
 fun FeminineThemeSetting(model: OtherSettingsViewModel = viewModel()) {
     val prefs by model.preferences.collectAsState()

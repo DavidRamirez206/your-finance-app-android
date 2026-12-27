@@ -362,11 +362,11 @@ fun legalBlocks(markdown: String): List<Pair<Boolean, String>> {
 
 // ---------------------------------------------------------------- appearance
 
-/** FR-SET-001, DEC-160: light, dark or following the phone, and the app's sounds. The feminine theme is in the profile (DEC-229). */
+/** FR-SET-001, DEC-160: light, dark or following the phone, the feminine theme ([theme], DEC-243) and the app's sounds. */
 @Composable
 fun AppearanceSettingsScreen(
     mode: com.yourfinanceapp.rules.settings.AppearanceMode, sounds: Boolean,
-    onMode: (com.yourfinanceapp.rules.settings.AppearanceMode) -> Unit, onSounds: (Boolean) -> Unit,
+    onMode: (com.yourfinanceapp.rules.settings.AppearanceMode) -> Unit, onSounds: (Boolean) -> Unit, theme: @Composable () -> Unit = {},
 ) {
     androidx.compose.foundation.layout.Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("appearance"),
@@ -382,6 +382,7 @@ fun AppearanceSettingsScreen(
                 }
             }
         }
+        theme()
         AppCard(Modifier.fillMaxWidth()) {
             SwitchRow(stringResource(R.string.set_sounds), sounds, onSounds, Modifier.testTag("appearance-sounds"), description = stringResource(R.string.set_sounds_hint))
         }
@@ -395,7 +396,7 @@ fun AppearanceSettingsRoute(model: OtherSettingsViewModel = viewModel()) {
     val p = prefs ?: return
     AppearanceSettingsScreen(
         mode = com.yourfinanceapp.rules.settings.AppearanceMode.entries.firstOrNull { it.code == p.appearanceMode } ?: com.yourfinanceapp.rules.settings.Appearance.DEFAULT_MODE,
-        sounds = p.soundsEnabled, onMode = { model.appearanceMode(it, show) }, onSounds = { model.sounds(it, show) },
+        sounds = p.soundsEnabled, onMode = { model.appearanceMode(it, show) }, onSounds = { model.sounds(it, show) }, theme = { FeminineThemeSetting(model) },
     )
 }
 

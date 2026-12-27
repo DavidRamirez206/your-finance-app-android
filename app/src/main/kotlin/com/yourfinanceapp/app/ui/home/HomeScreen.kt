@@ -171,7 +171,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
 
 private val listPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = 96.dp)
 
-/** UI-HOM-002, DEC-168: net worth, gauges and accounts, the movable cards, and "Add more cards" always last. */
+/** UI-HOM-002, DEC-168: net worth, accounts and gauges, the movable cards, and "Add more cards" always last. */
 @Composable
 private fun Summary(state: HomeState, actions: HomeActions) {
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -232,9 +232,10 @@ private fun Summary(state: HomeState, actions: HomeActions) {
     LazyColumn(Modifier.fillMaxSize().testTag("home-summary"), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         // The first steps share the place of the net worth, as the advice below with the gauges.
         item(key = "net-worth") { Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) { if (state.steps != null) FirstStepsCard(state.steps, actions.onStep, actions.onHideSteps); NetWorthCard(state) } }
-        // The advice shares the place of the gauges: the cards below count the fixed ones above them.
-        item(key = "gauges") { Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) { TopAdvice(state.advice, actions); GaugesCard(state.gauges, actions.onGauge) } }
+        // DEC-243: the accounts, and third "Your finances". The advice shares the place of the gauges: the cards below
+        // count the fixed ones above them.
         item(key = "accounts") { AccountsCard(state, actions) }
+        item(key = "gauges") { Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) { GaugesCard(state.gauges, actions.onGauge); TopAdvice(state.advice, actions) } }
         item(key = "latest") { LatestCard(state.latest, actions) }
         items(shown, key = { it.kind.code }) { card ->
             val index = shown.indexOf(card)
@@ -330,7 +331,7 @@ internal fun reorderTo(
     return order.toMutableList().apply { add(target, removeAt(i)) }
 }
 
-/** DEC-185: the latest transactions, fixed after the accounts: no menu, never moved nor removed. */
+/** DEC-185: the latest transactions, fixed after the gauges: no menu, never moved nor removed. */
 @Composable
 private fun LatestCard(rows: List<TransactionRow>, actions: HomeActions) {
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()

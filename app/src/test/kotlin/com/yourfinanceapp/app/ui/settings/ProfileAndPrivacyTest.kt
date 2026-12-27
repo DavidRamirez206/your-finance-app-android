@@ -98,11 +98,4 @@ class ProfileAndPrivacyTest {
         tap("password-confirm")
         assertEquals(listOf("s3cret-pass"), calls)
     }
-
-    @Test
-    fun `DEC-229 the theme is chosen in the profile`() {
-        content { ProfileScreen(profile, "en", actions, theme = { FeminineThemeCard(false, false, com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY, false, onFeminine = { calls += "feminine $it" }, onVariant = {}, onWhiteText = {}) }) }
-        tap("switch-feminine")
-        assertEquals(listOf("feminine true"), calls)
-    }
 }
