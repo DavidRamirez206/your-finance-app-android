@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
 import com.yourfinanceapp.app.accounts.domain.CardToPay
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.attempt
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.ui.home.TransactionRow
@@ -112,7 +113,7 @@ class AccountDetailViewModel @Inject constructor(
                 val rows = TransactionRows.of(db, names)
                 val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
                     .map { rows.of(it, inAccount = accountId) }
-                _detail.value = AccountDetail(account, runCatching { accounts.chart(accountId) }.getOrNull(), latest, runCatching { accounts.cardToPay(accountId) }.getOrNull())
+                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, attempt { accounts.cardToPay(accountId) }.getOrNull())
             }
         }
     }
