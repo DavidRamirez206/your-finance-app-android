@@ -132,7 +132,12 @@ data class DebtEntity(
     val monthlyRate: String? = null,
     /** BR-DBT-019: what was forgiven; it is no longer in [outstandingMinor]. */
     val forgivenMinor: Long = 0,
-)
+    /** BR-DBT-020: it was owed before the user recorded it, so it has no movement. */
+    val existed: Boolean = false,
+) {
+    /** DEC-172: what the ids of a bank loan's plan come from: its movement or, without one, the debt. */
+    val planOrigin: String get() = originTransactionId ?: id
+}
 
 /** A repayment or an increase of a debt (FR-DBT-004); [transactionId] is its movement. */
 @Entity(tableName = "debt_record")

@@ -181,7 +181,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 termMonths = row.number("term_months")?.toInt(),
                                 sharedMinor = row.number("shared_minor"), sharedTransactionId = row.text("shared_transaction_id"),
                                 sharedAt = row.text("shared_at")?.let { row.instant("shared_at") }, sharedCategoryId = row.text("shared_category_id"),
-                                monthlyRate = row.text("monthly_rate"), forgivenMinor = row.number("forgiven_minor") ?: 0,
+                                monthlyRate = row.text("monthly_rate"), forgivenMinor = row.number("forgiven_minor") ?: 0, existed = row.flag("existed"),
                             ),
                         )
                     }

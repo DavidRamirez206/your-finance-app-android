@@ -116,6 +116,8 @@ class CaseMessagesTest {
             "BR-DBT-019" to "part",
             "BR-DBT-019" to "closed",
             "BR-DBT-019" to "not_forgiven",
+            "BR-DBT-020" to "linked",
+            "BR-DBT-020" to "movement",
             "BR-DBT-010" to "debt movements have no category",
             "BR-GOL-001" to "at most 30 characters",
             "BR-GOL-001" to "required",

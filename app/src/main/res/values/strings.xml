@@ -2357,4 +2357,18 @@
     <string name="msg_c_card_day">Day from 1 to 31</string>
     <string name="trx_transfer_cost">Cost of the transfer</string>
     <string name="trx_transfer_cost_hint">Optional. What the bank charges for it, recorded apart as an expense</string>
+    <string name="dbt_existed">It already existed</string>
+    <string name="dbt_existed_hint">Turn it on if the money moved before you used the app. Write what is still owed today; the balance of the account does not change</string>
+    <string name="dbt_existed_loan_hint">Turn it on if you were already paying it. Write what is left today; the balance of the account does not change</string>
+    <string name="dbt_existed_account">Account for its payments</string>
+    <string name="dbt_existed_amount_hint">What you still owe, without interest</string>
+    <string name="dbt_existed_term_hint">The months left, from 1 to 480</string>
+    <string name="dbt_existed_confirm_body">No balance changes</string>
+    <string name="dbt_existed_note">It existed before you recorded it, so no balance changed. Its payments do move the account</string>
+    <string name="dbt_delete">Delete the debt</string>
+    <string name="dbt_delete_confirm">Delete this debt?</string>
+    <string name="dbt_delete_body">No balance changes</string>
+    <string name="dbt_deleted">Debt deleted</string>
+    <string name="msg_c_existed_linked">A debt that already existed cannot be shared with a friend</string>
+    <string name="msg_c_debt_by_movement">Delete the movement that created it</string>
 </resources>

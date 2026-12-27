@@ -112,7 +112,7 @@ class OutboxUploader(
                     db.ledger().deleteTags(command.entityId)
                     db.ledger().deleteTransactionRow(command.entityId)
                     db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
-                    db.debts().debtCreatedBy(command.entityId)?.let { db.debts().delete(it.id) }
+                    (db.debts().debtCreatedBy(command.entityId) ?: db.debts().debt(command.entityId))?.let { db.debts().delete(it.id) }
                 }
                 "RecordTransaction" -> {
                     for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {

@@ -44,6 +44,7 @@ enum class Action(@StringRes val done: Int) {
     DEBT_EXTENDED(R.string.msg_done_dbt_extended),
     DEBT_FORGIVEN(R.string.dbt_forgiven_done),
     DEBT_OWED_AGAIN(R.string.dbt_unforgiven_done),
+    DEBT_DELETED(R.string.dbt_deleted),
     PART_GIVEN_UP(R.string.part_given_up),
     PART_CLASSIFIED(R.string.part_category_done),
     DEBT_MOVEMENT_DELETED(R.string.msg_done_dbt_movement_deleted),

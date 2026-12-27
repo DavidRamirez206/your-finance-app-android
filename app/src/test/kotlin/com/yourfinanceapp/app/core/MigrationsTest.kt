@@ -371,4 +371,15 @@ class MigrationsTest {
         v51.prepare("select cutoffDay is null and paymentDay is null, balanceMinor, version from `account`").use { it.step(); assertEquals(listOf(1L, -500L, 7L), (0..2).map { i -> it.getLong(i) }) }
         v51.close()
     }
+
+    @Test
+    fun `DEC-270 51 to 52 the debts there were have their movement`() {
+        helper.createDatabase(51).apply {
+            execSQL("INSERT INTO `debt` (id, kind, counterpartyId, accountId, currency, principalMinor, outstandingMinor, status, originTransactionId, createdAt, version, source, forgivenMinor) VALUES ('d-1', 'lent', 'cp', 'a-1', 'COP', 100, 60, 'active', 't-1', 5, 3, 'person', 0)")
+            close()
+        }
+        val v52 = helper.runMigrationsAndValidate(52, Migrations.ALL.toList())
+        v52.prepare("select existed, outstandingMinor, version from `debt`").use { it.step(); assertEquals(listOf(0L, 60L, 3L), (0..2).map { i -> it.getLong(i) }) }
+        v52.close()
+    }
 }

@@ -161,6 +161,13 @@ class DebtDetailViewModel @Inject constructor(
         done(if (r is RuleResult.Rejected) outcome(Action.DEBT_FORGIVEN, r) else null)
     }
 
+    fun checkDelete(debtId: String, done: (Outcome?) -> Unit) = viewModelScope.launch {
+        val r = debts.checkDeleteDebt(debtId)
+        done(if (r is RuleResult.Rejected) outcome(Action.DEBT_DELETED, r) else null)
+    }
+
+    fun delete(debtId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.DEBT_DELETED, debts.deleteDebt(debtId))) }
+
     /** FR-DBT-018: what is still owed is given up or, with [undo], owed again. */
     fun forgive(debtId: String, undo: Boolean, done: (Outcome) -> Unit) = viewModelScope.launch {
         done(outcome(if (undo) Action.DEBT_OWED_AGAIN else Action.DEBT_FORGIVEN, debts.forgive(debtId, undo)))
@@ -188,13 +195,16 @@ class DebtForm(val kind: DebtKind) {
     /** DEC-174: the automatic description is still to be added before the note; false once the user chose. */
     var automaticNote by mutableStateOf(true)
 
+    /** BR-DBT-020: it was owed before recording it, so its account does not move. */
+    var existed by mutableStateOf(false)
+
     /** FR-DBT-010: offered to the friend the person is, who accepts it and repays it. */
     var shared by mutableStateOf(false)
 
     /** FR-DBT-010: a debt shared with a friend needs a due date, a month from [today] unless there is one, and has no interest (BR-DBT-018). */
     fun share(on: Boolean, today: LocalDate = LocalDate.now()) {
         shared = on
-        if (on) { interest = false; if (dueDate == null) dueDate = today.plusMonths(1) }
+        if (on) { interest = false; existed = false; if (dueDate == null) dueDate = today.plusMonths(1) }
     }
 
     /** The rate typed, or null without interest or while it is not a valid one. */
@@ -213,10 +223,10 @@ class DebtForm(val kind: DebtKind) {
         val percent = monthlyRate(format)
         if (interest && percent == null) return RuleResult.rejected(com.yourfinanceapp.rules.debt.DebtInterest.RULE, "rate")
         val inDebt = currency ?: account.currency
-        val other = if (inDebt == account.currency) null
+        val other = if (existed || inDebt == account.currency) null
         else when (val recorded = exchange.between(inDebt, account.currency).record(minor)) { is RuleResult.Ok -> recorded.value; is RuleResult.Rejected -> return recorded }
         return RuleResult.ok(DebtInput(kind = kind, counterpartyId = personId, accountId = account.id, amountMinor = minor, currency = inDebt,
-            accountAmountMinor = other, dueDate = dueDate, note = note.trim().ifEmpty { null }, monthlyRate = percent))
+            accountAmountMinor = other, dueDate = dueDate, note = note.trim().ifEmpty { null }.takeIf { !existed }, monthlyRate = percent, existed = existed))
     }
 }
 
@@ -275,6 +285,8 @@ class BankLoanForm {
     var rate by mutableStateOf("")
     var rateType by mutableStateOf(com.yourfinanceapp.rules.interest.RateType.EA)
     var term by mutableStateOf("")
+    /** BR-DBT-020: the amount and the term are what is left today, and no money arrives. */
+    var existed by mutableStateOf(false)
     var note by mutableStateOf("")
     var automaticNote by mutableStateOf(true)
 
@@ -285,7 +297,7 @@ class BankLoanForm {
         val percent = format.parse(rate) ?: return RuleResult.rejected("BR-DBT-015", "rate")
         val months = term.trim().toIntOrNull() ?: return RuleResult.rejected("BR-DBT-015", "term")
         return RuleResult.ok(DebtInput(kind = DebtKind.BORROWED, counterpartyId = bankId, accountId = account.id, amountMinor = minor, currency = account.currency,
-            dueDate = null, note = note.trim().ifEmpty { null }, source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN, interestRate = percent, rateType = rateType, termMonths = months))
+            dueDate = null, note = note.trim().ifEmpty { null }.takeIf { !existed }, existed = existed, source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN, interestRate = percent, rateType = rateType, termMonths = months))
     }
 }
 

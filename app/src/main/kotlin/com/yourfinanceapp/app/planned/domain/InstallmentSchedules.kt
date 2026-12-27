@@ -93,6 +93,8 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
     suspend fun writeForDebt(planId: String, account: AccountEntity, bank: String, installments: List<Installment>, monthlyRate: BigDecimal) =
         write(planId, account, bank, installments, monthlyRate, PlanMethod.FIXED_INSTALLMENT)
 
+    suspend fun removeForDebt(debt: com.yourfinanceapp.app.core.db.DebtEntity) = remove(PlanIds.forTransaction(debt.planOrigin))
+
     private suspend fun remove(planId: String) {
         val paymentId = PlanIds.payment(planId)
         db.plans().deleteOccurrencesOf(paymentId)
@@ -153,7 +155,7 @@ class PendingInstallments(private val db: AppDatabase) {
 
     /** DEC-172: the bank loan the plan repays; null for one of a debt account. */
     suspend fun loanOf(payment: PlannedPaymentEntity): com.yourfinanceapp.app.core.db.DebtEntity? = db.planning().debts().firstOrNull {
-        it.source == com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN.code && it.originTransactionId != null && PlanIds.forTransaction(it.originTransactionId) == payment.installmentPlanId
+        it.source == com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN.code && PlanIds.forTransaction(it.planOrigin) == payment.installmentPlanId
     }
 
     /** The payment ahead was deleted: the installments it replaced come back as they were. */

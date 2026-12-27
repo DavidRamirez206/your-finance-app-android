@@ -175,6 +175,8 @@ object Migrations {
         ),
         // DEC-268: the cut-off and payment days of a credit card.
         migration(50, 51, "ALTER TABLE `account` ADD COLUMN `cutoffDay` INTEGER", "ALTER TABLE `account` ADD COLUMN `paymentDay` INTEGER"),
+        // DEC-270: debts owed before they were recorded.
+        migration(51, 52, "ALTER TABLE `debt` ADD COLUMN `existed` INTEGER NOT NULL DEFAULT 0"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

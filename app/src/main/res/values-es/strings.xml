@@ -2361,4 +2361,18 @@
     <string name="msg_c_card_day">Día de 1 a 31</string>
     <string name="trx_transfer_cost">Costo de la transferencia</string>
     <string name="trx_transfer_cost_hint">Opcional. Lo que cobra el banco por hacerla; queda aparte como gasto</string>
+    <string name="dbt_existed">Ya existía</string>
+    <string name="dbt_existed_hint">Actívalo si el dinero se movió antes de usar la app. Escribe lo que falta por pagar hoy; el saldo de la cuenta no cambia</string>
+    <string name="dbt_existed_loan_hint">Actívalo si ya lo venías pagando. Escribe lo que falta hoy; el saldo de la cuenta no cambia</string>
+    <string name="dbt_existed_account">Cuenta para sus pagos</string>
+    <string name="dbt_existed_amount_hint">Lo que te falta por pagar, sin intereses</string>
+    <string name="dbt_existed_term_hint">Los meses que faltan, de 1 a 480</string>
+    <string name="dbt_existed_confirm_body">Ningún saldo cambia</string>
+    <string name="dbt_existed_note">Existía antes de registrarla, por eso ningún saldo cambió. Sus pagos sí mueven la cuenta</string>
+    <string name="dbt_delete">Borrar la deuda</string>
+    <string name="dbt_delete_confirm">¿Borrar esta deuda?</string>
+    <string name="dbt_delete_body">Ningún saldo cambia</string>
+    <string name="dbt_deleted">Deuda borrada</string>
+    <string name="msg_c_existed_linked">Una deuda que ya existía no se puede compartir con un amigo</string>
+    <string name="msg_c_debt_by_movement">Borra el movimiento que la creó</string>
 </resources>
