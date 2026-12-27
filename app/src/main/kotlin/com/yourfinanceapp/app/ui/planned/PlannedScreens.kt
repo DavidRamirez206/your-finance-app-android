@@ -97,6 +97,8 @@ import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.ledger.Transactions
+import com.yourfinanceapp.rules.planned.PlannedConfirmation
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
 import java.time.DayOfWeek
 import java.time.Instant
@@ -140,7 +142,7 @@ private fun PlannedLine(row: PlannedRow, modifier: Modifier, onClick: () -> Unit
             }
             Column(horizontalAlignment = Alignment.End) {
                 Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge,
-                    color = if (row.type == "income") com.yourfinanceapp.app.ui.theme.incomeText else MaterialTheme.colorScheme.error)
+                    color = when (row.type) { "income" -> com.yourfinanceapp.app.ui.theme.incomeText; "transfer" -> MaterialTheme.colorScheme.onSurface; else -> MaterialTheme.colorScheme.error })
                 Text(row.nextDue?.let { longDate(it.toString()) } ?: stringResource(R.string.pln_no_next), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -175,12 +177,13 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
                 Spacer(Modifier.width(Spacing.m))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(if (p.type == "income") R.string.trx_income else R.string.trx_expense), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(when (p.type) { "income" -> R.string.trx_income; "transfer" -> R.string.trx_transfer; else -> R.string.trx_expense }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (changeable) IconButton(actions.onEdit, Modifier.testTag("planned-edit")) { AppIcon("act_edit", stringResource(R.string.action_edit)) }
             }
             Money(p.amountMinor, p.currency, style = MaterialTheme.typography.headlineSmall)
-            Fact(R.string.trx_account, detail.account)
+            Fact(if (detail.destination == null) R.string.trx_account else R.string.trx_from_account, detail.account)
+            Fact(R.string.trx_to_account, detail.destination?.name)
             Fact(R.string.trx_category, detail.category)
             Fact(if (p.type == "income") R.string.trx_payer else R.string.trx_payee, detail.person)
             Fact(R.string.trx_method, PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }?.let { stringResource(methodLabel(it)) })
@@ -234,32 +237,70 @@ private fun Fact(label: Int, value: String?) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfirmOccurrenceSheet(occurrenceId: String, plannedMinor: Long, currency: String, accountCurrency: String, onConfirm: (OccurrencePayment) -> Unit, onDismiss: () -> Unit) {
+fun ConfirmOccurrenceSheet(
+    occurrenceId: String, plannedMinor: Long, currency: String, accountCurrency: String, onConfirm: (OccurrencePayment) -> Unit, onDismiss: () -> Unit,
+    type: TransactionType = TransactionType.EXPENSE, plannedAccountId: String? = null, plannedMethod: PaymentMethod? = null, accounts: List<AccountOption> = emptyList(), destination: AccountOption? = null,
+) {
     val format = LocalDisplay.current.format
     val initial = remember(plannedMinor) { AmountKeys.plain(plannedMinor, format) }
     var amount by rememberSaveable { mutableStateOf(initial) }
-    val exchange = rememberExchange(currency, accountCurrency)
+    var accountId by rememberSaveable { mutableStateOf(plannedAccountId) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val account = accounts.firstOrNull { it.id == accountId }
+    val other = account != null && account.id != plannedAccountId
+    val methods = if (other && destination == null) Transactions.paymentMethods(type, account!!.type, account.debitCards.isNotEmpty()) else emptyList()
+    var chosen by rememberSaveable(accountId) { mutableStateOf<PaymentMethod?>(null) }
+    val method = if (methods.isEmpty()) null else chosen ?: PlannedConfirmation.method(type, account!!.type, account.debitCards.isNotEmpty(), plannedMethod)
+    val charged = account?.currency ?: accountCurrency
+    val exchange = rememberExchange(currency, charged)
+    val arrival = rememberExchange(charged, destination?.currency)
     val typed = parseMinor(format, amount)
+    val moved = if (exchange == null) typed else typed?.takeIf { it > 0 }?.let { (exchange.record(it) as? RuleResult.Ok)?.value }
     val notice = LocalNotice.current
     val keep = keepLanguage()
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount != initial) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("confirm-occurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("confirm-occurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_confirm_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 AmountField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("occurrence-amount"), hint = stringResource(R.string.pln_amount_hint), currency = currency)
                 ExchangeNote(exchange, typed, R.string.cur_recorded_as, tag = "occurrence-converted")
+                if (accounts.isNotEmpty()) {
+                    // BR-PLN-018: the planned account is proposed; any other one that takes it can be chosen.
+                    val from = stringResource(when (type) { TransactionType.INCOME -> R.string.pln_receive_in; TransactionType.TRANSFER -> R.string.trx_from_account; else -> R.string.pln_pay_from })
+                    SecondaryButton("$from: ${account?.name ?: stringResource(R.string.entry_choose)}", { choosing = true }, Modifier.fillMaxWidth().testTag("occurrence-account"), icon = "nav_accounts")
+                    if (account != null) Text(account.nowText(receives = type == TransactionType.INCOME), Modifier.testTag("occurrence-balance"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (type != TransactionType.INCOME) account?.overText(moved)?.let { Text(it, Modifier.testTag("occurrence-short"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                }
+                if (methods.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    methods.forEach { m -> AppChip(stringResource(methodLabel(m)), m == method, { chosen = m }, Modifier.testTag("occurrence-method-${m.code}")) }
+                }
+                destination?.let { Fact(R.string.trx_to_account, it.name) }
+                ExchangeNote(arrival, moved, R.string.cur_arrives_as, tag = "occurrence-arrives")
                 PrimaryButton(stringResource(R.string.pln_confirm), {
-                    if (typed == null) notice.show(R.string.msg_c_amount_malformed, true)
-                    else when (val recorded = exchange?.record(typed)) {
-                        null -> onConfirm(OccurrencePayment(occurrenceId, amountMinor = typed.takeIf { it != plannedMinor }))
-                        is RuleResult.Ok -> onConfirm(OccurrencePayment(occurrenceId, amountMinor = recorded.value, plannedMinor = typed.takeIf { it != plannedMinor }))
-                        is RuleResult.Rejected -> notice.show(UserMessages.refusal(recorded.violation.ruleId, recorded.violation.detail), true)
+                    val recorded = typed?.let { exchange?.record(it) }
+                    val arrives = moved?.let { arrival?.record(it) }
+                    val refused = recorded as? RuleResult.Rejected ?: arrives as? RuleResult.Rejected
+                    when {
+                        typed == null -> notice.show(R.string.msg_c_amount_malformed, true)
+                        accounts.isNotEmpty() && account == null -> notice.show(R.string.msg_c_account_missing, true)
+                        refused != null -> notice.show(UserMessages.refusal(refused.violation.ruleId, refused.violation.detail), true)
+                        else -> OccurrencePayment(occurrenceId, from = accountId.takeIf { other }, method = method, arrivesMinor = (arrives as? RuleResult.Ok)?.value).let {
+                            onConfirm(if (recorded is RuleResult.Ok) it.copy(amountMinor = recorded.value, plannedMinor = typed.takeIf { t -> t != plannedMinor }) else it.copy(amountMinor = typed.takeIf { t -> t != plannedMinor }))
+                        }
                     }
                 }, Modifier.fillMaxWidth().testTag("occurrence-confirm"), icon = "act_check")
                 Spacer(Modifier.height(Spacing.l))
             }
         }
     }
+    if (choosing) ChargeSheet(accounts, accountId, onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false })
+}
+
+@Composable
+private fun ChargeSheet(accounts: List<AccountOption>, chosen: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val display = LocalDisplay.current
+    SearchSheet(stringResource(R.string.trx_account), accounts.map { SheetRow(it.id, it.name, display.shown(it.payableMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == chosen) },
+        onPick = onPick, onDismiss = onDismiss, tag = "occurrence-accounts")
 }
 
 /**
@@ -335,7 +376,7 @@ fun reminderLabel(code: String): Int = when (code) {
     "three_days" -> R.string.pln_reminder_three_days; "one_week" -> R.string.pln_reminder_one_week; else -> R.string.pln_reminder_none
 }
 
-private enum class PlanChoosing { ACCOUNT, CATEGORY, PERSON, DATE, RECURRENCE, NEW_PERSON }
+private enum class PlanChoosing { ACCOUNT, DESTINATION, CATEGORY, PERSON, DATE, RECURRENCE, NEW_PERSON }
 
 /** Divided into containers; the first is the income or expense selector (UI-PLN-001). */
 @Composable
@@ -350,7 +391,7 @@ fun EditPlannedScreen(
         verticalArrangement = Arrangement.spacedBy(Spacing.l),
     ) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).padding(Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            listOf(TransactionType.INCOME to R.string.trx_income, TransactionType.EXPENSE to R.string.trx_expense).forEach { (t, label) ->
+            listOf(TransactionType.INCOME to R.string.trx_income, TransactionType.EXPENSE to R.string.trx_expense, TransactionType.TRANSFER to R.string.trx_transfer).forEach { (t, label) ->
                 val on = form.type == t
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
                     .clickable(enabled = !form.wasShared) { form.choose(t, options) }.padding(vertical = Spacing.s).testTag("pln-type-${t.code}"), contentAlignment = Alignment.Center) {
@@ -366,8 +407,9 @@ fun EditPlannedScreen(
                 currency = form.currency(options), onCurrency = if (form.choosesCurrency(options)) ({ form.typeIn(it, options) }) else null, currencyTag = "pln-currency")
             // BR-PLN-010: planned in another currency, it is converted each time it is confirmed; today it would be this.
             ExchangeNote(rememberExchange(form.currency(options), account?.currency), parseMinor(LocalDisplay.current.format, form.amount), R.string.cur_today_as, tag = "pln-converted")
-            Pick(R.string.trx_account, account?.name, "nav_accounts", "pln-account") { if (!form.wasShared) choosing = PlanChoosing.ACCOUNT }
-            Pick(R.string.trx_category, options.categories.firstOrNull { it.id == form.categoryId }?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
+            Pick(if (form.transfer) R.string.trx_from_account else R.string.trx_account, account?.name, "nav_accounts", "pln-account") { if (!form.wasShared) choosing = PlanChoosing.ACCOUNT }
+            if (form.transfer) Pick(R.string.trx_to_account, options.accounts.firstOrNull { it.id == form.destinationId }?.name, "nav_accounts", "pln-destination") { choosing = PlanChoosing.DESTINATION }
+            else Pick(R.string.trx_category, options.categories.firstOrNull { it.id == form.categoryId }?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
         }
         val splits = form.canSplit(options)
         if (splits) SplitPlanCard(form, members, options.accounts.firstOrNull { it.id == form.accountId }?.currency.orEmpty())
@@ -395,16 +437,19 @@ fun EditPlannedScreen(
         AppCard(Modifier.fillMaxWidth()) {
             val from = options.accounts.firstOrNull { it.id == form.accountId }
             LaunchedEffect(form.type, from?.id, from?.type, from?.debitCards) { form.followAccount(options) }
-            com.yourfinanceapp.app.ui.transactions.MethodField(form.type, from, form.methods(options), form.payment, cards, tag = "pln-method")
-            Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.names[form.personId], "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
+            // BR-PLN-019: a transfer has neither payer nor payee, and its accounts say how it moves.
+            if (!form.transfer) com.yourfinanceapp.app.ui.transactions.MethodField(form.type, from, form.methods(options), form.payment, cards, tag = "pln-method")
+            if (!form.transfer) Pick(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee, options.names[form.personId], "nav_profile", "pln-person") { choosing = PlanChoosing.PERSON }
             com.yourfinanceapp.app.ui.catalog.TagsField(stringResource(R.string.trx_tags), options.tags, form.tagIds, { form.tagIds.clear(); form.tagIds.addAll(it) }, tags)
         }
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("pln-save"), icon = "act_save")
         Spacer(Modifier.navigationBarsPadding())
     }
     when (choosing) {
-        PlanChoosing.ACCOUNT -> SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
-            onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-accounts")
+        PlanChoosing.ACCOUNT -> SearchSheet(stringResource(if (form.transfer) R.string.trx_from_account else R.string.trx_account), form.sources(options).map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
+            onPick = { form.accountId = it; if (form.destinationId == it) form.destinationId = null; choosing = null }, onDismiss = { choosing = null }, tag = "pln-accounts")
+        PlanChoosing.DESTINATION -> SearchSheet(stringResource(R.string.trx_to_account), form.destinations(options).map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.destinationId) },
+            onPick = { form.destinationId = it; choosing = null }, onDismiss = { choosing = null }, tag = "pln-destinations")
         PlanChoosing.CATEGORY -> CategoryPickerSheet(options, form.type, form.categoryId, onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null })
         PlanChoosing.PERSON -> SearchSheet(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
             options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
@@ -586,7 +631,8 @@ fun PlannedDetailRoute(planId: String, model: PlannedDetailViewModel = viewModel
         val accept: (OccurrencePayment) -> Unit = { paying = it }
         val principal = occurrence.principalMinor
         if (d.payment.installmentPlanId != null && principal != null) PayInstallmentSheet(occurrence.id, principal, occurrence.interestMinor ?: 0, d.payment.currency, d.paying, accept, onDismiss = { confirming = null }, lastPayer = d.lastPayer)
-        else ConfirmOccurrenceSheet(occurrence.id, d.payment.amountMinor, d.payment.currency, d.accountCurrency, accept, onDismiss = { confirming = null })
+        else ConfirmOccurrenceSheet(occurrence.id, d.payment.amountMinor, d.payment.currency, d.accountCurrency, accept, onDismiss = { confirming = null }, type = TransactionType.fromCode(d.payment.type),
+            plannedAccountId = d.payment.accountId, plannedMethod = PaymentMethod.fromCode(d.payment.paymentMethod), accounts = d.chargeable, destination = d.destination)
     }
     paying?.let { payment ->
         ConfirmDialog(stringResource(R.string.pln_confirm_title), stringResource(if (payment.payingAccountId == null) R.string.pln_confirm_body else R.string.pln_pay_body), stringResource(R.string.pln_confirm), stringResource(R.string.action_cancel),

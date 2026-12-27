@@ -246,7 +246,8 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         val payments = db.planning().plannedPayments().associateBy { it.id }
         val categories = db.ledger().categories().associateBy { it.id }
         return db.planning().occurrences().mapNotNull { occurrence ->
-            val payment = payments[occurrence.plannedPaymentId] ?: return@mapNotNull null
+            // BR-PLN-019: a planned transfer is neither an income nor an expense.
+            val payment = payments[occurrence.plannedPaymentId]?.takeIf { it.type != TransactionType.TRANSFER.code } ?: return@mapNotNull null
             val rate = rates.rate(payment.currency, local, today)?.rate ?: return@mapNotNull null
             // An installment is its principal plus its interest; any other occurrence, the planned amount.
             val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor

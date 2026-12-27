@@ -327,4 +327,15 @@ class MigrationsTest {
         v47.prepare("select dueDate, monthlyRate is null, forgivenMinor, outstandingMinor, version from `debt`").use { it.step(); assertEquals(listOf("2026-12-30", "1", "0", "40", "3"), (0..4).map { i -> it.getText(i) }) }
         v47.close()
     }
+
+    @Test
+    fun `DEC-262 47 to 48 planned payments have no destination until one is a transfer`() {
+        helper.createDatabase(47).apply {
+            execSQL("INSERT INTO `planned_payment` (id, type, name, categoryId, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, nameAuto, reminder, version) VALUES ('p-1', 'expense', 'Rent', 'c-1', 'a-1', 100, 'COP', 'cash', 'one_time', '2026-12-30', 0, 'none', 3)")
+            close()
+        }
+        val v48 = helper.runMigrationsAndValidate(48, Migrations.ALL.toList())
+        v48.prepare("select destinationAccountId is null, name, version from `planned_payment`").use { it.step(); assertEquals(listOf("1", "Rent", "3"), (0..2).map { i -> it.getText(i) }) }
+        v48.close()
+    }
 }

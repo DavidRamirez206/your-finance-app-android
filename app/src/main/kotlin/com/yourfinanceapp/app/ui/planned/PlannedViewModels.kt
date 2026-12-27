@@ -21,6 +21,9 @@ import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
 import com.yourfinanceapp.app.ui.transactions.loadTransactionOptions
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.ledger.Transactions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -52,7 +55,7 @@ class PlannedListViewModel @Inject constructor(db: AppDatabase, private val plan
         .mapLatest { q ->
             plans.list(q).map { item ->
                 val p = item.payment
-                PlannedRow(p.id, p.name, p.type, p.amountMinor, p.currency, p.categoryId?.let { db.ledger().category(it) }?.icon, db.ledger().account(p.accountId)?.name,
+                PlannedRow(p.id, p.name, p.type, p.amountMinor, p.currency, p.categoryId?.let { db.ledger().category(it) }?.icon, listOfNotNull(p.accountId, p.destinationAccountId).mapNotNull { db.ledger().account(it)?.name }.joinToString(" → ").ifEmpty { null },
                     item.nextDue, p.recUnit != null, p.installmentPlanId != null)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -68,6 +71,10 @@ data class PlannedDetail(
     val lastPayer: String? = null,
     /** Today by the time its payments are recorded with, which says what is overdue (BR-ACC-029). */
     val today: LocalDate = LocalDate.now(),
+    /** BR-PLN-018: the accounts this one can be charged to when it is confirmed; none for the handling fee of a card. */
+    val chargeable: List<AccountOption> = emptyList(),
+    /** BR-PLN-019: where a planned transfer goes. */
+    val destination: AccountOption? = null,
 )
 
 /**
@@ -77,6 +84,10 @@ data class PlannedDetail(
 data class OccurrencePayment(
     val occurrenceId: String, val amountMinor: Long? = null, val plannedMinor: Long? = null,
     val payingAccountId: String? = null, val principalMinor: Long? = null, val interestMinor: Long? = null,
+    /** BR-PLN-018: another account than the planned one, and how it is paid there. */
+    val from: String? = null, val method: PaymentMethod? = null,
+    /** BR-PLN-019: what reaches the destination of a transfer in another currency. */
+    val arrivesMinor: Long? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -101,7 +112,8 @@ class PlannedDetailViewModel @Inject constructor(
         PlannedDetail(p, category?.let(names::nameOf), category?.icon, account?.name,
             p.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }, tagNames, pending,
             accountCurrency = account?.currency ?: p.currency, paying = if (p.installmentPlanId == null) emptyList() else paying(p, account),
-            lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) }, today = plans.today())
+            lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) }, today = plans.today(),
+            chargeable = chargeable(p), destination = p.destinationAccountId?.let { id -> loadAccountOptions(db, disabled = true).firstOrNull { it.id == id } })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _gone = MutableStateFlow(false)
@@ -116,10 +128,18 @@ class PlannedDetailViewModel @Inject constructor(
         return loadAccountOptions(db).filter { !it.type.isDebt && (!bankLoan || it.currency == payment.currency) }
     }
 
+    private suspend fun chargeable(payment: PlannedPaymentEntity): List<AccountOption> {
+        if (payment.installmentPlanId != null || payment.cardId != null || payment.split != null) return emptyList()
+        val type = TransactionType.fromCode(payment.type)
+        return loadAccountOptions(db).filter {
+            if (type == TransactionType.TRANSFER) !it.type.isDebt && it.id != payment.destinationAccountId else Transactions.accepts(it.type, type)
+        }
+    }
+
     fun confirm(payment: OccurrencePayment, done: (Outcome) -> Unit) = viewModelScope.launch {
         val paying = payment.payingAccountId
         done(outcome(Action.PLANNED_CONFIRMED,
-            if (paying == null) plans.confirm(payment.occurrenceId, payment.amountMinor, payment.plannedMinor)
+            if (paying == null) plans.confirm(payment.occurrenceId, payment.amountMinor, payment.plannedMinor, payment.from, payment.method, payment.arrivesMinor)
             else plans.payInstallment(payment.occurrenceId, paying, payment.principalMinor, payment.interestMinor)))
     }
 

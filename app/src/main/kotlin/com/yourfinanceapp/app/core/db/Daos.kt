@@ -37,7 +37,7 @@ interface LedgerDao {
         """select (select count(*) from budget_scope where kind = 'account' and refId = :accountId)
         + (select count(*) from goal_account where accountId = :accountId)
         + (select count(*) from goal_pocket join pocket on pocket.id = goal_pocket.pocketId where pocket.accountId = :accountId)
-        + (select count(*) from planned_payment where accountId = :accountId and installmentPlanId is null)
+        + (select count(*) from planned_payment where :accountId in (accountId, destinationAccountId) and installmentPlanId is null)
         + (select count(*) from debt where accountId = :accountId)""",
     )
     suspend fun accountUses(accountId: String): Int
@@ -177,7 +177,7 @@ interface PlanDao {
     @Query("select * from planned_payment") fun observePayments(): Flow<List<PlannedPaymentEntity>>
     @Query("select * from occurrence order by dueDate") fun observeOccurrences(): Flow<List<OccurrenceEntity>>
     @Query("select * from occurrence where state = 'pending' order by dueDate") suspend fun pending(): List<OccurrenceEntity>
-    @Query("select * from planned_payment where accountId = :accountId order by name") suspend fun paymentsOfAccount(accountId: String): List<PlannedPaymentEntity>
+    @Query("select * from planned_payment where :accountId in (accountId, destinationAccountId) order by name") suspend fun paymentsOfAccount(accountId: String): List<PlannedPaymentEntity>
 
     /** BR-ACC-028: the principal of the installments of [accountId] still to be paid. */
     @Query("select coalesce(sum(o.principalMinor), 0) from occurrence o join planned_payment p on p.id = o.plannedPaymentId where p.accountId = :accountId and p.installmentPlanId is not null and o.state = 'pending'")

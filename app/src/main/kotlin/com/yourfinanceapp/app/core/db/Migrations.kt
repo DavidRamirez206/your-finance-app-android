@@ -158,6 +158,8 @@ object Migrations {
             "DROP TABLE `debt`",
             "ALTER TABLE `debt_new` RENAME TO `debt`",
         ),
+        // DEC-262: a planned transfer has a destination.
+        migration(47, 48, "ALTER TABLE `planned_payment` ADD COLUMN `destinationAccountId` TEXT"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

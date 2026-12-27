@@ -741,7 +741,7 @@
     <string name="pln_new_title">Nuevo pago planificado</string>
     <string name="pln_edit_title">Editar pago planificado</string>
     <string name="pln_empty_title">Sin pagos planificados</string>
-    <string name="pln_empty_body">Planifica ingresos y gastos que se repiten</string>
+    <string name="pln_empty_body">Planifica ingresos, gastos y transferencias que se repiten</string>
     <string name="pln_installment">Cuota</string>
     <string name="pln_recurring">Recurrente</string>
     <string name="pln_one_time">Una vez</string>
@@ -2306,4 +2306,9 @@
     <string name="msg_c_forgive_part">Asúmela desde el gasto dividido</string>
     <string name="msg_c_forgive_closed">Esta deuda ya está cerrada</string>
     <string name="msg_c_not_forgiven">En esta deuda no se perdonó nada</string>
+    <string name="pln_receive_in">Cuenta que recibe</string>
+    <string name="msg_c_plan_card_fee">La cuota de manejo se cobra en la tarjeta o en su cuenta</string>
+    <string name="msg_c_plan_source">Elige como origen una cuenta con dinero propio</string>
+    <string name="msg_c_plan_currency">El monto va en la moneda de la cuenta de origen</string>
+    <string name="msg_c_plan_destination">Solo una transferencia tiene cuenta de destino</string>
 </resources>

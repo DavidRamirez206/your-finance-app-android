@@ -742,7 +742,7 @@
     <string name="pln_new_title">New planned payment</string>
     <string name="pln_edit_title">Edit planned payment</string>
     <string name="pln_empty_title">No planned payments</string>
-    <string name="pln_empty_body">Plan incomes and expenses that come back</string>
+    <string name="pln_empty_body">Plan incomes, expenses and transfers that come back</string>
     <string name="pln_installment">Installment</string>
     <string name="pln_recurring">Recurring</string>
     <string name="pln_one_time">One-time</string>
@@ -2302,4 +2302,9 @@
     <string name="msg_c_forgive_part">Take it on from the shared expense</string>
     <string name="msg_c_forgive_closed">This debt is already closed</string>
     <string name="msg_c_not_forgiven">Nothing was forgiven in this debt</string>
+    <string name="pln_receive_in">Account that receives</string>
+    <string name="msg_c_plan_card_fee">The handling fee is charged to the card or its account</string>
+    <string name="msg_c_plan_source">Choose an account with your own money as the source</string>
+    <string name="msg_c_plan_currency">The amount goes in the currency of the source account</string>
+    <string name="msg_c_plan_destination">Only a transfer has a destination account</string>
 </resources>

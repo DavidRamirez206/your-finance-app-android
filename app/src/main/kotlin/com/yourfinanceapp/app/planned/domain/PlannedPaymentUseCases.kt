@@ -50,7 +50,8 @@ data class PlannedPaymentInput(
     val type: TransactionType,
     val name: String,
     val description: String? = null,
-    val categoryId: String,
+    /** Null on a planned transfer (BR-PLN-019). */
+    val categoryId: String? = null,
     val accountId: String,
     val amountMinor: Long,
     val currency: String,
@@ -69,6 +70,8 @@ data class PlannedPaymentInput(
     val perPerson: Map<String, Long>? = null,
     /** BR-ACC-030: the card a new planned payment is the handling fee of; an existing one keeps its own. */
     val cardId: String? = null,
+    /** BR-PLN-019: where a planned transfer goes; [accountId] is where it leaves from. */
+    val destinationAccountId: String? = null,
 )
 
 /** A planned payment as the list shows it, with its next pending date (FR-PLN-002). */
@@ -113,15 +116,17 @@ class PlannedPaymentUseCases(
 
     private suspend fun check(input: PlannedPaymentInput, today: LocalDate, paymentDateChanged: Boolean): CheckedPlanned {
         val account = db.ledger().account(input.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
-        val category = db.ledger().category(input.categoryId) ?: stop("BR-XCT-008", "the category no longer exists")
+        val category = input.categoryId?.let { db.ledger().category(it) ?: stop("BR-XCT-008", "the category no longer exists") }
+        val destination = input.destinationAccountId?.let { db.ledger().account(it) ?: stop("BR-XCT-008", "the account no longer exists") }
         val tags = input.tagIds.distinct()
         if (tags.isNotEmpty() && db.ledger().tagsFound(tags) != tags.size) stop("BR-XCT-008", "a tag no longer exists")
         return PlannedPayments.check(
             PlannedDraft(
                 type = input.type, name = input.name, description = input.description, amountMinor = input.amountMinor,
-                accountType = AccountType.fromCode(account.type), categoryType = category.typeIn(input.type),
+                accountType = AccountType.fromCode(account.type), categoryType = category?.typeIn(input.type),
                 paymentMethod = input.paymentMethod, tagIds = input.tagIds, hasCounterparty = input.counterpartyId != null,
                 paymentDate = input.paymentDate, reminder = input.reminder, recurrence = input.recurrence, reminders = input.reminders,
+                destinationType = destination?.let { AccountType.fromCode(it.type) }, sameAccount = destination?.id == account.id, inAccountCurrency = input.currency == account.currency,
             ),
             today, paymentDateChanged,
         ).orStop()
@@ -175,7 +180,7 @@ class PlannedPaymentUseCases(
             description = draft.description, counterpartyId = input.counterpartyId, reminder = earliest(input) ?: draft.reminder, reminders = stored(input),
             recUnit = r?.unit, recEvery = r?.every, recWeekdays = r?.weekdays, recMonthlyMode = r?.monthlyMode, recMonthDay = r?.monthDay,
             recOrdinal = r?.ordinal, recWeekday = r?.weekday, recEnd = r?.end, recUntil = r?.untilDate?.toString(), recCount = r?.count,
-            version = current?.version ?: 0, cardId = if (current == null) input.cardId else current.cardId, split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
+            version = current?.version ?: 0, cardId = if (current == null) input.cardId else current.cardId, destinationAccountId = input.destinationAccountId, split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
         )
     }
 
@@ -210,6 +215,7 @@ class PlannedPaymentUseCases(
         p.reminders?.let { list -> putJsonArray("reminders") { list.split(',').filter { it.isNotEmpty() }.forEach { add(JsonPrimitive(it)) } } }
         put("split", p.split)
         put("cardId", p.cardId)
+        put("destinationAccountId", p.destinationAccountId)
         p.perPerson?.let { put("perPerson", Json.parseToJsonElement(it)) }
         p.recurrenceSpec()?.let { r ->
             putJsonObject("recurrence") {
@@ -241,6 +247,7 @@ class PlannedPaymentUseCases(
                     query,
                     listOf(
                         payment.name, payment.description, category?.nameKey ?: category?.name, db.ledger().account(payment.accountId)?.name,
+                        payment.destinationAccountId?.let { db.ledger().account(it)?.name },
                         counterparty?.let { "${it.firstName} ${it.lastName}".trim() },
                     ),
                 )
@@ -282,7 +289,7 @@ class PlannedPaymentUseCases(
             val locked = scheduleChanged || input.type.code != current.type || input.amountMinor != current.amountMinor ||
                 input.accountId != current.accountId || input.currency != current.currency
             if (locked) stop("BR-PLN-011", "amount, account and schedule of an installment are fixed")
-            val category = db.ledger().category(input.categoryId) ?: stop("BR-XCT-008", "the category no longer exists")
+            val category = input.categoryId?.let { db.ledger().category(it) } ?: stop("BR-XCT-008", "the category no longer exists")
             val (name, description) = PlannedPayments.checkInstallmentEdit(
                 input.name, input.description, category.typeIn(TransactionType.EXPENSE), input.reminder, input.tagIds,
             ).orStop()
@@ -353,10 +360,12 @@ class PlannedPaymentUseCases(
 
     /**
      * FR-PLN-005: [amountMinor] in the account's currency when it is not the planned amount; planned in another currency
-     * it is required, and [plannedMinor] is what the user adjusted the planned amount to (BR-PLN-010).
+     * it is required, and [plannedMinor] is what the user adjusted the planned amount to (BR-PLN-010). [from] is another
+     * account to charge it to, paid by [method] (BR-PLN-018); [arrivesMinor], what reaches the destination of a
+     * transfer in another currency.
      */
-    suspend fun confirm(occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null): RuleResult<String> =
-        transactions.confirmPlanned(occurrenceId, amountMinor, plannedMinor)
+    suspend fun confirm(occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null, from: String? = null, method: PaymentMethod? = null, arrivesMinor: Long? = null): RuleResult<String> =
+        transactions.confirmPlanned(occurrenceId, amountMinor, plannedMinor, from, method, arrivesMinor)
 
     /** BR-ACC-016: an installment is confirmed with the account that pays it; the amounts only when that is in another currency. */
     suspend fun payInstallment(occurrenceId: String, payingAccountId: String, principalMinor: Long? = null, interestMinor: Long? = null): RuleResult<String> =

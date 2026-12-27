@@ -26,6 +26,7 @@ import com.yourfinanceapp.app.ui.transactions.CategoryOption
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.money.NumberFormat
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
@@ -376,4 +377,46 @@ class PlannedScreensTest {
         }
     }
 
+
+    @Test
+    fun `AC-PLN-012-01 another account is chosen while confirming, with how it is paid there`() {
+        val sent = mutableListOf<OccurrencePayment>()
+        val accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 1_000_00), AccountOption("a2", "Savings", AccountType.SAVINGS, "COP", "#2e7d32", 900_000_00, debitCards = listOf("Debit")))
+        content { ConfirmOccurrenceSheet("o1", 100_000_00, "COP", "COP", onConfirm = { sent += it }, onDismiss = {}, plannedAccountId = "a1", plannedMethod = PaymentMethod.CASH, accounts = accounts) }
+        compose.onNodeWithTag("occurrence-short", useUnmergedTree = true).assertExists()
+        tap("occurrence-account")
+        tap("occurrence-accounts-a2")
+        compose.onNodeWithTag("occurrence-short", useUnmergedTree = true).assertDoesNotExist()
+        tap("occurrence-method-debit_card")
+        tap("occurrence-confirm")
+        assertEquals(listOf(OccurrencePayment("o1", from = "a2", method = PaymentMethod.DEBIT_CARD)), sent)
+    }
+
+    @Test
+    fun `AC-PLN-013-03 a planned transfer says what arrives in another currency`() {
+        val sent = mutableListOf<OccurrencePayment>()
+        val from = AccountOption("a1", "Checking", AccountType.CHECKING, "USD", "#2e7d32", 900_000_00)
+        content { ConfirmOccurrenceSheet("o1", 100_00, "USD", "USD", onConfirm = { sent += it }, onDismiss = {}, type = TransactionType.TRANSFER, plannedAccountId = "a1", accounts = listOf(from),
+            destination = AccountOption("a2", "Pesos", AccountType.SAVINGS, "COP", "#2e7d32", 0)) }
+        compose.onNodeWithText("Pesos").assertExists()
+        compose.onNodeWithTag("occurrence-arrives-amount", useUnmergedTree = true).assertTextEquals("400.000 COP arrive")
+        tap("occurrence-confirm")
+        assertEquals(listOf(OccurrencePayment("o1", arrivesMinor = 400_000_00)), sent)
+    }
+
+    @Test
+    fun `AC-PLN-013-01 the form of a planned transfer asks for two accounts and neither category nor method`() {
+        val two = options.copy(accounts = options.accounts + AccountOption("a2", "Savings", AccountType.SAVINGS, "COP", "#2e7d32", 0) + AccountOption("c1", "Visa", AccountType.CREDIT_CARD, "COP", "#2e7d32", 0))
+        val form = PlannedForm(NumberFormat.DOT_COMMA).apply { name = "Savings"; amount = "200000"; accountId = "c1"; categoryId = "rent" }
+        form.choose(TransactionType.TRANSFER, two)
+        // A card does not lend for a transfer that repeats.
+        assertEquals("a1", form.accountId)
+        assertEquals(listOf("a1", "a2"), form.sources(two).map { it.id })
+        assertEquals("BR-TRX-002", (form.input(two) as RuleResult.Rejected).violation.ruleId)
+        form.destinationId = "a2"
+        val input = (form.input(two) as RuleResult.Ok).value
+        assertEquals(listOf("a1", "a2", null, null), listOf(input.accountId, input.destinationAccountId, input.categoryId, input.paymentMethod))
+        form.choose(TransactionType.EXPENSE, two)
+        assertNull(form.destinationId)
+    }
 }

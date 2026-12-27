@@ -140,7 +140,7 @@ class TransactionHistory(
         db.plans().pendingBetween(from.toString(), to.toString()).mapNotNull { occurrence ->
             val payment = db.plans().payment(occurrence.plannedPaymentId) ?: return@mapNotNull null
             val type = TransactionType.fromCode(payment.type)
-            val shown = (filters.accountIds.isEmpty() || payment.accountId in filters.accountIds) &&
+            val shown = (filters.accountIds.isEmpty() || payment.accountId in filters.accountIds || payment.destinationAccountId in filters.accountIds) &&
                 History.kindMatches(filters.kind, type, com.yourfinanceapp.rules.ledger.TransactionOrigin.PLANNED_PAYMENT) &&
                 (filters.categoryIds.isEmpty() || payment.categoryId in filters.categoryIds) &&
                 Search.matches(filters.query, listOf(payment.name, payment.description))

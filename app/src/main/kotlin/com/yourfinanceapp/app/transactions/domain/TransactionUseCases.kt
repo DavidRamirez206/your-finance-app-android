@@ -615,31 +615,50 @@ class TransactionUseCases(
     }
 
     /**
-     * FR-PLN-005: records the planned income or expense now (BR-TRX-007) with every rule of a new
+     * FR-PLN-005: records the planned income, expense or transfer now (BR-TRX-007) with every rule of a new
      * transaction (BR-PLN-007) and origin "planned payment" (BR-TRX-015). [amountMinor] is in the account's
      * currency: optional in the planned currency, required in another one (BR-PLN-010). The horizon of
      * occurrences is completed (ADR-0024).
      */
-    suspend fun confirmPlanned(occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null): RuleResult<String> =
-        online.throughJoint(db, { listOf(plannedAccount(occurrenceId)) }) { confirmPlannedHere(occurrenceId, amountMinor, plannedMinor) }
+    suspend fun confirmPlanned(
+        occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null, from: String? = null, method: PaymentMethod? = null, arrivesMinor: Long? = null,
+    ): RuleResult<String> = online.throughJoint(db, { listOf(from ?: plannedAccount(occurrenceId), plannedDestination(occurrenceId)) }) {
+        confirmPlannedHere(occurrenceId, amountMinor, plannedMinor, from, method, arrivesMinor)
+    }
 
-    private suspend fun confirmPlannedHere(occurrenceId: String, amountMinor: Long?, plannedMinor: Long?): RuleResult<String> = change { now ->
+    private suspend fun plannedDestination(occurrenceId: String): String? =
+        db.plans().occurrence(occurrenceId)?.let { db.plans().payment(it.plannedPaymentId) }?.destinationAccountId
+
+    private suspend fun confirmPlannedHere(
+        occurrenceId: String, amountMinor: Long?, plannedMinor: Long?, from: String?, method: PaymentMethod?, arrivesMinor: Long?,
+    ): RuleResult<String> = change { now ->
         val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
         val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         if (payment.installmentPlanId != null) stop("BR-ACC-016", "an installment is paid from an account")
         // DEC-126: the payment of a shared fixed expense has its own step, open to every member.
         if (payment.split != null) stop(com.yourfinanceapp.rules.planned.SharedPlans.PAY_RULE, "shared")
         if (occurrence.state != "pending") stop("FR-PLN-005", "the occurrence is not pending")
-        val account = db.ledger().account(payment.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        val account = db.ledger().account(from ?: payment.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        val type = TransactionType.fromCode(payment.type)
+        val transfer = type == TransactionType.TRANSFER
+        // BR-PLN-018: from another account it is paid in a way that account offers.
+        var paidBy = PaymentMethod.fromCode(payment.paymentMethod)
+        if (account.id != payment.accountId) {
+            val accountType = AccountType.fromCode(account.type)
+            PlannedConfirmation.checkAccount(payment.cardId != null, transfer, accountType).orStop()
+            paidBy = if (transfer) PlannedConfirmation.transferMethod(accountType, payment.destinationAccountId?.let { db.ledger().account(it) }?.let { AccountType.fromCode(it.type) })
+            else method ?: PlannedConfirmation.method(type, accountType, debitCard = db.cards().all().any { it.accountId == account.id && it.name != null }, planned = paidBy)
+        }
         val planned = plannedMinor ?: payment.amountMinor
         val amount = PlannedConfirmation.amount(account.currency == payment.currency, planned, amountMinor).orStop()
         val input = TransactionInput(
-            type = TransactionType.fromCode(payment.type), amountMinor = amount.paidMinor, accountId = payment.accountId,
+            type = type, amountMinor = amount.paidMinor, accountId = account.id.takeUnless { transfer },
+            sourceAccountId = account.id.takeIf { transfer }, destinationAccountId = payment.destinationAccountId, destinationAmountMinor = arrivesMinor,
             categoryId = payment.categoryId, note = PlannedConfirmation.note(payment.name, payment.description),
             tagIds = db.plans().tagsOf(payment.id), counterpartyId = payment.counterpartyId,
-            paymentMethod = PaymentMethod.fromCode(payment.paymentMethod),
+            paymentMethod = paidBy,
             // BR-PLN-010, BR-TRX-027: paid in the account's currency, it keeps the amount in the planned one.
-            original = OriginalAmount.of(planned, payment.currency),
+            original = if (transfer) null else OriginalAmount.of(planned, payment.currency),
         )
         val prepared = prepare(input)
         val time = writer.notBeforeLatest(now, prepared.deltas.keys)
@@ -658,6 +677,11 @@ class TransactionUseCases(
                 put("transactionId", input.id)
                 put("amountMinor", amount.paidMinor)
                 if (account.currency != payment.currency) put("originalAmountMinor", planned)
+                if (account.id != payment.accountId) {
+                    put("payingAccountId", account.id)
+                    put("paymentMethod", prepared.draft.paymentMethod!!.code)
+                }
+                prepared.draft.destinationAmountMinor?.let { put("destinationAmountMinor", it) }
             },
             time,
         )

@@ -217,7 +217,7 @@ class MoneyWidgets(
             // As many as fit whole: what is left out is one touch away.
             rows.take(((size.height - 72) / 46).coerceIn(1, 6)).forEach { (occurrence, plan) ->
                 val due = LocalDate.parse(occurrence.dueDate)
-                val color = if (plan.type == TransactionType.INCOME.code) colors.income else colors.expense
+                val color = when (plan.type) { TransactionType.INCOME.code -> colors.income; TransactionType.TRANSFER.code -> colors.primary; else -> colors.expense }
                 addView(R.id.widget_rows, RemoteViews(context.packageName, R.layout.widget_payment_row).apply {
                     setImageViewBitmap(R.id.widget_row_icon, scene.art.icon(icons[plan.categoryId] ?: "nav_planned_payments", color, 34f, faint(color)))
                     write(R.id.widget_row_name, plan.name, colors.text)

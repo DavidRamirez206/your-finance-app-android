@@ -274,6 +274,8 @@ data class PlannedPaymentEntity(
     val planMethod: String? = null,
     /** BR-ACC-030: the card it is the handling fee of; null for any other planned payment. */
     val cardId: String? = null,
+    /** BR-PLN-019: where a planned transfer goes; [accountId] is where it leaves from. */
+    val destinationAccountId: String? = null,
 )
 
 @Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])
