@@ -163,8 +163,13 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     var warrantyMonths by mutableStateOf("")
     var warrantyProduct by mutableStateOf("")
     var installments by mutableIntStateOf(1)
-    /** BR-TRX-032: the installments of the purchase have no interest. */
-    var interestFree by mutableStateOf(false)
+    /** What the user said about the interest of the purchase, while it is not what is usual for its installments. */
+    private var interestChoice by mutableStateOf<Boolean?>(null)
+
+    /** BR-TRX-032: whether the card charges interest for the purchase: as usual, in several installments and not in one, or as the user says. */
+    var interest: Boolean
+        get() = interestChoice ?: (installments > 1)
+        set(value) { interestChoice = value.takeIf { it != installments > 1 } }
     /** BR-TRX-033: what the bank charged for the transfer, in the currency of its source. */
     var transferCost by mutableStateOf("")
     /** DEC-190: the itemized operating costs of an income with a gross amount. */
@@ -189,7 +194,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         if (method?.allowedFor(newType) == false) method = null
         if (newType != TransactionType.TRANSFER) { toAccountId = null; transferCost = "" } else typedIn = null
         if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
-        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; interestFree = false }
+        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; interestChoice = null }
         if (newType == TransactionType.INCOME) installments = 1
     }
 
@@ -265,17 +270,20 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         return typedMinor?.let(exchange::convert)
     }
 
+    /** BR-TRX-032: a cash advance always has interest; a purchase, as [interest] says. */
+    fun hasInterest(options: TransactionOptions): Boolean = isAdvance(options) || interest
+
     /** The monthly rate of the chosen card for what is being recorded; null when its account has none. */
     fun cardRate(options: TransactionOptions): java.math.BigDecimal? = account(options)?.let { if (isAdvance(options)) it.advanceRate else it.purchaseRate }
 
     /**
      * BR-ACC-013, DEC-230: the installments a card purchase or a cash advance will have, to show them before it is
-     * recorded; null with only one, and while the amount or the rate of the card is missing.
+     * recorded; null for one without interest, and while the amount or the rate of the card is missing.
      */
     fun installmentPlan(options: TransactionOptions, typedMinor: Long?, current: Exchange?, today: java.time.LocalDate): List<Installment>? {
-        if (!allowsInstallments(options) || installments <= 1) return null
+        if (!allowsInstallments(options) || installments == 1 && !hasInterest(options)) return null
         val principal = inAccount(options, typedMinor, current)?.takeIf { it > 0 } ?: return null
-        return Amortization.constantPrincipal(principal, installments, if (interestFree) java.math.BigDecimal.ZERO else cardRate(options) ?: return null, day(today), account(options)?.cycle)
+        return Amortization.constantPrincipal(principal, installments, if (!hasInterest(options)) java.math.BigDecimal.ZERO else cardRate(options) ?: return null, day(today), account(options)?.cycle)
     }
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
@@ -297,7 +305,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         warrantyMonths = t.warrantyMonths?.toString().orEmpty()
         warrantyProduct = t.warrantyProduct.orEmpty()
         installments = t.installments
-        interestFree = t.interestFree
+        interestChoice = if (type != TransactionType.EXPENSE) null else if (t.interestInOne) true else if (t.interestFree) false else null
         costs.clear(); costs.addAll(operatingCosts)
         stored = StoredAmounts(typed, t.originalCurrency ?: t.currency, accountId, toAccountId,
             convertedMinor = if (transfer) t.destinationAmountMinor else t.amountMinor.takeIf { t.originalCurrency != null },
@@ -368,7 +376,8 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
                 warrantyProduct = warrantyProduct.trim().ifEmpty { null }.takeIf { months != null },
                 grossAmountMinor = grossMinor,
                 installments = if (allowsInstallments(options)) installments else 1,
-                interestFree = interestFree && allowsInstallments(options) && installments > 1,
+                interestFree = type == TransactionType.EXPENSE && allowsInstallments(options) && installments > 1 && !interest,
+                interestInOne = allowsInstallments(options) && installments == 1 && hasInterest(options),
                 operatingCosts = if (grossFirst) costs.toList() else emptyList(),
                 occurredOn = occurredOn,
                 original = if (transfer || converted == null) null else OriginalAmount.of(typedMinor, amountCurrency(options)),

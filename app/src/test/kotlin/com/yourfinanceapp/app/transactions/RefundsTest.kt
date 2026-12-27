@@ -159,7 +159,7 @@ class RefundsTest : DatabaseTest() {
         later()
         ok(transactions.edit(TransactionInput(phone, TransactionType.EXPENSE, 120_000_000, card, categoryId = groceries, paymentMethod = PaymentMethod.CREDIT_CARD, installments = 3)))
         assertEquals(2_400_000L, installments(card).first().second)
-        // One installment never has interest: nothing to say about it.
+        // One installment has no interest unless it is asked for: nothing to say about it.
         assertEquals(false, row(spend(card, 100, free = true)).interestFree)
     }
 }

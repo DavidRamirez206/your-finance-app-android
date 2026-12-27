@@ -35,11 +35,11 @@ fun AccountEntity.monthlyRate(advance: Boolean = false): BigDecimal? {
  */
 class InstallmentSchedules(private val db: AppDatabase, private val names: DefaultCategoryNames) {
 
-    /** The plan of a credit card purchase or cash advance; with one installment there is none. */
+    /** The plan of a credit card purchase or cash advance; in one installment only what has interest has one (BR-TRX-032). */
     suspend fun replaceForTransaction(transaction: TransactionEntity) {
         val planId = PlanIds.forTransaction(transaction.id)
         remove(planId)
-        if (transaction.installments <= 1 || transaction.deleted) return
+        if (!com.yourfinanceapp.rules.ledger.Transactions.hasPlan(transaction.installments, transaction.interestInOne) || transaction.deleted) return
         val card = db.ledger().account((transaction.accountId ?: transaction.sourceAccountId)!!) ?: return
         // DEC-173: a cash advance uses the card's cash advance rate when it has one.
         val advance = transaction.type == "transfer"

@@ -426,6 +426,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                         f.person?.let { Detail(if (row.type == "income") R.string.trx_payer else R.string.trx_payee, it) }
                         f.method?.let { m -> com.yourfinanceapp.rules.ledger.PaymentMethod.fromCode(m)?.let { Detail(R.string.trx_method, stringResource(methodLabel(it))) } }
                         if (f.installments > 1) Detail(R.string.trx_installments, if (f.interestFree) stringResource(R.string.trx_installments_free, f.installments) else f.installments.toString())
+                        if (f.interestInOne) Detail(R.string.trx_installments, stringResource(R.string.trx_installments_with, f.installments))
                         // DEC-190: an income with a gross amount shows it, and its operating costs one by one.
                         if (f.grossMinor != null) Detail(R.string.trx_detail_gross, com.yourfinanceapp.app.ui.common.LocalDisplay.current.shown(f.grossMinor, row.currency))
                         if (f.operatingCosts.isNotEmpty()) {

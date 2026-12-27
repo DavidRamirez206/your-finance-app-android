@@ -75,6 +75,7 @@ data class TransactionFacts(
     /** The expense this money came back from. */
     val refundOf: String? = null,
     val interestFree: Boolean = false,
+    val interestInOne: Boolean = false,
 )
 
 /** BR-XCT-010: a movement just recorded is taken back as it is deleted; what to tell, and whether it failed. */
@@ -184,9 +185,9 @@ class HistoryViewModel @Inject constructor(
             refundedMinor = t.refundedMinor,
             refundableMinor = transactions.refundable(id)?.takeIf { com.yourfinanceapp.rules.ledger.Refunds.checkExpense(it) is RuleResult.Ok }?.leftMinor ?: 0,
             onCard = t.accountId?.let { db.ledger().account(it) }?.type == com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD.code,
-            pendingInstallments = t.installments > 1 && db.plans().occurrencesOf(com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(id))).any { it.state == "pending" },
+            pendingInstallments = com.yourfinanceapp.rules.ledger.Transactions.hasPlan(t.installments, t.interestInOne) && db.plans().occurrencesOf(com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(id))).any { it.state == "pending" },
             refundOf = t.originRef.takeIf { TransactionOrigin.fromCode(t.origin).givesBack },
-            interestFree = t.interestFree,
+            interestFree = t.interestFree, interestInOne = t.interestInOne,
         )
         onOpened(OpenedTransaction(TransactionRows.of(db, names).of(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }

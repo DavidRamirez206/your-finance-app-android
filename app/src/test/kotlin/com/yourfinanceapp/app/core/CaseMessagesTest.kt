@@ -149,6 +149,7 @@ class CaseMessagesTest {
             "BR-TRX-031" to "divide",
             "BR-TRX-031" to "follows",
             "BR-TRX-032" to "purchase_only",
+            "BR-TRX-032" to "card_only",
             "BR-PLN-019" to "source",
             "BR-PLN-019" to "currency",
             "BR-PLN-019" to "destination",

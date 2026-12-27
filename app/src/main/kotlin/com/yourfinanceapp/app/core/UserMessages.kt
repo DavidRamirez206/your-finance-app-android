@@ -353,6 +353,7 @@ object UserMessages {
         "BR-GOL-009.pocket_linked" to R.string.msg_pck_pocket_linked,
         "BR-ACC-031.nothing_owed" to R.string.msg_c_fee_nothing_owed,
         "BR-TRX-032.purchase_only" to R.string.msg_c_interest_free,
+        "BR-TRX-032.card_only" to R.string.msg_c_interest_card,
         "BR-TRX-031.not_expense" to R.string.msg_c_refund_not_expense,
         "BR-TRX-031.shared" to R.string.msg_c_refund_shared,
         "BR-TRX-031.all_back" to R.string.msg_c_refund_all_back,

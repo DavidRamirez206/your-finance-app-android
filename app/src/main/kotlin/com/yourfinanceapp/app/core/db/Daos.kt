@@ -121,8 +121,8 @@ interface LedgerDao {
     /** History order: newest first, ties by recording order (BR-TRX-025). */
     @Query("select * from `transaction` where not deleted order by happenedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
 
-    /** BR-ACC-034: what was charged to a card without installments from [since] on: purchases less what came back, and cash advances. */
-    @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
+    /** BR-ACC-034: what was charged to a card without a plan of installments from [since] on: purchases less what came back, and the cash advances from before they had one. */
+    @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and not interestInOne and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
     suspend fun cardSpentSince(accountId: String, since: Long): Long
 
     /** BR-ACC-028: the account the latest transfer to [accountId] came from. */

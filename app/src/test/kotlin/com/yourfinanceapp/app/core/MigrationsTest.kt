@@ -382,4 +382,15 @@ class MigrationsTest {
         v52.prepare("select existed, outstandingMinor, version from `debt`").use { it.step(); assertEquals(listOf(0L, 60L, 3L), (0..2).map { i -> it.getLong(i) }) }
         v52.close()
     }
+
+    @Test
+    fun `DEC-271 52 to 53 what was paid in one installment goes on without interest`() {
+        helper.createDatabase(52).apply {
+            execSQL("INSERT INTO `transaction` (id, type, amountMinor, currency, sourceAccountId, destinationAccountId, paymentMethod, installments, origin, recordedAt, recordedZone, deleted, version, syncState, rejectedRepayment, authorKnown, refundedMinor, interestFree, happenedAt, recordSeq) VALUES ('t-1', 'transfer', 100, 'COP', 'v', 'a', 'bank_transfer', 1, 'manual', 5, 'UTC', 0, 7, 'SYNCED', 0, 1, 0, 0, 5, 1)")
+            close()
+        }
+        val v53 = helper.runMigrationsAndValidate(53, Migrations.ALL.toList())
+        v53.prepare("select interestInOne, amountMinor, version from `transaction`").use { it.step(); assertEquals(listOf(0L, 100L, 7L), (0..2).map { i -> it.getLong(i) }) }
+        v53.close()
+    }
 }

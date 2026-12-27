@@ -1812,7 +1812,6 @@
     <string name="trx_installments_interest">Interest in total</string>
     <string name="trx_installments_why">Each one is a little lower than the one before: interest is charged only on what you still owe</string>
     <string name="trx_installments_no_rate">Add the interest rate to the card\'s account to plan its installments</string>
-    <string name="trx_installments_one">With one installment the app adds no interest, but your bank may charge it</string>
     <string name="dbt_no_cards">You have no credit cards yet. Create one with its limit and rates and go on with the cash advance</string>
     <string name="dbt_cards_title">What you owe on cards</string>
     <string name="dbt_cards_hint">Purchases and cash advances. Their installments are in Planned payments</string>
@@ -2321,8 +2320,6 @@
     <string name="trx_refund_see">See the expense</string>
     <string name="trx_refunded">Returned to you</string>
     <string name="trx_refund_spent">What you spent</string>
-    <string name="trx_interest_free">Without interest</string>
-    <string name="trx_interest_free_hint">Turn it on if the shop or your bank offers these installments at 0%%</string>
     <string name="trx_installments_free">%1$d, without interest</string>
     <string name="msg_done_trx_refunded">Return recorded</string>
     <string name="msg_c_refund_not_expense">Only an expense you recorded can be returned</string>
@@ -2371,4 +2368,10 @@
     <string name="dbt_deleted">Debt deleted</string>
     <string name="msg_c_existed_linked">A debt that already existed cannot be shared with a friend</string>
     <string name="msg_c_debt_by_movement">Delete the movement that created it</string>
+    <string name="trx_interest">Interest</string>
+    <string name="trx_interest_hint">Turn it off if the shop or your bank offers these installments without interest</string>
+    <string name="trx_interest_one_hint">Turn it on if your card charges interest even in one installment</string>
+    <string name="trx_installments_only">Paid on %1$s</string>
+    <string name="trx_installments_with">%1$d, with interest</string>
+    <string name="msg_c_interest_card">Only purchases with a credit card can have interest</string>
 </resources>

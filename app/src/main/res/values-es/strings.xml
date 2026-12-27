@@ -1813,7 +1813,6 @@
     <string name="trx_installments_interest">Intereses en total</string>
     <string name="trx_installments_why">Cada una es un poco menor que la anterior: los intereses se cobran solo sobre lo que aún debes</string>
     <string name="trx_installments_no_rate">Agrega la tasa de interés en la cuenta de la tarjeta para planear sus cuotas</string>
-    <string name="trx_installments_one">Con una sola cuota la app no suma intereses, pero tu banco podría cobrarlos</string>
     <string name="dbt_no_cards">Aún no tienes tarjetas de crédito. Crea una con su cupo y sus tasas y continúa con el avance</string>
     <string name="dbt_cards_title">Lo que debes en tarjetas</string>
     <string name="dbt_cards_hint">Compras y avances. Sus cuotas están en Pagos planificados</string>
@@ -2325,8 +2324,6 @@
     <string name="trx_refund_see">Ver el gasto</string>
     <string name="trx_refunded">Te devolvieron</string>
     <string name="trx_refund_spent">Lo que gastaste</string>
-    <string name="trx_interest_free">Sin intereses</string>
-    <string name="trx_interest_free_hint">Actívalo si la tienda o tu banco te ofrece estas cuotas al 0 %%</string>
     <string name="trx_installments_free">%1$d, sin intereses</string>
     <string name="msg_done_trx_refunded">Devolución registrada</string>
     <string name="msg_c_refund_not_expense">Solo se puede devolver un gasto que registraste</string>
@@ -2375,4 +2372,10 @@
     <string name="dbt_deleted">Deuda borrada</string>
     <string name="msg_c_existed_linked">Una deuda que ya existía no se puede compartir con un amigo</string>
     <string name="msg_c_debt_by_movement">Borra el movimiento que la creó</string>
+    <string name="trx_interest">Intereses</string>
+    <string name="trx_interest_hint">Apágalo si la tienda o tu banco te ofrece estas cuotas sin intereses</string>
+    <string name="trx_interest_one_hint">Enciéndelo si tu tarjeta cobra intereses aunque sea a una cuota</string>
+    <string name="trx_installments_only">Se paga el %1$s</string>
+    <string name="trx_installments_with">%1$d, con intereses</string>
+    <string name="msg_c_interest_card">Solo las compras con tarjeta de crédito pueden llevar intereses</string>
 </resources>

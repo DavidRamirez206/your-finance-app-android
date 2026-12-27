@@ -501,4 +501,41 @@ class InstallmentsTest : DatabaseTest() {
         val dues = db.plans().occurrencesOf(db.plans().paymentsOfAccount(card).single().id).map { it.dueDate }
         assertEquals((1..3).map { "${cycle.dueDate(day, it)}" }, dues)
     }
+
+    /** What the shops with allied banks offer: a phone in 24 installments at 0 %, and the same card with interest for the rest. */
+    @Test
+    fun `AC-TRX-032-01 a Samsung phone in 24 installments without interest, beside a purchase of the same card with them`() = runBlocking {
+        val card = visa(limit = 2_000_000_000)
+        val phone = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 479_990_000, accountId = card, categoryId = restaurant, note = "Samsung Galaxy, Bancolombia 0 %",
+            paymentMethod = PaymentMethod.CREDIT_CARD, installments = 24, interestFree = true)))
+        val plan = occurrences(card)
+        assertEquals(24, plan.size)
+        assertEquals(479_990_000L to 0L, plan.sumOf { it.principalMinor!! } to plan.sumOf { it.interestMinor!! })
+        later()
+        purchase(card)
+        assertEquals(479_990_000L + 120_000_000L to 4_800_000L, occurrences(card).let { all -> all.sumOf { it.principalMinor!! } to all.sumOf { it.interestMinor!! } })
+        assertEquals(true, db.ledger().transaction(phone)!!.interestFree)
+    }
+
+    @Test
+    fun `AC-TRX-032-03 AC-TRX-029-05 one installment with interest is paid from its plan`() = runBlocking {
+        val card = visa()
+        val wallet = account("Wallet", balance = 0)
+        fun row(id: String) = runBlocking { db.ledger().transaction(id)!! }
+        val meal = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 10_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, interestInOne = true)))
+        assertEquals(listOf<Pair<Long?, Long?>>(10_000_000L to 200_000L), occurrences(card).map { it.principalMinor to it.interestMinor })
+        assertEquals("true", Json.parseToJsonElement(outbox().last().payload).jsonObject.getValue("interestInOne").jsonPrimitive.content)
+        later()
+        val advance = ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 30_000_000, sourceAccountId = card, destinationAccountId = wallet, paymentMethod = PaymentMethod.BANK_TRANSFER)))
+        assertEquals(listOf(true, true), listOf(row(meal).interestInOne, row(advance).interestInOne))
+        // Everything the card is owed is in installments: none of it is counted again in its statement.
+        assertEquals(40_000_000L, db.plans().pendingPrincipal(card))
+        assertEquals(0L, db.ledger().cardSpentSince(card, 0))
+        later()
+        purchase(card, installments = 1)
+        assertEquals(120_000_000L, db.ledger().cardSpentSince(card, 0))
+        // Its installment goes with the advance.
+        ok(transactions.delete(ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 100, sourceAccountId = card, destinationAccountId = wallet, paymentMethod = PaymentMethod.BANK_TRANSFER)))))
+        assertEquals(2, occurrences(card).size)
+    }
 }

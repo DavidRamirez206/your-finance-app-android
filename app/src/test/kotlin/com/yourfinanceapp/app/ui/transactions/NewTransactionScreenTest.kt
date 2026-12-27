@@ -298,15 +298,19 @@ tap("warranty-quick-24")
         val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { choose(TransactionType.TRANSFER); toAccountId = "a1" }
         show(withCard, form = form, startTyping = false)
         compose.onNodeWithTag("advance-hint").assertExists()
-        compose.onNodeWithTag("installments-one").assertExists()
-        // The amount, 500,000.00, in 2 installments at the rate of the advances.
+        compose.onNodeWithTag("purchase-interest").assertDoesNotExist()
+        // AC-TRX-029-05: in one installment, a month of interest.
         "500000".forEach { form.key("$it") }
+        compose.waitForIdle()
+        assertEquals(listOf("Paid on Jan 10, 2027", "515.000 COP"), line("installments-only"))
+        assertEquals(listOf("Interest in total", "15.000 COP"), line("installments-interest"))
+        // The amount, 500,000.00, in 2 installments at the rate of the advances.
         tap("installments-more")
         assertEquals(listOf("First, Jan 10, 2027", "265.000 COP"), line("installments-first"))
         assertEquals(listOf("Last, Feb 10, 2027", "257.500 COP"), line("installments-last"))
         assertEquals(listOf("Interest in total", "22.500 COP"), line("installments-interest"))
         compose.onNodeWithTag("installments-why").assertExists()
-        compose.onNodeWithTag("installments-one").assertDoesNotExist()
+        compose.onNodeWithTag("installments-only").assertDoesNotExist()
         tap("installments-12")
         compose.onNodeWithTag("installments").assertTextEquals("12")
         tap("installments-less")
@@ -335,18 +339,24 @@ tap("warranty-quick-24")
         assertEquals(listOf("Interest in total", "15.000 COP"), line("installments-interest"))
         compose.onNodeWithTag("advance-hint").assertDoesNotExist()
         // AC-TRX-032-01: the shop offers them without interest.
-        tap("interest-free")
+        tap("purchase-interest")
         assertEquals(listOf("Interest in total", "0 COP"), line("installments-interest"))
         assertEquals(true, (form.input(options) as com.yourfinanceapp.rules.RuleResult.Ok).value.interestFree)
-        tap("interest-free")
+        tap("purchase-interest")
         options = options.copy(accounts = options.accounts.map { if (it.id == "v") it.copy(purchaseRate = null) else it })
         compose.waitForIdle()
         compose.onNodeWithTag("installments-no-rate").assertExists()
         compose.onNodeWithTag("installments-first").assertDoesNotExist()
-        // A purchase in one installment says nothing about interest: it has none.
+        // A purchase in one installment has none, unless the card charges it (AC-TRX-032-03).
         tap("installments-1")
         compose.onNodeWithTag("installments-no-rate").assertDoesNotExist()
-        compose.onNodeWithTag("installments-one").assertDoesNotExist()
+        compose.onNodeWithTag("installments-only").assertDoesNotExist()
+        options = withCard
+        tap("purchase-interest")
+        assertEquals(listOf("Paid on Jan 10, 2027", "510.000 COP"), line("installments-only"))
+        assertEquals(true, (form.input(options) as com.yourfinanceapp.rules.RuleResult.Ok).value.interestInOne)
+        tap("purchase-interest")
+        compose.onNodeWithTag("installments-only").assertDoesNotExist()
         // Another account has no installments.
         tap("choose-account")
         tap("account-a1")

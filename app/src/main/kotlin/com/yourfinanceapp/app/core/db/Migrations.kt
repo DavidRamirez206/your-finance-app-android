@@ -177,6 +177,8 @@ object Migrations {
         migration(50, 51, "ALTER TABLE `account` ADD COLUMN `cutoffDay` INTEGER", "ALTER TABLE `account` ADD COLUMN `paymentDay` INTEGER"),
         // DEC-270: debts owed before they were recorded.
         migration(51, 52, "ALTER TABLE `debt` ADD COLUMN `existed` INTEGER NOT NULL DEFAULT 0"),
+        // DEC-271: card movements in one installment with interest.
+        migration(52, 53, "ALTER TABLE `transaction` ADD COLUMN `interestInOne` INTEGER NOT NULL DEFAULT 0"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

@@ -91,6 +91,8 @@ data class TransactionInput(
     val occurredOn: java.time.LocalDate? = null,
     /** BR-TRX-032: the installments have no interest. */
     val interestFree: Boolean = false,
+    /** BR-TRX-032: paid in one installment, with a month of interest. */
+    val interestInOne: Boolean = false,
 )
 
 /**
@@ -171,6 +173,7 @@ class TransactionUseCases(
                 currency = (account ?: source)?.currency,
                 original = input.original,
                 interestFree = input.interestFree,
+                interestInOne = input.interestInOne,
             ),
         ).orStop()
         // FR-WAR-005: the product is named only on an expense with a warranty.
@@ -241,7 +244,7 @@ class TransactionUseCases(
             recordedAt = recordedAt, recordedZone = zone, version = version, syncState = SyncState.PENDING,
             originalAmountMinor = draft.original?.amountMinor, originalCurrency = draft.original?.currency, localRate = prepared.exactLocalRate,
             occurredOn = day?.toString(), happenedAt = OccurredOn.instant(day, Instant.ofEpochMilli(recordedAt), zone).toEpochMilli(),
-            interestFree = draft.interestFree,
+            interestFree = draft.interestFree, interestInOne = draft.interestInOne,
         )
     }
 
@@ -267,6 +270,7 @@ class TransactionUseCases(
         put("originalCurrency", t.originalCurrency)
         put("occurredOn", t.occurredOn)
         put("interestFree", t.interestFree)
+        put("interestInOne", t.interestInOne)
         putJsonArray("operatingCosts") { costs.forEach { c -> add(buildJsonObject { put("concept", c.concept.trim()); put("amountMinor", c.amountMinor) }) } }
     }
 
@@ -754,9 +758,10 @@ class TransactionUseCases(
         val prepared = prepare(input)
         val time = writer.notBeforeLatest(now, prepared.deltas.keys)
         val recordedAt = time.instant.toEpochMilli()
-        db.ledger().insertTransaction(
-            entity(input, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.PLANNED_PAYMENT.code, originRef = occurrenceId),
-        )
+        val row = entity(input, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.PLANNED_PAYMENT.code, originRef = occurrenceId)
+        db.ledger().insertTransaction(row)
+        // BR-ACC-013: a planned transfer out of a credit card is a cash advance too.
+        schedules.replaceForTransaction(row)
         writer.replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
         replaceTags(input.id, prepared.draft.tagIds)
         db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = input.id, effectiveRate = amount.effectiveRate?.toPlainString()))
