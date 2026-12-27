@@ -25,10 +25,12 @@ import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
+import com.yourfinanceapp.app.debts.domain.NetDebtUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.groups.domain.GroupUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
+import com.yourfinanceapp.app.pockets.domain.PocketUseCases
 import com.yourfinanceapp.app.sharing.data.HttpSharingApi
 import com.yourfinanceapp.app.sharing.domain.SharingUseCases
 import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
@@ -52,8 +54,7 @@ import okhttp3.OkHttpClient
  * One user's phone: the app's real data layer, with its own database, against a running server. The server
  * runs with `scripts/local-server.sh start --fake`, which takes the caller from a header instead of Firebase.
  */
-class Device(url: String, private val firstName: String) {
-    private val uid = "e2e-" + UUID.randomUUID()
+class Device(private val url: String, private val firstName: String, private val uid: String = "e2e-" + UUID.randomUUID()) {
     val http: OkHttpClient = OkHttpClient.Builder().addInterceptor { it.proceed(it.request().newBuilder().header("X-Test-Firebase-Uid", uid).build()) }.build()
     val endpoint = ApiEndpoint(url)
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).allowMainThreadQueries().build()
@@ -79,6 +80,8 @@ class Device(url: String, private val firstName: String) {
     val groups = GroupUseCases(db, online, rates, clock)
     val debts = DebtUseCases(db, outbox, clock)
     val links = LinkedDebtUseCases(db, online, debts)
+    val nets = NetDebtUseCases(db, debts, links)
+    val pockets = PocketUseCases(db, outbox, clock)
     val goals = GoalUseCases(db, outbox, clock, rates, online)
     val shopping = ShoppingUseCases(db, outbox, clock, online) { connected }
     val people = CounterpartyUseCases(db, outbox, clock, HttpCounterpartyApi(api))
@@ -90,6 +93,9 @@ class Device(url: String, private val firstName: String) {
         sync()
         check(CurrencyRefresher(db, HttpCurrencyApi(api)).refresh()) { "currencies of $firstName" }
     }
+
+    /** Another phone of the same person, with what the server has of them. */
+    suspend fun anotherPhone(): Device = Device(url, firstName, uid).also { it.userId = userId; it.sync() }
 
     /** What the app does by itself: uploads what waits, in order, and downloads what changed. */
     suspend fun sync() {

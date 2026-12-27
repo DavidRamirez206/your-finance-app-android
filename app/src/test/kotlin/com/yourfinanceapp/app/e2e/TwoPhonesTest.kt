@@ -3,9 +3,12 @@ package com.yourfinanceapp.app.e2e
 import com.yourfinanceapp.app.core.sync.LiveSocket
 import com.yourfinanceapp.app.debts.domain.DebtInput
 import com.yourfinanceapp.app.debts.domain.DebtRecordInput
+import com.yourfinanceapp.app.debts.domain.NetSettled
+import com.yourfinanceapp.app.debts.domain.NetSettlement
 import com.yourfinanceapp.app.goals.domain.GoalInput
 import com.yourfinanceapp.app.groups.domain.ShareInput
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
+import com.yourfinanceapp.app.pockets.domain.PocketInput
 import com.yourfinanceapp.app.shopping.domain.ItemInput
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.debt.DebtAction
@@ -241,5 +244,76 @@ class TwoPhonesTest {
         done(ana.social.unfriend(luis.userId))
         val other = ana.account("Other", 0)
         assertTrue(refusal(ana.sharing.invite("account", other, listOf(luis.userId))).startsWith("BR-SHR"))
+    }
+
+    @Test
+    fun `money in a pocket reaches the other phone of the person, saves for a goal and is not spent`(): Unit = runBlocking {
+        val nequi = ana.account("Nequi", 500_000_00, AccountType.SAVINGS)
+        val trip = ok(ana.pockets.create(PocketInput(nequi, "Trip", "#2e7d32", "cat_finance_savings")))
+        ok(ana.pockets.put(trip, 200_000_00))
+        ana.sync()
+        val tablet = ana.anotherPhone()
+        try {
+            assertEquals(listOf("Trip" to 200_000_00L), tablet.pockets.observe(nequi).first()!!.pockets.map { it.name to it.amountMinor })
+            assertEquals(listOf(200_000_00L), tablet.pockets.moves(trip).first().map { it.deltaMinor })
+            assertEquals("BR-ACC-032 in_pockets", refusal(tablet.expense(nequi, 300_000_01)))
+            ok(tablet.pockets.take(trip, 50_000_00))
+            tablet.sync()
+            ana.sync()
+            assertEquals(150_000_00L, ana.db.pockets().pocket(trip)!!.amountMinor)
+            val goal = ok(ana.goals.create(GoalInput("Japan", null, 1_000_000_00, "COP", 0, due, "#2e7d32", "cat_finance_savings", pocketIds = listOf(trip))))
+            ana.sync()
+            tablet.sync()
+            assertEquals(150_000_00L, tablet.goals.progress(goal)!!.savedMinor)
+            assertEquals("BR-ACC-032 goal", refusal(tablet.pockets.delete(trip)))
+            ok(ana.goals.delete(goal))
+            ok(ana.pockets.delete(trip))
+            ana.sync()
+            tablet.sync()
+            assertTrue(tablet.pockets.observe(nequi).first()!!.pockets.isEmpty())
+            ok(tablet.expense(nequi, 500_000_00))
+            tablet.sync()
+        } finally {
+            tablet.db.close()
+        }
+    }
+
+    @Test
+    fun `a salary goes straight into the joint account and both see it`(): Unit = runBlocking {
+        val house = ana.account("House", 0)
+        share("account", house)
+        val salary = ok(luis.transactions.record(TransactionInput(type = TransactionType.INCOME, amountMinor = 40_000_00, accountId = house, categoryId = luis.category(TransactionType.INCOME), paymentMethod = PaymentMethod.CASH)))
+        assertEquals(40_000_00L, luis.balance(house))
+        ana.sync()
+        assertEquals(40_000_00L, ana.balance(house))
+        assertEquals(luis.userId, ana.db.ledger().transaction(salary)!!.recordedBy)
+        // A joint account has no pockets, on the phone nor on the server.
+        assertEquals("BR-ACC-032 joint", refusal(ana.pockets.create(PocketInput(house, "Trip", "#2e7d32", "cat_finance_savings"))))
+    }
+
+    @Test
+    fun `two friends who owe each other settle it with one payment that the other confirms`(): Unit = runBlocking {
+        val cash = ana.account("Cash", 100_000_00)
+        val wallet = luis.account("Wallet", 100_000_00)
+        val contact = ok(ana.people.create("Luis", "Prueba"))
+        ana.sync()
+        assertTrue(ana.people.link(contact, luis.userId) is com.yourfinanceapp.app.counterparties.domain.LinkResult.Linked)
+        ana.sync()
+        done(ana.links.lend(DebtInput(kind = DebtKind.LENT, counterpartyId = contact, accountId = cash, amountMinor = 20_000_00, dueDate = due, linked = true)))
+        luis.sync()
+        done(luis.links.accept(luis.links.observeLinks().first().single().id, wallet))
+        ana.sync()
+        ok(ana.debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = contact, accountId = cash, amountMinor = 15_000_00, dueDate = due)))
+        ana.sync()
+        assertEquals(5_000_00L, ana.nets.observe().first().single().net.netMinor)
+        assertEquals(NetSettled(2, 2), ok(ana.nets.settle(NetSettlement(contact, "COP", cash, paid = true))))
+        ana.sync()
+        // 100,000 − 20,000 lent + 15,000 borrowed + 5,000 of the net.
+        assertEquals(100_000_00L, ana.balance(cash))
+        assertTrue(ana.nets.observe().first().isEmpty())
+        luis.sync()
+        val link = luis.links.observeLinks().first().single()
+        done(luis.links.confirmRepayment(luis.links.observeEvents(link.id).first().single { it.state == "pending" }.id, wallet))
+        assertEquals(100_000_00L, luis.balance(wallet))
     }
 }

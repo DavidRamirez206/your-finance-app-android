@@ -1,13 +1,14 @@
 package com.yourfinanceapp.app.support
 
+import android.os.Looper
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,14 +21,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.test.core.app.ApplicationProvider
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.test.core.app.ApplicationProvider
 import com.yourfinanceapp.app.accounts.data.JointAccountApi
-import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
 import com.yourfinanceapp.app.accounts.data.MemberAlerts
+import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
+import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
+import com.yourfinanceapp.app.cards.domain.CardUseCases
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.db.CurrencyEntity
+import com.yourfinanceapp.app.core.db.ExchangeRateEntity
 import com.yourfinanceapp.app.core.db.FriendEntity
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
@@ -35,38 +41,53 @@ import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.counterparties.data.CounterpartyApi
 import com.yourfinanceapp.app.counterparties.data.LinkAnswer
 import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
-import com.yourfinanceapp.app.core.db.CurrencyEntity
-import com.yourfinanceapp.app.core.db.ExchangeRateEntity
 import com.yourfinanceapp.app.currencies.data.CurrencyApi
 import com.yourfinanceapp.app.currencies.data.CurrencySnapshot
 import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
 import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
-import com.yourfinanceapp.app.ui.components.CurrencyPickerViewModel
-import com.yourfinanceapp.app.ui.currencies.LocalRates
-import com.yourfinanceapp.app.ui.currencies.RateSource
-import com.yourfinanceapp.app.ui.planned.PlannedDetailViewModel
-import com.yourfinanceapp.app.ui.settings.RatesViewModel
-import java.time.LocalDate
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.debts.domain.NetDebtUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.groups.domain.GroupUseCases
+import com.yourfinanceapp.app.home.domain.FirstSteps
+import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
+import com.yourfinanceapp.app.pockets.domain.PocketUseCases
+import com.yourfinanceapp.app.settings.domain.AppLanguage
+import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.sharing.data.SharingApi
 import com.yourfinanceapp.app.sharing.domain.SharingUseCases
 import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
+import com.yourfinanceapp.app.statistics.domain.AdviceUseCases
+import com.yourfinanceapp.app.statistics.domain.HiddenAdvice
+import com.yourfinanceapp.app.statistics.domain.StatisticsSource
+import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
+import com.yourfinanceapp.app.streaks.data.StreakApi
+import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.tags.domain.TagUseCases
+import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
+import com.yourfinanceapp.app.transactions.domain.TransactionHistory
+import com.yourfinanceapp.app.ui.accounts.AccountDetailViewModel
+import com.yourfinanceapp.app.ui.accounts.CardsViewModel
+import com.yourfinanceapp.app.ui.accounts.EditAccountViewModel
+import com.yourfinanceapp.app.ui.accounts.PocketsViewModel
 import com.yourfinanceapp.app.ui.catalog.ContactLinkViewModel
+import com.yourfinanceapp.app.ui.catalog.NewCategoryViewModel
+import com.yourfinanceapp.app.ui.catalog.NewPersonViewModel
+import com.yourfinanceapp.app.ui.catalog.NewTagViewModel
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.common.Navigator
 import com.yourfinanceapp.app.ui.common.Notice
+import com.yourfinanceapp.app.ui.components.CurrencyPickerViewModel
+import com.yourfinanceapp.app.ui.currencies.LocalRates
+import com.yourfinanceapp.app.ui.currencies.RateSource
 import com.yourfinanceapp.app.ui.debts.DebtDetailViewModel
 import com.yourfinanceapp.app.ui.debts.DebtsViewModel
 import com.yourfinanceapp.app.ui.debts.LinkedDebtsViewModel
@@ -75,52 +96,35 @@ import com.yourfinanceapp.app.ui.debts.SplitSharesViewModel
 import com.yourfinanceapp.app.ui.debts.SplitWithFriendsViewModel
 import com.yourfinanceapp.app.ui.groups.GroupViewModel
 import com.yourfinanceapp.app.ui.groups.GroupsViewModel
+import com.yourfinanceapp.app.ui.home.HomeViewModel
 import com.yourfinanceapp.app.ui.planned.EditPlannedViewModel
+import com.yourfinanceapp.app.ui.planned.PlannedDetailViewModel
 import com.yourfinanceapp.app.ui.planned.SharedPlanViewModel
+import com.yourfinanceapp.app.ui.planning.EditBudgetViewModel
 import com.yourfinanceapp.app.ui.planning.EditGoalViewModel
-import com.yourfinanceapp.app.ui.shopping.ShoppingViewModel
+import com.yourfinanceapp.app.ui.settings.RatesViewModel
 import com.yourfinanceapp.app.ui.sharing.PeopleViewModel
-import com.yourfinanceapp.app.ui.shell.Route
-import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.shell.Localized
+import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.app.ui.shopping.ShoppingViewModel
+import com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice
+import com.yourfinanceapp.app.ui.statistics.StatCardLoader
+import com.yourfinanceapp.app.ui.statistics.StatisticsViewModel
+import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.app.ui.transactions.HistoryViewModel
+import com.yourfinanceapp.app.ui.transactions.NewTransactionViewModel
 import com.yourfinanceapp.rules.money.NumberFormat
+import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Rule
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import kotlin.test.assertEquals
-import com.yourfinanceapp.app.cards.domain.CardUseCases
-import com.yourfinanceapp.app.ui.accounts.CardsViewModel
-import com.yourfinanceapp.app.ui.accounts.PocketsViewModel
-import com.yourfinanceapp.app.pockets.domain.PocketUseCases
-import com.yourfinanceapp.app.ui.accounts.AccountDetailViewModel
-import com.yourfinanceapp.app.ui.accounts.EditAccountViewModel
-import com.yourfinanceapp.app.ui.catalog.NewCategoryViewModel
-import com.yourfinanceapp.app.ui.catalog.NewPersonViewModel
-import com.yourfinanceapp.app.ui.catalog.NewTagViewModel
-import com.yourfinanceapp.app.ui.transactions.NewTransactionViewModel
-import com.yourfinanceapp.app.ui.transactions.HistoryViewModel
-import com.yourfinanceapp.app.ui.planning.EditBudgetViewModel
-import com.yourfinanceapp.app.transactions.domain.TransactionHistory
-import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
-import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
-import com.yourfinanceapp.app.home.domain.HomeUseCases
-import com.yourfinanceapp.app.settings.domain.AppLanguage
-import com.yourfinanceapp.app.settings.domain.SettingsUseCases
-import com.yourfinanceapp.app.statistics.domain.AdviceUseCases
-import com.yourfinanceapp.app.statistics.domain.HiddenAdvice
-import com.yourfinanceapp.app.statistics.domain.StatisticsSource
-import com.yourfinanceapp.app.streaks.data.StreakApi
-import com.yourfinanceapp.app.streaks.domain.StreakReporter
-import com.yourfinanceapp.app.home.domain.FirstSteps
-import com.yourfinanceapp.app.ui.home.HomeViewModel
-import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
-import com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice
-import com.yourfinanceapp.app.ui.statistics.StatCardLoader
-import com.yourfinanceapp.app.ui.statistics.StatisticsViewModel
 
 private val BOGOTA: java.time.ZoneId = java.time.ZoneId.of("America/Bogota")
 
@@ -252,17 +256,27 @@ abstract class RouteTest : SharedThingsTest() {
 
     private fun unanswered(): StreakApi = java.lang.reflect.Proxy.newProxyInstance(StreakApi::class.java.classLoader, arrayOf(StreakApi::class.java)) { _, method, _ -> error("${method.name} is not asked") } as StreakApi
 
+    private val models = mutableListOf<ViewModel>()
     private val owner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
         override val viewModelStore = ViewModelStore()
         override val defaultViewModelProviderFactory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T = model(modelClass) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T = (model(modelClass) as T).also { models += it }
         }
     }
 
     /** The screen is left before the database closes, as in the app: its view models stop reading. */
+    /** The queries of the screen end before the database closes: a cancelled one may still be reading. */
     @After
-    fun leave() = owner.viewModelStore.clear()
+    fun leave() {
+        val running = models.map { it.viewModelScope.coroutineContext.job }
+        owner.viewModelStore.clear()
+        val limit = System.nanoTime() + 5_000_000_000
+        while (running.any { !it.isCompleted } && System.nanoTime() < limit) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(1)
+        }
+    }
 
     private val navigator = object : Navigator {
         override fun open(route: Route) { opened += route }
