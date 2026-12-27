@@ -230,7 +230,7 @@ class TransactionFormTest {
         form.fill(stored, emptyList())
         assertEquals("13000.00", form.amount)
         assertEquals("COP", form.amountCurrency(options))
-        // Today's rate is another one (13,000.00 COP would be 3.25 USD), and what was recorded does not move.
+        // Today's rate is another one (13,000 COP would be 3.25 USD), and what was recorded does not move.
         val current = rates.exchange("COP", "USD")
         assertEquals(317L, (form.input(options, current) as RuleResult.Ok).value.amountMinor)
         // With another amount it is converted again.
@@ -326,5 +326,21 @@ class TransactionFormTest {
         assertEquals(java.time.LocalDate.of(2026, 12, 4), (form.input(options) as RuleResult.Ok).value.occurredOn)
         form.happenedOn(java.time.LocalDate.of(2026, 12, 10), today)
         assertNull((form.input(options) as RuleResult.Ok).value.occurredOn)
+    }
+
+    @Test
+    fun `AC-TRX-030-01 a repeated movement is a new one of today with the same data`() {
+        val at = java.time.Instant.parse("2026-12-10T15:00:00Z").toEpochMilli()
+        val row = com.yourfinanceapp.app.core.db.TransactionEntity(id = "t", type = "expense", amountMinor = 1_000, currency = "COP", accountId = "a1", categoryId = "c1", paymentMethod = "cash", note = "Bus",
+            recordedAt = at, recordedZone = "UTC", occurredOn = "2026-12-04")
+        val form = TransactionForm(NumberFormat.COMMA_DOT).apply { fill(row, listOf("g1"), emptyList()); repeat() }
+        val input = (form.input(options) as RuleResult.Ok).value
+        assertNull(input.occurredOn)
+        assertNull(form.stored)
+        assertEquals(listOf<Any?>(1_000L, "a1", "c1", "Bus", listOf("g1")), listOf(input.amountMinor, input.accountId, input.categoryId, input.note, input.tagIds))
+        // What is no longer offered is chosen again.
+        form.keepOffered(TransactionOptions(accounts = listOf(usd)))
+        assertNull(form.accountId)
+        assertNull(form.categoryId)
     }
 }

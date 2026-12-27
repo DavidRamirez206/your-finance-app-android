@@ -510,7 +510,7 @@ fun methodLabel(method: PaymentMethod): Int = when (method) {
 @Composable
 fun NewTransactionRoute(
     accountId: String?, type: String? = null, editId: String? = null, toAccountId: String? = null, amountMinor: Long? = null,
-    currency: String? = null, note: String? = null,
+    currency: String? = null, note: String? = null, repeatId: String? = null,
     model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
 ) {
     val options by model.options.collectAsState()
@@ -530,9 +530,15 @@ fun NewTransactionRoute(
         }
     }
     // FR-TRX-025: editing the latest transaction loads it and saves it in place.
-    com.yourfinanceapp.app.ui.common.FillOnce(editId) { editId?.let { model.fill(it, form) } }
+    com.yourfinanceapp.app.ui.common.FillOnce(editId ?: repeatId) {
+        editId?.let { model.fill(it, form) }
+        // FR-TRX-030: the same movement again, as a new one of today.
+        repeatId?.let { model.fill(it, form); form.repeat() }
+    }
     // DEC-173: a cash advance arrives by default in an account of the local currency.
     LaunchedEffect(options.accounts, form.type) {
+        // An account or a category no longer offered is chosen again.
+        if (repeatId != null && options.loaded) form.keepOffered(options)
         // BR-TRX-029: a new record starts with the account used the last time.
         if (editId == null && form.accountId == null && form.type != TransactionType.TRANSFER) form.accountId = options.usualAccount(form.type)
         val card = form.account(options)
@@ -566,7 +572,7 @@ fun NewTransactionRoute(
                     if (editId != null) ask(input.value.copy(id = editId))
                     else if (card == null || !form.isAdvance(options) || ownNote) ask(input.value)
                     else {
-                        val automatic = advanceNote.format(card.name, "${display.format.format(input.value.amountMinor)} ${card.currency}")
+                        val automatic = advanceNote.format(card.name, display.format.money(input.value.amountMinor, card.currency))
                         when (val note = com.yourfinanceapp.rules.debt.DebtNotes.combine(automatic, input.value.note)) {
                             null -> tooLong = input.value to automatic
                             else -> ask(input.value.copy(note = note))
@@ -576,7 +582,7 @@ fun NewTransactionRoute(
             }
         },
         onNewAccount = { receives = it; newAccount(null) },
-        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = rememberPersonMaker(), cards = com.yourfinanceapp.app.ui.accounts.rememberDebitCardMaker(), startTyping = editId == null && amountMinor == null, exchange = exchange,
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = rememberPersonMaker(), cards = com.yourfinanceapp.app.ui.accounts.rememberDebitCardMaker(), startTyping = editId == null && repeatId == null && amountMinor == null, exchange = exchange,
     )
     tooLong?.let { (input, automatic) ->
         com.yourfinanceapp.app.ui.debts.NoteTooLongDialog(automatic, onUse = { tooLong = null; form.note = automatic; ownNote = true; notice.show(R.string.dbt_note_edit_then_save, false) },

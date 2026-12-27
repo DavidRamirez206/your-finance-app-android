@@ -101,10 +101,10 @@ class PlannedRouteTest : RouteTest() {
         show { PlannedDetailRoute(hosting) }
         tap("confirm-$occurrence")
         amount("occurrence-amount", "110")
-        node("occurrence-converted-amount").assertTextEquals("Recorded as 440.000,00 COP")
+        node("occurrence-converted-amount").assertTextEquals("Recorded as 440.000 COP")
         tap("occurrence-confirm")
         tap("confirm-no")
-        node("occurrence-converted-amount").assertTextEquals("Recorded as 440.000,00 COP")
+        node("occurrence-converted-amount").assertTextEquals("Recorded as 440.000 COP")
         tap("occurrence-confirm")
         confirm(Action.PLANNED_CONFIRMED.done)
         assertEquals(56_000_000L, balance(checking))
@@ -122,7 +122,7 @@ class PlannedRouteTest : RouteTest() {
         tap("confirm-$occurrence")
         tap("occurrence-confirm")
         confirm(com.yourfinanceapp.app.R.string.msg_c_insufficient_balance, error = true)
-        node("occurrence-converted-amount").assertTextEquals("Recorded as 400.000,00 COP")
+        node("occurrence-converted-amount").assertTextEquals("Recorded as 400.000 COP")
         assertEquals(1_000_000L, balance(checking))
     }
 
@@ -136,7 +136,7 @@ class PlannedRouteTest : RouteTest() {
         tap("pln-currency")
         tap("pln-currency-list-USD")
         amount("pln-amount", "100")
-        node("pln-converted-amount").assertTextEquals("With today's rate: 400.000,00 COP")
+        node("pln-converted-amount").assertTextEquals("With today's rate: 400.000 COP")
         tap("pln-category")
         tap("pick-$groceries")
         tap("pln-save")

@@ -46,6 +46,7 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
             onDelete = { onClose(); model.delete(o.row.id) { notice.show(it.text, it.error) } },
             onClose = onClose,
             onFullEdit = { onClose(); navigator.open(Route.EditTransaction(o.row.id)) },
+            onRepeat = { onClose(); navigator.open(Route.NewTransaction(repeatId = o.row.id)) },
             onSplit = { onClose(); splitting = Triple(o.row.id, o.row.amountMinor, o.row.currency) },
             onPart = { debt -> onClose(); navigator.open(Route.DebtDetail(debt)) })
     }

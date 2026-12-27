@@ -118,8 +118,8 @@ class HomeScreenTest {
     @Test
     fun `AC-HOM-002-01 AC-HOM-002-03 net worth first, then accounts and gauges, one section and the streak above the button`() {
         show()
-        compose.onNodeWithText("2.600.000,00 COP").assertExists()
-        compose.onNodeWithText("1.200.000,00 COP").assertExists()
+        compose.onNodeWithText("2.600.000 COP").assertExists()
+        compose.onNodeWithText("1.200.000 COP").assertExists()
         compose.onNodeWithTag("home-tab-1").assertDoesNotExist()
         compose.onNodeWithTag("home-streak").assertExists()
         val order = listOf("net-worth", "accounts-card", "gauges").map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
@@ -133,7 +133,7 @@ class HomeScreenTest {
         show(full.copy(cards = full.cards.filterNot { it is HomeCard.Latest }, latest = fiveLatest))
         reach("card-latest_transactions")
         (1..5).forEach { compose.onNodeWithText("Item $it", useUnmergedTree = true).assertExists() }
-        compose.onNodeWithText("5.000,00 COP", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("5.000 COP", substring = true, useUnmergedTree = true).assertExists()
         tap("share-latest_transactions")
         assertEquals(listOf("share latest_transactions"), calls)
     }
@@ -143,7 +143,7 @@ class HomeScreenTest {
         hidden = true
         show(full.copy(latest = fiveLatest))
         reach("card-latest_transactions")
-        compose.onNodeWithText("5.000,00 COP", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("5.000 COP", substring = true, useUnmergedTree = true).assertDoesNotExist()
         tap("menu-upcoming_planned_payments")
         tap("share-upcoming_planned_payments")
         assertEquals(listOf("share upcoming_planned_payments"), calls)
@@ -289,7 +289,7 @@ class HomeScreenTest {
         hidden = true
         show()
         compose.onNodeWithText("1.234,56 COP").assertDoesNotExist()
-        compose.onNodeWithText("12.000,00 COP").assertDoesNotExist()
+        compose.onNodeWithText("12.000 COP").assertDoesNotExist()
     }
 
     @Test

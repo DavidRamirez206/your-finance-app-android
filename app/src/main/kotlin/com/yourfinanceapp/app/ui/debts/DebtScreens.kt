@@ -574,7 +574,7 @@ fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> {
                 val person = options.names[form.personId].orEmpty()
-                val amount = "${display.format.format(input.value.amountMinor)} ${input.value.currency}"
+                val amount = display.format.money(input.value.amountMinor, input.value.currency.orEmpty())
                 val automatic = (if (form.kind == DebtKind.LENT) lentTo else lentMe).format(person, amount)
                 if (!form.automaticNote) ask(input.value)
                 else when (val note = com.yourfinanceapp.rules.debt.DebtNotes.combine(automatic, input.value.note)) {
@@ -653,7 +653,7 @@ fun NewBankLoanRoute(model: NewDebtViewModel = viewModel()) {
             is RuleResult.Ok -> {
                 // DEC-174: "<bank> lent me <amount>" first, the user's note below.
                 val bank = banks.firstOrNull { it.id == form.bankId }?.firstName.orEmpty()
-                val automatic = lentMe.format(bank, "${display.format.format(input.value.amountMinor)} ${input.value.currency}")
+                val automatic = lentMe.format(bank, display.format.money(input.value.amountMinor, input.value.currency.orEmpty()))
                 val note = com.yourfinanceapp.rules.debt.DebtNotes.combine(automatic, input.value.note) ?: input.value.note
                 val value = input.value.copy(note = note)
                 model.check(value) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = value }

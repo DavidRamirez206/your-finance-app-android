@@ -2241,4 +2241,24 @@
     <string name="trx_yesterday">Ayer</string>
     <string name="trx_other_day">Otro día</string>
     <string name="trx_recorded_on">Registrado</string>
+    <string name="msg_c_same_balance">Ese ya es el saldo</string>
+    <string name="msg_c_card_owes_less">La tarjeta debe menos cuando la pagas: registra el pago</string>
+    <string name="msg_c_choose_type">Elige el tipo de cuenta</string>
+    <string name="acc_type_choose">Elige qué es la cuenta</string>
+    <string name="acc_adjust">Ajustar saldo</string>
+    <string name="acc_adjust_note">Ajuste de saldo</string>
+    <string name="acc_adjust_real">¿Cuánto hay en realidad?</string>
+    <string name="acc_adjust_owed">¿Cuánto debes en realidad?</string>
+    <string name="acc_adjust_now">En la app: %1$s</string>
+    <string name="acc_adjust_income">Falta un ingreso de %1$s</string>
+    <string name="acc_adjust_expense">Falta un gasto de %1$s</string>
+    <string name="color_other">Otro color</string>
+    <string name="color_less">Ocultar</string>
+    <string name="trx_repeat">Repetir</string>
+    <string name="trx_debt_lent">Le presté a %1$s</string>
+    <string name="trx_debt_paid_me">%1$s me pagó</string>
+    <string name="trx_debt_borrowed">%1$s me prestó</string>
+    <string name="trx_debt_paid">Le pagué a %1$s</string>
+    <string name="pln_next_only">Solo las fechas vencidas y la próxima se confirman u omiten</string>
+    <string name="action_continue">Continuar</string>
 </resources>

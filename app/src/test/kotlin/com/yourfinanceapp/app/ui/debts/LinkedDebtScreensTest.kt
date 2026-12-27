@@ -66,7 +66,7 @@ class LinkedDebtScreensTest {
     @Test
     fun `AC-DBT-011-01 a debt lent to the user waits for their answer above their debts`() {
         content { LinkedInbox(listOf(linked(lender = false, state = "pending", debt = null)), busy = false, actions) }
-        compose.onNodeWithText("Luis Gómez lent you 200.000,00 COP").assertExists()
+        compose.onNodeWithText("Luis Gómez lent you 200.000 COP").assertExists()
         tap("linked-yes-l-1")
         tap("linked-no-l-1")
         assertEquals(listOf("accept l-1", "decline l-1"), calls)
@@ -79,7 +79,7 @@ class LinkedDebtScreensTest {
         assertFalse(linked(lender = false).mine(repaid.copy(authorId = "me")))
         assertFalse(linked(lender = true).mine(repaid.copy(state = "confirmed")))
         content { LinkedInbox(listOf(linked(lender = true, events = arrayOf(repaid))), busy = false, actions) }
-        compose.onNodeWithText("Luis Gómez repaid 50.000,00 COP").assertExists()
+        compose.onNodeWithText("Luis Gómez repaid 50.000 COP").assertExists()
         tap("linked-yes-e-1")
         tap("linked-no-e-1")
         assertEquals(listOf("receive e-1", "reject e-1"), calls)
@@ -92,9 +92,9 @@ class LinkedDebtScreensTest {
             LinkedInbox(listOf(linked(lender = false, events = arrayOf(collected))), busy = false, actions)
             LinkedDebtCard(linked(lender = true, events = arrayOf(event("e-2", "repayment", "me"))), busy = false, actions)
         }
-        compose.onNodeWithText("Luis Gómez recorded that you paid them 50.000,00 COP").assertExists()
+        compose.onNodeWithText("Luis Gómez recorded that you paid them 50.000 COP").assertExists()
         compose.onNodeWithText("I paid it").assertExists()
-        compose.onNodeWithText("Luis Gómez paid you 50.000,00 COP").assertExists()
+        compose.onNodeWithText("Luis Gómez paid you 50.000 COP").assertExists()
         compose.onNodeWithTag("linked-yes-e-2").assertDoesNotExist()
         tap("linked-yes-e-1")
         tap("linked-no-e-1")

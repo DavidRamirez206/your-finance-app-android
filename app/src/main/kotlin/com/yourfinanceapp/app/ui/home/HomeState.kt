@@ -81,6 +81,11 @@ data class TransactionRow(
     val worth: AmountIn? = null,
     /** In the list of one account, whether a transfer entered it; null anywhere else. */
     val entered: Boolean? = null,
+    /** Of a movement of a debt: which one it is and with whom. */
+    val debt: DebtSide? = null,
 )
+
+/** A movement of a debt, money [lent] by the user or borrowed, with [person]. */
+data class DebtSide(val lent: Boolean, val person: String)
 
 data class UpcomingRow(val id: String, val name: String, val type: String, val dueDate: String, val amountMinor: Long, val currency: String, val icon: String?)

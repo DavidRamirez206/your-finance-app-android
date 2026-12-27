@@ -44,7 +44,7 @@ class RatesScreenTest {
         )
         compose.onNodeWithText("Local currency").assertExists()
         compose.onNodeWithText("COP · Colombian peso").assertExists()
-        compose.onNodeWithText("1 USD = 4,100.00 COP").assertExists()
+        compose.onNodeWithText("1 USD = 4,100 COP").assertExists()
         // The euro has no stored rate.
         compose.onNodeWithText("No rate stored yet").assertExists()
         // DEC-200: the date and time of the last update are always shown.
@@ -58,7 +58,7 @@ class RatesScreenTest {
     fun `AC-CUR-005-03 the rate is written with the currency worth more, whichever is the local one`() {
         show(listOf(RateRow("USD", "US dollar", null), RateRow("COP", "Colombian peso", PlayedRates("COP" to "4100").exchange("COP", "USD"))), local = "USD")
         // Never "1 COP = 0.00 USD".
-        compose.onNodeWithText("1 USD = 4,100.00 COP").assertExists()
+        compose.onNodeWithText("1 USD = 4,100 COP").assertExists()
     }
 
     @Test

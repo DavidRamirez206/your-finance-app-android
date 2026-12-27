@@ -70,7 +70,13 @@ class AccountForm(private val format: NumberFormat) {
     var id by mutableStateOf<String?>(null)
     var name by mutableStateOf("")
     var description by mutableStateOf("")
-    var type by mutableStateOf(AccountType.GENERAL)
+    private var chosenType by mutableStateOf<AccountType?>(null)
+
+    /** DEC-259: no type comes chosen, since what the account is for depends on it. */
+    val typeMissing: Boolean get() = chosenType == null
+    var type: AccountType
+        get() = chosenType ?: AccountType.GENERAL
+        set(value) { chosenType = value }
     var currency by mutableStateOf("")
     var color by mutableStateOf("#2e7d32")
     var initial by mutableStateOf("")
@@ -140,6 +146,7 @@ class AccountForm(private val format: NumberFormat) {
 
     /** The input, or the first value typed here that is not a number; every rule is checked by the use case. */
     fun input(): RuleResult<AccountInput> {
+        if (typeMissing) return RuleResult.rejected("FR-ACC-002", "choose_type")
         val initialMinor = when (val r = amount(initial, "BR-ACC-003", if (isDebt) "the initial debt must be between 0 and 999,999,999.99" else "initial balance must be between 0 and 999,999,999.99")) { is RuleResult.Ok -> r.value ?: 0; is RuleResult.Rejected -> return r }
         val limit = if (hasCreditLimit) when (val r = amount(creditLimit, "BR-ACC-010", "credit limit must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r } else null
         val min = when (val r = amount(minThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
@@ -250,12 +257,12 @@ fun EditAccountScreen(
                 // BR-ACC-008: with transactions only the account's own type is shown, and it cannot change.
                 // DEC-172: loans and mortgages are debts with a bank now; an existing account keeps its own type.
                 AccountType.entries.filter { (!form.typeLocked || it == form.type) && (it !in setOf(AccountType.LOAN, AccountType.MORTGAGE) || it == form.type && form.id != null) }.forEach { t ->
-                    AppChip(stringResource(Labels.accountType(t)), t == form.type, { if (!form.typeLocked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
+                    AppChip(stringResource(Labels.accountType(t)), !form.typeMissing && t == form.type, { if (!form.typeLocked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
                 }
                 // DEC-235: a debit card is not an account; it asks which one it takes the money from.
                 if (onDebitCard != null) AppChip(stringResource(R.string.method_debit_card), false, onDebitCard, Modifier.testTag("acc-type-debit_card"))
             }
-            Text(stringResource(Labels.accountTypeMeaning(form.type)), Modifier.testTag("acc-type-meaning"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(if (form.typeMissing) R.string.acc_type_choose else Labels.accountTypeMeaning(form.type)), Modifier.testTag("acc-type-meaning"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SecondaryButton(
                 "${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}",
                 { if (!form.locked) choosingCurrency = true }, Modifier.fillMaxWidth().testTag("acc-currency"), icon = "act_currency", enabled = !form.locked,

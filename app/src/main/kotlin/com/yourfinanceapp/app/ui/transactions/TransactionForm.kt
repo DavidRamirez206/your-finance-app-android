@@ -290,6 +290,16 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         target = if (t.grossAmountMinor != null && type == TransactionType.INCOME) AmountTarget.GROSS else AmountTarget.AMOUNT
     }
 
+    /** FR-TRX-030: what was filled is a new movement, which happens when it is recorded. */
+    fun repeat() { stored = null; storedMethod = null; occurredOn = null }
+
+    /** Takes out the accounts and the category that [options] no longer offers. */
+    fun keepOffered(options: TransactionOptions) {
+        if (accountId != null && account(options) == null) accountId = null
+        if (toAccountId != null && toAccount(options) == null) toAccountId = null
+        if (categoryId != null && options.categories.none { it.id == categoryId }) categoryId = null
+    }
+
     /**
      * What [typedMinor] is recorded with: [current], the exchange of [conversion], or the one the movement being edited
      * already has, while nothing it depends on changed. Null when there is nothing to convert.

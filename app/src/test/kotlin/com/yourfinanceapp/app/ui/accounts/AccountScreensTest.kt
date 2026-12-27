@@ -68,7 +68,7 @@ class AccountScreensTest {
     @Test
     fun `UI-ACC-004 the list searches, totals by currency and opens an account`() {
         content { AccountsScreen(list, onOpen = { calls += "open $it" }, onNew = { calls += "new" }) }
-        compose.onNodeWithText("150,00 COP").assertExists()
+        compose.onNodeWithText("150 COP").assertExists()
         compose.onAllNodesWithText("7,00 USD").assertCountEquals(2)
         compose.onNodeWithText("Checking · Joint").assertExists()
         compose.onNodeWithTag("accounts-search").performTextInput("wal")
@@ -289,5 +289,42 @@ class AccountScreensTest {
         compose.onNodeWithTag("card-row-k1").assertExists()
         compose.onNodeWithTag("account-row-a7").assertDoesNotExist()
         compose.onNodeWithTag("cards-new-debit").assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-ACC-029-01 the balance is adjusted by the movement that is missing`() {
+        val asked = mutableListOf<com.yourfinanceapp.rules.account.BalanceAdjustment>()
+        content { AdjustBalanceSheet(com.yourfinanceapp.rules.ledger.AccountType.SAVINGS, 500_000_00, "COP", onAdjust = { asked += it }, onDismiss = {}) }
+        compose.onNodeWithText("In the app: 500.000 COP").assertExists()
+        fun type(text: String) {
+            tap("adjust-amount")
+            text.forEach { compose.onNodeWithTag("calc-$it", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick) }
+            compose.onNodeWithTag("amount-save", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+        }
+        type("500000")
+        compose.onNodeWithTag("amount-error").assertExists()
+        tap("adjust-amount")
+        compose.onNodeWithTag("calc-⌫", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("amount-save", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("An expense of 450.000 COP is missing").assertExists()
+        tap("adjust-continue")
+        assertEquals(listOf(com.yourfinanceapp.rules.account.BalanceAdjustment(com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, 450_000_00)), asked)
+    }
+
+    @Test
+    fun `FR-ACC-029 the detail of an account offers to adjust its balance unless it is disabled`() {
+        content { AccountDetailScreen(AccountDetail(list[0], null, emptyList()), onEdit = {}, onNewTransaction = {}, onShowMore = {}, onAdjust = {}) }
+        tap("account-adjust")
+        compose.onNodeWithTag("adjust-sheet", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `DEC-259 a new account asks for its type before anything else`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA).apply { name = "Bank"; currency = "COP" }
+        assertEquals("choose_type", (form.input() as com.yourfinanceapp.rules.RuleResult.Rejected).violation.detail)
+        form.type = com.yourfinanceapp.rules.ledger.AccountType.CASH
+        assertEquals(com.yourfinanceapp.rules.ledger.AccountType.CASH, (form.input() as com.yourfinanceapp.rules.RuleResult.Ok).value.type)
     }
 }

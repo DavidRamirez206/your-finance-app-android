@@ -37,8 +37,8 @@ class TransactionCurrencyRouteTest : RouteTest() {
         show { NewTransactionRoute(checking, "income") }
         keys("100")
         typeIn("USD")
-        node("amount-converted-amount").assertTextEquals("Recorded as 410.000,00 COP")
-        node("amount-converted-rate").assertTextContains("1 USD = 4.100,00 COP", substring = true)
+        node("amount-converted-amount").assertTextEquals("Recorded as 410.000 COP")
+        node("amount-converted-rate").assertTextContains("1 USD = 4.100 COP", substring = true)
         tap("choose-category")
         tap("pick-$salary")
         tap("method-${PaymentMethod.BANK_TRANSFER.code}")
@@ -97,7 +97,7 @@ class TransactionCurrencyRouteTest : RouteTest() {
         keys("100")
         tap("choose-to-account")
         tap("to-account-$checking")
-        node("amount-converted-amount").assertTextEquals("400.000,00 COP arrive")
+        node("amount-converted-amount").assertTextEquals("400.000 COP arrive")
         tap("method-${PaymentMethod.BANK_TRANSFER.code}")
         tap("save-transaction")
         confirm(Action.TRANSACTION_RECORDED.done)
@@ -115,7 +115,7 @@ class TransactionCurrencyRouteTest : RouteTest() {
         typeIn("EUR")
         confirm(Action.CURRENCY_ADDED.done)
         node("amount-text").assertTextEquals("25")
-        node("amount-converted-amount").assertTextEquals("Recorded as 125.000,00 COP")
+        node("amount-converted-amount").assertTextEquals("Recorded as 125.000 COP")
         assertEquals(listOf("COP", "EUR"), runBlocking { db.currencies().owned().map { it.code } })
     }
 
@@ -131,7 +131,7 @@ class TransactionCurrencyRouteTest : RouteTest() {
                 paymentMethod = PaymentMethod.CASH, original = OriginalAmount.of(1_000, "USD"))))
         }
         show { NewTransactionRoute(null, editId = id) }
-        node("amount-converted-amount").assertTextEquals("Recorded as 40.000,00 COP")
+        node("amount-converted-amount").assertTextEquals("Recorded as 40.000 COP")
         type("note", "Book")
         tap("save-transaction")
         confirm(Action.TRANSACTION_EDITED.done)
@@ -154,10 +154,10 @@ class TransactionCurrencyRouteTest : RouteTest() {
         val hotel = expense(dollars, 2_500)
         show { HistoryRoute() }
         node("trx-original-$book").assertTextEquals("10,00 USD")
-        node("trx-worth-$hotel").assertTextEquals("≈ 100.000,00 COP")
+        node("trx-worth-$hotel").assertTextEquals("≈ 100.000 COP")
         assertEquals(false, exists("trx-worth-$book"))
         tap("history-$hotel")
-        node("transaction-worth").assertTextEquals("≈ 100.000,00 COP")
+        node("transaction-worth").assertTextEquals("≈ 100.000 COP")
         tap("transaction-close")
         tap("history-$book")
         node("transaction-dialog")

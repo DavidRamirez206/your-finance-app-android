@@ -47,7 +47,7 @@ class ExchangesTest {
         val exchange = rates.exchange("USD", "COP")
         assertEquals(RuleResult.ok(41_000_000L), exchange.record(10_000))
         assertNull(exchange.missing)
-        // 13,000.00 COP is 3.17 USD; 10.00 COP is not a cent.
+        // 13,000 COP is 3.17 USD; 10 COP is not a cent.
         assertEquals(RuleResult.ok(317L), rates.exchange("COP", "USD").record(1_300_000))
         assertEquals("BR-TRX-027" to "less_than_a_cent", refusal(rates.exchange("COP", "USD").record(1_000)))
         assertEquals("BR-TRX-027" to "no_rate", refusal(Exchange("USD", "JPY", null).record(1_000)))
@@ -67,7 +67,7 @@ class ExchangesTest {
     fun `AC-CUR-005-03 the note says what is recorded and the rate with the currency worth more first`() {
         show { ExchangeNote(rememberExchange("COP", "USD"), 1_300_000, R.string.cur_recorded_as) }
         text("exchange-amount").assertTextEquals("Recorded as 3.17 USD")
-        text("exchange-rate").assertTextEquals("1 USD = 4,100.00 COP · Dec 12, 2026")
+        text("exchange-rate").assertTextEquals("1 USD = 4,100 COP · Dec 12, 2026")
     }
 
     @Test
@@ -108,7 +108,7 @@ class ExchangesTest {
     @Test
     fun `AC-CUR-006-04 an amount in another currency says what it is worth in the local one`() {
         show { LocalWorth(10_000, "USD") }
-        text("local-worth").assertTextEquals("≈ 410,000.00 COP")
+        text("local-worth").assertTextEquals("≈ 410,000 COP")
     }
 
     @Test

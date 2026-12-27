@@ -589,11 +589,7 @@ private fun LatestContent(card: HomeCard.Latest) {
 @Composable
 fun TransactionLine(row: TransactionRow, onClick: (() -> Unit)? = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current?.let { open -> { open(row.id) } }) {
     val transfer = row.type == "transfer"
-    val title = when {
-        transfer -> stringResource(R.string.trx_transfer)
-        row.category != null -> row.category
-        else -> stringResource(R.string.trx_debt)
-    }
+    val title = rowTitle(row)
     val icon = row.icon ?: if (transfer) "nav_records" else "nav_debts"
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(vertical = Spacing.xs).testTag("trx-${row.id}"),
@@ -611,6 +607,19 @@ fun TransactionLine(row: TransactionRow, onClick: (() -> Unit)? = com.yourfinanc
             SignedMoney(row)
             OtherAmounts(row)
         }
+    }
+}
+
+/** What a movement is in any list: its category, a transfer, or whose debt it moved. */
+@Composable
+fun rowTitle(row: TransactionRow): String {
+    val income = row.type == "income"
+    return when {
+        row.type == "transfer" -> stringResource(R.string.trx_transfer)
+        row.category != null -> row.category
+        row.debt == null -> stringResource(R.string.trx_debt)
+        row.debt.lent -> stringResource(if (income) R.string.trx_debt_paid_me else R.string.trx_debt_lent, row.debt.person)
+        else -> stringResource(if (income) R.string.trx_debt_borrowed else R.string.trx_debt_paid, row.debt.person)
     }
 }
 

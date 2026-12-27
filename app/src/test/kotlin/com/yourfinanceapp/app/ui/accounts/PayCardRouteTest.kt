@@ -51,9 +51,9 @@ class PayCardRouteTest : RouteTest() {
         bought(card, 40_000_000, installments = 4)
         bought(card, 20_000_000)
         show { AccountDetailRoute(card) }
-        node("card-owed-total").assert(hasAnyDescendant(hasText("600.000,00 COP")))
-        node("card-in-installments").assert(hasAnyDescendant(hasText("400.000,00 COP")))
-        node("card-to-pay").assert(hasAnyDescendant(hasText("200.000,00 COP")))
+        node("card-owed-total").assert(hasAnyDescendant(hasText("600.000 COP")))
+        node("card-in-installments").assert(hasAnyDescendant(hasText("400.000 COP")))
+        node("card-to-pay").assert(hasAnyDescendant(hasText("200.000 COP")))
         node("card-once").assertTextEquals("Paying it is not an expense: what you bought with it is")
         tap("card-installments")
         tap("card-pay")

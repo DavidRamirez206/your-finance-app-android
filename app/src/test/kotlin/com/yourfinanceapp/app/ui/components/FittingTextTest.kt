@@ -53,7 +53,7 @@ class FittingTextTest {
     @Test
     fun `BR-XCT-022 a figure is written whole while it fits`() {
         show { FittingText(display.shorter(1_234_500), Modifier.width(72.dp)) }
-        compose.onNodeWithText("12.345,00").assertExists()
+        compose.onNodeWithText("12.345").assertExists()
     }
 
     @Test
@@ -77,7 +77,7 @@ class FittingTextTest {
         val ring = compose.onNodeWithTag("donut-chart").getUnclippedBoundsInRoot()
         val total = compose.onNodeWithTag("sta-donut-total").getUnclippedBoundsInRoot()
         assertTrue("$total inside $ring", total.left >= ring.left + ring.width * 0.16f && total.right <= ring.right - ring.width * 0.16f)
-        compose.onNodeWithText("999.999.999,00 COP").assertExists()
+        compose.onNodeWithText("999.999.999 COP").assertExists()
     }
 
     @Test

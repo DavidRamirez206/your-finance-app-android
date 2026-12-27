@@ -41,8 +41,8 @@ class StatisticsRouteTest : RouteTest() {
         assertFalse(exists("sta-statement"))
         tap("sta-flow-detailed")
         waitFor("the detailed cash flow") { exists("sta-statement") }
-        node("sta-statement-closing").assert(hasAnyDescendant(hasText("520.000,00 COP")))
-        node("sta-statement-operating").assert(hasAnyDescendant(hasText("420.000,00 COP")))
+        node("sta-statement-closing").assert(hasAnyDescendant(hasText("520.000 COP")))
+        node("sta-statement-operating").assert(hasAnyDescendant(hasText("420.000 COP")))
         // The next time the area is opened, it is still the detailed one.
         assertTrue(choice().on)
         tap("sta-flow-detailed")
@@ -71,8 +71,8 @@ class StatisticsRouteTest : RouteTest() {
         show { StatisticsRoute(StatisticsSection.SPENDING) }
         reach("sta-content", "sta-small-limit")
         // Half of the two expenses are of 3,500.00 or less: 5,000.00.
-        waitFor("the suggested limit") { shown("Small is up to 5.000,00 COP") }
-        node("sta-small-total").assert(hasAnyDescendant(hasText("3.500,00 COP")))
+        waitFor("the suggested limit") { shown("Small is up to 5.000 COP") }
+        node("sta-small-total").assert(hasAnyDescendant(hasText("3.500 COP")))
         tap("sta-small-limit")
         assertFalse(exists("small-limit-suggested"))
         amount("small-limit-amount", "0")
@@ -83,13 +83,13 @@ class StatisticsRouteTest : RouteTest() {
         assertFalse(exists("amount-error"))
         tap("small-limit-save")
         told(R.string.sta_small_limit_saved, error = false)
-        waitFor("the chosen limit") { shown("Small is up to 80.000,00 COP") }
-        node("sta-small-total").assert(hasAnyDescendant(hasText("83.500,00 COP")))
+        waitFor("the chosen limit") { shown("Small is up to 80.000 COP") }
+        node("sta-small-total").assert(hasAnyDescendant(hasText("83.500 COP")))
         assertEquals("UpdatePreferences", outbox().last().type)
         tap("sta-small-limit")
-        assertTrue(shown("Use the suggested one: 5.000,00 COP"))
+        assertTrue(shown("Use the suggested one: 5.000 COP"))
         tap("small-limit-suggested")
-        waitFor("the suggested limit again") { shown("Small is up to 5.000,00 COP") }
+        waitFor("the suggested limit again") { shown("Small is up to 5.000 COP") }
         assertEquals(listOf(R.string.sta_small_limit_saved to false, R.string.sta_small_limit_saved to false), notices)
     }
 
@@ -98,7 +98,7 @@ class StatisticsRouteTest : RouteTest() {
         money()
         show { StatisticsRoute(StatisticsSection.CASH_FLOW) }
         reach("sta-content", "sta-income-total")
-        node("sta-income-total").assert(hasAnyDescendant(hasText("500.000,00 COP")))
+        node("sta-income-total").assert(hasAnyDescendant(hasText("500.000 COP")))
         tap("sta-income-payer")
         waitFor("the payer") { shown("Acme") }
         tap("sta-income-tag")

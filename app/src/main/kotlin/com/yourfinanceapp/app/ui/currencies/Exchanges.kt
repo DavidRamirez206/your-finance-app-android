@@ -49,11 +49,11 @@ fun rememberExchange(from: String?, to: String?, on: LocalDate? = null): Exchang
     return exchange
 }
 
-/** BR-CUR-007: "1 USD = 4,100.00 COP". */
+/** BR-CUR-007: "1 USD = 4,100 COP". */
 @Composable
-fun quoteText(quote: RateQuote): String = "1 ${quote.unit} = ${LocalDisplay.current.format.plain(quote.value)} ${quote.other}"
+fun quoteText(quote: RateQuote): String = "1 ${quote.unit} = ${LocalDisplay.current.format.rate(quote.value, quote.other)} ${quote.other}"
 
-/** [quoteText] and the day the rate is from, "1 USD = 4,100.00 COP · Dec 12, 2026"; null without a rate. */
+/** [quoteText] and the day the rate is from, "1 USD = 4,100 COP · Dec 12, 2026"; null without a rate. */
 @Composable
 fun rateText(exchange: Exchange): String? {
     val quote = exchange.quote ?: return null

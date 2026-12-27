@@ -42,10 +42,10 @@ sealed interface Route : NavKey {
     @Serializable data object Profile : Route
     @Serializable data object Privacy : Route
 
-    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account; to pay a card, also to it and for what it owes (FR-ACC-023); of a shopping list, with its [note] and in its [currency] (FR-SHP-010). */
+    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account; to pay a card, also to it and for what it owes (FR-ACC-023); of a shopping list, with its [note] and in its [currency] (FR-SHP-010); or the same as [repeatId] (FR-TRX-030). */
     @Serializable data class NewTransaction(
         val accountId: String? = null, val type: String? = null, val toAccountId: String? = null, val amountMinor: Long? = null,
-        val currency: String? = null, val note: String? = null,
+        val currency: String? = null, val note: String? = null, val repeatId: String? = null,
     ) : Route
 
     /** FR-TRX-025: the latest transaction of its accounts, edited in every field. */

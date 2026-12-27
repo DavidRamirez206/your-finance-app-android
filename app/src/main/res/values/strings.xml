@@ -2237,4 +2237,24 @@
     <string name="trx_yesterday">Yesterday</string>
     <string name="trx_other_day">Another day</string>
     <string name="trx_recorded_on">Recorded on</string>
+    <string name="msg_c_same_balance">That is the balance already</string>
+    <string name="msg_c_card_owes_less">A card owes less when it is paid: record the payment</string>
+    <string name="msg_c_choose_type">Choose the type of account</string>
+    <string name="acc_type_choose">Choose what the account is</string>
+    <string name="acc_adjust">Adjust balance</string>
+    <string name="acc_adjust_note">Balance adjustment</string>
+    <string name="acc_adjust_real">How much is there really?</string>
+    <string name="acc_adjust_owed">How much do you really owe?</string>
+    <string name="acc_adjust_now">In the app: %1$s</string>
+    <string name="acc_adjust_income">An income of %1$s is missing</string>
+    <string name="acc_adjust_expense">An expense of %1$s is missing</string>
+    <string name="color_other">Another color</string>
+    <string name="color_less">Hide</string>
+    <string name="trx_repeat">Repeat</string>
+    <string name="trx_debt_lent">Lent to %1$s</string>
+    <string name="trx_debt_paid_me">%1$s paid me</string>
+    <string name="trx_debt_borrowed">%1$s lent me</string>
+    <string name="trx_debt_paid">Paid to %1$s</string>
+    <string name="pln_next_only">Only the due dates and the next one are confirmed or skipped</string>
+    <string name="action_continue">Continue</string>
 </resources>

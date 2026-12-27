@@ -107,7 +107,7 @@ class GoalsTest : SharedThingsTest() {
         val dollars = account("USD savings", AccountType.SAVINGS, 50_000, "USD")
         val euros = account("Euros", AccountType.SAVINGS, 900_000, "EUR")
         val id = ok(goals.create(input(pesos, dollars, euros)))
-        // 2,000,000.00 COP + 500.00 USD at 4,000.00 = 4,000,000.00 COP (40 %); the euros have no rate yet.
+        // 2,000,000 COP + 500.00 USD at 4,000.00 = 4,000,000 COP (40 %); the euros have no rate yet.
         assertEquals(400_000_000, goals.progress(id)!!.savedMinor)
         assertNull(goals.progress("g-none"))
     }

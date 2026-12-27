@@ -131,7 +131,7 @@ class LinkedDebtRouteTest : RouteTest() {
         runBlocking { db.debts().upsert(DebtEntity("d-1", "borrowed", "cp-luis", bank, "COP", 2_000_000, 2_000_000, "2026-04-30", "active", null, 0, sharedMinor = 2_000_000, sharedAt = 0)) }
         show { DebtDetailRoute("d-1") }
         node("debt-part")
-        assertTrue(shown("Your part of a shared expense: 20.000,00 COP count as your expense in no category"))
+        assertTrue(shown("Your part of a shared expense: 20.000 COP count as your expense in no category"))
         tap("debt-part-category")
         waitFor("the categories") { exists("category-picker") }
         category()

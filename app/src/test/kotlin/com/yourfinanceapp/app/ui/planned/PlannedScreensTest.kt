@@ -129,11 +129,11 @@ class PlannedScreensTest {
     fun `AC-PLN-005-11 AC-PLN-005-12 an amount planned in another currency is adjusted in it, and says what is recorded`() {
         val sent = mutableListOf<OccurrencePayment>()
         content { ConfirmOccurrenceSheet("o1", 100_00, "USD", "COP", onConfirm = { sent += it }, onDismiss = {}) }
-        compose.onNodeWithTag("occurrence-converted-amount", useUnmergedTree = true).assertTextEquals("Recorded as 400.000,00 COP")
-        compose.onNodeWithTag("occurrence-converted-rate", useUnmergedTree = true).assertTextContains("1 USD = 4.000,00 COP", substring = true)
+        compose.onNodeWithTag("occurrence-converted-amount", useUnmergedTree = true).assertTextEquals("Recorded as 400.000 COP")
+        compose.onNodeWithTag("occurrence-converted-rate", useUnmergedTree = true).assertTextContains("1 USD = 4.000 COP", substring = true)
         tap("occurrence-confirm")
         typeAmount("occurrence-amount", "110")
-        compose.onNodeWithTag("occurrence-converted-amount", useUnmergedTree = true).assertTextEquals("Recorded as 440.000,00 COP")
+        compose.onNodeWithTag("occurrence-converted-amount", useUnmergedTree = true).assertTextEquals("Recorded as 440.000 COP")
         tap("occurrence-confirm")
         assertEquals(listOf(OccurrencePayment("o1", amountMinor = 400_000_00), OccurrencePayment("o1", amountMinor = 440_000_00, plannedMinor = 110_00)), sent)
     }
@@ -160,9 +160,9 @@ class PlannedScreensTest {
     @Test
     fun `AC-PLN-005-04 an installment says its principal and interest and offers first an account that can pay it`() {
         val sent = pay(payers)
-        compose.onNodeWithText("424.000,00 COP").assertExists()
-        compose.onNodeWithText("400.000,00 COP").assertExists()
-        compose.onNodeWithText("24.000,00 COP").assertExists()
+        compose.onNodeWithText("424.000 COP").assertExists()
+        compose.onNodeWithText("400.000 COP").assertExists()
+        compose.onNodeWithText("24.000 COP").assertExists()
         // "Wallet" does not reach it; "Checking" does.
         compose.onNodeWithText("Account that pays: Checking").assertExists()
         compose.onNodeWithTag("installment-converted").assertDoesNotExist()
@@ -237,7 +237,7 @@ class PlannedScreensTest {
         assertNull(form.typedIn)
         form.typeIn("USD", options)
         typeAmount("pln-amount", "10")
-        compose.onNodeWithTag("pln-converted-amount", useUnmergedTree = true).assertTextEquals("With today's rate: 40.000,00 COP")
+        compose.onNodeWithTag("pln-converted-amount", useUnmergedTree = true).assertTextEquals("With today's rate: 40.000 COP")
         // An expense split among members stays in the account's currency (FR-PLN-009).
         assertEquals("USD", form.currency(options))
     }
@@ -294,6 +294,9 @@ class PlannedScreensTest {
     fun `DEC-206 up to three reminders are chosen, a fourth is refused with the hint, and none clears them`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
         content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards()) }
+        // DEC-259: a new one reminds on its day unless the user says otherwise.
+        assertEquals(listOf("same_day"), form.reminders.toList())
+        tap("pln-reminder-same_day")
         listOf("one_week", "one_day", "same_day", "three_days").forEach { tap("pln-reminder-$it") }
         assertEquals(listOf("one_week", "one_day", "same_day"), form.reminders.toList())
         compose.onNodeWithText("Up to 3 reminders").assertExists()

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.yourfinanceapp.app.ui.theme.AppTheme
@@ -33,6 +34,7 @@ class ColorPickerTest {
                 ColorPicker(color, { color = it; seen += it }, "Aa")
             }
         }
+        compose.onNodeWithTag("color-other").performClick()
         // A blue hue first, then a drag across the square: the color stays blue, never back to the start.
         compose.onNodeWithTag("color-hue").performTouchInput { swipe(Offset(width * 0.6f, centerY), Offset(width * 0.66f, centerY)) }
         val blue = color

@@ -56,7 +56,7 @@ fun AppScreen(route: Route) {
         is Route.Card -> com.yourfinanceapp.app.ui.accounts.CardRoute(route.cardId)
         is Route.EditAccount -> com.yourfinanceapp.app.ui.accounts.EditAccountRoute(route.accountId, route.type)
         is Route.NewTransaction -> com.yourfinanceapp.app.ui.transactions.NewTransactionRoute(route.accountId, route.type, toAccountId = route.toAccountId, amountMinor = route.amountMinor,
-            currency = route.currency, note = route.note)
+            currency = route.currency, note = route.note, repeatId = route.repeatId)
         else -> PlannedScreen(route)
     }
 }

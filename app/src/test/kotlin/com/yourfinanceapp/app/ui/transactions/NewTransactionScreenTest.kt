@@ -132,7 +132,7 @@ class NewTransactionScreenTest {
         compose.onNodeWithTag("amount-converted").assertDoesNotExist()
         tap("to-account-a2")
         compose.onNodeWithText("1,00 USD arrive").assertExists()
-        compose.onNodeWithText("1 USD = 4.000,00 COP", substring = true).assertExists()
+        compose.onNodeWithText("1 USD = 4.000 COP", substring = true).assertExists()
         assertEquals(TransactionType.TRANSFER, form.type)
     }
 
@@ -140,7 +140,7 @@ class NewTransactionScreenTest {
     fun `AC-CUR-006-04 an amount in the currency of a foreign account also says what it is worth in the local one`() {
         show(form = form.apply { accountId = "a2" })
         "100".forEach { tap("key-$it") }
-        compose.onNodeWithTag("local-worth", useUnmergedTree = true).assertTextEquals("≈ 400.000,00 COP")
+        compose.onNodeWithTag("local-worth", useUnmergedTree = true).assertTextEquals("≈ 400.000 COP")
     }
 
     @Test
@@ -302,9 +302,9 @@ tap("warranty-quick-24")
         // The amount, 500,000.00, in 2 installments at the rate of the advances.
         "500000".forEach { form.key("$it") }
         tap("installments-more")
-        assertEquals(listOf("First, Jan 10, 2027", "265.000,00 COP"), line("installments-first"))
-        assertEquals(listOf("Last, Feb 10, 2027", "257.500,00 COP"), line("installments-last"))
-        assertEquals(listOf("Interest in total", "22.500,00 COP"), line("installments-interest"))
+        assertEquals(listOf("First, Jan 10, 2027", "265.000 COP"), line("installments-first"))
+        assertEquals(listOf("Last, Feb 10, 2027", "257.500 COP"), line("installments-last"))
+        assertEquals(listOf("Interest in total", "22.500 COP"), line("installments-interest"))
         compose.onNodeWithTag("installments-why").assertExists()
         compose.onNodeWithTag("installments-one").assertDoesNotExist()
         tap("installments-12")
@@ -331,8 +331,8 @@ tap("warranty-quick-24")
         compose.onNodeWithTag("installments-no-rate").assertDoesNotExist()
         "500000".forEach { form.key("$it") }
         compose.waitForIdle()
-        assertEquals(listOf("First, Jan 10, 2027", "260.000,00 COP"), line("installments-first"))
-        assertEquals(listOf("Interest in total", "15.000,00 COP"), line("installments-interest"))
+        assertEquals(listOf("First, Jan 10, 2027", "260.000 COP"), line("installments-first"))
+        assertEquals(listOf("Interest in total", "15.000 COP"), line("installments-interest"))
         compose.onNodeWithTag("advance-hint").assertDoesNotExist()
         options = options.copy(accounts = options.accounts.map { if (it.id == "v") it.copy(purchaseRate = null) else it })
         compose.waitForIdle()
@@ -408,11 +408,11 @@ tap("warranty-quick-24")
         val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { choose(TransactionType.TRANSFER); toAccountId = "a1" }
         show(withCard, form = form, startTyping = false)
         compose.onNodeWithText("From the card").assertExists()
-        compose.onNodeWithText("Available credit: 1.700.000,00 COP").assertExists()
+        compose.onNodeWithText("Available credit: 1.700.000 COP").assertExists()
         form.accountId = "a1"; form.toAccountId = "v"
         compose.waitForIdle()
         compose.onNodeWithText("From account").assertExists()
-        compose.onNodeWithText("You owe on it: 300.000,00 COP").assertExists()
+        compose.onNodeWithText("You owe on it: 300.000 COP").assertExists()
         compose.onNodeWithTag("installments-card").assertDoesNotExist()
     }
 

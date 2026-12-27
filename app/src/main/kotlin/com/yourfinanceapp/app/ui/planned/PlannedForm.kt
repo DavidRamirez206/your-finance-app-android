@@ -64,6 +64,8 @@ class RecurrenceDraft {
     }
 }
 
+private const val SAME_DAY = "same_day"
+
 /** A planned payment as the form of UI-PLN-001 fills it; the amount is typed in the user's number format. */
 class PlannedForm(private val format: NumberFormat) {
     var id by mutableStateOf<String?>(null)
@@ -83,9 +85,9 @@ class PlannedForm(private val format: NumberFormat) {
     var personId by mutableStateOf<String?>(null)
     val tagIds = mutableStateListOf<String>()
     var paymentDate by mutableStateOf(LocalDate.now())
-    var reminder by mutableStateOf("none")
-    /** DEC-206: the chosen reminders, up to three; empty is none. */
-    val reminders = mutableStateListOf<String>()
+    var reminder by mutableStateOf(SAME_DAY)
+    /** DEC-206: the chosen reminders, up to three; empty is none. A new payment comes with one on its day (DEC-259). */
+    val reminders = mutableStateListOf(SAME_DAY)
 
     /** DEC-206: a reminder is added or removed; a fourth is not taken. Returns false when it was not taken. */
     fun toggleReminder(code: String): Boolean {

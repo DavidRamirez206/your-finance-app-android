@@ -111,7 +111,7 @@ class MoneyWidgetsTest : SharedThingsTest() {
         month()
         prefer { copy(language = "es", numberFormat = "dot_comma", theme = "feminine", appearanceMode = "dark") }
         val shown = summary()
-        assertEquals(listOf("700.000,00 COP", "500.000,00 COP", "800.000,00 COP"), listOf(R.id.widget_available, R.id.widget_income, R.id.widget_expenses).map { shown.text(it) })
+        assertEquals(listOf("700.000 COP", "500.000 COP", "800.000 COP"), listOf(R.id.widget_available, R.id.widget_income, R.id.widget_expenses).map { shown.text(it) })
         assertEquals(listOf("Dinero disponible", "Ingresos del mes", "Gastos del mes"), listOf(R.id.widget_available_label, R.id.widget_income_label, R.id.widget_expenses_label).map { shown.text(it) })
         assertEquals("Gasto", shown.text(R.id.widget_expense_text))
         assertEquals(schemeOf(ThemeChoice(feminine = true, dark = true)).onSurface.toArgb(), shown.findViewById<TextView>(R.id.widget_available).currentTextColor)
@@ -157,7 +157,7 @@ class MoneyWidgetsTest : SharedThingsTest() {
         assertEquals(1, AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, SummaryWidget::class.java)).size)
         prefer { copy(numberFormat = "dot_comma") }
         widgets.refresh()
-        assertEquals("700.000,00 COP", manager.getViewFor(summary).text(R.id.widget_available))
+        assertEquals("700.000 COP", manager.getViewFor(summary).text(R.id.widget_available))
         assertEquals("Transfer", manager.getViewFor(record).text(R.id.widget_transfer_text))
         db.close()
         // A database that cannot be read leaves the widget as it was.
@@ -177,10 +177,10 @@ class MoneyWidgetsTest : SharedThingsTest() {
             if (runCatching { manager.getViewFor(1).text(R.id.widget_available) }.getOrNull() == amount) return
             Thread.sleep(50)
         }.also { assertEquals(amount, manager.getViewFor(1).text(R.id.widget_available)) }
-        reads("700.000,00 COP")
+        reads("700.000 COP")
         prefer { copy(numberFormat = "comma_dot") }
         WidgetKeeper { widgets }.onStop(object : androidx.lifecycle.LifecycleOwner { override val lifecycle get() = error("not read") })
-        reads("700,000.00 COP")
+        reads("700,000 COP")
     }
 
     private suspend fun plan(name: String, amount: Long, date: String, wallet: String) = ok(planned.create(PlannedPaymentInput(type = TransactionType.EXPENSE, name = name, categoryId = groceries, accountId = wallet, amountMinor = amount, currency = "COP", paymentMethod = PaymentMethod.CASH, paymentDate = LocalDate.parse(date))))
@@ -198,7 +198,7 @@ class MoneyWidgetsTest : SharedThingsTest() {
         // Only the widgets: the app shows its amounts as before.
         assertEquals(false, db.preferences().get()?.hideAmounts ?: false)
         widgets.cover()
-        assertEquals("700,000.00 COP", summary().text(R.id.widget_available))
+        assertEquals("700,000 COP", summary().text(R.id.widget_available))
         prefer { copy(hideAmounts = true) }
         assertFalse(summary().visible(R.id.widget_eye))
     }
@@ -207,7 +207,7 @@ class MoneyWidgetsTest : SharedThingsTest() {
     fun `AC-HOM-015-07 income and expenses of the week, the month or the year`() = runBlocking {
         month()
         fun View.read() = listOf(R.id.widget_title, R.id.widget_income, R.id.widget_expenses, R.id.widget_net).map { text(it) }
-        assertEquals(listOf("This month", "500,000.00 COP", "800,000.00 COP", "You spent 300,000.00 COP more than came in"), shown(WidgetKind.FLOW, 7).read())
+        assertEquals(listOf("This month", "500,000 COP", "800,000 COP", "You spent 300,000 COP more than came in"), shown(WidgetKind.FLOW, 7).read())
         // The arrow moves only its own widget.
         touch(WidgetKind.FLOW, R.id.widget_next, 7)
         assertEquals("This year", shown(WidgetKind.FLOW, 7).text(R.id.widget_title))
@@ -224,12 +224,12 @@ class MoneyWidgetsTest : SharedThingsTest() {
         assertEquals("Create a budget to follow it here", shown(WidgetKind.BUDGET).text(R.id.widget_message))
         val food = budget("Food", 100_000_000, groceries)
         fun View.read() = listOf(R.id.widget_title, R.id.widget_left, R.id.widget_percent, R.id.widget_spent).map { text(it) }
-        assertEquals(listOf("Food", "200,000.00 COP left", "80 %", "800,000.00 COP spent of 1,000,000.00 COP"), shown(WidgetKind.BUDGET).read())
+        assertEquals(listOf("Food", "200,000 COP left", "80 %", "800,000 COP spent of 1,000,000 COP"), shown(WidgetKind.BUDGET).read())
         // Alone, there is nowhere to go.
         assertFalse(shown(WidgetKind.BUDGET).visible(R.id.widget_next))
         budget("Small", 50_000_000, groceries)
         // The exceeded one is first, as in the app.
-        assertEquals(listOf("Small", "Over by 300,000.00 COP", "160 %"), shown(WidgetKind.BUDGET).read().take(3))
+        assertEquals(listOf("Small", "Over by 300,000 COP", "160 %"), shown(WidgetKind.BUDGET).read().take(3))
         widgets.step(WidgetKind.BUDGET, 0, 1)
         assertEquals("Food", shown(WidgetKind.BUDGET).text(R.id.widget_title))
         ok(budgets.delete(food))
@@ -245,9 +245,9 @@ class MoneyWidgetsTest : SharedThingsTest() {
         goal("Trip", 40_000_000, "2026-08-01")
         goal("House", 100_000_000, "2027-08-01")
         fun View.read() = listOf(R.id.widget_goal_name, R.id.widget_percent, R.id.widget_goal_saved).map { text(it) }
-        assertEquals(listOf("Trip", "40 %", "400,000.00 COP"), shown(WidgetKind.GOAL).read())
+        assertEquals(listOf("Trip", "40 %", "400,000 COP"), shown(WidgetKind.GOAL).read())
         widgets.step(WidgetKind.GOAL, 0, -1)
-        assertEquals(listOf("House", "100 %", "1,000,000.00 COP"), shown(WidgetKind.GOAL).read())
+        assertEquals(listOf("House", "100 %", "1,000,000 COP"), shown(WidgetKind.GOAL).read())
     }
 
     @Test

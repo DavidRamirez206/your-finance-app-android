@@ -107,8 +107,8 @@ class SplitScreensTest {
         val shares = listOf(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis G"), PendingShareRow("sh-2", 10_00, null, "u-x", null))
         content("es") { PendingSharesCard(shares, onAccept = { calls += "accept:${it.shareId}" }, onDecline = { calls += "decline:${it.shareId}" }) }
         compose.onNodeWithText("Partes por responder").assertExists()
-        compose.onNodeWithText("Luis G dividió un gasto contigo: 50.000,00 COP").assertExists()
-        compose.onNodeWithText("Un amigo dividió un gasto contigo: 10,00 COP").assertExists()
+        compose.onNodeWithText("Luis G dividió un gasto contigo: 50.000 COP").assertExists()
+        compose.onNodeWithText("Un amigo dividió un gasto contigo: 10 COP").assertExists()
         tap("share-accept-sh-1")
         tap("share-decline-sh-2")
         assertEquals(listOf("accept:sh-1", "decline:sh-2"), calls)

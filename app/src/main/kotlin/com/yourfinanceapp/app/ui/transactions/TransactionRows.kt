@@ -7,8 +7,11 @@ import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.ui.home.AmountIn
+import com.yourfinanceapp.app.ui.home.DebtSide
 import com.yourfinanceapp.app.ui.home.TransactionRow
 import com.yourfinanceapp.rules.currency.Conversion
+import com.yourfinanceapp.rules.debt.DebtKind
+import kotlinx.coroutines.flow.first
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -21,7 +24,8 @@ import java.time.ZoneId
 class TransactionRows private constructor(
     private val accounts: Map<String, AccountEntity>,
     val categories: Map<String, CategoryEntity>,
-    private val local: String?,
+    val local: String?,
+    private val debts: Map<String, DebtSide>,
     private val rates: DeviceRates,
     private val names: DefaultCategoryNames,
 ) {
@@ -43,7 +47,7 @@ class TransactionRows private constructor(
         return TransactionRow(
             t.id, t.type, name(category), category?.icon, accounts[source]?.name, accounts[t.destinationAccountId]?.name,
             shown.minor, shown.currency, t.note, t.happenedAt, t.recordedZone,
-            original = original, other = other, entered = entered,
+            original = original, other = other, entered = entered, debt = if (t.categoryId == null) t.originRef?.let(debts::get) else null,
             worth = if (listOfNotNull(shown, other, original).any { it.currency == local }) null else worth(t),
         )
     }
@@ -64,7 +68,12 @@ class TransactionRows private constructor(
 
         suspend fun of(db: AppDatabase, names: DefaultCategoryNames): TransactionRows = TransactionRows(
             db.ledger().observeAccountsOnce().associateBy { it.id }, db.ledger().categories().associateBy { it.id },
-            db.currencies().local()?.code, DeviceRates(db), names,
+            db.currencies().local()?.code, debts(db), DeviceRates(db), names,
         )
+
+        private suspend fun debts(db: AppDatabase): Map<String, DebtSide> {
+            val people = db.counterparties().observeAll().first().associate { it.id to "${it.firstName} ${it.lastName}".trim() }
+            return db.debts().observeAll().first().mapNotNull { d -> people[d.counterpartyId]?.let { d.id to DebtSide(d.kind == DebtKind.LENT.code, it) } }.toMap()
+        }
     }
 }

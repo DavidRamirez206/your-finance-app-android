@@ -195,6 +195,7 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
             if (detail.pending.isEmpty()) Text(stringResource(R.string.pln_no_next), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Due ones and the next one can be confirmed or skipped; the rest are shown for planning.
             val actionable = detail.pending.filter { !LocalDate.parse(it.dueDate).isAfter(today) }.map { it.id } + listOfNotNull(detail.pending.firstOrNull { LocalDate.parse(it.dueDate).isAfter(today) }?.id)
+            if (detail.pending.take(12).any { it.id !in actionable }) Text(stringResource(R.string.pln_next_only), Modifier.testTag("planned-next-only"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             detail.pending.take(12).forEach { o ->
                 val due = LocalDate.parse(o.dueDate)
                 Row(Modifier.fillMaxWidth().testTag("occurrence-${o.id}"), verticalAlignment = Alignment.CenterVertically) {

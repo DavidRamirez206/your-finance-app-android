@@ -244,7 +244,7 @@ class GroupsTest : SharedThingsTest() {
         attached("t-jpy", "JPY")
         download()
         db.currencies().upsertRates(listOf(ExchangeRateEntity("2026-03-09", "COP", "4000", "test")))
-        // 40,000.00 COP at 4,000 per dollar is 10.00 USD; the yen expense has no rate and does not count.
+        // 40,000 COP at 4,000 per dollar is 10.00 USD; the yen expense has no rate and does not count.
         assertEquals(1_000, groups.budgetProgress("b-usd")!!.spentMinor)
     }
 

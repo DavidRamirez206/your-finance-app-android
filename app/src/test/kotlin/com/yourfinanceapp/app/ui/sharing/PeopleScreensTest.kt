@@ -88,7 +88,7 @@ class PeopleScreensTest {
         }
         content { entries.forEach { androidx.compose.material3.Text(eventText(it)) } }
         compose.onNodeWithText("Luis G joined").assertExists()
-        compose.onNodeWithText("Luis G spent 40.000,00 COP").assertExists()
+        compose.onNodeWithText("Luis G spent 40.000 COP").assertExists()
         compose.onNodeWithText("Luis G left").assertExists()
     }
 

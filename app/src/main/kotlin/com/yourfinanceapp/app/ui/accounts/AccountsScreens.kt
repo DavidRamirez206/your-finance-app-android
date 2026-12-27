@@ -187,7 +187,7 @@ fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").m
 @Composable
 fun AccountDetailScreen(
     detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {},
-    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {}, pockets: @Composable () -> Unit = {},
+    onPay: (CardToPay) -> Unit = {}, onInstallments: () -> Unit = {}, onAdjust: ((com.yourfinanceapp.rules.account.BalanceAdjustment) -> Unit)? = null, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {}, pockets: @Composable () -> Unit = {},
 ) {
     if (detail == null) return
     val account = detail.account
@@ -221,6 +221,11 @@ fun AccountDetailScreen(
             // DEC-195: a disabled account takes no new transactions.
             PrimaryButton(stringResource(R.string.home_new_transaction), onNewTransaction, Modifier.weight(1f).testTag("account-new-transaction"), icon = "act_add", enabled = !account.disabled)
             if (account.ownerId == null) SecondaryButton(stringResource(R.string.action_edit), onEdit, Modifier.weight(1f).testTag("account-edit"), icon = "act_edit")
+        }
+        if (onAdjust != null && !account.disabled) {
+            var adjusting by rememberSaveable { mutableStateOf(false) }
+            QuietButton(stringResource(R.string.acc_adjust), { adjusting = true }, Modifier.testTag("account-adjust"))
+            if (adjusting) AdjustBalanceSheet(type, account.balanceMinor, account.currency, onAdjust = { adjusting = false; onAdjust(it) }, onDismiss = { adjusting = false })
         }
         if (account.disabled && account.ownerId == null) {
             Text(stringResource(R.string.acc_enable_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -298,6 +303,7 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
     LaunchedEffect(gone) { if (gone) navigator.back() }
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
     var enabling by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val adjustNote = stringResource(R.string.acc_adjust_note)
     AccountDetailScreen(
         detail,
         onEdit = { navigator.open(Route.EditAccount(accountId)) },
@@ -306,6 +312,7 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
         onEnable = { enabling = true },
         onPay = { navigator.open(Route.NewTransaction(it.payFrom, type = "transfer", toAccountId = accountId, amountMinor = it.amountMinor)) },
         onInstallments = { navigator.open(Route.PlannedPayments) },
+        onAdjust = { navigator.open(Route.NewTransaction(accountId, type = it.type.code, amountMinor = it.amountMinor, note = adjustNote)) },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.ACCOUNT, accountId) },
         cards = { AccountCardsRoute(accountId) },
         pockets = { PocketsRoute(accountId) },

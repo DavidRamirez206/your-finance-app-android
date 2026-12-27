@@ -89,7 +89,7 @@ class DebtScreensTest {
         var filters = DebtFilters()
         content { DebtsScreen(active, emptyList(), filters, today, DebtsActions(onFilters = { filters = it }, onOpen = { calls += "open $it" }, onRecord = { calls += "record ${it.id}" })) }
         compose.onNodeWithText("Owes you").assertExists()
-        compose.onNodeWithText("40.000,00 COP").assertExists()
+        compose.onNodeWithText("40.000 COP").assertExists()
         tap("debt-record-d1")
         tap("debt-d1")
         tap("debts-kind-borrowed")
@@ -139,7 +139,7 @@ class DebtScreensTest {
         tap("record-accounts-a2")
         typeAmount("record-amount", "40000")
         compose.onNodeWithTag("record-converted-amount", useUnmergedTree = true).assertTextEquals("In the account: 10,00 USD")
-        compose.onNodeWithTag("record-converted-rate", useUnmergedTree = true).assertTextContains("1 USD = 4.000,00 COP", substring = true)
+        compose.onNodeWithTag("record-converted-rate", useUnmergedTree = true).assertTextContains("1 USD = 4.000 COP", substring = true)
         tap("record-save")
         assertEquals(4_000_000L, saved.single().amountMinor)
         assertEquals(1_000L, saved.single().accountAmountMinor)
@@ -152,7 +152,7 @@ class DebtScreensTest {
         tap("record-increase")
         tap("record-account")
         tap("record-accounts-a2")
-        // "Dollars" is empty: not even 1.00 USD, the 4,000.00 COP of the record, leaves it.
+        // "Dollars" is empty: not even 1.00 USD, the 4,000 COP of the record, leaves it.
         typeAmount("record-amount", "4000")
         compose.onNodeWithText("More than the account holds: 0,00 USD", substring = true).assertExists()
     }
@@ -226,7 +226,7 @@ class DebtScreensTest {
         assertNull(form.currency)
         form.typeIn("USD", options)
         compose.waitForIdle()
-        compose.onNodeWithTag("debt-converted-amount", useUnmergedTree = true).assertTextEquals("In the account: 800.000.000,00 COP")
+        compose.onNodeWithTag("debt-converted-amount", useUnmergedTree = true).assertTextEquals("In the account: 800.000.000 COP")
         assertEquals("BR-TRX-027", (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Rejected).violation.ruleId)
         val input = (form.input(NumberFormat.DOT_COMMA, options, exchange()) as RuleResult.Ok).value
         assertEquals("p1", input.counterpartyId)
@@ -259,7 +259,7 @@ class DebtScreensTest {
         content { BorrowChoiceScreen(options.copy(accounts = options.accounts + card), onPerson = {}, onBank = {}, onCard = { calls += "card $it" }, onNewCard = {}) }
         tap("borrow-card")
         compose.onNodeWithTag("borrow-cards-empty").assertDoesNotExist()
-        compose.onNodeWithText("Available credit: 1.700.000,00 COP", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Available credit: 1.700.000 COP", useUnmergedTree = true).assertExists()
         tap("borrow-cards-v")
         assertEquals(listOf("card v"), calls)
     }

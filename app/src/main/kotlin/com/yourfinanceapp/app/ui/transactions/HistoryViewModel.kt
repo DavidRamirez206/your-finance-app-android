@@ -11,10 +11,15 @@ import com.yourfinanceapp.app.transactions.domain.HistoryFilters
 import com.yourfinanceapp.app.transactions.domain.HistoryItem
 import com.yourfinanceapp.app.transactions.domain.TransactionHistory
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
+import com.yourfinanceapp.app.ui.home.AmountIn
 import com.yourfinanceapp.app.ui.home.TransactionRow
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.History
 import com.yourfinanceapp.rules.ledger.TransactionActions
+import com.yourfinanceapp.rules.ledger.TransactionOrigin
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +33,8 @@ import javax.inject.Inject
 
 /** A line of the history as the screen draws it (UI-TRX-002). */
 sealed interface HistoryLine {
+    /** Over the first line of each day, which [first] is; [total] is null when nothing of that day adds or its rate is not known. */
+    data class Day(val date: LocalDate, val first: String, val total: AmountIn?) : HistoryLine
     data class Recorded(val row: TransactionRow, val runningBalanceMinor: Long?) : HistoryLine
     data class Planned(val id: String, val name: String, val type: String, val dueDate: String, val amountMinor: Long, val currency: String, val icon: String?) : HistoryLine
 }
@@ -57,9 +64,45 @@ data class TransactionFacts(
     val rejected: Boolean = false,
     /** BR-TRX-030: when it was recorded, for one that happened another day. */
     val recordedLater: Long? = null,
+    /** FR-TRX-030: recorded by the user, so it can be recorded again. */
+    val repeatable: Boolean = false,
 )
 
 data class HistoryResult(val text: Int, val error: Boolean)
+
+private val REPEATABLE = setOf(TransactionOrigin.MANUAL.code, TransactionOrigin.PLANNED_PAYMENT.code)
+
+/** The day a line is listed under. */
+private fun dayOf(line: HistoryLine): LocalDate = when (line) {
+    is HistoryLine.Recorded -> Instant.ofEpochMilli(line.row.recordedAt).atZone(ZoneId.of(line.row.zone)).toLocalDate()
+    is HistoryLine.Planned -> LocalDate.parse(line.dueDate)
+    is HistoryLine.Day -> line.date
+}
+
+/** What an income adds or an expense takes in [local]; a transfer or a debt is neither. */
+private fun counts(line: HistoryLine): Boolean = line is HistoryLine.Recorded && line.row.type != "transfer" && line.row.category != null
+
+private fun inLocal(row: TransactionRow, local: String?): Long? =
+    listOfNotNull(AmountIn(row.amountMinor, row.currency), row.original, row.worth).firstOrNull { it.currency == local }?.minor?.let { if (row.type == "income") it else -it }
+
+/** The lines with the header of each day over its own (UI-TRX-002). */
+fun byDay(lines: List<HistoryLine>, local: String?): List<HistoryLine> {
+    val out = ArrayList<HistoryLine>()
+    var from = 0
+    while (from < lines.size) {
+        val day = dayOf(lines[from])
+        var to = from
+        while (to < lines.size && dayOf(lines[to]) == day) to++
+        val group = lines.subList(from, to)
+        val amounts = group.filter(::counts).map { inLocal((it as HistoryLine.Recorded).row, local) }
+        val total = if (local == null || amounts.isEmpty() || null in amounts) null else AmountIn(amounts.sumOf { it ?: 0 }, local)
+        val first = when (val line = group.first()) { is HistoryLine.Recorded -> line.row.id; is HistoryLine.Planned -> line.id; is HistoryLine.Day -> line.first }
+        out += HistoryLine.Day(day, first, total)
+        out += group
+        from = to
+    }
+    return out
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -78,7 +121,7 @@ class HistoryViewModel @Inject constructor(
     val lines: StateFlow<List<HistoryLine>?> = history.observe(state).map { items ->
         val rows = TransactionRows.of(db, names)
         val accounts = state.filters.value.accountIds
-        items.map { line(it, rows, accounts) }
+        byDay(items.map { line(it, rows, accounts) }, rows.local)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _options = MutableStateFlow(TransactionOptions())
@@ -124,6 +167,7 @@ class HistoryViewModel @Inject constructor(
             author = if (!t.authorKnown) "" else t.recordedBy?.let { t.authorName.orEmpty() },
             rejected = t.rejectedRepayment,
             recordedLater = t.recordedAt.takeIf { t.occurredOn != null },
+            repeatable = t.recordedBy == null && t.authorKnown && !t.deleted && !t.rejectedRepayment && t.origin in REPEATABLE,
         )
         onOpened(OpenedTransaction(TransactionRows.of(db, names).of(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }

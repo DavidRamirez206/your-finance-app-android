@@ -75,7 +75,7 @@ class HistoryScreenTest {
         history()
         compose.onNodeWithText("Salary").assertExists()
         compose.onNodeWithText("November").assertExists()
-        compose.onNodeWithText("1.500,00 COP").assertExists()
+        compose.onNodeWithText("1.500 COP").assertExists()
         compose.onNodeWithText("Wallet → Bank").assertExists()
         compose.onNodeWithText("Rent").assertExists()
         compose.onNodeWithText("Planned payment").assertExists()
@@ -97,7 +97,7 @@ class HistoryScreenTest {
         history()
         compose.onNodeWithTag("sign-t1", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("Salary").assertExists()
-        compose.onNodeWithText("1.500,00 COP").assertDoesNotExist()
+        compose.onNodeWithText("1.500 COP").assertDoesNotExist()
     }
 
     @Test
@@ -256,5 +256,47 @@ class HistoryScreenTest {
                 onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
         }
         compose.onNodeWithText("Recorded on").assertExists()
+    }
+
+    private val day = 86_400_000L
+    private fun row(id: String, type: String, amount: Long, at: Long, currency: String = "COP", category: String? = "Food", worth: com.yourfinanceapp.app.ui.home.AmountIn? = null) =
+        HistoryLine.Recorded(TransactionRow(id, type, category, null, "Wallet", null, amount, currency, null, at, "UTC", worth = worth), null)
+
+    @Test
+    fun `DEC-259 the history goes by days with what each one adds up to`() {
+        fun local(minor: Long) = com.yourfinanceapp.app.ui.home.AmountIn(minor, "COP")
+        val grouped = byDay(
+            listOf(
+                row("a", "income", 500_00, 2 * day), row("b", "expense", 100_00, 2 * day), row("c", "transfer", 900_00, 2 * day, category = null), row("d", "expense", 700_00, 2 * day, category = null),
+                row("e", "expense", 1_00, day, "USD", worth = local(4_000_00)),
+                row("f", "expense", 1_00, 0, "EUR"),
+            ), "COP",
+        )
+        assertEquals(listOf("a" to local(400_00), "e" to local(-4_000_00), "f" to null), grouped.filterIsInstance<HistoryLine.Day>().map { it.first to it.total })
+        assertEquals(9, grouped.size)
+        content { HistoryScreen(grouped, filters, options, HistoryActions()) }
+        compose.onNodeWithTag("day-1970-01-03").assertExists()
+        compose.onNodeWithTag("day-total-1970-01-03", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("day-total-1970-01-01", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(emptyList<HistoryLine>(), byDay(emptyList(), "COP"))
+    }
+
+    @Test
+    fun `DEC-259 a movement of a debt says whose it is`() {
+        fun debt(id: String, type: String, lent: Boolean) = HistoryLine.Recorded(
+            TransactionRow(id, type, null, null, "Wallet", null, 1_00, "COP", null, 0, "UTC", debt = com.yourfinanceapp.app.ui.home.DebtSide(lent, "Luis Gómez")), null)
+        content("es") { HistoryScreen(listOf(debt("1", "expense", true), debt("2", "income", true), debt("3", "income", false), debt("4", "expense", false)), filters, options, HistoryActions()) }
+        listOf("Le presté a Luis Gómez", "Luis Gómez me pagó", "Luis Gómez me prestó", "Le pagué a Luis Gómez").forEach { compose.onNodeWithText(it).assertExists() }
+    }
+
+    @Test
+    fun `FR-TRX-030 a movement of the user can be repeated from its detail`() {
+        var repeated = 0
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = false), TransactionFacts(repeatable = true)), options, PlayedTags(),
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {}, onRepeat = { repeated++ })
+        }
+        tap("transaction-repeat")
+        assertEquals(1, repeated)
     }
 }

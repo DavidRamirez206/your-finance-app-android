@@ -67,12 +67,12 @@ class AdviceCardTest {
     fun `AC-STA-027-08 each piece of advice says why with its figures`() {
         all()
         reads("You borrow to cover your expenses")
-        reads("In the last 90 days you spent 2.700.000,00 COP, earned 2.400.000,00 COP and borrowed 200.000,00 COP. What you borrow also has to be paid back: before borrowing again, look for an expense you can lower")
+        reads("In the last 90 days you spent 2.700.000 COP, earned 2.400.000 COP and borrowed 200.000 COP. What you borrow also has to be paid back: before borrowing again, look for an expense you can lower")
         reads("Of every 100 you earn, 55 go to paying debts. Above 43 it is hard to keep up: finish one before taking another")
-        reads("You owe 1.100.000,00 COP of a limit of 2.000.000,00 COP, 55 %. Try to stay under 30 % to keep room for an emergency")
+        reads("You owe 1.100.000 COP of a limit of 2.000.000 COP, 55 %. Try to stay under 30 % to keep room for an emergency")
         reads("You went over the budget Food")
         reads("You have spent 500,00 USD more than you set yourself. See which expenses can wait for the next period")
-        reads("You have 400,00 COP left for 20 days: about 20,00 COP a day")
+        reads("You have 400 COP left for 20 days: about 20 COP a day")
         reads("You kept 20 % of what you earned in the last 90 days. Put it in a goal or pay off a debt before it gets spent")
     }
 
@@ -80,9 +80,9 @@ class AdviceCardTest {
     fun `AC-STA-027-08 the same in Spanish, each leading to where something can be done`() {
         all("es")
         reads("Pides prestado para cubrir tus gastos")
-        reads("De aquí a 30 días tienes pagos por 2.000.000,00 COP y cuentas con 1.850.000,00 COP: te faltan 150.000,00 COP. Si esperas un ingreso, agrégalo como pago planificado")
-        reads("Lo que tienes disponible cubre 10 días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: 900.000,00 COP")
-        reads("En los últimos 30 días fueron 30 y sumaron 110.000,00 COP. A este ritmo son 1.290.000,00 COP en un año: prueba a quitar la mitad")
+        reads("De aquí a 30 días tienes pagos por 2.000.000 COP y cuentas con 1.850.000 COP: te faltan 150.000 COP. Si esperas un ingreso, agrégalo como pago planificado")
+        reads("Lo que tienes disponible cubre 10 días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: 900.000 COP")
+        reads("En los últimos 30 días fueron 30 y sumaron 110.000 COP. A este ritmo son 1.290.000 COP en un año: prueba a quitar la mitad")
         every.forEach { tap("advice-go-${it.key}") }
         val spending = Route.Statistics(StatisticsSection.SPENDING)
         val credit = Route.Statistics(StatisticsSection.CREDIT)

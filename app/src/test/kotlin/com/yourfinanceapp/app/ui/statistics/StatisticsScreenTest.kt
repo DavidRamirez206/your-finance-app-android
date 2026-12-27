@@ -135,8 +135,8 @@ class StatisticsScreenTest {
     @Test
     fun `FR-STA-010 cash flow shows income, expenses and what was left, masked when amounts are hidden`() {
         content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
-        compose.onNodeWithText("196.000,00 COP").assertExists()
-        compose.onNodeWithText("104.000,00 COP").assertExists()
+        compose.onNodeWithText("196.000 COP").assertExists()
+        compose.onNodeWithText("104.000 COP").assertExists()
     }
 
     @Test
@@ -196,7 +196,7 @@ class StatisticsScreenTest {
     @Test
     fun `BR-XCT-011 hidden amounts stay hidden on a card`() {
         content(hide = true) { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
-        compose.onNodeWithText("196.000,00 COP").assertDoesNotExist()
+        compose.onNodeWithText("196.000 COP").assertDoesNotExist()
     }
 
     @Test
@@ -294,7 +294,7 @@ class StatisticsScreenTest {
         assertEquals(0.05f, filled("v"), 0.0001f)
         assertEquals(0f, filled("m"), 0f)
         compose.onNodeWithText("5,0 % used").assertExists()
-        compose.onNodeWithText("You owe 100.000,00 COP of 2.000.000,00 COP").assertExists()
+        compose.onNodeWithText("You owe 100.000 COP of 2.000.000 COP").assertExists()
         compose.onNodeWithText("In the period: 4,3 % on average, 5,0 % at most").assertExists()
     }
 
@@ -325,9 +325,9 @@ class StatisticsScreenTest {
             "Operating activities" to "What you earn and spend day to day", "Investing activities" to "What you set aside or lend", "Financing activities" to "What you borrow and what you pay back",
         ).forEach { (name, plain) -> listOf(name, plain).forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() } }
         listOf(
-            "Salary" to "6.000.000,00 COP", "Food" to "-2.400.000,00 COP", "Expenses without category" to "-24.000,00 COP", "You lent" to "-300.000,00 COP", "Paid back to you" to "50.000,00 COP",
-            "Moved to investments and other accounts" to "-60.000,00 COP", "Brought from investments and other accounts" to "10.000,00 COP", "You borrowed" to "70.000,00 COP",
-            "Debts you paid" to "-20.000,00 COP", "Cash advances and loans received" to "90.000,00 COP", "Cards and loans you paid" to "-800.000,00 COP",
+            "Salary" to "6.000.000 COP", "Food" to "-2.400.000 COP", "Expenses without category" to "-24.000 COP", "You lent" to "-300.000 COP", "Paid back to you" to "50.000 COP",
+            "Moved to investments and other accounts" to "-60.000 COP", "Brought from investments and other accounts" to "10.000 COP", "You borrowed" to "70.000 COP",
+            "Debts you paid" to "-20.000 COP", "Cash advances and loans received" to "90.000 COP", "Cards and loans you paid" to "-800.000 COP",
         ).forEach { (name, amount) ->
             compose.onNodeWithText(name, useUnmergedTree = true).assertExists()
             compose.onAllNodesWithText(amount, useUnmergedTree = true).onFirst().assertExists()
@@ -345,7 +345,7 @@ class StatisticsScreenTest {
     fun `AC-STA-025-02 the detailed cash flow tells what was bought with credit, only when there is some`() {
         var shown by androidx.compose.runtime.mutableStateOf(statement(added = 1_00, others = -2_00))
         content { androidx.compose.foundation.layout.Column { StatCardBody(shown) } }
-        compose.onNodeWithText("You bought 400.000,00 COP with credit. It counts here when you pay it", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("You bought 400.000 COP with credit. It counts here when you pay it", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Already in the accounts you added", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Recorded by others in joint accounts", useUnmergedTree = true).assertExists()
         shown = statement(onCredit = 0)
@@ -383,7 +383,7 @@ class StatisticsScreenTest {
         val rows = listOf(Named("Sale", 1_000_000_00), Named("Salary", 5_000_000_00), Named(null, 100_00))
         var view by androidx.compose.runtime.mutableStateOf(IncomeView.CATEGORY)
         content { androidx.compose.foundation.layout.Column { StatCardBody(StatContent.Income(view, rows), actions) } }
-        compose.onNodeWithTag("sta-income-total", useUnmergedTree = true).assert(hasAnyDescendant(hasText("6.000.100,00 COP")))
+        compose.onNodeWithTag("sta-income-total", useUnmergedTree = true).assert(hasAnyDescendant(hasText("6.000.100 COP")))
         // The largest source goes first.
         compose.onNodeWithTag("bar-row-0", useUnmergedTree = true).assert(hasAnyDescendant(hasText("Salary")))
         compose.onAllNodesWithText("No category", useUnmergedTree = true).onFirst().assertExists()
@@ -408,16 +408,16 @@ class StatisticsScreenTest {
     @Test
     fun `AC-STA-026-01 the small expenses card tells how much they add up to, how many, their part and where they go`() {
         content { StatisticsScreen(StatisticsSection.SPENDING, listOf(StatCard(CardKind.SMALL_EXPENSES, PeriodOption.THIS_MONTH, small())), actions) }
-        has("sta-small-total", "110.000,00 COP")
+        has("sta-small-total", "110.000 COP")
         has("sta-small-count", "30")
         has("sta-small-share", "27,5 %")
-        has("sta-small-want", "40.000,00 COP")
+        has("sta-small-want", "40.000 COP")
         has("sta-small-year", "1.295.161,29 COP")
         has("bar-row-0", "Transport × 20")
-        has("bar-row-0", "70.000,00 COP")
+        has("bar-row-0", "70.000 COP")
         has("bar-row-1", "No category × 10")
         tap("bar-row-0")
-        compose.onNodeWithText("Transport: 70.000,00 COP (63,6 %)", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Transport: 70.000 COP (63,6 %)", useUnmergedTree = true).assertExists()
         tap("sta-explain-small_expenses")
         compose.onNodeWithText("planned payments and installments do not count", substring = true).assertExists()
     }
@@ -428,7 +428,7 @@ class StatisticsScreenTest {
         content { androidx.compose.foundation.layout.Column { StatCardBody(small(others)) } }
         has("bar-row-4", "C3 × 3")
         has("bar-row-5", "Other × 3")
-        has("bar-row-5", "3.000,00 COP")
+        has("bar-row-5", "3.000 COP")
         compose.onNodeWithTag("bar-row-6", useUnmergedTree = true).assertDoesNotExist()
     }
 
@@ -442,7 +442,7 @@ class StatisticsScreenTest {
     fun `AC-STA-026-06 without small expenses the card says so with its limit, and without any expense what it is for`() {
         var shown by androidx.compose.runtime.mutableStateOf(StatContent.Small(SmallSpending(5_000_00, 0, 0, 0, 0, null, emptyList()), emptyList(), 5_000_00, false))
         content { androidx.compose.foundation.layout.Column { StatCardBody(shown, actions) } }
-        compose.onNodeWithText("No expense of up to 5.000,00 COP in this period", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("No expense of up to 5.000 COP in this period", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("sta-small-limit", useUnmergedTree = true).assertExists()
         shown = StatContent.Small(null, emptyList(), null, false)
         compose.waitForIdle()
@@ -464,7 +464,7 @@ class StatisticsScreenTest {
     fun `AC-STA-026-04 the limit is chosen in the statistics and only told on the home`() {
         var home by androidx.compose.runtime.mutableStateOf(true)
         content { androidx.compose.foundation.layout.Column { StatCardBody(small(), if (home) StatisticsActions() else actions) } }
-        compose.onNodeWithText("Small is up to 5.000,00 COP", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Small is up to 5.000 COP", useUnmergedTree = true).assertExists()
         compose.onAllNodes(hasClickAction() and hasText("Small is up to", substring = true)).assertCountEquals(0)
         home = false
         compose.waitForIdle()

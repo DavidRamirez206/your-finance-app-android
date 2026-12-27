@@ -179,7 +179,7 @@ class CurrenciesTest : DatabaseTest() {
         val lunch = spend(checking, 4_000_000)
         // 10.00 USD that the bank charged as 41,234.56 COP.
         val book = spend(checking, 4_123_456, OriginalAmount.of(1_000, "USD"))
-        // 13,000.00 COP paid from the dollars, as 3.25 USD.
+        // 13,000 COP paid from the dollars, as 3.25 USD.
         val snack = spend(dollars, 325, OriginalAmount.of(1_300_000, "COP"))
         assertEquals(listOf<Long?>(4_000_000, 4_123_456, 1_300_000), listOf(lunch, book, snack).map(::worth))
         assertEquals(CurrencyChange.Done, currencies.makeLocal("usd"))

@@ -57,7 +57,8 @@ object AmountKeys {
     fun evaluate(text: String, format: NumberFormat): RuleResult<Long> = AmountExpression.evaluate(text, format, ANY)
 
     /** The text without thousands separators, as amount fields keep it. */
-    fun plain(minor: Long, format: NumberFormat): String = format.format(minor).replace(format.thousands.toString(), "")
+    fun plain(minor: Long, format: NumberFormat, currency: String? = null): String =
+        (if (currency == null) format.format(minor) else format.amount(minor, currency)).replace(format.thousands.toString(), "")
 
     fun press(text: String, key: String, format: NumberFormat): String = when (key) {
         DELETE -> text.dropLast(1)
@@ -145,12 +146,12 @@ fun AmountField(
         if (error != null) Text(error, Modifier.padding(start = Spacing.l, top = Spacing.xs).testTag("amount-error"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         else if (hint != null) Text(hint, Modifier.padding(start = Spacing.l, top = Spacing.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (open) AmountKeypadSheet(value, label, format, onSave = { open = false; onChange(it) }, onDismiss = { open = false })
+    if (open) AmountKeypadSheet(value, label, format, onSave = { open = false; onChange(it) }, onDismiss = { open = false }, currency = currency)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSave: (String) -> Unit, onDismiss: () -> Unit, currency: String? = null) {
     val keep = keepLanguage()
     var text by rememberSaveable { mutableStateOf(initial) }
     val result = AmountKeys.evaluate(text, format)
@@ -162,7 +163,7 @@ fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSa
                 Text(AmountGrouping.group(text, format).ifEmpty { "0" }, Modifier.fillMaxWidth().testTag("amount-keypad-text"), style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
                 if (hasOperator && result is RuleResult.Ok) {
-                    Text("= ${format.format(result.value)}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                    Text("= ${currency?.let { format.amount(result.value, it) } ?: format.format(result.value)}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
                 }
                 // What is wrong is said while typing, never only when saving.
                 if (text.isNotEmpty() && result is RuleResult.Rejected && (result.violation.detail == "result above the maximum" || !hasOperator || text.last().isDigit() || text.last() == ')')) {
@@ -185,7 +186,7 @@ fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSa
                     SecondaryButton(stringResource(R.string.action_cancel), onDismiss, Modifier.weight(1f).testTag("amount-cancel"))
                     PrimaryButton(stringResource(R.string.action_save), {
                         // An empty entry clears the field; an unfinished expression stays open.
-                        if (text.isEmpty()) onSave("") else (result as? RuleResult.Ok)?.let { onSave(AmountKeys.plain(it.value, format)) }
+                        if (text.isEmpty()) onSave("") else (result as? RuleResult.Ok)?.let { onSave(AmountKeys.plain(it.value, format, currency)) }
                     }, Modifier.weight(1f).testTag("amount-save"), enabled = text.isEmpty() || result is RuleResult.Ok)
                 }
                 Spacer(Modifier.height(Spacing.l))

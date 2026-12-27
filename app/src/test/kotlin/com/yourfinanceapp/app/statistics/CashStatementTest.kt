@@ -166,7 +166,7 @@ class CashStatementTest : SharedThingsTest() {
         account("Euros", AccountType.SAVINGS, 99_900, "EUR")
         rates("2026-02-01" to "4000")
         at("2026-03-05")
-        // 400,000.00 COP became 95.00 USD: at 4,000.00 each, 20,000.00 were lost in the exchange.
+        // 400,000 COP became 95.00 USD: at 4,000.00 each, 20,000.00 were lost in the exchange.
         move(pesos, dollars, 40_000_000, arrives = 9_500)
         val cash = statistics.cashStatement(PeriodOption.THIS_MONTH).second
         assertEquals(emptyList(), cash.lines)

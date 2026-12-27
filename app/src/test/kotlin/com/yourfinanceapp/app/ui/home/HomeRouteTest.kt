@@ -45,7 +45,7 @@ class HomeRouteTest : RouteTest() {
         val wallet = account("Wallet", balance = 100_000_00)
         waitFor("the account step") { runCatching { tap("step-transaction"); opened.last() == Route.NewTransaction() }.getOrDefault(false) }
         record(TransactionType.EXPENSE, 20_000_00, wallet, groceries)
-        waitFor("the available money") { shown("80.000,00 COP") }
+        waitFor("the available money") { shown("80.000 COP") }
         tap("steps-hide")
         told(R.string.steps_hidden, error = false)
         waitFor("the guide leaves") { !exists("first-steps") }
@@ -157,8 +157,8 @@ class HomeRouteTest : RouteTest() {
             ok(budgets.create(BudgetInput(name = "Food", period = BudgetPeriod.MONTHLY, amountMinor = 1_000_000, currency = "COP", categoryIds = listOf(groceries))))
         }
         show { HomeRoute() }
-        waitFor("the figures") { exists("net-worth-value") && shown("80.000,00 COP") }
-        node("net-worth-value").assert(hasText("80.000,00 COP") or hasAnyDescendant(hasText("80.000,00 COP")))
+        waitFor("the figures") { exists("net-worth-value") && shown("80.000 COP") }
+        node("net-worth-value").assert(hasText("80.000 COP") or hasAnyDescendant(hasText("80.000 COP")))
         // Every step taken: there is no guide.
         assertFalse(exists("first-steps"))
         tap("more-latest_transactions")

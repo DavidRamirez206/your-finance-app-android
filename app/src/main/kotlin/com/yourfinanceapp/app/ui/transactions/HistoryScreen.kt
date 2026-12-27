@@ -122,10 +122,11 @@ fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: T
                 if (lines != null && lines.isEmpty()) {
                     item(key = "empty") { EmptyState("nav_records", stringResource(R.string.history_empty_title), stringResource(R.string.history_empty_body)) }
                 }
-                items(lines.orEmpty(), key = { when (it) { is HistoryLine.Recorded -> "t-" + it.row.id; is HistoryLine.Planned -> "p-" + it.id } }) { line ->
+                items(lines.orEmpty(), key = { when (it) { is HistoryLine.Recorded -> "t-" + it.row.id; is HistoryLine.Planned -> "p-" + it.id; is HistoryLine.Day -> "d-" + it.first } }) { line ->
                     when (line) {
                         is HistoryLine.Recorded -> RecordedItem(line, Modifier.animateItem()) { actions.onOpen(line.row.id) }
                         is HistoryLine.Planned -> PlannedItem(line, Modifier.animateItem())
+                        is HistoryLine.Day -> DayHeader(line, Modifier.animateItem())
                     }
                 }
             }
@@ -172,7 +173,7 @@ private fun RecordedItem(line: HistoryLine.Recorded, modifier: Modifier, onClick
         IconBadge(row.icon ?: if (transfer) "nav_records" else "nav_debts", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.size(40.dp))
         Spacer(Modifier.width(Spacing.m))
         Column(Modifier.weight(1f)) {
-            Text(title(row), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(com.yourfinanceapp.app.ui.home.rowTitle(row), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (transfer) listOfNotNull(row.account, row.toAccount).joinToString(" → ") else row.account.orEmpty(), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             row.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -181,16 +182,25 @@ private fun RecordedItem(line: HistoryLine.Recorded, modifier: Modifier, onClick
             com.yourfinanceapp.app.ui.home.SignedMoney(row)
             OtherAmounts(row)
             line.runningBalanceMinor?.let { Money(it, row.currency, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Text(shortDate(row.recordedAt, row.zone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
+/** DEC-259: the day of the movements below it, and what they add up to: incomes less expenses, in the local currency. */
 @Composable
-private fun title(row: TransactionRow): String = when {
-    row.type == "transfer" -> stringResource(R.string.trx_transfer)
-    row.category != null -> row.category
-    else -> stringResource(R.string.trx_debt)
+private fun DayHeader(day: HistoryLine.Day, modifier: Modifier) {
+    val today = LocalDate.now()
+    Row(modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.m, top = Spacing.m, bottom = Spacing.xs).testTag("day-${day.date}"), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            when (day.date) { today -> stringResource(R.string.period_today); today.minusDays(1) -> stringResource(R.string.trx_yesterday); else -> longDate(day.date.toString()) },
+            Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+        )
+        day.total?.let { total ->
+            val sign = if (LocalDisplay.current.hideAmounts || total.minor == 0L) "" else if (total.minor > 0) "+" else "−"
+            if (sign.isNotEmpty()) Text(sign, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Money(kotlin.math.abs(total.minor), total.currency, Modifier.testTag("day-total-${day.date}"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /** FR-TRX-016: a pending planned payment, shown apart; it changes no balance. */
@@ -383,7 +393,7 @@ private const val ALL = "__all__"
 
 /** The transaction's information with "Close" and "Edit"; only note, category and tags when it is not the latest (BR-TRX-011). */
 @Composable
-fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}) {
+fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onRepeat: (() -> Unit)? = null, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var costs by rememberSaveable { mutableStateOf(false) }
@@ -394,7 +404,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
     } else if (!editing) {
         AlertDialog(
             onDismissRequest = onClose, modifier = Modifier.testTag("transaction-dialog"),
-            title = { keep { Text(title(row)) } },
+            title = { keep { Text(com.yourfinanceapp.app.ui.home.rowTitle(row)) } },
             text = {
                 keep {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -433,6 +443,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                             Modifier.testTag("transaction-older"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         f.shared?.let { SharedParts(it, row.currency, onPart) }
+                        if (f.repeatable && onRepeat != null) SecondaryButton(stringResource(R.string.trx_repeat), onRepeat, Modifier.fillMaxWidth().testTag("transaction-repeat"), icon = "act_add")
                         if (opened.facts.splittable && onSplit != null) {
                             SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")
                         }

@@ -342,6 +342,25 @@ class TransactionUseCasesTest : DatabaseTest() {
     }
 
     @Test
+    fun `BR-TRX-009 with a card the latest is the last one recorded in its account, whatever its day`() = runBlocking {
+        val savings = account("Savings", AccountType.SAVINGS, 100_000)
+        val card = visa()
+        val cash = record(incomeInput(savings, 10_000).copy(paymentMethod = PaymentMethod.BANK_TRANSFER))
+        val debit = record(expenseInput(savings, 20_000, method = PaymentMethod.DEBIT_CARD).copy(occurredOn = now.minusDays(20)))
+        assertEquals(debit, latest(savings))
+        assertEquals("BR-TRX-010", rule(transactions.delete(cash)))
+        val today = record(expenseInput(card, 5_000, method = null))
+        val before = record(expenseInput(card, 6_000, method = null).copy(occurredOn = now.minusDays(10)))
+        assertEquals(before to debit, latest(card) to latest(savings))
+        assertEquals("BR-TRX-010", rule(transactions.delete(today)))
+        assertEquals("BR-TRX-010", rule(transactions.edit(expenseInput(card, 1, today, method = null))))
+        assertEquals(false, transactions.actions(today).fullEdit)
+        assertTrue(transactions.actions(before).fullEdit)
+        ok(transactions.delete(before))
+        assertEquals(today, latest(card))
+    }
+
+    @Test
     fun `AC-TRX-010-05 a day in the future or more than 30 days ago is refused`() = runBlocking {
         val wallet = account("Wallet", balance = 100_000)
         assertEquals("BR-TRX-030" to "the date is in the future", messageOf(transactions.record(expenseInput(wallet, 100).copy(occurredOn = now.plusDays(1)))))

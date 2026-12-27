@@ -81,8 +81,8 @@ class PlanningScreensTest {
             BudgetStatus(budget("b3", "Taxi"), BudgetProgress(1_000_000_00, 500_000_00), BudgetProjection(1_200_000_00, 10, 31, atRisk = true)),
         )
         content { BudgetsScreen(rows, today, onOpen = { calls += it }, onNew = { calls += "new" }) }
-        compose.onNodeWithText("200.000,00 COP over").assertExists()
-        compose.onNodeWithText("750.000,00 COP left").assertExists()
+        compose.onNodeWithText("200.000 COP over").assertExists()
+        compose.onNodeWithText("750.000 COP left").assertExists()
         compose.onNodeWithText("25 %").assertExists()
         compose.onNodeWithTag("budget-risk-b1", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("budget-risk-b3", useUnmergedTree = true).assertExists()
@@ -161,7 +161,7 @@ class PlanningScreensTest {
         )
         content { GoalsScreen(rows, onOpen = { calls += it }, onNew = {}) }
         compose.onNodeWithText("25 %").assertExists()
-        compose.onNodeWithText("2.500.000,00 COP of 10.000.000,00 COP").assertExists()
+        compose.onNodeWithText("2.500.000 COP of 10.000.000 COP").assertExists()
         compose.onNodeWithText("Reached").assertExists()
         tap("goal-g1")
         assertEquals(listOf("g1"), calls)
@@ -203,7 +203,7 @@ class PlanningScreensTest {
         compose.onNodeWithTag("budget-share-b2", useUnmergedTree = true).assertDoesNotExist()
         tap("budget-share-b1")
         compose.onNodeWithText("Budget kept").assertExists()
-        compose.onNodeWithText("380.000,00 COP of 1.000.000,00 COP").assertExists()
+        compose.onNodeWithText("380.000 COP of 1.000.000 COP").assertExists()
     }
 
     @Test
