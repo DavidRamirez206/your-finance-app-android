@@ -236,6 +236,14 @@ Room, Hilt workers, the push service). It is signed with the key of `keystore.pr
 `storePassword`, `keyAlias`, `keyPassword`), a file of the developer's machine ignored by git; without it the
 build is unsigned.
 
+- **Automatic release** (`.github/workflows/release.yml`): every push to `master` that passes the tests creates the tag
+  `v<versionName>-<versionCode>` and a GitHub release with the signed `.aab` (the file Google Play takes), the signed
+  `.apk` and the R8 mapping. The version code is the number of the workflow's run plus 2; the version name is that of
+  `app/build.gradle.kts`. Changes of documentation only release nothing.
+- The key, its passwords and `google-services.json` are secrets of the `release` environment of the repository, which only
+  `master` can use: `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` and
+  `GOOGLE_SERVICES_BASE64`; the variable `YFA_RELEASE_API_URL` is the backend. GitHub never shows a secret again, so the
+  key still needs a copy somewhere else.
 - Every release build copies its mapping file to `app/mappings/<versionName>-<versionCode>/mapping.txt`,
   which is committed: crash reports of that version are read with it (`retrace`).
 - The `minified` build is the release build signed with the debug key. Its smoke test runs on a phone:

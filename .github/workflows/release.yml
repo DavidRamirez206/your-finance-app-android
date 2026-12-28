@@ -1,0 +1,93 @@
+# Every push to master that passes the tests becomes a GitHub release: the tag v<versionName>-<versionCode>, the
+# signed .aab for Google Play, the signed .apk and the R8 mapping that reads its crash reports.
+# The key and its passwords are secrets of the "release" environment, which only master can use (README).
+name: Release
+
+on:
+  push:
+    branches: [master]
+    paths-ignore: ["docs/**", "README.md", "LICENSE.md"]
+
+# One at a time, in order: a build that started is never cancelled half way.
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  release:
+    name: Sign and publish
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: write
+    env:
+      YFA_RULES_BUILD: rules-source
+      YFA_RELEASE_API_URL: ${{ vars.YFA_RELEASE_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the rules
+        run: git clone --quiet --depth 1 --branch master https://github.com/DavidRamirez206/your-finance-app.git rules-source
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      # Google Play takes each version code once and only upwards: the number of this workflow's run, after the 2
+      # versions that were uploaded before it existed.
+      - name: Version
+        run: |
+          echo "YFA_VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_ENV"
+      - name: Key and Firebase configuration
+        env:
+          KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_BASE64 }}
+        run: |
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf '%s' "$GOOGLE_SERVICES" | base64 -d > app/google-services.json
+          {
+            printf 'storeFile=%s\n' "$RUNNER_TEMP/upload.jks"
+            printf 'storePassword=%s\n' "$STORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > keystore.properties
+      - name: Build
+        run: ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
+      # Both have to carry the upload key Google Play knows, or nothing is published.
+      - name: Check the signature
+        env:
+          EXPECTED: 5A:AE:B0:9A:F1:AD:D3:C2:62:6A:C6:D5:89:51:C0:5D:B5:4D:CC:20:75:9A:2E:DB:45:ED:01:F4:BD:AA:B6:40
+        run: |
+          name="yourfinanceapp-$VERSION_NAME-$YFA_VERSION_CODE"
+          mkdir out
+          cp app/build/outputs/bundle/release/app-release.aab "out/$name.aab"
+          cp app/build/outputs/apk/release/app-release.apk "out/$name.apk"
+          cp "app/mappings/$VERSION_NAME-$YFA_VERSION_CODE/mapping.txt.gz" "out/$name-mapping.txt.gz"
+          keytool -printcert -jarfile "out/$name.aab" | grep -q "$EXPECTED"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "out/$name.apk" \
+            | grep -qi "$(echo "$EXPECTED" | tr -d ':')"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v$VERSION_NAME-$YFA_VERSION_CODE" out/*
+          --target "$GITHUB_SHA" --title "$VERSION_NAME ($YFA_VERSION_CODE)" --generate-notes
+      - name: Remove the key
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/upload.jks" app/google-services.json
