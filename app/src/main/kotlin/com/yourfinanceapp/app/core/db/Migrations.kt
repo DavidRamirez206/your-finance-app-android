@@ -180,7 +180,12 @@ object Migrations {
         // DEC-271: card movements in one installment with interest.
         migration(52, 53, "ALTER TABLE `transaction` ADD COLUMN `interestInOne` INTEGER NOT NULL DEFAULT 0"),
         // DEC-272: the insurance of a bank loan.
-        migration(53, 54, "ALTER TABLE `occurrence` ADD COLUMN `insuranceMinor` INTEGER NOT NULL DEFAULT 0"),
+        // What the previous release did not know (cards, pockets, refunds) was skipped when it was downloaded, so
+        // everything is downloaded again once nothing is waiting to be uploaded.
+        migration(
+            53, 54, "ALTER TABLE `occurrence` ADD COLUMN `insuranceMinor` INTEGER NOT NULL DEFAULT 0",
+            "UPDATE `sync_state` SET `resyncNeeded` = 1",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

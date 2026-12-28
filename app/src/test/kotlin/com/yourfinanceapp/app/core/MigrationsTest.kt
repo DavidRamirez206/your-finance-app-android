@@ -404,4 +404,18 @@ class MigrationsTest {
         v54.prepare("select insuranceMinor, principalMinor, interestMinor, version from `occurrence`").use { it.step(); assertEquals(listOf(0L, 100L, 2L, 7L), (0..3).map { i -> it.getLong(i) }) }
         v54.close()
     }
+
+    @Test
+    fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
+        helper.createDatabase(36).apply {
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")
+            execSQL("INSERT INTO outbox (commandId, type, entityId, payload, recordedAt, recordedZone, state, attempts) VALUES ('c-1', 'CreateTag', 't-1', '{}', 0, 'UTC', 'PENDING', 0)")
+            execSQL("INSERT INTO `occurrence` (id, plannedPaymentId, dueDate, state, principalMinor, interestMinor, version) VALUES ('o-1', 'p-1', '2026-04-10', 'pending', 100, 2, 7)")
+            close()
+        }
+        val now = helper.runMigrationsAndValidate(AppDatabase.VERSION, Migrations.ALL.toList())
+        now.prepare("select `cursor`, resyncNeeded, generation from sync_state").use { it.step(); assertEquals(listOf(70L, 1L, 3L), (0..2).map { i -> it.getLong(i) }) }
+        now.prepare("select (select count(*) from outbox), (select count(*) from `occurrence`)").use { it.step(); assertEquals(1L to 1L, it.getLong(0) to it.getLong(1)) }
+        now.close()
+    }
 }
