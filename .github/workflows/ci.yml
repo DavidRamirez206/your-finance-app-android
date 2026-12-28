@@ -36,12 +36,19 @@ jobs:
             17
             21
       - uses: gradle/actions/setup-gradle@v4
-      # The Android versions the tests run on. Maven refuses downloads when a runner's address asked for too many.
-      - uses: actions/cache@v4
+      # The Android versions the tests run on, kept between runs even when a test fails.
+      - uses: actions/cache/restore@v4
+        id: android
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
-          restore-keys: robolectric-
+          key: android-versions-${{ hashFiles('.github/scripts/android-versions.sh') }}
+      - name: Download the Android versions
+        run: .github/scripts/android-versions.sh
+      - uses: actions/cache/save@v4
+        if: steps.android.outputs.cache-hit != 'true'
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.android.outputs.cache-primary-key }}
       - name: Test
         env:
           YFA_RULES_BUILD: rules-source
