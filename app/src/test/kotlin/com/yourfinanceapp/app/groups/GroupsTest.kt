@@ -244,7 +244,7 @@ class GroupsTest : SharedThingsTest() {
         attached("t-jpy", "JPY")
         download()
         db.currencies().upsertRates(listOf(ExchangeRateEntity("2026-03-09", "COP", "4000", "test")))
-        // 40,000.00 COP at 4,000 per dollar is 10.00 USD; the yen expense has no rate and does not count.
+        // 40,000 COP at 4,000 per dollar is 10.00 USD; the yen expense has no rate and does not count.
         assertEquals(1_000, groups.budgetProgress("b-usd")!!.spentMinor)
     }
 
@@ -362,16 +362,19 @@ class GroupsTest : SharedThingsTest() {
         splitRows(payer = "u-luis")
         val bank = account("Bank")
         val due = LocalDate.parse("2026-04-30")
-        done(groups.checkAcceptShare("sh-me", bank, due))
+        done(groups.checkAcceptShare("sh-me", bank, due, groceries))
         assertEquals(emptyList(), groupTypes())
-        done(groups.acceptShare("sh-me", bank, due))
+        done(groups.acceptShare("sh-me", bank, due, groceries))
         val sent = api.payload()
-        assertEquals(listOf("g-home", "sh-me", "true", bank, "2026-04-30"), listOf("groupId", "shareId", "accept", "accountId", "dueDate").map { sent.getValue(it).jsonPrimitive.content })
+        assertEquals(listOf("g-home", "sh-me", "true", bank, "2026-04-30", groceries), listOf("groupId", "shareId", "accept", "accountId", "dueDate", "categoryId").map { sent.getValue(it).jsonPrimitive.content })
         assertTrue(sent.getValue("debtId") != sent.getValue("payerDebtId"))
-        assertEquals("BR-DBT-005", rule(groups.acceptShare("sh-me", bank, LocalDate.parse("2026-03-01"))))
-        assertEquals("BR-DBT-009", rule(groups.acceptShare("sh-me", "a-none", due)))
+        assertEquals("BR-DBT-005", rule(groups.acceptShare("sh-me", bank, LocalDate.parse("2026-03-01"), groceries)))
+        assertEquals("BR-DBT-009", rule(groups.acceptShare("sh-me", "a-none", due, groceries)))
+        // BR-GRP-006: it is an expense of the user, so it says of what.
+        assertEquals("BR-GRP-006 category", refused(groups.acceptShare("sh-me", bank, due, null)))
+        assertEquals("BR-CAT-008 type", refused(groups.acceptShare("sh-me", bank, due, salary)))
         // Someone else's share, or one that is gone, is not there.
-        assertEquals("BR-XCT-008 not_found", refused(groups.acceptShare("sh-luis", bank, due)))
+        assertEquals("BR-XCT-008 not_found", refused(groups.acceptShare("sh-luis", bank, due, groceries)))
         assertEquals("BR-XCT-008 not_found", refused(groups.declineShare("sh-none")))
     }
 
@@ -423,7 +426,7 @@ class GroupsTest : SharedThingsTest() {
         feed.row("conversation", """{"id":"cv-1","kind":"membership","thing_kind":"group","thing_id":"g-home"}""")
         feed.row("chat_message", """{"id":"cm-1","conversation_id":"cv-1","author_id":"u-luis","author_name":"Luis G","kind":"event","body":null,"event":"joined","amount_minor":null,"currency":null,"received_at":"2026-03-09T10:00:00Z"}""")
         download()
-        assertEquals(1, db.chat().observeMessages("group", "g-home").first().size)
+        assertEquals(1, db.activity().observeActivity("group", "g-home").first().size)
         feed.gone("grp", "g-home")
         download()
         assertTrue(groups.observeGroups().first().isEmpty())
@@ -431,7 +434,7 @@ class GroupsTest : SharedThingsTest() {
         assertTrue(groups.observeBudgets("g-home").first().isEmpty())
         assertTrue(groups.observeActivity("g-home").first().isEmpty())
         assertTrue(groups.observeShares("g-home").first().isEmpty())
-        assertTrue(db.chat().observeMessages("group", "g-home").first().isEmpty())
+        assertTrue(db.activity().observeActivity("group", "g-home").first().isEmpty())
         assertEquals(GroupRole.NONE, groups.role("g-home"))
     }
 

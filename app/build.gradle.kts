@@ -21,6 +21,34 @@ if (file("google-services.json").exists()) {
     apply(plugin = "com.google.firebase.crashlytics")
 }
 
+// The preview build is another app for the phone, com.yourfinanceapp.test, and the Firebase file names only the
+// real one: this writes a copy that names both. Signing in with Google also needs that app in the Firebase
+// console (README); email and password do not.
+val PREVIEW_SUFFIX = ".test"
+val previewGoogleServices by tasks.registering {
+    val source = file("google-services.json")
+    val copy = file("src/preview/google-services.json")
+    onlyIf { source.exists() }
+    inputs.files(source)
+    outputs.file(copy)
+    doLast {
+        @Suppress("UNCHECKED_CAST")
+        val json = groovy.json.JsonSlurper().parse(source) as MutableMap<String, Any>
+        val suffix = ".test"
+        fun name(client: Map<*, *>) = ((client["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] as String
+        val clients = (json["client"] as List<*>).map { it as Map<*, *> }
+        if (clients.none { name(it).endsWith(suffix) }) {
+            json["client"] = clients + clients.map { client ->
+                val info = client["client_info"] as Map<*, *>
+                client + ("client_info" to info + ("android_client_info" to mapOf("package_name" to name(client) + suffix)))
+            }
+        }
+        copy.parentFile.mkdirs()
+        copy.writeText(groovy.json.JsonOutput.toJson(json))
+    }
+}
+tasks.matching { it.name == "processPreviewGoogleServices" }.configureEach { dependsOn(previewGoogleServices) }
+
 // Configuration: .env of the repository root, overridden by environment variables (see .env.example).
 val env = Properties().apply {
     val file = rootProject.file(".env")
@@ -58,8 +86,9 @@ android {
         minSdk = 26
         // Google Play requires the newest API level for new apps and updates.
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.0"
+        // The release workflow gives each version its own (README); this one is for the builds of a developer's machine.
+        versionCode = setting("YFA_VERSION_CODE", "3").toInt()
+        versionName = "1.0.0"
         // ADR-0017: instrumented tests, on a phone or an emulator (see README).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The smoke test's account, from local.properties only (never in the repository).
@@ -72,8 +101,8 @@ android {
         // Whether the build may use the developer's local backend: plain HTTP to localhost (adb reverse), the
         // tunnel header and a backend address chosen at run time. Only debug and preview; never a release.
         buildConfigField("boolean", "LOCAL_BACKEND", "false")
-        // DEC-214: friends and everything shared between friends are off in the first release; debug and preview
-        // keep them on while they are reviewed. YFA_SOCIAL overrides it (true or false).
+        // DEC-218: friends and everything shared between friends are part of every build. YFA_SOCIAL (debug and
+        // preview) and YFA_RELEASE_SOCIAL set to false build without them.
         buildConfigField("boolean", "SOCIAL", setting("YFA_SOCIAL", "true"))
         // Developer screens (debug manifest) have a launcher icon in debug; preview goes to testers without them.
         manifestPlaceholders["devToolsCategory"] = "android.intent.category.LAUNCHER"
@@ -101,7 +130,7 @@ android {
             // NFR-SEC: a release build talks to the backend over HTTPS only; YFA_RELEASE_API_URL is checked
             // before it is built (task checkReleaseApiUrl).
             buildConfigField("String", "API_URL", "\"${setting("YFA_RELEASE_API_URL", "").trimEnd('/')}\"")
-            buildConfigField("boolean", "SOCIAL", setting("YFA_RELEASE_SOCIAL", "false"))
+            buildConfigField("boolean", "SOCIAL", setting("YFA_RELEASE_SOCIAL", "true"))
             // The native code of the libraries (SQLCipher and others) ships its symbol tables, so crashes and ANRs read as functions.
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             // R8: shrinks and obfuscates; the mapping file of each build is kept in app/mappings (README).
@@ -115,6 +144,9 @@ android {
         // animations and transitions (phase 6). Same backend, components page and signing key as debug.
         create("preview") {
             initWith(getByName("debug"))
+            // An app of its own on the phone: it is installed beside the one of Google Play and never replaces it.
+            applicationIdSuffix = PREVIEW_SUFFIX
+            resValue("string", "app_name", "YourFinanceApp Test")
             isDebuggable = false
             enableUnitTestCoverage = false
             enableAndroidTestCoverage = false
@@ -139,6 +171,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
     compileOptions {
@@ -267,6 +300,8 @@ jacoco {
 
 // Robolectric loads the app's classes through its own class loader; without this JaCoCo misses them.
 tasks.withType<Test>().configureEach {
+    // The two-phone tests (README) run only with this server: setting it runs the tests again.
+    inputs.property("yfa.e2eUrl", providers.environmentVariable("YFA_E2E_URL").orElse(""))
     extensions.configure<JacocoTaskExtension> {
         isIncludeNoLocationClasses = true
         excludes = listOf("jdk.internal.*")

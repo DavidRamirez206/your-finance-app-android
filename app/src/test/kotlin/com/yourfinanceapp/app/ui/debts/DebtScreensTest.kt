@@ -1,5 +1,11 @@
 package com.yourfinanceapp.app.ui.debts
 
+import com.yourfinanceapp.app.support.PlayedPeople
+import org.junit.Assert.assertNull
+import com.yourfinanceapp.app.ui.currencies.LocalRates
+import com.yourfinanceapp.app.support.PlayedRates
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,7 +36,6 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.money.NumberFormat
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,13 +55,16 @@ class DebtScreensTest {
             AccountOption("loan", "Car loan", AccountType.LOAN, "COP", "#000000", 0)),
         people = listOf(NamedOption("p1", "Ana Gómez")),
     )
-    private fun debt(id: String, kind: DebtKind, due: String, status: String = "active") =
+    private val rates = PlayedRates("COP" to "4000")
+    private val people = PlayedPeople()
+
+    private fun debt(id: String, kind: DebtKind, due: String?, status: String = "active") =
         DebtEntity(id, kind.code, "p1", "a1", "COP", 100_000_00, 40_000_00, due, status, "t-$id", 0)
     private val calls = mutableListOf<String>()
 
     private fun content(language: String = "en", body: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
         Localized(language) {
-            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language)) {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", language), LocalRates provides rates) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { body() }
             }
         }
@@ -81,7 +89,7 @@ class DebtScreensTest {
         var filters = DebtFilters()
         content { DebtsScreen(active, emptyList(), filters, today, DebtsActions(onFilters = { filters = it }, onOpen = { calls += "open $it" }, onRecord = { calls += "record ${it.id}" })) }
         compose.onNodeWithText("Owes you").assertExists()
-        compose.onNodeWithText("40.000,00 COP").assertExists()
+        compose.onNodeWithText("40.000 COP").assertExists()
         tap("debt-record-d1")
         tap("debt-d1")
         tap("debts-kind-borrowed")
@@ -110,7 +118,7 @@ class DebtScreensTest {
     }
 
     @Test
-    fun `FR-DBT-004 a record is a repayment or an increase with account and amount, and asks the account amount in another currency`() {
+    fun `FR-DBT-004 a record is a repayment or an increase with account and amount`() {
         val saved = mutableListOf<DebtRecordInput>()
         content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
         tap("record-increase")
@@ -119,32 +127,34 @@ class DebtScreensTest {
         assertEquals(DebtAction.INCREASE, saved.single().action)
         assertEquals(150_050L, saved.single().amountMinor)
         assertEquals("a1", saved.single().accountId)
-        tap("record-account")
-        tap("record-accounts-a2")
-        compose.onNodeWithTag("record-account-amount").assertExists()
+        assertNull(saved.single().accountAmountMinor)
+        compose.onNodeWithTag("record-converted").assertDoesNotExist()
     }
 
     @Test
-    fun `FR-CUR-005 paying from an account in another currency proposes its amount at the rate, and a typed one stays`() {
+    fun `BR-DBT-003 a record in an account of another currency moves there what the rate of the day says`() {
         val saved = mutableListOf<DebtRecordInput>()
-        val asked = mutableListOf<String>()
-        content {
-            DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {},
-                propose = { minor, from, to -> asked += "$from>$to"; minor / 4000 })
-        }
+        content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
         tap("record-account")
         tap("record-accounts-a2")
         typeAmount("record-amount", "40000")
+        compose.onNodeWithTag("record-converted-amount", useUnmergedTree = true).assertTextEquals("In the account: 10,00 USD")
+        compose.onNodeWithTag("record-converted-rate", useUnmergedTree = true).assertTextContains("1 USD = 4.000 COP", substring = true)
         tap("record-save")
         assertEquals(4_000_000L, saved.single().amountMinor)
         assertEquals(1_000L, saved.single().accountAmountMinor)
-        assertEquals("COP>" + options.accounts.first { it.id == "a2" }.currency, asked.last())
-        // A different amount typed by the user is kept, also when the amount changes.
-        typeAmount("record-account-amount", "11")
-        typeAmount("record-amount", "20000")
-        tap("record-save")
-        assertEquals(2, saved.size)
-        assertEquals(1_100L, saved.last().accountAmountMinor)
+    }
+
+    @Test
+    fun `BR-DBT-006 lending from an account of another currency is checked with what it holds there`() {
+        val saved = mutableListOf<DebtRecordInput>()
+        content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
+        tap("record-increase")
+        tap("record-account")
+        tap("record-accounts-a2")
+        // "Dollars" is empty: not even 1.00 USD, the 4,000 COP of the record, leaves it.
+        typeAmount("record-amount", "4000")
+        compose.onNodeWithText("More than the account holds: 0,00 USD", substring = true).assertExists()
     }
 
     @Test
@@ -180,6 +190,21 @@ class DebtScreensTest {
     }
 
     @Test
+    fun `FR-DBT-007 the changes of the due date go newest first, 5 at a time, and can be turned around`() {
+        // Kept in any order: each change moves the date later, so their dates give it.
+        val changes = (1..7).map { DebtDueDateChangeEntity("c$it", "d1", "2027-0$it-01", "2027-0${it + 1}-01") }.shuffled(java.util.Random(7))
+        content { DebtDetailScreen(DebtDetail(debt("d1", DebtKind.BORROWED, "2027-08-01"), "Ana", null, emptyList(), changes), onExtend = {}) }
+        fun top(id: String) = compose.onNodeWithTag("due-change-$id", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        assertTrue(top("c7") < top("c6"))
+        compose.onNodeWithTag("due-change-c2", useUnmergedTree = true).assertDoesNotExist()
+        tap("due-changes-more")
+        compose.onNodeWithTag("due-change-c1", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("due-changes-more").assertDoesNotExist()
+        tap("due-changes-order")
+        assertTrue(top("c1") < top("c2"))
+    }
+
+    @Test
     fun `FR-DBT-009 a closed debt is not extended`() {
         content { DebtDetailScreen(DebtDetail(debt("d1", DebtKind.LENT, "2027-02-01", "closed"), "Ana", null, emptyList(), emptyList()), onExtend = {}) }
         compose.onNodeWithTag("debt-extend").assertDoesNotExist()
@@ -188,44 +213,110 @@ class DebtScreensTest {
     @Test
     fun `FR-DBT-001 a loan takes person, account, amount, currency and due date`() {
         val form = DebtForm(DebtKind.LENT)
-        content { NewDebtScreen(form, options, listOf("COP", "USD"), onSave = { calls += "save" }) }
+        fun exchange() = rates.exchange(form.currency(options) ?: "COP", form.accountId?.let { id -> options.accounts.first { it.id == id }.currency } ?: "COP").takeIf { it.from != it.to }
+        content { NewDebtScreen(form, options, onSave = { calls += "save" }, people = people, exchange = exchange()) }
         tap("debt-person")
         tap("debt-people-p1")
         tap("debt-account")
         tap("debt-accounts-a1")
         typeAmount("debt-amount", "200000")
-        assertFalse(form.needsAccountAmount(options))
-        tap("debt-currency")
-        tap("debt-currencies-USD")
-        assertTrue(form.needsAccountAmount(options))
-        typeAmount("debt-account-amount", "800000")
-        val input = (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Ok).value
+        compose.onNodeWithTag("debt-converted").assertDoesNotExist()
+        // The currency beside the amount is any of the user's (BR-DBT-003); the account's own is no choice.
+        form.typeIn("COP", options)
+        assertNull(form.currency)
+        form.typeIn("USD", options)
+        compose.waitForIdle()
+        compose.onNodeWithTag("debt-converted-amount", useUnmergedTree = true).assertTextEquals("In the account: 800.000.000 COP")
+        assertEquals("BR-TRX-027", (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Rejected).violation.ruleId)
+        val input = (form.input(NumberFormat.DOT_COMMA, options, exchange()) as RuleResult.Ok).value
         assertEquals("p1", input.counterpartyId)
         assertEquals("USD", input.currency)
         assertEquals(200_000_00L, input.amountMinor)
-        assertEquals(800_000_00L, input.accountAmountMinor)
+        assertEquals(800_000_000_00L, input.accountAmountMinor)
         tap("debt-save")
         assertEquals(listOf("save"), calls)
     }
 
     @Test
+    fun `AC-DBT-017-01 the interest is worked out while typing, with the next six months`() {
+        val form = DebtForm(DebtKind.BORROWED).apply { personId = "p1"; accountId = "a1"; amount = "1000000" }
+        content { NewDebtScreen(form, options, onSave = {}, people = people) }
+        compose.onNodeWithTag("debt-rate").assertDoesNotExist()
+        tap("debt-has-interest")
+        assertEquals("rate", (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Rejected).violation.detail)
+        form.rate = "2,5"
+        compose.waitForIdle()
+        compose.onNodeWithTag("debt-interest-month", useUnmergedTree = true).assertTextEquals("25.000 COP of interest each month (2,5 %)")
+        tap("debt-interest-more")
+        compose.onNodeWithTag("debt-interest-after", useUnmergedTree = true).assertTextEquals("In 6 months: 150.000 COP of interest, and 1.000.000 COP still owed")
+        val input = (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Ok).value
+        assertEquals(listOf(null, java.math.BigDecimal("2.5")), listOf(input.dueDate, input.monthlyRate))
+    }
+
+    @Test
+    fun `FR-DBT-018 a debt without a due date is forgiven, its interest recorded, and what was forgiven owed again`() {
+        val state = androidx.compose.runtime.mutableStateOf(debt("d1", DebtKind.LENT, null).copy(monthlyRate = "2"))
+        content { DebtDetailScreen(DebtDetail(state.value, "Ana", null, emptyList(), emptyList()), onExtend = { calls += "date" }, onForgive = { calls += "forgive $it" }, onInterest = { calls += "interest $it" }, today = today) }
+        compose.onNodeWithTag("debt-due-date", useUnmergedTree = true).assertTextEquals("No due date")
+        tap("debt-extend"); tap("debt-interest-record"); tap("debt-forgive")
+        state.value = state.value.copy(outstandingMinor = 0, status = "closed", forgivenMinor = 40_000_00)
+        compose.waitForIdle()
+        compose.onNodeWithTag("debt-forgiven", useUnmergedTree = true).assertTextEquals("You forgave 40.000 COP")
+        compose.onNodeWithTag("debt-interest").assertDoesNotExist()
+        tap("debt-unforgive")
+        assertEquals(listOf("date", "interest 80000", "forgive false", "forgive true"), calls)
+    }
+
+    @Test
     fun `DEC-172 borrowing is from a person, a bank, or a credit card that the user has`() {
-        content { BorrowChoiceScreen(options, onPerson = { calls += "person" }, onBank = { calls += "bank" }, onCard = { calls += "card $it" }, onNewAccount = { calls += "new" }) }
+        content { BorrowChoiceScreen(options, onPerson = { calls += "person" }, onBank = { calls += "bank" }, onCard = { calls += "card $it" }, onNewCard = { calls += "new" }) }
         tap("borrow-person")
         tap("borrow-bank")
         tap("borrow-card")
         // DEC-173: only credit cards are offered for a cash advance.
         compose.onNodeWithTag("borrow-cards-a1").assertDoesNotExist()
         compose.onNodeWithTag("borrow-cards-loan").assertDoesNotExist()
-        tap("borrow-new-account")
+        // Without cards it says so, in place of an empty search, and offers to create one (DEC-230).
+        compose.onNodeWithTag("borrow-cards-empty").assertExists()
+        compose.onNodeWithTag("borrow-cards-search").assertDoesNotExist()
+        tap("borrow-new-card")
         assertEquals(listOf("person", "bank", "new"), calls)
+    }
+
+    @Test
+    fun `DEC-230 every card is offered with the credit still available on it`() {
+        val card = AccountOption("v", "Visa", AccountType.CREDIT_CARD, "COP", "#000000", -300_000_00, creditLimitMinor = 2_000_000_00)
+        content { BorrowChoiceScreen(options.copy(accounts = options.accounts + card), onPerson = {}, onBank = {}, onCard = { calls += "card $it" }, onNewCard = {}) }
+        tap("borrow-card")
+        compose.onNodeWithTag("borrow-cards-empty").assertDoesNotExist()
+        compose.onNodeWithText("Available credit: 1.700.000 COP", useUnmergedTree = true).assertExists()
+        tap("borrow-cards-v")
+        assertEquals(listOf("card v"), calls)
+    }
+
+    @Test
+    fun `AC-DBT-003-04 the debts show what each card owes, one touch away from its account`() {
+        fun card(id: String, name: String, balance: Long) = AccountOption(id, name, AccountType.CREDIT_CARD, "COP", "#000000", balance, creditLimitMinor = 2_000_000_00)
+        content { CardDebts(options.accounts + card("v", "Visa", -300_000_00) + card("m", "Master", 0), onOpen = { calls += it }) }
+        compose.onNodeWithTag("card-debt-v", useUnmergedTree = true).assertExists()
+        // One without debt, and accounts that are not cards, are not here.
+        compose.onNodeWithTag("card-debt-m", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("card-debt-loan", useUnmergedTree = true).assertDoesNotExist()
+        tap("card-debt-v")
+        assertEquals(listOf("v"), calls)
+    }
+
+    @Test
+    fun `DEC-230 without debts on cards there is nothing to show`() {
+        content { CardDebts(options.accounts, onOpen = {}) }
+        compose.onNodeWithTag("card-debts").assertDoesNotExist()
     }
 
     @Test
     fun `BR-DBT-015 a bank loan takes the bank, the account, the amount, the rate with its type and the term`() {
         val form = BankLoanForm()
         val banks = listOf(com.yourfinanceapp.app.core.db.CounterpartyEntity("b1", "Banco Uno", "", kind = "bank"))
-        content { NewBankLoanScreen(form, options, banks, onSave = { calls += "save" }, onCreateBank = { calls += "bank $it" }) }
+        content { NewBankLoanScreen(form, options, banks, onSave = { calls += "save" }, onCreateBank = { name, created -> calls += "bank $name"; if (calls.size > 1) created() }) }
         tap("loan-bank")
         tap("loan-banks-b1")
         tap("loan-account")
@@ -235,17 +326,23 @@ class DebtScreensTest {
         compose.onNodeWithTag("loan-rate").performTextInput("24,5%")
         tap("loan-rate-type-namv")
         compose.onNodeWithTag("loan-term").performTextInput("12")
+        typeAmount("loan-insurance", "15000")
         tap("loan-bank")
         tap("loan-new-bank")
         compose.onNodeWithTag("bank-name").performTextInput("Banco Dos")
         tap("bank-save")
+        // The sheet stays under the question: only a bank that was created closes it.
+        compose.onNodeWithTag("bank-name").assertExists()
+        tap("bank-save")
+        compose.onNodeWithTag("bank-name").assertDoesNotExist()
         val input = (form.input(NumberFormat.DOT_COMMA, options) as RuleResult.Ok).value
         assertEquals("b1", input.counterpartyId)
         assertEquals(0, java.math.BigDecimal("24.5").compareTo(input.interestRate))
         assertEquals(com.yourfinanceapp.rules.interest.RateType.NAMV, input.rateType)
         assertEquals(12, input.termMonths)
+        assertEquals(15_000_00L, input.insuranceMinor)
         assertEquals(1_200_000_00L, input.amountMinor)
-        assertEquals(listOf("bank Banco Dos"), calls)
+        assertEquals(listOf("bank Banco Dos", "bank Banco Dos"), calls)
     }
 
     @Test

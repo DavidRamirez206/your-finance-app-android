@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.ResourceCategoryNames
+import com.yourfinanceapp.app.core.db.BudgetScopeEntity
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.SchemaReset
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -15,6 +16,9 @@ import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -145,5 +149,66 @@ class CategoriesTest : DatabaseTest() {
     fun `ADR-0011 a debug schema reset says whether changes are lost`() {
         assertTrue(SchemaReset.message(2, 3, 4).contains("4 change(s) that were never uploaded are LOST"))
         assertTrue(SchemaReset.message(2, 3, 0).contains("No change was waiting"))
+    }
+
+    // ---- what a category serves for (BR-CAT-011) ----
+
+    private fun serves(id: String): Pair<String, Boolean> = runBlocking { db.ledger().category(id)!!.let { it.type to it.bothTypes } }
+
+    private fun offered(type: String): List<String> = runBlocking { categories.observeChoices(type, today = { today }, zone = { ZoneOffset.UTC }).first().all.map { it.id } }
+
+    private val today: LocalDate get() = deviceNow.atZone(ZoneOffset.UTC).toLocalDate()
+
+    @Test
+    fun `AC-CAT-002-05 a category for both types is offered and recorded in either`() = runBlocking {
+        val cash = account("Wallet", balance = 10_000_000)
+        val job = ok(categories.create("Side job", "cat_other_other", type = "income", both = true))
+        val sent = Json.parseToJsonElement(outbox().last().payload).jsonObject
+        assertEquals(listOf("\"income\"", "true"), listOf(sent["type"].toString(), sent["bothTypes"].toString()))
+        assertTrue(job in offered("income") && job in offered("expense"))
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.INCOME, amountMinor = 500_000, accountId = cash, categoryId = job, paymentMethod = PaymentMethod.CASH)))
+        // BR-CAT-005: it is frequent only for what it was used in.
+        assertEquals(listOf(job) to emptyList(), categories.observeChoices("income", today = { today }, zone = { ZoneOffset.UTC }).first().mostFrequent.map { it.id } to
+            categories.observeChoices("expense", today = { today }, zone = { ZoneOffset.UTC }).first().mostFrequent.map { it.id })
+        later()
+        val expense = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 100_000, accountId = cash, categoryId = job, paymentMethod = PaymentMethod.CASH)))
+        ok(transactions.reclassify(expense, "Tools", job, emptyList()))
+        // Its subcategories serve for the same, and its name is taken in both types.
+        val tips = ok(categories.create("Tips", "cat_other_other", parentId = job))
+        assertEquals("income" to true, serves(tips))
+        assertEquals("BR-CAT-003", rule(categories.create("SIDE JOB", "cat_other_other", type = "expense")))
+    }
+
+    @Test
+    fun `AC-CAT-004-06 what a category serves for is widened with its subcategories`() = runBlocking {
+        val cash = account("Wallet", balance = 10_000_000)
+        val job = ok(categories.create("Side job", "cat_other_other", type = "expense"))
+        val tips = ok(categories.create("Tips", "cat_other_other", parentId = job))
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 100_000, accountId = cash, categoryId = tips, paymentMethod = PaymentMethod.CASH)))
+        ok(categories.update(job, "Side job", "none", "cat_other_other", type = "expense", both = true))
+        assertEquals(listOf("expense" to true, "expense" to true), listOf(job, tips).map(::serves))
+        assertEquals("true", Json.parseToJsonElement(outbox().last().payload).jsonObject["bothTypes"].toString())
+        assertTrue(tips in offered("income"))
+        // AC-CAT-004-07: the expense of its subcategory keeps the type; checking writes nothing.
+        assertEquals("BR-CAT-011", rule(categories.checkUpdate(job, "Side job", "none", "cat_other_other", type = "income")))
+        assertEquals("BR-CAT-011", rule(categories.update(job, "Side job", "none", "cat_other_other", type = "income")))
+        ok(categories.update(job, "Side job", "none", "cat_other_other", type = "expense"))
+        assertEquals(listOf("expense" to false, "expense" to false), listOf(job, tips).map(::serves))
+        // An edit of the name alone says nothing of the type.
+        ok(categories.update(job, "Side jobs", "none", "cat_other_other"))
+        assertNull(Json.parseToJsonElement(outbox().last().payload).jsonObject["type"])
+        assertEquals("BR-CAT-008", rule(categories.update(tips, "Tips", "none", "cat_other_other", type = "income")))
+    }
+
+    @Test
+    fun `AC-CAT-004-07 a budget keeps its categories for expenses`() = runBlocking {
+        val food = ok(categories.create("Street food", "cat_other_other", type = "expense", both = true))
+        db.planning().addScope(listOf(BudgetScopeEntity("b-1", "category", food)))
+        assertEquals("BR-CAT-011", rule(categories.update(food, "Street food", "none", "cat_other_other", type = "income")))
+        db.planning().clearScope("b-1")
+        ok(categories.update(food, "Street food", "none", "cat_other_other", type = "income"))
+        assertEquals("income" to false, serves(food))
     }
 }

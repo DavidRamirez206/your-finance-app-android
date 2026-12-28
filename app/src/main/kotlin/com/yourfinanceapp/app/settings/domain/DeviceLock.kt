@@ -1,10 +1,12 @@
 package com.yourfinanceapp.app.settings.domain
 
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.settings.AppLock
 import com.yourfinanceapp.rules.settings.LockAfter
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.Duration
 import java.time.Instant
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
@@ -27,10 +29,11 @@ fun interface BiometricSupport {
 }
 
 /**
- * The app lock of this device (FR-SET-006, BR-SET-005, ADR-0011): a PIN of 4 to 6 digits, kept only as a
+ * The app lock of this device (FR-SET-006, BR-SET-005, ADR-0011): a PIN of 4 digits, kept only as a
  * slow salted hash, and optionally the fingerprint. Locked at start and after a minute in the background.
- * A forgotten PIN is solved by signing in again, which turns the lock off ([signedInAgain]). A PIN this
- * device can no longer read keeps the lock on until the user signs in again (BR-SET-011).
+ * A forgotten PIN is solved by signing in again, which turns the lock off ([LockRecovery]). A PIN this
+ * device can no longer read keeps the lock on until the user signs in again (BR-SET-011). Several wrong
+ * PINs in a row make the next one wait, also after the app starts again (BR-SET-012).
  */
 class DeviceLock(
     private val store: SecretStore,
@@ -77,6 +80,8 @@ class DeviceLock(
         val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
         store.put(SALT, salt)
         store.put(HASH, hash(pin, salt))
+        store.put(LENGTH, byteArrayOf(pin.length.toByte()))
+        store.remove(TRIES)
         if (fingerprint && offersFingerprint) store.put(FINGERPRINT, byteArrayOf(1)) else store.remove(FINGERPRINT)
         unlocked = true
         return RuleResult.ok(Unit)
@@ -98,7 +103,26 @@ class DeviceLock(
         store.remove(SALT)
         store.remove(FINGERPRINT)
         store.remove(AFTER)
+        store.remove(LENGTH)
+        store.remove(TRIES)
         unlocked = false
+    }
+
+    /** The digits of the stored PIN; null for one set before DEC-221, until it opens the app once. */
+    val pinLength: Int? get() = readOrNull(LENGTH)?.firstOrNull()?.toInt()
+
+    /** The wrong PINs in a row and when the last one was typed. */
+    private fun tries(): Pair<Int, Instant?> = readOrNull(TRIES)?.toString(Charsets.UTF_8)?.split(':')
+        ?.let { (count, at) -> count.toInt() to Instant.ofEpochMilli(at.toLong()) } ?: (0 to null)
+
+    private fun remember(count: Int) = store.put(TRIES, "$count:${now().toEpochMilli()}".toByteArray(Charsets.UTF_8))
+
+    /** BR-SET-012: how long until a PIN is accepted again; zero when it can be typed now. */
+    fun waitLeft(): Duration {
+        val (count, last) = tries()
+        // The clock went back: the wait starts again from now, so it neither shortens nor lasts for ever.
+        if (last != null && now().isBefore(last)) remember(count)
+        return AppLock.waitLeft(count, last, now())
     }
 
     /** True while the PIN or the fingerprint must be given before showing anything. */
@@ -118,12 +142,19 @@ class DeviceLock(
         backgroundSince = null
     }
 
-    /** The PIN typed to unlock; compared in constant time. */
+    /** The PIN typed to unlock; compared in constant time. Refused while [waitLeft] lasts. */
     fun unlock(pin: String): Boolean {
+        if (waitLeft() > Duration.ZERO) return false
         val salt = readOrNull(SALT) ?: return false
         val expected = readOrNull(HASH) ?: return false
         val ok = MessageDigest.isEqual(expected, hash(pin, salt))
-        if (ok) opened()
+        if (ok) {
+            store.remove(TRIES)
+            if (pinLength == null) store.put(LENGTH, byteArrayOf(pin.length.toByte()))
+            opened()
+        } else {
+            remember(tries().first + 1)
+        }
         return ok
     }
 
@@ -137,7 +168,9 @@ class DeviceLock(
 
     /** The system confirmed the fingerprint. */
     fun unlockedWithFingerprint() {
-        if (fingerprintAllowed) opened()
+        if (!fingerprintAllowed) return
+        store.remove(TRIES)
+        opened()
     }
 
     private fun hash(pin: String, salt: ByteArray): ByteArray {
@@ -154,8 +187,22 @@ class DeviceLock(
         const val SALT = "lock.pin_salt"
         const val FINGERPRINT = "lock.fingerprint"
         const val AFTER = "lock.after"
+        const val LENGTH = "lock.pin_length"
+        const val TRIES = "lock.tries"
         const val SALT_BYTES = 16
         const val ITERATIONS = 120_000
         const val HASH_BITS = 256
+    }
+}
+
+/**
+ * The way in for who forgot the PIN or whose PIN the phone lost (BR-SET-005, BR-SET-011): signing in again
+ * with the same account turns the lock off. Nothing of the user's data is touched.
+ */
+class LockRecovery(private val lock: DeviceLock, private val isOnline: () -> Boolean) {
+    /** What signing in again answered; with [SignInAgain.OK] the lock is already off. */
+    suspend fun open(signInAgain: suspend () -> SignInAgain): SignInAgain = guardedSuspend("lock.recovery", SignInAgain.FAILED) {
+        if (!isOnline()) return@guardedSuspend SignInAgain.OFFLINE
+        signInAgain().also { if (it == SignInAgain.OK) lock.signedInAgain() }
     }
 }

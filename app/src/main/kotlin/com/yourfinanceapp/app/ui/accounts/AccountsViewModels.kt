@@ -1,14 +1,18 @@
 package com.yourfinanceapp.app.ui.accounts
 
+import com.yourfinanceapp.app.ui.transactions.undone
 import com.yourfinanceapp.rules.RuleResult
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
+import com.yourfinanceapp.app.accounts.domain.CardToPay
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.attempt
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.ui.home.TransactionRow
+import com.yourfinanceapp.app.ui.transactions.TransactionRows
 import com.yourfinanceapp.rules.account.BalanceChart
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,20 +83,29 @@ class AccountsViewModel @Inject constructor(
 data class AccountTotals(val local: String, val localMinor: Long, val missing: List<String>, val byCurrency: List<Pair<String, Long>>)
 
 
-/** UI-ACC-001: the account, its 30-day chart and its 5 newest transactions. */
-data class AccountDetail(val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>)
+/** UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; [card] is what a credit card owes (FR-ACC-023). */
+data class AccountDetail(val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val card: CardToPay? = null, val pocketedMinor: Long = 0)
 
 @HiltViewModel
 class AccountDetailViewModel @Inject constructor(
     private val db: AppDatabase,
     private val accounts: AccountUseCases,
     private val names: DefaultCategoryNames,
+    private val transactions: com.yourfinanceapp.app.transactions.domain.TransactionUseCases,
 ) : ViewModel() {
     private val _detail = MutableStateFlow<AccountDetail?>(null)
     val detail: StateFlow<AccountDetail?> = _detail.asStateFlow()
     private val _gone = MutableStateFlow(false)
     val gone: StateFlow<Boolean> = _gone.asStateFlow()
     private var watching: String? = null
+
+    /** FR-TRX-034: what the bank gave the card for its purchases. */
+    fun cashback(accountId: String, amountMinor: Long, done: (com.yourfinanceapp.app.ui.transactions.HistoryResult) -> Unit) = viewModelScope.launch {
+        val r = transactions.cardCashback(accountId, amountMinor)
+        done(com.yourfinanceapp.app.ui.transactions.HistoryResult(com.yourfinanceapp.app.core.ActionMessages.of(com.yourfinanceapp.app.core.Action.CARD_CASHBACK_RECORDED, r), r is RuleResult.Rejected, (r as? RuleResult.Ok)?.value))
+    }
+
+    suspend fun undo(id: String): Pair<Int, Boolean> = transactions.undone(id)
 
     /** DEC-177: a disabled account is offered again. */
     fun enable(accountId: String, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
@@ -104,17 +117,13 @@ class AccountDetailViewModel @Inject constructor(
         if (watching == accountId) return
         watching = accountId
         viewModelScope.launch {
-            combine(db.ledger().observeAccounts(), db.ledger().observeHistory()) { list, history -> list to history }.collectLatest { (list, history) ->
+            combine(db.ledger().observeAccounts(), db.ledger().observeHistory(), db.pockets().observe(accountId)) { list, history, _ -> list to history }.collectLatest { (list, history) ->
                 val account = list.firstOrNull { it.id == accountId }
                 if (account == null) { _gone.value = true; return@collectLatest }
-                val categories = db.ledger().categories().associateBy { it.id }
-                val byId = list.associateBy { it.id }
-                val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5).map { t ->
-                    val c = categories[t.categoryId]
-                    TransactionRow(t.id, t.type, c?.let(names::nameOf), c?.icon, byId[t.accountId ?: t.sourceAccountId]?.name, byId[t.destinationAccountId]?.name,
-                        t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone)
-                }
-                _detail.value = AccountDetail(account, runCatching { accounts.chart(accountId) }.getOrNull(), latest)
+                val rows = TransactionRows.of(db, names)
+                val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
+                    .map { rows.of(it, inAccount = accountId) }
+                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, attempt { accounts.cardToPay(accountId) }.getOrNull(), db.pockets().pocketedMinor(accountId))
             }
         }
     }

@@ -40,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.yourfinanceapp.app.support.PlayedTags
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -80,8 +81,8 @@ class PlanningScreensTest {
             BudgetStatus(budget("b3", "Taxi"), BudgetProgress(1_000_000_00, 500_000_00), BudgetProjection(1_200_000_00, 10, 31, atRisk = true)),
         )
         content { BudgetsScreen(rows, today, onOpen = { calls += it }, onNew = { calls += "new" }) }
-        compose.onNodeWithText("200.000,00 COP over").assertExists()
-        compose.onNodeWithText("750.000,00 COP left").assertExists()
+        compose.onNodeWithText("200.000 COP over").assertExists()
+        compose.onNodeWithText("750.000 COP left").assertExists()
         compose.onNodeWithText("25 %").assertExists()
         compose.onNodeWithTag("budget-risk-b1", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("budget-risk-b3", useUnmergedTree = true).assertExists()
@@ -105,7 +106,8 @@ class PlanningScreensTest {
             accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 0)),
             categories = listOf(CategoryOption("c1", "Food", TransactionType.EXPENSE, "cat_food_food_drinks"), CategoryOption("c2", "Salary", TransactionType.INCOME, "cat_income_salary")),
         )
-        content { EditBudgetScreen(form, options, listOf("COP"), onSave = { calls += "save" }, onDelete = null) }
+        val tags = PlayedTags()
+        content { EditBudgetScreen(form, options, listOf("COP"), onSave = { calls += "save" }, onDelete = null, tags = tags) }
         compose.onNodeWithTag("bud-name").performTextInput("Food")
         tap("bud-period-one_time")
         compose.onNodeWithTag("bud-start").assertExists()
@@ -117,6 +119,12 @@ class PlanningScreensTest {
         tap("pick-c1")
         compose.onNodeWithTag("category-picker", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("bud-delete").assertDoesNotExist()
+        // UI-TAG-001: a tag is created here too, and stays in the budget.
+        tap("add-tag")
+        compose.onNodeWithTag("tag-name", useUnmergedTree = true).performTextInput("Trip")
+        tap("tag-sheet-save")
+        tap("confirm-yes")
+        assertEquals(listOf("new-1"), form.tagIds.toList())
         val input = (form.input() as RuleResult.Ok).value
         assertEquals(BudgetPeriod.WEEKLY, input.period)
         assertNull(input.startDate)
@@ -127,7 +135,7 @@ class PlanningScreensTest {
     @Test
     fun `AC-XCT-010-01 a budget name keeps 30 of 31 typed characters`() {
         val form = BudgetForm(NumberFormat.DOT_COMMA).apply { currency = "COP" }
-        content { EditBudgetScreen(form, TransactionOptions(), listOf("COP"), onSave = {}, onDelete = null) }
+        content { EditBudgetScreen(form, TransactionOptions(), listOf("COP"), onSave = {}, onDelete = null, tags = PlayedTags()) }
         compose.onNodeWithTag("bud-name").performTextInput("a".repeat(31))
         compose.waitForIdle()
         assertEquals("a".repeat(30), form.name)
@@ -153,7 +161,7 @@ class PlanningScreensTest {
         )
         content { GoalsScreen(rows, onOpen = { calls += it }, onNew = {}) }
         compose.onNodeWithText("25 %").assertExists()
-        compose.onNodeWithText("2.500.000,00 COP of 10.000.000,00 COP").assertExists()
+        compose.onNodeWithText("2.500.000 COP of 10.000.000 COP").assertExists()
         compose.onNodeWithText("Reached").assertExists()
         tap("goal-g1")
         assertEquals(listOf("g1"), calls)
@@ -195,7 +203,7 @@ class PlanningScreensTest {
         compose.onNodeWithTag("budget-share-b2", useUnmergedTree = true).assertDoesNotExist()
         tap("budget-share-b1")
         compose.onNodeWithText("Budget kept").assertExists()
-        compose.onNodeWithText("380.000,00 COP of 1.000.000,00 COP").assertExists()
+        compose.onNodeWithText("380.000 COP of 1.000.000 COP").assertExists()
     }
 
     @Test

@@ -62,7 +62,7 @@ class SecretStoreTest {
     @Test
     fun AC_SET_006_04_the_app_lock_stays_on_until_the_user_signs_in_again() {
         val lock = DeviceLock(store(), { false })
-        lock.turnOn("482915", "482915", fingerprint = false)
+        lock.turnOn("4829", "4829", fingerprint = false)
         keystore().deleteEntry(alias)
         val restarted = DeviceLock(store(), { false })
         assertTrue(restarted.locked)

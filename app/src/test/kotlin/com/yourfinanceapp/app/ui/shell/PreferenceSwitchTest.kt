@@ -55,15 +55,15 @@ class PreferenceSwitchTest {
                 CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, hide, "COP", language)) {
                     AppTheme(ThemeChoice(feminine = feminine, dark = dark, reduceMotion = true)) {
                         AppShell(
-                            ShellState("Ana Pérez", "avatar_fox", 0, dark = dark, feminine = feminine, hideAmounts = hide),
-                            ShellActions({ dark = it }, { feminine = it }, { hide = it }),
+                            ShellState("Ana Pérez", "avatar_fox", 0, dark = dark, hideAmounts = hide),
+                            ShellActions({ dark = it }, { hide = it }),
                             stack,
                             screen = { route ->
                                 when (route) {
                                     // The form lives in the screen, as in the app: losing the screen would lose it.
                                     is Route.NewTransaction -> {
                                         val form = remember { TransactionForm(NumberFormat.DOT_COMMA) }
-                                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, onCreateTag = {}, onCreatePerson = {})
+                                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, tags = com.yourfinanceapp.app.support.PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards())
                                     }
                                     else -> Text("screen $route")
                                 }

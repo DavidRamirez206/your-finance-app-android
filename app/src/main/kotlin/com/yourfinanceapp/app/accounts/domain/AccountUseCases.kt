@@ -16,11 +16,24 @@ import java.time.LocalDate
 import java.time.ZoneId
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.CardEntity
+import com.yourfinanceapp.app.core.db.pocketedByAccount
+import com.yourfinanceapp.app.core.db.removeOf
+import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.core.sync.inOnlineWrite
+import com.yourfinanceapp.app.core.sync.throughJoint
+import com.yourfinanceapp.rules.account.JointAccounts
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.card.CardKind
 import com.yourfinanceapp.rules.account.AccountDefinition
 import com.yourfinanceapp.rules.account.Accounts
+import com.yourfinanceapp.rules.account.CardDebt
+import com.yourfinanceapp.rules.account.CardStatement
+import com.yourfinanceapp.rules.account.CreditCards
+import com.yourfinanceapp.rules.account.PayingAccount
+import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.text.TextKey
@@ -50,6 +63,19 @@ data class AccountInput(
     val termMonths: Int? = null,
     /** DEC-173: a credit card's cash advance rate. */
     val cashAdvanceRate: BigDecimal? = null,
+    /** BR-ACC-034: the days a credit card is cut and paid on. */
+    val cutoffDay: Int? = null,
+    val paymentDay: Int? = null,
+)
+
+/**
+ * FR-ACC-023: what a credit card owes and the account proposed to pay it; [amountMinor] is what is proposed to be
+ * paid, null when that account is in another currency.
+ */
+data class CardToPay(
+    val debt: CardDebt, val payFrom: String?, val amountMinor: Long?,
+    /** BR-ACC-034: its last statement, when the card has its days. */
+    val statement: CardStatement? = null,
 )
 
 /**
@@ -61,8 +87,14 @@ class AccountUseCases(
     private val outbox: Outbox,
     private val clock: ServerClock,
     names: DefaultCategoryNames = DefaultCategoryNames { null },
+    /** DEC-220: closes a joint account on the server first; without it, it is refused. */
+    private val online: OnlineCommands? = null,
 ) {
     private val schedules = InstallmentSchedules(db, names)
+
+    /** DEC-220: another member may move money meanwhile, so closing a joint account never waits in the queue. */
+    private suspend fun onlineOnly(id: String): RuleResult<String>? =
+        if (!inOnlineWrite() && db.sharing().isJoint(id)) RuleResult.rejected(JointAccounts.ONLINE_RULE, "online_only") else null
 
     private fun RecordedTime.date(): LocalDate = instant.atZone(ZoneId.of(zone)).toLocalDate()
 
@@ -77,6 +109,7 @@ class AccountUseCases(
             val account = entity(input, definition, balanceMinor = definition.initialBalanceMinor, lastSequence = 0, version = 0)
                 .copy(createdAt = time.instant.toEpochMilli())
             db.ledger().insertAccount(account)
+            if (input.type == AccountType.CREDIT_CARD) db.cards().upsert(CardEntity(input.id, CardKind.CREDIT.code))
             // FR-ACC-015: a loan or mortgage created with a debt has its plan from the start.
             schedules.replaceForAccount(account, time.date())
             recordLimit(input.id, definition.creditLimitMinor, time)
@@ -89,6 +122,8 @@ class AccountUseCases(
         val time = clock.now()
         return db.withTransaction {
             val current = db.ledger().account(input.id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            // AC-ACC-021-01: only the owner edits a joint account.
+            if (current.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
             // BR-ACC-008: any transaction, even a deleted one, locks currency, type and initial balance.
             val locked = db.ledger().entryCount(input.id) > 0
             val lockedFieldChanged = input.type.code != current.type || input.currency != current.currency ||
@@ -101,10 +136,17 @@ class AccountUseCases(
             if (current.disabled && !onlyText) {
                 return@withTransaction RuleResult.rejected("BR-ACC-026", "disabled")
             }
+            // BR-ACC-027, BR-ACC-030: a card needs an account that has cards, and its fee the currency it was set in.
+            if (input.type.code != current.type && !input.type.acceptsDebitCard && db.cards().of(input.id).isNotEmpty()) return@withTransaction RuleResult.rejected("BR-ACC-027", "linked")
+            if (input.currency != current.currency && db.cards().feesOf(input.id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-030", "currency")
             // DEC-177: a linked goal locks the type and the initial balance too.
             if (db.ledger().goalLinks(input.id) > 0 && (input.type.code != current.type || input.initialBalanceMinor != current.initialBalanceMinor)) {
                 return@withTransaction RuleResult.rejected("BR-ACC-008", "type and initial balance are locked while a goal is linked")
             }
+            // BR-ACC-032: the pockets keep needing the type, the currency and the money of the account.
+            val pockets = db.pockets().of(input.id)
+            Pockets.checkAccountChange(pockets.size, pockets.sumOf { it.amountMinor }, input.type, input.currency == current.currency, if (locked) current.balanceMinor else input.initialBalanceMinor)
+                .let { if (it is RuleResult.Rejected) return@withTransaction it }
             // A locked initial balance is history: only the current balance is held against a new credit limit.
             val toCheck = if (locked) input.definition().copy(initialBalanceMinor = 0) else input.definition()
             val definition = when (val checked = Accounts.check(toCheck)) {
@@ -118,6 +160,7 @@ class AccountUseCases(
             if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
             val account = entity(input, definition, balance, current.lastSequence, current.version).copy(createdAt = current.createdAt)
             db.ledger().updateAccount(account)
+            if (input.type.code != current.type) followType(input.id, input.type)
             // Until the account has transactions its debt, rate and term can change, and the plan with them.
             if (!locked) schedules.replaceForAccount(account, time.date())
             if (definition.creditLimitMinor != current.creditLimitMinor) recordLimit(input.id, definition.creditLimitMinor, time)
@@ -127,15 +170,23 @@ class AccountUseCases(
     }
 
     /** BR-ACC-009: an account with transactions, even deleted ones, cannot be deleted. */
-    suspend fun delete(id: String): RuleResult<String> = safely("accounts.delete") {
+    suspend fun delete(id: String): RuleResult<String> = online.throughJoint(db, { listOf(id) }) { deleteHere(id) }
+
+    private suspend fun deleteHere(id: String): RuleResult<String> = safely("accounts.delete") {
         val time = clock.now()
         return db.withTransaction {
-            db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (account.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
+            onlineOnly(id)?.let { return@withTransaction it }
             if (db.ledger().entryCount(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account has transactions")
             // Nothing is deleted here that the server would refuse: a budget, goal, planned payment or debt keeps it.
             if (db.ledger().accountUses(id) > 0) return@withTransaction RuleResult.rejected("BR-ACC-009", "the account is in use")
             schedules.removeForAccount(id)
             db.ledger().deleteAccount(id)
+            db.cards().delete(id)
+            db.cards().deleteDebitOf(id)
+            db.cards().unlink(id)
+            db.pockets().removeOf(id)
             outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)
         }
@@ -145,11 +196,14 @@ class AccountUseCases(
      * DEC-177, DEC-194: disables an account whose balance is exactly 0. Its planned payments that never became
      * a transaction are deleted; the others lose their pending occurrences. History stays.
      */
-    suspend fun disable(id: String): RuleResult<String> = safely("accounts.disable") {
+    suspend fun disable(id: String): RuleResult<String> = online.throughJoint(db, { listOf(id) }) { disableHere(id) }
+
+    private suspend fun disableHere(id: String): RuleResult<String> = safely("accounts.disable") {
         val time = clock.now()
         return db.withTransaction {
             val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
             if (account.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
+            onlineOnly(id)?.let { return@withTransaction it }
             if (account.balanceMinor != 0L) return@withTransaction RuleResult.rejected("BR-ACC-026", "balance_not_zero")
             for (plan in db.plans().paymentsOfAccount(id)) {
                 if (plan.installmentPlanId == null && db.plans().confirmedCount(plan.id) == 0) {
@@ -167,6 +221,7 @@ class AccountUseCases(
         val time = clock.now()
         return db.withTransaction {
             val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (account.ownerId != null) return@withTransaction RuleResult.rejected("BR-SHR-001", "not_owner")
             db.ledger().updateAccount(account.copy(disabled = false, syncState = SyncState.PENDING))
             outbox.enqueue("EnableAccount", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)
@@ -174,12 +229,32 @@ class AccountUseCases(
     }
 
     /** FR-ACC-008, BR-ACC-017: the account's balance at the end of each of the last 30 days, in the device's time zone. */
+    /** FR-ACC-023, BR-ACC-028: null for any other account and for a card that owes nothing. */
+    suspend fun cardToPay(accountId: String): CardToPay? {
+        val card = db.ledger().account(accountId)?.takeIf { it.type == AccountType.CREDIT_CARD.code } ?: return null
+        val debt = CreditCards.debt(card.balanceMinor, db.plans().pendingPrincipal(accountId)).takeIf { it.owedMinor > 0 } ?: return null
+        val inPockets = db.pockets().pocketedByAccount()
+        val able = db.ledger().observeAccountsOnce().filter { !it.disabled && !AccountType.fromCode(it.type).isDebt }.map { PayingAccount(it.id, it.currency, Pockets.availableMinor(it.balanceMinor, inPockets[it.id] ?: 0)) }
+        val statement = card.cycle?.let { cycle ->
+            val now = clock.now()
+            val zone = java.time.ZoneId.of(now.zone)
+            val today = now.instant.atZone(zone).toLocalDate()
+            val after = db.ledger().cardSpentSince(accountId, cycle.lastCut(today).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+            CreditCards.statement(debt.toPayMinor, after, cycle, today)
+        }
+        // BR-ACC-034: what its statement asks for comes first; without one, everything that is not in installments.
+        val amount = statement?.billedMinor?.takeIf { it > 0 } ?: debt.toPayMinor
+        // The account the user said it is paid from (DEC-247), or the last one that paid it.
+        val payer = CreditCards.payer(able, card.currency, amount, db.cards().card(accountId)?.accountId ?: db.ledger().lastPayer(accountId))
+        return CardToPay(debt, payer, amount.takeIf { able.firstOrNull { it.id == payer }?.currency == card.currency }, statement)
+    }
+
     suspend fun chart(accountId: String): BalanceChart? {
         val account = db.ledger().account(accountId) ?: return null
         val now = clock.now()
         val zone = ZoneId.of(now.zone)
         fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
-        val movements = db.ledger().entries(accountId).filter { !it.deleted }.map { DayMovement(day(it.recordedAt), it.deltaMinor) }
+        val movements = db.ledger().datedEntries(accountId).map { DayMovement(day(it.happenedAt), it.deltaMinor) }
         return AccountChart.of(now.date(), account.createdAt?.let(::day), account.balanceMinor, movements)
     }
 
@@ -189,11 +264,18 @@ class AccountUseCases(
         db.creditLimits().upsert(CreditLimitChangeEntity(CreditLimits.changeId(accountId, time.instant), accountId, limitMinor, time.instant.toEpochMilli()))
     }
 
+    /** DEC-247: an account that becomes a credit card has its card, and one that stops being it loses it with its fee, as on the server. */
+    private suspend fun followType(id: String, type: AccountType) {
+        if (type == AccountType.CREDIT_CARD) return db.cards().insertIfMissing(CardEntity(id, CardKind.CREDIT.code))
+        db.cards().fee(id)?.let { fee -> db.plans().deleteOccurrencesOf(fee.id); db.plans().deleteTags(fee.id); db.plans().deletePayment(fee.id) }
+        db.cards().delete(id)
+    }
+
     private fun duplicateName(): RuleResult<Nothing> = RuleResult.rejected("BR-ACC-001", "another account has this name")
 
     private fun AccountInput.definition() = AccountDefinition(
         name = name, description = description, type = type, color = color, initialBalanceMinor = initialBalanceMinor,
-        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate,
+        creditLimitMinor = creditLimitMinor, interestRate = interestRate, rateType = rateType, termMonths = termMonths, cashAdvanceRate = cashAdvanceRate, cutoffDay = cutoffDay, paymentDay = paymentDay,
         minAlertEnabled = minAlertEnabled, minAlertThresholdMinor = minAlertThresholdMinor,
         maxAlertEnabled = maxAlertEnabled, maxAlertThresholdMinor = maxAlertThresholdMinor,
     )
@@ -204,7 +286,7 @@ class AccountUseCases(
         excludedFromStatistics = input.excludedFromStatistics, minAlertEnabled = d.minAlertEnabled,
         minAlertThresholdMinor = d.minAlertThresholdMinor, maxAlertEnabled = d.maxAlertEnabled,
         maxAlertThresholdMinor = d.maxAlertThresholdMinor, creditLimitMinor = d.creditLimitMinor,
-        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths, cashAdvanceRate = d.cashAdvanceRate?.toPlainString(),
+        interestRate = d.interestRate?.toPlainString(), rateType = d.rateType?.code, termMonths = d.termMonths, cashAdvanceRate = d.cashAdvanceRate?.toPlainString(), cutoffDay = d.cutoffDay, paymentDay = d.paymentDay,
         lastSequence = lastSequence, version = version,
     )
 
@@ -225,6 +307,8 @@ class AccountUseCases(
         put("creditLimitMinor", d.creditLimitMinor)
         put("interestRate", d.interestRate?.toPlainString())
         put("cashAdvanceRate", d.cashAdvanceRate?.toPlainString())
+        put("cutoffDay", d.cutoffDay)
+        put("paymentDay", d.paymentDay)
         put("rateType", d.rateType?.code)
         put("termMonths", d.termMonths)
     }

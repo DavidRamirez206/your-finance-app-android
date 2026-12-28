@@ -57,8 +57,11 @@ data class GroupBudgetInput(
     val exceededAlert: Boolean = false,
 )
 
-/** A member chosen for a split, with the amount or percentage its mode needs (BR-GRP-003). */
-data class ShareInput(val userId: String, val amountMinor: Long? = null, val percent: BigDecimal? = null)
+/**
+ * Someone chosen for a split, with the amount or percentage its mode needs (BR-GRP-003). [userId] is a friend's or a member's
+ * id, or the counterparty's of someone without the app when [person] (FR-GRP-008).
+ */
+data class ShareInput(val userId: String, val amountMinor: Long? = null, val percent: BigDecimal? = null, val person: Boolean = false)
 
 /**
  * Groups (FR-GRP-001 to FR-GRP-007, DEC-138). What a group shows comes from the change feed and is read
@@ -193,8 +196,8 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
             BudgetPeriod.fromCode(budget.period), clock.now().instant.atZone(zone).toLocalDate(), budget.monthStartDay,
             budget.startDate?.let(LocalDate::parse), budget.endDate?.let(LocalDate::parse),
         )
-        val mine = db.groups().attachedByMe(budget.groupId).map { Attached(it.type, it.origin, it.amountMinor, it.currency, it.recordedAt) }
-        val others = db.groups().attachedByOthers(budget.groupId).map { Attached(it.type, TransactionOrigin.MANUAL.code, it.amountMinor, it.currency, it.recordedAt) }
+        val mine = db.groups().attachedByMe(budget.groupId).map { Attached(it.type, it.origin, it.amountMinor - it.refundedMinor, it.currency, it.happenedAt) }
+        val others = db.groups().attachedByOthers(budget.groupId).map { Attached(it.type, TransactionOrigin.MANUAL.code, it.amountMinor - it.refundedMinor, it.currency, it.recordedAt) }
         val counted = (mine + others).mapNotNull { expense ->
             val date = Instant.ofEpochMilli(expense.recordedAt).atZone(zone).toLocalDate()
             val rate = rates.rate(expense.currency, budget.currency, date)?.rate ?: return@mapNotNull null
@@ -221,8 +224,11 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
         groupId?.let { Groups.checkMember(role(it)).orRefuse() }
         val me = db.profile().myId()
         val expense = db.groups().ownTransaction(transactionId) ?: throw refusal("BR-XCT-008", "not_found")
-        if (expense.type != TransactionType.EXPENSE.code) throw refusal(Groups.SPLIT_RULE, "not_expense")
-        if (db.groups().isSplit(transactionId)) throw refusal(Groups.SPLIT_RULE, "already_split")
+        if (expense.type != TransactionType.EXPENSE.code || expense.origin == TransactionOrigin.DEBT.code) throw refusal(Groups.SPLIT_RULE, "not_expense")
+        if (db.groups().isSplit(transactionId) || db.debts().partsOf(transactionId).isNotEmpty()) throw refusal(Groups.SPLIT_RULE, "already_split")
+        com.yourfinanceapp.rules.ledger.Refunds.checkDivide(expense.refundedMinor).orRefuse()
+        // The debt of the payer is theirs alone, so it needs an account of theirs.
+        if (expense.accountId?.let { db.groups().ownAccount(it) } == null) throw refusal(Groups.SPLIT_RULE, "joint_account")
         if (groupId != null) {
             val members = db.sharing().members(GROUP, groupId).map { it.userId }.toSet()
             if (shares.any { it.userId !in members }) throw refusal(Groups.SPLIT_RULE, "not_member")
@@ -244,10 +250,15 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
         )
     }
 
-    suspend fun checkAcceptShare(shareId: String, accountId: String, dueDate: LocalDate): SocialAnswer<Unit> = checked { accepted(shareId, accountId, dueDate) }
+    suspend fun checkAcceptShare(shareId: String, accountId: String, dueDate: LocalDate, categoryId: String?): SocialAnswer<Unit> =
+        checked { accepted(shareId, accountId, dueDate, categoryId) }
 
-    /** FR-GRP-006, DEC-138: the user accepts their share into one of their accounts, with a due date; both debts are created. */
-    suspend fun acceptShare(shareId: String, accountId: String, dueDate: LocalDate): SocialAnswer<String> = sent(shareId) { accepted(shareId, accountId, dueDate) }
+    /**
+     * FR-GRP-006, DEC-138: the user accepts their share into one of their accounts, with a due date; both debts are created.
+     * BR-GRP-006: the share is an expense of theirs in [categoryId].
+     */
+    suspend fun acceptShare(shareId: String, accountId: String, dueDate: LocalDate, categoryId: String?): SocialAnswer<String> =
+        sent(shareId) { accepted(shareId, accountId, dueDate, categoryId) }
 
     /** BR-GRP-003: a declined share creates no debt. */
     suspend fun declineShare(shareId: String): SocialAnswer<String> = sent(shareId) {
@@ -263,15 +274,17 @@ class GroupUseCases(private val db: AppDatabase, private val online: OnlineComma
         return share to split
     }
 
-    private suspend fun accepted(shareId: String, accountId: String, dueDate: LocalDate): Command {
+    private suspend fun accepted(shareId: String, accountId: String, dueDate: LocalDate, categoryId: String?): Command {
         val (share, split) = pendingShare(shareId)
         val today = clock.now().let { it.instant.atZone(ZoneId.of(it.zone)).toLocalDate() }
         val hasAccount = db.ledger().account(accountId) != null
-        Debts.checkDefinition(DebtKind.BORROWED, DebtSource.PERSON, share.amountMinor, dueDate, today, hasCounterparty = true, hasAccount = hasAccount).orRefuse()
+        Debts.checkDefinition(DebtKind.BORROWED, DebtSource.PERSON, share.amountMinor, dueDate, today, hasCounterparty = true, hasAccount = hasAccount, needsDueDate = true).orRefuse()
+        if (categoryId == null) throw refusal("BR-GRP-006", "category")
+        if (db.ledger().category(categoryId)?.typeIn(TransactionType.EXPENSE) != TransactionType.EXPENSE) throw refusal("BR-CAT-008", "type")
         return Command(
             "AnswerSplitShare", shareId,
             buildJsonObject {
-                put("groupId", split.groupId); put("shareId", shareId); put("accept", true); put("accountId", accountId); put("dueDate", dueDate.toString())
+                put("groupId", split.groupId); put("shareId", shareId); put("accept", true); put("accountId", accountId); put("dueDate", dueDate.toString()); put("categoryId", categoryId)
                 put("debtId", UUID.randomUUID().toString()); put("payerDebtId", UUID.randomUUID().toString())
             },
         )

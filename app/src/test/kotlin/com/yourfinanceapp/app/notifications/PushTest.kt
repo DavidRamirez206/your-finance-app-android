@@ -93,6 +93,34 @@ class PushTest {
     }
 
     @Test
+    fun `BR-NOT-009 a reminder with answers is shown by the app, each answer opening its question`() {
+        allow(true)
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
+            .setComponent(ComponentName(app.packageName, "com.yourfinanceapp.app.DebugActivity"))
+        shadowOf(app.packageManager).addResolveInfoForIntent(launcher, android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply { packageName = app.packageName; name = "com.yourfinanceapp.app.DebugActivity" }
+        })
+        val notifications = SystemNotifications(app)
+        val push = PushHandler(notifications) { syncs++ }
+        fun data(vararg more: Pair<String, String>) = mapOf("notificationId" to "n-1", "title" to "Planned payment", "body" to "Rent", "targetType" to "occurrence", "targetId" to "o-1") + more
+        push.received(IncomingPush(data("answers" to "pay,skip,delete"), null, null))
+        val shown = shadowOf(manager).allNotifications.single()
+        assertEquals("Rent", shown.extras.getString("android.text"))
+        assertEquals(listOf("Pay", "Skip"), shown.actions.map { it.title.toString() })
+        val intents = shown.actions.map { shadowOf(it.actionIntent).savedIntent }
+        assertEquals(listOf("pay", "skip"), intents.map { it.getStringExtra(SystemNotifications.EXTRA_ANSWER) })
+        assertEquals(listOf("o-1", "o-1"), intents.map { it.getStringExtra(SystemNotifications.EXTRA_TARGET_ID) })
+        assertNull(shadowOf(shown.contentIntent).savedIntent.getStringExtra(SystemNotifications.EXTRA_ANSWER))
+        notifications.answered("n-1")
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        // An income is received, and only a planned payment can be answered.
+        push.received(IncomingPush(data("answers" to "receive,skip"), null, null))
+        assertEquals(listOf("Received", "Skip"), shadowOf(manager).allNotifications.single().actions.map { it.title.toString() })
+        push.received(IncomingPush(data("answers" to "pay", "targetType" to "budget"), null, null))
+        assertNull(shadowOf(manager).allNotifications.single().actions)
+    }
+
+    @Test
     fun `ADR-0012 a new push token starts the sync that registers it, a blank one does not`() {
         handler.tokenChanged("token-2")
         handler.tokenChanged(" ")
@@ -156,49 +184,5 @@ class PushTest {
         SystemNotifications(app).show("n-1", "Budget exceeded", "Food went over")
         val shown = shadowOf(manager).allNotifications.single()
         assertEquals("Budget exceeded", shown.extras.getString("android.title"))
-    }
-
-    @Test
-    fun `AC-CHT-006-01 a chat message shows one notification per chat with how many are new`() {
-        val counts = mutableMapOf<String, Int>()
-        val chats = mutableListOf<List<Any>>()
-        val local = object : LocalPush {
-            override fun show(id: String, title: String, body: String) = Unit
-            override fun showChat(conversationId: String, title: String, body: String, newMessages: Int) {
-                chats += listOf(conversationId, title, body, newMessages)
-            }
-        }
-        val chatHandler = PushHandler(local, { conversation -> (counts[conversation] ?: 0).plus(1).also { counts[conversation] = it } }) { syncs++ }
-        val data = mapOf("type" to "chat", "conversationId" to "c-1", "messageId" to "m-1", "title" to "Ana Pérez", "body" to "Hi")
-        chatHandler.received(IncomingPush(data, null, null))
-        chatHandler.received(IncomingPush(data + ("body" to "Are you there?"), null, null))
-        assertEquals(listOf(listOf<Any>("c-1", "Ana Pérez", "Hi", 1), listOf<Any>("c-1", "Ana Pérez", "Are you there?", 2)), chats)
-        assertEquals(2, syncs)
-        // Without its chat or its text nothing is shown; the sync still runs.
-        chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "bad id", "title" to "x", "body" to "y"), null, null))
-        chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "c-1", "title" to " ", "body" to "y"), null, null))
-        chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "c-1", "title" to "x"), null, null))
-        chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "c-1", "title" to "x", "body" to " "), null, null))
-        chatHandler.received(IncomingPush(mapOf("type" to "chat", "conversationId" to "c-1", "body" to "y"), null, null))
-        chatHandler.received(IncomingPush(mapOf("type" to "chat", "title" to "x", "body" to "y"), null, null))
-        assertEquals(2, chats.size)
-        assertEquals(8, syncs)
-        // The default way to show it is an ordinary notification on the chat.
-        PushHandler(shown) { syncs++ }.received(IncomingPush(data, null, null))
-        assertEquals(listOf<String?>("c-1", "Ana Pérez", "Hi", "conversation", "c-1"), shown.shown.last())
-    }
-
-    @Test
-    fun `DEC-156 the system notification of a chat is replaced by the next and counts the new messages`() {
-        allow(true)
-        val notifications = SystemNotifications(app)
-        notifications.showChat("c-1", "Ana Pérez", "Hi", 1)
-        notifications.showChat("c-1", "Ana Pérez", "Are you there?", 3)
-        val posted = shadowOf(manager).allNotifications
-        assertEquals(1, posted.size)
-        assertEquals("3 new messages", posted.single().extras.getCharSequence(android.app.Notification.EXTRA_SUB_TEXT).toString())
-        allow(false)
-        notifications.showChat("c-2", "Luis", "Hey", 1)
-        assertEquals(1, shadowOf(manager).allNotifications.size)
     }
 }

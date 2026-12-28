@@ -59,7 +59,8 @@ private class DryRun(val result: RuleResult<*>) : RuntimeException()
  */
 @Suppress("UNCHECKED_CAST")
 suspend fun <T> com.yourfinanceapp.app.core.db.AppDatabase.dryRun(block: suspend () -> RuleResult<T>): RuleResult<T> = try {
-    withTransaction { throw DryRun(block()) }
+    // Only checks: a change of a joint account is not refused here for being online only (BR-ACC-020).
+    kotlinx.coroutines.withContext(com.yourfinanceapp.app.core.sync.OnlineWrite) { withTransaction { throw DryRun(block()) } }
 } catch (e: DryRun) {
     e.result as RuleResult<T>
 }
@@ -77,4 +78,12 @@ suspend fun <T> guardedSuspend(where: String, fallback: T, block: suspend () -> 
 } catch (e: Exception) {
     Log.w("YourFinanceApp", "$where failed: ${e.javaClass.name}")
     fallback
+}
+
+/** [runCatching] for suspending work: the cancellation of this coroutine goes on, so a load that was given up is never shown as one that failed. */
+suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: Exception) {
+    currentCoroutineContext().ensureActive()
+    Result.failure(e)
 }

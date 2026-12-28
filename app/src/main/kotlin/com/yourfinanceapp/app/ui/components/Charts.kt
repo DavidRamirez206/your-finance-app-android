@@ -119,7 +119,10 @@ fun BarChart(
     }
 }
 
-/** A ring split by [values], with [center] written in its middle (UI-STA-001 pie charts). */
+/** How much of a ring's diameter its middle can use without touching the ring: the ring takes 16 % of it on each side. */
+private const val RING_ROOM = 0.6f
+
+/** A ring split by [values], with [center] written in its middle, which has only the room inside the ring (UI-STA-001 pie charts). */
 @Composable
 fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Modifier, size: Dp = 140.dp, onPick: ((Int?) -> Unit)? = null, picked: Int? = null, center: @Composable () -> Unit = {}) {
     val progress = growth(values)
@@ -157,7 +160,7 @@ fun DonutChart(values: List<Long>, colors: List<Color>, modifier: Modifier = Mod
                 angle += sweep
             }
         }
-        center()
+        Box(Modifier.size(size * RING_ROOM), contentAlignment = Alignment.Center) { center() }
     }
 }
 

@@ -44,8 +44,8 @@ class AppShellTest {
         Localized(language) {
             AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
                 AppShell(
-                    ShellState("Ana Pérez", "avatar_fox", unread, dark = false, feminine = false, hideAmounts = false),
-                    ShellActions({ changes += "dark=$it" }, { changes += "feminine=$it" }, { changes += "hide=$it" }),
+                    ShellState("Ana Pérez", "avatar_fox", unread, dark = false, hideAmounts = false),
+                    ShellActions({ changes += "dark=$it" }, { changes += "hide=$it" }),
                     stack,
                 )
             }
@@ -95,13 +95,13 @@ class AppShellTest {
     }
 
     @Test
-    fun `FR-SET-001 FR-SET-002 FR-SET-003 the menu switches change the preferences`() {
+    fun `FR-SET-001 FR-SET-003 DEC-229 the menu switches the dark mode and the amounts, and leaves the feminine theme to the profile`() {
         show()
         compose.onNodeWithTag("open-menu").performClick()
         compose.onNodeWithTag("switch-dark").tapInMenu()
-        compose.onNodeWithTag("switch-feminine").tapInMenu()
+        compose.onNodeWithTag("switch-feminine").assertDoesNotExist()
         compose.onNodeWithTag("switch-hide").tapInMenu()
-        assertEquals(listOf("dark=true", "feminine=true", "hide=true"), changes)
+        assertEquals(listOf("dark=true", "hide=true"), changes)
     }
 
     @Test

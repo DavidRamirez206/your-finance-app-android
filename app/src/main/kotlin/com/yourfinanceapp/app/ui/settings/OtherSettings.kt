@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,17 +14,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,7 +36,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -77,8 +70,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.border
 
 @HiltViewModel
 class OtherSettingsViewModel @Inject constructor(private val settings: SettingsUseCases, private val lock: DeviceLock) : ViewModel() {
@@ -206,7 +197,7 @@ fun lockAfterLabel(option: LockAfter): Int = when (option) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Unit, onDismiss: () -> Unit) {
+fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Unit, onDismiss: () -> Unit, error: Int? = null) {
     val keep = keepLanguage()
     var pin by rememberSaveable { mutableStateOf("") }
     var again by rememberSaveable { mutableStateOf("") }
@@ -215,8 +206,8 @@ fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Un
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_pin_title), style = MaterialTheme.typography.titleLarge)
-                AppTextField(pin, { if (it.length <= 6 && it.all(Char::isDigit)) pin = it }, stringResource(R.string.set_pin), Modifier.testTag("pin"), password = true, keyboard = KeyboardType.NumberPassword)
-                AppTextField(again, { if (it.length <= 6 && it.all(Char::isDigit)) again = it }, stringResource(R.string.set_pin_again), Modifier.testTag("pin-again"), password = true, keyboard = KeyboardType.NumberPassword)
+                AppTextField(pin, { if (it.length <= AppLock.PIN_LENGTH && it.all(Char::isDigit)) pin = it }, stringResource(R.string.set_pin), Modifier.testTag("pin"), password = true, keyboard = KeyboardType.NumberPassword)
+                AppTextField(again, { if (it.length <= AppLock.PIN_LENGTH && it.all(Char::isDigit)) again = it }, stringResource(R.string.set_pin_again), Modifier.testTag("pin-again"), error = error?.let { stringResource(it) }, password = true, keyboard = KeyboardType.NumberPassword)
                 if (offersFingerprint) SwitchRow(stringResource(R.string.set_fingerprint), fingerprint, { fingerprint = it }, Modifier.testTag("pin-fingerprint"), icon = "act_fingerprint")
                 PrimaryButton(stringResource(R.string.action_save), { onSave(pin, again, fingerprint) }, Modifier.fillMaxWidth().testTag("pin-save"), icon = "act_lock")
                 Spacer(Modifier.size(Spacing.l))
@@ -277,7 +268,7 @@ fun plainCredits(markdown: String): String = markdown.lines()
 // ---------------------------------------------------------------- routes
 
 @Composable
-private fun report(): (RuleResult<*>) -> Unit {
+internal fun report(): (RuleResult<*>) -> Unit {
     val notice = LocalNotice.current
     return { r -> notice.show(ActionMessages.of(Action.SETTINGS_SAVED, r), r is RuleResult.Rejected) }
 }
@@ -371,16 +362,11 @@ fun legalBlocks(markdown: String): List<Pair<Boolean, String>> {
 
 // ---------------------------------------------------------------- appearance
 
-/**
- * FR-SET-001, FR-SET-002, DEC-160, DEC-181: light, dark or following the phone; the neutral or the feminine theme;
- * in the feminine dark theme its three variants and white or black texts; and the app's sounds.
- */
+/** FR-SET-001, DEC-160: light, dark or following the phone, the feminine theme ([theme], DEC-243) and the app's sounds. */
 @Composable
 fun AppearanceSettingsScreen(
-    mode: com.yourfinanceapp.rules.settings.AppearanceMode, feminine: Boolean, dark: Boolean,
-    variant: com.yourfinanceapp.rules.settings.DarkIconColors, whiteText: Boolean, sounds: Boolean,
-    onMode: (com.yourfinanceapp.rules.settings.AppearanceMode) -> Unit, onFeminine: (Boolean) -> Unit,
-    onVariant: (com.yourfinanceapp.rules.settings.DarkIconColors) -> Unit, onWhiteText: (Boolean) -> Unit, onSounds: (Boolean) -> Unit,
+    mode: com.yourfinanceapp.rules.settings.AppearanceMode, sounds: Boolean,
+    onMode: (com.yourfinanceapp.rules.settings.AppearanceMode) -> Unit, onSounds: (Boolean) -> Unit, theme: @Composable () -> Unit = {},
 ) {
     androidx.compose.foundation.layout.Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("appearance"),
@@ -396,50 +382,10 @@ fun AppearanceSettingsScreen(
                 }
             }
         }
-        AppCard(Modifier.fillMaxWidth()) {
-            SwitchRow(stringResource(R.string.menu_feminine_theme), feminine, onFeminine, Modifier.testTag("appearance-feminine"), description = stringResource(R.string.set_feminine_hint))
-            // DEC-181: the variant colors the whole feminine theme, light or dark.
-            if (feminine) {
-                Text(stringResource(R.string.set_variant), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Spacing.s))
-                // One full-width option per variant, with its two colors, so the long names never wrap unevenly.
-                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
-                    listOf(com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY to R.string.set_variant_rose_honey, com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN to R.string.set_variant_lilac_heaven,
-                        com.yourfinanceapp.rules.settings.DarkIconColors.ORCHID_LAVENDER to R.string.set_variant_orchid_lavender).forEach { (v, label) ->
-                        VariantOption(stringResource(label), com.yourfinanceapp.app.ui.theme.darkFeminineIconColors(v), variant == v, { onVariant(v) }, Modifier.testTag("variant-${v.code}"))
-                    }
-                }
-                // The text color is a choice of the dark mode (DEC-181).
-                if (dark) SwitchRow(stringResource(R.string.set_white_text), whiteText, onWhiteText, Modifier.testTag("appearance-white-text"), description = stringResource(R.string.set_white_text_hint))
-            }
-        }
+        theme()
         AppCard(Modifier.fillMaxWidth()) {
             SwitchRow(stringResource(R.string.set_sounds), sounds, onSounds, Modifier.testTag("appearance-sounds"), description = stringResource(R.string.set_sounds_hint))
         }
-    }
-}
-
-/** A variant of the feminine theme: its two colors, its name and a check when chosen (DEC-181). */
-@Composable
-private fun VariantOption(name: String, colors: Pair<String, String>, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-    androidx.compose.foundation.layout.Row(
-        modifier.fillMaxWidth().clip(shape)
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, shape)
-            .clickable(onClick = onClick).padding(horizontal = Spacing.m, vertical = 12.dp)
-            .semantics { this.selected = selected },
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.m),
-    ) {
-        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy((-6).dp)) {
-            listOf(colors.first, colors.second).forEach {
-                androidx.compose.foundation.layout.Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.yourfinanceapp.app.ui.theme.hex(it))
-                    .border(2.dp, MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape))
-            }
-        }
-        Text(name, style = MaterialTheme.typography.bodyLarge, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f))
-        if (selected) com.yourfinanceapp.app.ui.components.AppIcon("act_check", null, size = 22.dp, tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -450,11 +396,7 @@ fun AppearanceSettingsRoute(model: OtherSettingsViewModel = viewModel()) {
     val p = prefs ?: return
     AppearanceSettingsScreen(
         mode = com.yourfinanceapp.rules.settings.AppearanceMode.entries.firstOrNull { it.code == p.appearanceMode } ?: com.yourfinanceapp.rules.settings.Appearance.DEFAULT_MODE,
-        feminine = p.theme == com.yourfinanceapp.rules.settings.Theme.FEMININE.code, dark = com.yourfinanceapp.app.ui.theme.LocalThemeChoice.current.dark,
-        variant = com.yourfinanceapp.rules.settings.DarkIconColors.fromCode(p.darkIconColors), whiteText = p.whiteText, sounds = p.soundsEnabled,
-        onMode = { model.appearanceMode(it, show) },
-        onFeminine = { model.theme(if (it) com.yourfinanceapp.rules.settings.Theme.FEMININE else com.yourfinanceapp.rules.settings.Theme.NEUTRAL, show) },
-        onVariant = { model.darkVariant(it, show) }, onWhiteText = { model.whiteText(it, show) }, onSounds = { model.sounds(it, show) },
+        sounds = p.soundsEnabled, onMode = { model.appearanceMode(it, show) }, onSounds = { model.sounds(it, show) }, theme = { FeminineThemeSetting(model) },
     )
 }
 

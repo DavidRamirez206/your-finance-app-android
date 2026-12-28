@@ -63,7 +63,7 @@ class SplitScreensTest {
         val drafts = mutableListOf<SplitDraft>()
         val friends = (1..10).map { friend("u-$it", "Friend$it") }
         content { SplitWithFriendsSheet(friends, 100_000_00, "COP", onSplit = { drafts += it }, onDismiss = {}) }
-        compose.onNodeWithText("Up to 9 friends. Each one accepts or declines their share").assertExists()
+        compose.onNodeWithText("Up to 9 people. Each friend accepts or declines their share").assertExists()
         (1..10).forEach { tap("split-friend-u-$it") }
         tap("split-save")
         assertEquals(9, drafts.single().friends.size)
@@ -88,6 +88,8 @@ class SplitScreensTest {
     fun `DEC-209 percentages are read as typed and a missing value sends nothing`() {
         val draft = SplitDraft(listOf("u-luis"), SplitMode.PERCENTAGES, mapOf(ME to "40", "u-luis" to "60,5"))
         assertEquals(listOf(ShareInput("me-id", percent = BigDecimal("40")), ShareInput("u-luis", percent = BigDecimal("60.5"))), draft.shares("me-id", NumberFormat.DOT_COMMA))
+        // FR-GRP-008: someone without the app is told apart, and travels in the same split.
+        assertEquals(listOf(false, true), SplitDraft(emptyList(), SplitMode.EQUAL, emptyMap(), people = listOf("cp-1")).shares("me-id", NumberFormat.DOT_COMMA)!!.map { it.person })
         assertNull(draft.copy(values = mapOf(ME to "40")).shares("me-id", NumberFormat.DOT_COMMA))
         assertEquals(listOf(ShareInput("me-id"), ShareInput("u-luis")), draft.copy(mode = SplitMode.EQUAL).shares("me-id", NumberFormat.DOT_COMMA))
     }
@@ -105,8 +107,8 @@ class SplitScreensTest {
         val shares = listOf(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis G"), PendingShareRow("sh-2", 10_00, null, "u-x", null))
         content("es") { PendingSharesCard(shares, onAccept = { calls += "accept:${it.shareId}" }, onDecline = { calls += "decline:${it.shareId}" }) }
         compose.onNodeWithText("Partes por responder").assertExists()
-        compose.onNodeWithText("Luis G dividió un gasto contigo: 50.000,00 COP").assertExists()
-        compose.onNodeWithText("Un amigo dividió un gasto contigo: 10,00 COP").assertExists()
+        compose.onNodeWithText("Luis G dividió un gasto contigo: 50.000 COP").assertExists()
+        compose.onNodeWithText("Un amigo dividió un gasto contigo: 10 COP").assertExists()
         tap("share-accept-sh-1")
         tap("share-decline-sh-2")
         assertEquals(listOf("accept:sh-1", "decline:sh-2"), calls)
@@ -114,12 +116,17 @@ class SplitScreensTest {
 
     @Test
     fun `DEC-138 accepting asks for the account and the due date`() {
-        var accepted: Pair<String, java.time.LocalDate>? = null
+        val accepted = mutableListOf<Any>()
+        val options = com.yourfinanceapp.app.ui.transactions.TransactionOptions(categories = listOf(com.yourfinanceapp.app.ui.transactions.CategoryOption("c-food", "Food", com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, "nav_spending")), loaded = true)
         val accounts = listOf(com.yourfinanceapp.app.core.db.AccountEntity(id = "a1", name = "Wallet", nameKey = "wallet", description = "", type = "cash", currency = "COP", color = "#2e7d32", initialBalanceMinor = 0, balanceMinor = 0))
-        content { AcceptShareSheet(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis"), accounts, onAccept = { a, d -> accepted = a to d }, onDismiss = {}) }
+        content { AcceptShareSheet(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis"), accounts, options, onAccept = { a, d, c -> accepted.addAll(listOf(a, d, c)) }, onDismiss = {}) }
         compose.onNodeWithText("Account: Wallet").assertExists()
+        // BR-GRP-006: it is an expense of theirs, so it waits for the category.
+        compose.onNodeWithTag("share-accept-save", useUnmergedTree = true).assertIsNotEnabled()
+        tap("share-category")
+        tap("pick-c-food")
         tap("share-accept-save")
-        assertEquals("a1", accepted!!.first)
+        assertEquals(listOf<Any>("a1", java.time.LocalDate.now().plusDays(30), "c-food"), accepted)
     }
 
     @Test
@@ -164,5 +171,26 @@ class SplitScreensTest {
         content { PendingSharesCard(listOf(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis G")), onAccept = { calls += "accept" }, onDecline = { calls += "decline" }, enabled = false) }
         compose.onNodeWithTag("share-accept-sh-1", useUnmergedTree = true).assertIsNotEnabled()
         compose.onNodeWithTag("share-decline-sh-1", useUnmergedTree = true).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `BR-SET-001 turning the phone keeps the friends, the way to split and the amounts of a split`() {
+        val drafts = mutableListOf<SplitDraft>()
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        tester.setContent {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", "en")) {
+                AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
+                    SplitWithFriendsSheet(listOf(friend("u-luis", "Luis"), friend("u-ana", "Ana")), 100_000_00, "COP", onSplit = { drafts += it }, onDismiss = {})
+                }
+            }
+        }
+        tap("split-friend-u-luis")
+        tap("split-mode-amounts")
+        typeAmount("split-value-u-luis", "60000")
+        tester.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        tap("split-save")
+        assertEquals(listOf("u-luis") to SplitMode.AMOUNTS, drafts.single().let { it.friends to it.mode })
+        assertEquals(setOf("u-luis"), drafts.single().values.keys)
     }
 }

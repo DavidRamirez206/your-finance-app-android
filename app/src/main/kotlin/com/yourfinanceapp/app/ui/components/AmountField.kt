@@ -57,7 +57,8 @@ object AmountKeys {
     fun evaluate(text: String, format: NumberFormat): RuleResult<Long> = AmountExpression.evaluate(text, format, ANY)
 
     /** The text without thousands separators, as amount fields keep it. */
-    fun plain(minor: Long, format: NumberFormat): String = format.format(minor).replace(format.thousands.toString(), "")
+    fun plain(minor: Long, format: NumberFormat, currency: String? = null): String =
+        (if (currency == null) format.format(minor) else format.amount(minor, currency)).replace(format.thousands.toString(), "")
 
     fun press(text: String, key: String, format: NumberFormat): String = when (key) {
         DELETE -> text.dropLast(1)
@@ -115,34 +116,42 @@ object AmountKeys {
 /**
  * FR-XCT-001: an amount typed on the calculator keys, in every place an amount is entered. The field shows
  * the amount with its thousands separators (BR-XCT-002); tapping it opens the keys, with the result of the
- * expression while it is typed, "Cancel" and "Save". Saving keeps the result, never the expression.
+ * expression while it is typed, "Cancel" and "Save". Saving keeps the result, never the expression. [currency] shows
+ * beside the amount, and [onCurrency] lets the user choose it (DEC-227).
  */
 @Composable
-fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null, enabled: Boolean = true, error: String? = null) {
+fun AmountField(
+    value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null, enabled: Boolean = true, error: String? = null,
+    currency: String? = null, onCurrency: ((String) -> Unit)? = null, currencyTag: String = "amount-currency",
+) {
     val format = LocalDisplay.current.format
     var open by rememberSaveable { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     Column(Modifier.fillMaxWidth()) {
-        Column(
+        Row(
             modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
                 .background(if (enabled) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 .clickable(interaction, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button) { open = true }
                 .padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(AmountGrouping.group(value, format).ifEmpty { "0" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                color = if (value.isEmpty() || !enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(AmountGrouping.group(value, format).ifEmpty { "0" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                    color = if (value.isEmpty() || !enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            }
+            if (currency != null) CurrencyPill(currency, onCurrency.takeIf { enabled }, currencyTag)
         }
         // What is wrong shows at once, under the field (BR-ACC-004, BR-XCT-001).
         if (error != null) Text(error, Modifier.padding(start = Spacing.l, top = Spacing.xs).testTag("amount-error"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         else if (hint != null) Text(hint, Modifier.padding(start = Spacing.l, top = Spacing.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (open) AmountKeypadSheet(value, label, format, onSave = { open = false; onChange(it) }, onDismiss = { open = false })
+    if (open) AmountKeypadSheet(value, label, format, onSave = { open = false; onChange(it) }, onDismiss = { open = false }, currency = currency)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSave: (String) -> Unit, onDismiss: () -> Unit, currency: String? = null) {
     val keep = keepLanguage()
     var text by rememberSaveable { mutableStateOf(initial) }
     val result = AmountKeys.evaluate(text, format)
@@ -154,7 +163,7 @@ fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSa
                 Text(AmountGrouping.group(text, format).ifEmpty { "0" }, Modifier.fillMaxWidth().testTag("amount-keypad-text"), style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
                 if (hasOperator && result is RuleResult.Ok) {
-                    Text("= ${format.format(result.value)}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                    Text("= ${currency?.let { format.amount(result.value, it) } ?: format.format(result.value)}", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
                 }
                 // What is wrong is said while typing, never only when saving.
                 if (text.isNotEmpty() && result is RuleResult.Rejected && (result.violation.detail == "result above the maximum" || !hasOperator || text.last().isDigit() || text.last() == ')')) {
@@ -177,7 +186,7 @@ fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSa
                     SecondaryButton(stringResource(R.string.action_cancel), onDismiss, Modifier.weight(1f).testTag("amount-cancel"))
                     PrimaryButton(stringResource(R.string.action_save), {
                         // An empty entry clears the field; an unfinished expression stays open.
-                        if (text.isEmpty()) onSave("") else (result as? RuleResult.Ok)?.let { onSave(AmountKeys.plain(it.value, format)) }
+                        if (text.isEmpty()) onSave("") else (result as? RuleResult.Ok)?.let { onSave(AmountKeys.plain(it.value, format, currency)) }
                     }, Modifier.weight(1f).testTag("amount-save"), enabled = text.isEmpty() || result is RuleResult.Ok)
                 }
                 Spacer(Modifier.height(Spacing.l))

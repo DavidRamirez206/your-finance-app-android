@@ -23,6 +23,11 @@ import com.yourfinanceapp.app.core.db.ProfileEntity
 import com.yourfinanceapp.app.auth.ProfileEditor
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.core.db.CardEntity
+import com.yourfinanceapp.app.core.db.PocketEntity
+import com.yourfinanceapp.app.core.db.PocketMoveEntity
+import com.yourfinanceapp.app.core.db.remove
+import com.yourfinanceapp.app.core.db.removeOf
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
 import com.yourfinanceapp.app.core.db.DebtDueDateChangeEntity
@@ -115,6 +120,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.ledger().deleteStaleEntries(state.generation)
                 db.ledger().deleteUnsyncedTransactions()
                 db.ledger().deleteUnsyncedAccounts()
+                db.cards().deleteUnsynced()
+                db.pockets().deleteUnsyncedMoves()
+                db.pockets().deleteUnsynced()
                 db.ledger().deleteOrphanTags()
                 db.plans().deleteUnsyncedPayments()
                 db.plans().deleteUnsyncedOccurrences()
@@ -152,7 +160,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         CategoryEntity(
                             id = row.text("id")!!, parentId = row.text("parent_id"), type = row.text("type")!!, name = row.text("name"),
                             defaultKey = row.text("default_key"), nature = row.text("nature") ?: "none", icon = row.text("icon")!!,
-                            visible = row.flag("visible"), version = change.version,
+                            visible = row.flag("visible"), version = change.version, bothTypes = row.flag("both_types"),
                         ),
                     )
                     "counterparty" -> db.counterparties().upsert(
@@ -167,10 +175,13 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                             DebtEntity(
                                 id = id, kind = row.text("kind")!!, counterpartyId = counterparty, accountId = row.text("account_id")!!,
                                 currency = row.text("currency")!!.trim(), principalMinor = row.number("principal_minor")!!,
-                                outstandingMinor = row.number("outstanding_minor")!!, dueDate = row.text("due_date")!!, status = row.text("status")!!,
+                                outstandingMinor = row.number("outstanding_minor")!!, dueDate = row.text("due_date"), status = row.text("status")!!,
                                 originTransactionId = row.text("origin_transaction_id"), createdAt = row.instant("created_at"), version = change.version,
                                 source = row.text("source") ?: "person", interestRate = row.text("interest_rate"), rateType = row.text("rate_type"),
                                 termMonths = row.number("term_months")?.toInt(),
+                                sharedMinor = row.number("shared_minor"), sharedTransactionId = row.text("shared_transaction_id"),
+                                sharedAt = row.text("shared_at")?.let { row.instant("shared_at") }, sharedCategoryId = row.text("shared_category_id"),
+                                monthlyRate = row.text("monthly_rate"), forgivenMinor = row.number("forgiven_minor") ?: 0, existed = row.flag("existed"),
                             ),
                         )
                     }
@@ -205,7 +216,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 minAlertThresholdMinor = row.number("min_alert_threshold_minor"), maxAlertEnabled = row.flag("max_alert_enabled"),
                                 maxAlertThresholdMinor = row.number("max_alert_threshold_minor"), creditLimitMinor = row.number("credit_limit_minor"),
                                 interestRate = row.text("interest_rate"), rateType = row.text("rate_type"), termMonths = row.number("term_months")?.toInt(),
-                                cashAdvanceRate = row.text("cash_advance_rate"), disabled = row.flag("disabled"),
+                                cashAdvanceRate = row.text("cash_advance_rate"), cutoffDay = row.number("cutoff_day")?.toInt(), paymentDay = row.number("payment_day")?.toInt(), disabled = row.flag("disabled"),
                                 // Entries of changes still waiting on this device may be numbered above the server's.
                                 lastSequence = maxOf(row.number("last_sequence") ?: 0, ledger.maxSequence(id) ?: 0),
                                 version = change.version, syncState = SyncState.SYNCED,
@@ -214,6 +225,22 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 createdAt = row.text("created_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
                             ),
                         )
+                    }
+                    "card" -> {
+                        val id = row.text("id")!!
+                        if (id in busy) continue
+                        db.cards().upsert(CardEntity(id, row.text("kind")!!, row.text("name"), row.text("account_id"), change.version))
+                    }
+                    "pocket" -> {
+                        val id = row.text("id")!!
+                        if (id in busy) continue
+                        db.pockets().upsert(PocketEntity(id, row.text("account_id")!!, row.text("name")!!, row.text("color")!!, row.text("icon")!!, row.number("amount_minor")!!, change.version))
+                    }
+                    "pocket_move" -> {
+                        val pocketId = row.text("pocket_id")!!
+                        // One the user is deleting here takes its history with it.
+                        if (pocketId in busy && db.pockets().pocket(pocketId) == null) continue
+                        db.pockets().addMove(PocketMoveEntity(row.text("id")!!, pocketId, row.number("delta_minor")!!, row.number("amount_after_minor")!!, row.instant("recorded_at"), change.version))
                     }
                     "transaction" -> {
                         val id = row.text("id")!!
@@ -233,6 +260,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recordedBy = row.text("user_id").takeIf { row.text("access") == "joint" },
                                 authorKnown = !("author_id" in row && row.text("author_id") == null), groupId = row.text("group_id"),
                                 authorName = row.text("author_name"), rejectedRepayment = row.flag("rejected_repayment"),
+                                originalAmountMinor = row.number("original_amount_minor"), originalCurrency = row.text("original_currency")?.trim(),
+                                prepaidPlan = row.text("prepaid_plan"), occurredOn = row.text("occurred_on"),
+                                refundedMinor = row.number("refunded_minor") ?: 0, interestFree = row.flag("interest_free"), interestInOne = row.flag("interest_in_one"),
                             ),
                         )
                         ledger.deleteTags(id)
@@ -286,6 +316,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recCount = row.number("rec_count")?.toInt(), version = change.version,
                                 split = row.text("split"), perPerson = row["per_person"]?.takeIf { it !is JsonNull }?.toString(),
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
+                                planRate = row.text("plan_rate"), planMethod = row.text("plan_method"), cardId = row.text("card_id"),
+                                destinationAccountId = row.text("destination_account_id"),
                             ),
                         )
                         plans.deleteTags(id)
@@ -300,7 +332,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 id = id, plannedPaymentId = row.text("planned_payment_id")!!, dueDate = row.text("due_date")!!,
                                 state = row.text("state") ?: "pending", transactionId = row.text("transaction_id"),
                                 principalMinor = row.number("principal_minor"), interestMinor = row.number("interest_minor"),
-                                effectiveRate = row.text("effective_rate"), version = change.version,
+                                effectiveRate = row.text("effective_rate"), version = change.version, insuranceMinor = row.number("insurance_minor") ?: 0,
                             ),
                         )
                     }
@@ -350,6 +382,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 whiteText = row.flag("white_text"), soundsEnabled = row.text("sounds_enabled")?.toBoolean() ?: true,
                                 // Servers before DEC-161 do not send it: the default pair.
                                 darkIconColors = DarkIconColors.fromCode(row.text("dark_icon_colors")).code,
+                                smallExpenseMinor = row.number("small_expense_minor"), smallExpenseCurrency = row.text("small_expense_currency"),
                             ),
                         )
                         }
@@ -428,10 +461,13 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.creditLimits().deleteOf(gone.id)
                 ledger.deleteEntriesOfAccount(gone.id)
                 ledger.deleteAccount(gone.id)
+                db.pockets().removeOf(gone.id)
                 // A joint account the user left: what the others recorded in it goes too (BR-ACC-025).
                 ledger.deleteOthersTransactionsOf(gone.id)
                 leftThing("account", gone.id)
             }
+            "card" -> db.cards().delete(gone.id)
+            "pocket" -> db.pockets().remove(gone.id)
             "category" -> ledger.deleteCategory(gone.id)
             // Only after the user deleted all data (FR-SET-009).
             "transaction" -> {

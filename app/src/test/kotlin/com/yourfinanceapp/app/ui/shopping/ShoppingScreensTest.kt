@@ -1,6 +1,10 @@
 package com.yourfinanceapp.app.ui.shopping
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -66,17 +70,17 @@ class ShoppingScreensTest {
 
     @Test
     fun `FR-SHP-003 FR-SHP-004 FR-SHP-005 items are added and checked, with the total and what is left`() {
-        val added = mutableListOf<Pair<String, Long>>()
+        val added = mutableListOf<Triple<String, Long, Int>>()
         val checked = mutableListOf<Pair<String, Boolean>>()
         themed {
             ShoppingListScreen(list, listOf(milk, rice), ListTotals(500_000, 500_000), ListRole.OWNER,
-                onAdd = { n, p -> added += n to p }, onCheck = { i, b -> checked += i.id to b }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+                onAdd = { n, p, q -> added += Triple(n, p, q) }, onCheck = { i, b -> checked += i.id to b }, onEditItem = {}, onEditList = {}, onDeleteList = {})
         }
         compose.onNodeWithTag("shopping-add").assertIsNotEnabled()
         compose.onNodeWithTag("shopping-item-name").performTextInput("Eggs")
         compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-add"))
         compose.onNodeWithTag("shopping-add").performClick()
-        assertEquals(listOf("Eggs" to 0L), added)
+        assertEquals(listOf(Triple("Eggs", 0L, 1)), added)
         compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-check-i1"))
         compose.onNodeWithText("Milk").assertExists()
         compose.onNodeWithTag("shopping-check-i1").performClick()
@@ -87,9 +91,55 @@ class ShoppingScreensTest {
     fun `FR-SHP-009 a member does not edit or delete the list`() {
         themed {
             ShoppingListScreen(list, listOf(milk), ListTotals(500_000, 500_000), ListRole.MEMBER,
-                onAdd = { _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+                onAdd = { _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
         }
         compose.onNodeWithTag("shopping-delete").assertDoesNotExist()
         compose.onNodeWithTag("shopping-add-card").assertExists()
+    }
+
+    @Test
+    fun `AC-SHP-010-01 what is bought can be recorded, and nothing bought offers nothing`() {
+        var recorded = 0
+        var totals by androidx.compose.runtime.mutableStateOf(ListTotals(800_000, 800_000))
+        themed {
+            ShoppingListScreen(list, listOf(milk, rice), totals, ListRole.MEMBER,
+                onAdd = { _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {}, onRecord = { recorded++ })
+        }
+        compose.onNodeWithTag("shopping-record").assertDoesNotExist()
+        totals = ListTotals(800_000, 300_000)
+        compose.waitForIdle()
+        compose.onNodeWithTag("shopping-record").performClick()
+        assertEquals(1, recorded)
+    }
+
+    @Test
+    fun `AC-SHP-005-02 the quantity is typed, and an item says how many and what they cost`() {
+        val added = mutableListOf<Triple<String, Long, Int>>()
+        themed {
+            ShoppingListScreen(list, listOf(milk.copy(quantity = 3), rice.copy(quantity = 2)), ListTotals(1_500_000, 1_500_000), ListRole.OWNER,
+                onAdd = { n, p, q -> added += Triple(n, p, q) }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+        }
+        compose.onNodeWithTag("shopping-item-name").performTextInput("Eggs")
+        compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-item-quantity"))
+        compose.onNodeWithTag("shopping-item-quantity").performTextReplacement("12")
+        compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-add"))
+        compose.onNodeWithTag("shopping-add").performClick()
+        assertEquals(listOf(Triple("Eggs", 0L, 12)), added)
+        compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-item-i1"))
+        compose.onNodeWithTag("shopping-details-i1", useUnmergedTree = true).assertTextContains("3 × ", substring = true)
+        compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-item-i2"))
+        compose.onNodeWithTag("shopping-details-i2", useUnmergedTree = true).assertTextContains("2 units")
+    }
+
+    @Test
+    fun `AC-SHP-010-03 what was recorded says so and is not offered again`() {
+        themed {
+            ShoppingListScreen(list, listOf(milk.copy(bought = true, recorded = true)), ListTotals(500_000, 0, 0), ListRole.OWNER,
+                onAdd = { _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+        }
+        compose.onNodeWithTag("shopping-record").assertDoesNotExist()
+        compose.onNodeWithTag("shopping-recorded-all").assertExists()
+        compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-item-i1"))
+        compose.onNodeWithTag("shopping-details-i1", useUnmergedTree = true).assertTextContains("Already recorded")
     }
 }

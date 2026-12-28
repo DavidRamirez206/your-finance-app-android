@@ -20,10 +20,12 @@ object Labels {
         CardKind.PLANNED_TIMELINE -> R.string.card_planned_timeline
         CardKind.BALANCE_FORECAST -> R.string.card_balance_forecast
         CardKind.CASH_FLOW -> R.string.card_cash_flow
+        CardKind.INCOME_BY_SOURCE -> R.string.card_income_by_source
         CardKind.CASH_FLOW_TREND -> R.string.card_cash_flow_trend
         CardKind.PERIOD_COMPARISON -> R.string.card_period_comparison
         CardKind.SPENDING_BY_CATEGORY -> R.string.card_spending_by_category
         CardKind.SPENDING_BY_NATURE -> R.string.card_spending_by_nature
+        CardKind.SMALL_EXPENSES -> R.string.card_small_expenses
         CardKind.CREDIT_UTILIZATION -> R.string.card_credit_utilization
         CardKind.UTILIZATION_BY_CARD -> R.string.card_utilization_by_card
         CardKind.DEBT_TO_INCOME -> R.string.card_debt_to_income
@@ -37,6 +39,7 @@ object Labels {
         PeriodOption.TODAY -> R.string.period_today
         PeriodOption.THIS_WEEK -> R.string.period_this_week
         PeriodOption.THIS_MONTH -> R.string.period_this_month
+        PeriodOption.LAST_MONTH -> R.string.period_last_month
         PeriodOption.THIS_YEAR -> R.string.period_this_year
         PeriodOption.LAST_7_DAYS -> R.string.period_last_7_days
         PeriodOption.LAST_30_DAYS -> R.string.period_last_30_days
@@ -71,6 +74,20 @@ object Labels {
         AccountType.INVESTMENT -> R.string.acc_type_investment
         AccountType.LOAN -> R.string.acc_type_loan
         AccountType.MORTGAGE -> R.string.acc_type_mortgage
+    }
+
+    /** What each type of account is for, in plain words, with what it can do in the app. */
+    @StringRes fun accountTypeMeaning(type: AccountType): Int = when (type) {
+        AccountType.GENERAL -> R.string.acc_about_general
+        AccountType.CASH -> R.string.acc_about_cash
+        AccountType.CHECKING -> R.string.acc_about_checking
+        AccountType.CREDIT_CARD -> R.string.acc_about_credit_card
+        AccountType.SAVINGS -> R.string.acc_about_savings
+        AccountType.BONUS -> R.string.acc_about_bonus
+        AccountType.INSURANCE -> R.string.acc_about_insurance
+        AccountType.INVESTMENT -> R.string.acc_about_investment
+        AccountType.LOAN -> R.string.acc_about_loan
+        AccountType.MORTGAGE -> R.string.acc_about_mortgage
     }
 
     /** The icon key of an account type (ADR-0021). */

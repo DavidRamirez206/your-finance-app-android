@@ -152,33 +152,37 @@ class JointAccountsTest : SharedThingsTest() {
         feed.row("conversation", """{"id":"cv-1","kind":"membership","thing_kind":"account","thing_id":"a-house"}""")
         feed.row("chat_message", """{"id":"cm-1","conversation_id":"cv-1","author_id":"u-luis","author_name":"Luis G","kind":"event","body":null,"event":"spent","amount_minor":1200,"currency":"COP ","received_at":"2026-03-09T10:00:00Z"}""")
         feed.row("chat_message", """{"id":"cm-2","conversation_id":"cv-1","author_id":null,"author_name":null,"kind":"event","body":null,"event":"left","amount_minor":null,"currency":null,"received_at":"2026-03-09T11:00:00Z"}""")
+        // What the withdrawn chats left on the server is not kept (DEC-217).
+        feed.row("conversation", """{"id":"cv-2","kind":"direct","thing_kind":null,"thing_id":null}""")
+        feed.row("chat_message", """{"id":"cm-3","conversation_id":"cv-2","author_id":"u-luis","author_name":"Luis G","kind":"text","body":"Hi","event":null,"amount_minor":null,"currency":null,"received_at":"2026-03-09T11:00:00Z"}""")
         feed.row("account_member_setting", """{"account_id":"a-house","user_id":"me","min_alert_enabled":true,"min_alert_threshold_minor":100000,"max_alert_enabled":false,"max_alert_threshold_minor":null}""")
         download()
         member("account", "a-house", "u-luis", "owner")
         member("account", "a-house", "me")
         val house = db.ledger().account("a-house")!!
         assertEquals("u-luis" to 40_000_000L, house.ownerId to house.balanceMinor)
-        assertEquals(listOf("spent" to "COP", "left" to null), joint.observeChat("account", "a-house").first().map { it.event to it.currency })
+        // AC-SHR-007-01: the newest first.
+        assertEquals(listOf("left" to null, "spent" to "COP"), joint.observeActivity("account", "a-house").first().map { it.event to it.currency })
         assertEquals(100_000, joint.observeAlerts("a-house").first()!!.minAlertThresholdMinor)
-        assertEquals("cv-1", db.chat().conversationOf("account", "a-house")!!.id)
-        // The user leaves: the account, what the others recorded, its chat and its members go.
+        assertEquals("cv-1", db.activity().conversationOf("account", "a-house")!!.id)
+        // The user leaves: the account, what the others recorded, its activity and its members go.
         feed.gone("account", "a-house")
         download()
         assertNull(db.ledger().account("a-house"))
         assertNull(db.ledger().transaction("t-luis"))
-        assertTrue(joint.observeChat("account", "a-house").first().isEmpty())
+        assertTrue(joint.observeActivity("account", "a-house").first().isEmpty())
         assertNull(joint.observeAlerts("a-house").first())
         assertTrue(db.sharing().members("account", "a-house").isEmpty())
     }
 
     @Test
-    fun `AC-SHR-005-01 each member's contribution is transfers in minus the outflows they recorded`() = runBlocking {
+    fun `AC-SHR-005-01 each member's contribution is transfers and incomes in minus the outflows they recorded`() = runBlocking {
         val (house, _) = house()
         fed("t-1", house, "me", "me", type = "transfer", amount = 80_000, access = false)
         fed("t-2", house, "u-luis", "u-luis", type = "transfer", amount = 50_000)
         fed("t-3", house, "u-luis", "u-luis", amount = 20_000)
         fed("t-4", house, "me", null, amount = 5_000, access = false)
-        // Money that came in before the account was shared, as an income, adds nothing to anyone's contribution.
+        // DEC-254: an income straight in the account is put in by whoever records it.
         fed("t-6", house, "me", "me", type = "income", amount = 9_000, access = false)
         feed.row(
             "transaction",
@@ -188,7 +192,7 @@ class JointAccountsTest : SharedThingsTest() {
         )
         download()
         val all = joint.contributions(house, 0, Long.MAX_VALUE)
-        assertEquals(mapOf("me" to 80_000L, "u-luis" to 70_000L, null to -5_000L), all)
+        assertEquals(mapOf("me" to 89_000L, "u-luis" to 70_000L, null to -5_000L), all)
         assertEquals(emptyMap(), joint.contributions(house, 0, 1))
     }
 
@@ -214,8 +218,8 @@ class JointAccountsTest : SharedThingsTest() {
         val (house, wallet) = house()
         api.willAnswer(CommandResult.Rejected("BR-XCT-007", "error.br_xct_007"))
         assertEquals("BR-XCT-007 ", refused(joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) }))
-        api.willAnswer(CommandResult.Rejected("BR-ACC-019", "error.br_acc_019.income"))
-        assertEquals("BR-ACC-019 income", refused(joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) }))
+        api.willAnswer(CommandResult.Rejected("BR-ACC-004", "error.br_acc_004.below_minimum"))
+        assertEquals("BR-ACC-004 below_minimum", refused(joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) }))
         api.willAnswer(CommandResult.TechnicalFailure("signed_out"))
         assertEquals(SocialAnswer.NoConnection, joint.write(house) { transactions.record(transfer(wallet, house, 1_000)) })
         assertEquals(3, refreshes)

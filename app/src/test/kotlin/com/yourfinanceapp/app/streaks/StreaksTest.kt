@@ -26,7 +26,6 @@ class StreaksTest : DatabaseTest() {
         var answer: SocialAnswer<StreakNumbers> = SocialAnswer.Done(StreakNumbers(3, 5))
         override suspend fun opened(): SocialAnswer<StreakNumbers> = answer.also { opened++ }
         override suspend fun mine() = answer
-        override suspend fun chat(conversationId: String) = answer
     }
 
     private val api = FakeStreaks()
@@ -125,22 +124,18 @@ class StreaksTest : DatabaseTest() {
     }
 
     @Test
-    fun `FR-STK-002 reading streaks needs a connection, and the answers are read`() = runBlocking {
+    fun `FR-STK-001 reading streaks needs a connection, and the answers are read`() = runBlocking {
         val streaks = StreakUseCases(api) { online }
         assertEquals(SocialAnswer.Done(StreakNumbers(3, 5)), streaks.mine())
-        assertEquals(SocialAnswer.Done(StreakNumbers(3, 5)), streaks.chat("c-1"))
         online = false
-        assertEquals(SocialAnswer.Offline, streaks.chat("c-1"))
+        assertEquals(SocialAnswer.Offline, streaks.mine())
         val server = MockWebServer()
         server.enqueue(MockResponse().setBody("""{"current":2,"best":7}"""))
-        server.enqueue(MockResponse().setResponseCode(404))
         server.enqueue(MockResponse().setResponseCode(503))
         server.enqueue(MockResponse().setBody("not json"))
         val http = HttpStreakApi(ApiClient(OkHttpClient(), ApiEndpoint(server.url("/").toString().trimEnd('/')), { "token" }, clock))
         assertEquals(SocialAnswer.Done(StreakNumbers(2, 7)), http.opened())
         assertEquals("POST /v1/streak/opened", server.takeRequest().let { "${it.method} ${it.path}" })
-        assertEquals(SocialAnswer.Refused("BR-STK-002", "unavailable"), http.chat("c-1"))
-        assertEquals("/v1/chat/c-1/streak", server.takeRequest().path)
         assertEquals(SocialAnswer.NoConnection, http.mine())
         assertEquals(SocialAnswer.NoConnection, http.mine())
         server.shutdown()
@@ -204,8 +199,6 @@ class StreaksTest : DatabaseTest() {
         // The same number again (another visit the same day) is not a rise.
         reporter.background(); reporter.foreground()
         assertEquals(1, rises.size)
-        reporter.chatRose("Luis", 7)
-        assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(7, "Luis"), rises.last())
         // A touch on the streak plays the celebration again with the current number.
         reporter.celebrate()
         assertEquals(com.yourfinanceapp.app.streaks.domain.StreakRise(3, replay = true), rises.last())

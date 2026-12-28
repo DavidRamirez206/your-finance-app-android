@@ -116,6 +116,24 @@ class SettingsTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-STA-026-04 the limit of small expenses is kept, queued, and the same on another phone`() = runBlocking {
+        ok(settings.setSmallExpenseLimit(1_000_000, "COP"))
+        assertEquals(1_000_000L to "COP", prefs().smallExpenseMinor to prefs().smallExpenseCurrency)
+        assertEquals(Json.parseToJsonElement("""{"smallExpenseMinor":1000000,"smallExpenseCurrency":"COP"}"""), Json.parseToJsonElement(outbox().last().payload))
+        assertEquals("BR-STA-017", rule(settings.setSmallExpenseLimit(0, "COP")))
+        assertEquals("BR-STA-017", rule(settings.setSmallExpenseLimit(100_000_000_000, "COP")))
+        assertEquals(1, outbox().size)
+        // Back to the suggested one: 0 tells the server that there is none.
+        ok(settings.setSmallExpenseLimit(null, "COP"))
+        assertEquals(null to null, prefs().smallExpenseMinor to prefs().smallExpenseCurrency)
+        assertEquals(Json.parseToJsonElement("""{"smallExpenseMinor":0}"""), Json.parseToJsonElement(outbox().last().payload))
+        // Chosen on another phone: the profile brings it here.
+        db.outbox().deleteAll()
+        download(profileRow("small_expense_minor" to 2_000_000, "small_expense_currency" to "COP"))
+        assertEquals(2_000_000L to "COP", prefs().smallExpenseMinor to prefs().smallExpenseCurrency)
+    }
+
+    @Test
     fun `BR-SET-004 the history uses the month start day`() = runBlocking {
         val zone = ZoneId.of("America/Bogota")
         val wallet = account("Wallet", balance = 50_000_000)

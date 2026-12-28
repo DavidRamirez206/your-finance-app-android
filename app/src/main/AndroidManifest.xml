@@ -68,6 +68,74 @@
             </intent-filter>
         </service>
 
+        <!-- The widgets of the phone's home screen (FR-HOM-015, ADR-0041). -->
+        <receiver
+            android:name=".widget.SummaryWidget"
+            android:exported="false"
+            android:label="@string/widget_summary_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_summary_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.RecordWidget"
+            android:exported="false"
+            android:label="@string/widget_record_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_record_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.FlowWidget"
+            android:exported="false"
+            android:label="@string/menu_cash_flow">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_flow_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.BudgetWidget"
+            android:exported="false"
+            android:label="@string/menu_budgets">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_budget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.GoalWidget"
+            android:exported="false"
+            android:label="@string/menu_goals">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_goal_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.PaymentsWidget"
+            android:exported="false"
+            android:label="@string/widget_payments_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_payments_info" />
+        </receiver>
+
         <!-- Pictures shared as images (FR-XCT-004), lent read-only to the app the user picks. -->
         <provider
             android:name="androidx.core.content.FileProvider"

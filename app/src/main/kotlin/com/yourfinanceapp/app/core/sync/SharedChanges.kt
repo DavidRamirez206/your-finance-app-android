@@ -1,6 +1,5 @@
 package com.yourfinanceapp.app.core.sync
 
-import com.yourfinanceapp.app.core.db.ConversationMemberEntity
 import com.yourfinanceapp.app.core.db.AccountMemberSettingEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PlanMemberEntity
@@ -11,7 +10,8 @@ import com.yourfinanceapp.app.core.db.ChallengeEntity
 import com.yourfinanceapp.app.core.db.ChallengeEntryEntity
 import com.yourfinanceapp.app.core.db.GoalAccountEntity
 import com.yourfinanceapp.app.core.db.GoalEntity
-import com.yourfinanceapp.app.core.db.ChatMessageEntity
+import com.yourfinanceapp.app.core.db.GoalPocketEntity
+import com.yourfinanceapp.app.core.db.ActivityEntity
 import com.yourfinanceapp.app.core.db.ConversationEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEventEntity
@@ -36,7 +36,7 @@ import java.time.OffsetDateTime
 
 /**
  * The rows of shared things in the change feed: shopping lists, groups and what they show, membership
- * chats and the user's alerts on joint accounts (SHP, GRP, ADR-0027). An account or a transaction of
+ * activity and the user's alerts on joint accounts (SHP, GRP, ADR-0027). An account or a transaction of
  * another person that only a group shows (`access` = `group`) is kept apart from the user's ledger, so it
  * never counts in their totals (FR-GRP-004).
  */
@@ -55,7 +55,7 @@ class SharedChanges(private val db: AppDatabase) {
             "shopping_item" -> db.shopping().upsertItem(
                 ShoppingItemEntity(
                     row.text("id")!!, row.text("list_id")!!, row.text("name")!!, row.number("price_minor")!!, row.flag("bought"), row.text("created_by"),
-                    row.instant("created_at"), version,
+                    row.instant("created_at"), version, row.number("quantity")?.toInt() ?: 1, row.flag("recorded"),
                 ),
             )
             "grp" -> db.groups().upsertGroup(GroupEntity(row.text("id")!!, row.text("owner_id")!!, row.text("name")!!, row.text("color")!!, version))
@@ -87,28 +87,21 @@ class SharedChanges(private val db: AppDatabase) {
             "grp_activity" -> db.groups().upsertActivity(
                 GroupActivityEntity(row.text("id")!!, row.text("group_id")!!, row.text("actor_id"), row.text("kind")!!, row.text("target_id"), row.instant("created_at"), version),
             )
-            "conversation" -> db.chat().upsertConversation(
-                ConversationEntity(row.text("id")!!, row.text("kind")!!, row.text("thing_kind"), row.text("thing_id"), version, row.text("name")),
-            )
-            // DEC-155: the people of one-to-one and group chats, with public fields only.
-            "conversation_member" -> {
-                val member = row["member"] as? JsonObject
-                db.chatQueue().upsertMember(
-                    ConversationMemberEntity(
-                        row.text("id")!!, row.text("conversation_id")!!, row.text("user_id")!!, row.text("role")!!, row.instant("joined_at"),
-                        member?.text("first_name"), member?.text("last_name"), member?.text("username"), version,
+            // FR-SHR-007: the activity of a shared thing. What the withdrawn chats left on the server stays there (DEC-217).
+            "conversation" -> {
+                val kind = row.text("thing_kind")
+                val thing = row.text("thing_id")
+                if (kind != null && thing != null) db.activity().upsertConversation(ConversationEntity(row.text("id")!!, kind, thing, version))
+            }
+            "chat_message" -> row.text("event")?.let { event ->
+                db.activity().upsertActivity(
+                    ActivityEntity(
+                        id = row.text("id")!!, conversationId = row.text("conversation_id")!!, authorId = row.text("author_id"), authorName = row.text("author_name"),
+                        event = event, amountMinor = row.number("amount_minor"), currency = row.text("currency")?.trim(), receivedAt = row.instant("received_at"), version = version,
                     ),
                 )
             }
-            "chat_message" -> db.chat().upsertMessage(
-                ChatMessageEntity(
-                    id = row.text("id")!!, conversationId = row.text("conversation_id")!!, authorId = row.text("author_id"), authorName = row.text("author_name"),
-                    kind = row.text("kind")!!, body = row.text("body"), event = row.text("event"), amountMinor = row.number("amount_minor"),
-                    currency = row.text("currency")?.trim(), receivedAt = row.instant("received_at"), version = version,
-                    position = row.number("position") ?: 0, edited = row.flag("edited"), deleted = row.flag("deleted"),
-                ),
-            )
-            "account_member_setting" -> db.chat().upsertSetting(
+            "account_member_setting" -> db.activity().upsertSetting(
                 AccountMemberSettingEntity(
                     row.text("account_id")!!, row.flag("min_alert_enabled"), row.number("min_alert_threshold_minor"), row.flag("max_alert_enabled"),
                     row.number("max_alert_threshold_minor"), version,
@@ -145,6 +138,8 @@ class SharedChanges(private val db: AppDatabase) {
                 )
                 db.planning().unlinkAccounts(id)
                 db.planning().linkAccounts(row.ids("account_ids").map { GoalAccountEntity(id, it) })
+                db.pockets().unlinkGoal(id)
+                db.pockets().link(row.ids("pocket_ids").map { GoalPocketEntity(id, it) })
             }
             "budget" -> {
                 val id = row.text("id")!!
@@ -177,7 +172,10 @@ class SharedChanges(private val db: AppDatabase) {
                         id = row.text("id")!!, userId = row.text("user_id")!!, type = row.text("type")!!, amountMinor = row.number("amount_minor")!!,
                         currency = row.text("currency")!!.trim(), accountId = row.text("account_id"), sourceAccountId = row.text("source_account_id"),
                         destinationAccountId = row.text("destination_account_id"), categoryId = row.text("category_id"), note = row.text("note"),
-                        groupId = row.text("group_id"), recordedAt = row.instant("recorded_at"), deleted = row.flag("deleted"), version = version,
+                        groupId = row.text("group_id"), recordedAt = com.yourfinanceapp.rules.ledger.OccurredOn.instant(
+                            row.text("occurred_on")?.let(java.time.LocalDate::parse), java.time.Instant.ofEpochMilli(row.instant("recorded_at")), row.text("recorded_zone") ?: "UTC",
+                        ).toEpochMilli(),
+                        deleted = row.flag("deleted"), version = version, refundedMinor = row.number("refunded_minor") ?: 0,
                     ),
                 )
             }
@@ -201,7 +199,7 @@ class SharedChanges(private val db: AppDatabase) {
             "shopping_list" -> {
                 db.shopping().deleteItemsOf(id)
                 db.shopping().deleteList(id)
-                leftChat("list", id)
+                forgetActivity("list", id)
             }
             "shopping_item" -> db.shopping().deleteItem(id)
             // The user left the group, or it was deleted: nothing of it stays (BR-GRP-005).
@@ -212,7 +210,7 @@ class SharedChanges(private val db: AppDatabase) {
                 db.groups().deleteActivityOf(id)
                 db.groups().deleteSharesOfGroup(id)
                 db.groups().deleteGroup(id)
-                leftChat("group", id)
+                forgetActivity("group", id)
             }
             "grp_shared_account" -> db.groups().deleteShare(id)
             "grp_budget" -> db.groups().deleteBudget(id)
@@ -226,19 +224,20 @@ class SharedChanges(private val db: AppDatabase) {
             "challenge" -> {
                 db.challenges().deleteEntriesOf(id)
                 db.challenges().deleteChallenge(id)
-                leftChat("challenge", id)
+                forgetActivity("challenge", id)
             }
             "challenge_entry" -> db.challenges().deleteEntry(id)
             // An account no longer shown by a group, or a joint account the user left.
             "account" -> {
                 db.groups().deleteSharedAccount(id)
                 db.planning().unlinkAccount(id)
-                db.chat().deleteSetting(id)
-                leftChat("account", id)
+                db.activity().deleteSetting(id)
+                forgetActivity("account", id)
             }
             "transaction" -> db.groups().deleteSharedTransaction(id)
             "goal" -> {
                 db.planning().unlinkAccounts(id)
+                db.pockets().unlinkGoal(id)
                 db.planning().deleteGoal(id)
             }
             "plan_member" -> db.sharedPlans().deleteSettings(id)
@@ -251,25 +250,12 @@ class SharedChanges(private val db: AppDatabase) {
                 db.planning().clearScope(id)
                 db.planning().deleteBudget(id)
             }
-            // DEC-155: someone left a chat; when it was the user, nothing of that chat stays.
-            "conversation_member" -> {
-                val member = db.chatQueue().member(id) ?: return
-                if (member.userId == db.profile().myId()) forgetChat(member.conversationId) else db.chatQueue().deleteMember(id)
-            }
         }
     }
 
-    private suspend fun forgetChat(conversationId: String) {
-        db.chatQueue().deleteMessagesOf(conversationId)
-        db.chatQueue().deleteMembersOf(conversationId)
-        db.chatQueue().deletePendingOf(conversationId)
-        db.chatQueue().clearUnread(conversationId)
-        db.chatQueue().deleteConversation(conversationId)
-    }
-
-    private suspend fun leftChat(kind: String, thingId: String) {
-        db.chat().deleteMessagesOf(kind, thingId)
-        db.chat().deleteConversationOf(kind, thingId)
+    private suspend fun forgetActivity(kind: String, thingId: String) {
+        db.activity().deleteActivityOf(kind, thingId)
+        db.activity().deleteConversationOf(kind, thingId)
     }
 
     private fun JsonObject.text(key: String): String? = this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content

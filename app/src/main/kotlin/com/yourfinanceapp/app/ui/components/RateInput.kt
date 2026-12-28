@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.ui.components
 
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.rules.interest.RateType
+import com.yourfinanceapp.rules.interest.Rates
 import com.yourfinanceapp.rules.money.NumberFormat
 import java.math.BigDecimal
 
@@ -34,5 +36,11 @@ object RateInput {
             value < min -> R.string.rate_too_low
             else -> null
         }
+    }
+
+    /** BR-ACC-012: the percentage each month of a rate typed as [type]; null until there is a valid one. */
+    fun monthly(text: String, type: RateType?, format: NumberFormat): BigDecimal? {
+        if (type == null || problem(text, format) != null) return null
+        return format.parse(text.trimEnd(format.decimal))?.let { Rates.monthly(it, type).movePointRight(2) }
     }
 }

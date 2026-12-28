@@ -28,7 +28,7 @@ class WarrantyUseCases(private val db: AppDatabase, private val clock: ServerClo
         val now = clock.now()
         val today = now.instant.atZone(ZoneId.of(now.zone)).toLocalDate()
         val rows = db.ledger().warranties().associate { expense ->
-            val bought = Instant.ofEpochMilli(expense.recordedAt).atZone(ZoneId.of(expense.recordedZone)).toLocalDate()
+            val bought = Instant.ofEpochMilli(expense.happenedAt).atZone(ZoneId.of(expense.recordedZone)).toLocalDate()
             val expiry = Warranties.expiryDate(bought, expense.warrantyMonths!!)
             val store = expense.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }
             expense.id to WarrantyRow(

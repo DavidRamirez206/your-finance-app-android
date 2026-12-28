@@ -136,7 +136,7 @@ class BudgetsTest : SharedThingsTest() {
         val id = ok(budgets.create(input()))
         spend(dollars, 2_000)
         spend(euros, 9_000)
-        // 20.00 USD at 4,000.00 adds 80,000.00 COP; the euros have no rate yet.
+        // 20.00 USD at 4,000.00 adds 80,000 COP; the euros have no rate yet.
         assertEquals(8_000_000, spent(id))
     }
 

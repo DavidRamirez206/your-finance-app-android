@@ -5,12 +5,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -141,10 +144,7 @@ class EntryScreenTest {
     fun `AC-AUT-011-02 BR-SET-001 switching the language keeps what was typed`() {
         show()
         type("email", "ana@example.com")
-        tap("language")
-        type("picker-search", "esp")
-        compose.onNodeWithTag("pick-en").assertDoesNotExist()
-        tap("pick-es")
+        tap("language-es")
         language = "es"
         compose.waitForIdle()
         compose.onNodeWithText("Iniciar sesión").assertExists()
@@ -153,16 +153,13 @@ class EntryScreenTest {
     }
 
     @Test
-    fun `ADR-0013 the language list opens in the app's language, not the phone's`() {
-        language = "es"
+    fun `DEC-228 every language is at sight before signing in, by its own name and with the current one chosen`() {
         show()
-        tap("language")
-        compose.onNodeWithText("Buscar").assertExists()
-        compose.onNodeWithText("Inglés").assertExists()
-        compose.onNodeWithText("English").assertExists()
-        compose.onNodeWithText("Actual").assertExists()
-        type("picker-search", "zz")
-        compose.onNodeWithText("Sin resultados").assertExists()
+        compose.onNodeWithTag("language-en").assertTextEquals("English").assertIsSelected()
+        compose.onNodeWithTag("language-es").assertTextEquals("Español").assertIsNotSelected()
+        // The current one again changes nothing.
+        tap("language-en")
+        assertTrue(backend.calls.none { it.startsWith("language") })
     }
 
     @Test

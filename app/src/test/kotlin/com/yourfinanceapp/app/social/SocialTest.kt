@@ -12,7 +12,6 @@ import com.yourfinanceapp.app.social.data.ProfileView
 import com.yourfinanceapp.app.social.data.PublicProfile
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.social.data.SocialApi
-import com.yourfinanceapp.app.social.data.TermsState
 import com.yourfinanceapp.app.social.data.UserPage
 import com.yourfinanceapp.app.social.domain.SocialUseCases
 import com.yourfinanceapp.app.support.DatabaseTest
@@ -65,8 +64,6 @@ class SocialTest : DatabaseTest() {
         override suspend fun block(userId: String) = answer("block $userId", Unit)
         override suspend fun unblock(userId: String) = answer("unblock $userId", Unit)
         override suspend fun report(userId: String, reason: String, text: String?) = answer("report $userId $reason $text", Unit)
-        override suspend fun terms() = answer("terms", TermsState(1, null, true))
-        override suspend fun acceptTerms(version: Int) = answer("accept-terms $version", Unit)
     }
 
     private val feed = Feed()
@@ -180,7 +177,6 @@ class SocialTest : DatabaseTest() {
         val answers = listOf(
             social.sendRequest("u-luis"), social.accept("r-in"), social.decline("r-in"), social.cancel("r-out"),
             social.unfriend("u-luis"), social.block("u-juan"), social.unblock("u-juan"), social.report("u-luis", "spam", null),
-            social.terms(), social.acceptTerms(1),
         )
         assertTrue(answers.all { it == SocialAnswer.Offline }, answers.toString())
         assertEquals(emptyList(), api.calls)

@@ -32,6 +32,9 @@ sealed interface Route : NavKey {
     @Serializable data object AppearanceSettings : Route
     @Serializable data object Rates : Route
     @Serializable data object About : Route
+
+    /** FR-XCT-013: the ideas about money behind the app. */
+    @Serializable data object Learn : Route
     /** FR-SET-007: a legal document, "terms" or "privacy". */
     @Serializable data class Legal(val document: String) : Route
 
@@ -39,17 +42,23 @@ sealed interface Route : NavKey {
     @Serializable data object Profile : Route
     @Serializable data object Privacy : Route
 
-    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account. */
-    @Serializable data class NewTransaction(val accountId: String? = null, val type: String? = null) : Route
+    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account; to pay a card, also to it and for what it owes (FR-ACC-023); of a shopping list, with its [note], in its [currency] and marking its [itemIds] as recorded (FR-SHP-010, BR-SHP-008); or the same as [repeatId] (FR-TRX-030). */
+    @Serializable data class NewTransaction(
+        val accountId: String? = null, val type: String? = null, val toAccountId: String? = null, val amountMinor: Long? = null,
+        val currency: String? = null, val note: String? = null, val repeatId: String? = null, val listId: String? = null, val itemIds: List<String> = emptyList(),
+    ) : Route
 
     /** FR-TRX-025: the latest transaction of its accounts, edited in every field. */
     @Serializable data class EditTransaction(val transactionId: String) : Route
 
-    /** FR-ACC-001: a new account, or the edition of [accountId]. */
-    @Serializable data class EditAccount(val accountId: String? = null) : Route
+    /** FR-ACC-001: a new account, of [type] when it is asked for from somewhere that needs one (FR-DBT-003), or the edition of [accountId]. */
+    @Serializable data class EditAccount(val accountId: String? = null, val type: String? = null) : Route
 
     /** FR-ACC-010: an account, its balance and its transactions. */
     @Serializable data class AccountDetail(val accountId: String) : Route
+
+    /** FR-ACC-022, FR-ACC-025: a debit card and its handling fee. */
+    @Serializable data class Card(val cardId: String) : Route
     @Serializable data class ShoppingListDetail(val listId: String) : Route
 
     /** BR-TRX-016: the history opened from an account detail, filtered by that account until it returns. */
@@ -66,8 +75,8 @@ sealed interface Route : NavKey {
     /** FR-CPT-001 to FR-CPT-004. */
     @Serializable data object People : Route
 
-    /** FR-PLN-003 to FR-PLN-008: one planned payment, and its form. */
-    @Serializable data class PlannedDetail(val planId: String) : Route
+    /** FR-PLN-003 to FR-PLN-008: one planned payment, with the question of paying or skipping [occurrenceId] when a reminder was answered (BR-NOT-009), and its form. */
+    @Serializable data class PlannedDetail(val planId: String, val occurrenceId: String? = null, val skip: Boolean = false) : Route
     @Serializable data class EditPlanned(val planId: String? = null) : Route
 
     /** FR-DBT-001 to FR-DBT-007: one debt, a new one of [kind], and the choice of where a borrowing comes from. */
@@ -85,13 +94,20 @@ sealed interface Route : NavKey {
     /** FR-GOL-009 to FR-GOL-011, DEC-210: savings challenges between friends. */
     @Serializable data object Challenges : Route
 
+    /** FR-SHR-001 to FR-SHR-007: who is in a shared thing of [kind], what each one put in, and its activity. */
+    @Serializable data class SharedPeople(val kind: String, val thingId: String) : Route
+
+    /** FR-GRP-001 to FR-GRP-007: a group, and the form of one of its budgets. */
+    @Serializable data class GroupDetail(val groupId: String) : Route
+    @Serializable data class EditGroupBudget(val groupId: String, val budgetId: String? = null) : Route
+
     /** FR-SOC-002: another user's public profile. */
     @Serializable data class UserProfile(val userId: String) : Route
 }
 
 /** The sections of the statistics screen, in the order of the side menu (SRC L195). */
 @Serializable
-enum class StatisticsSection { GAUGES, BALANCE, OUTLOOK, CASH_FLOW, SPENDING, CREDIT, REPORTS, ASSETS }
+enum class StatisticsSection { GAUGES, ADVICE, BALANCE, OUTLOOK, CASH_FLOW, SPENDING, CREDIT, REPORTS, ASSETS }
 
 /** How the back stack changes; Home is always at the bottom (SRC L64: every other screen goes back). */
 object Navigation {
@@ -103,4 +119,7 @@ object Navigation {
 
     /** Back: the top screen leaves; Home stays. */
     fun back(stack: List<Route>): List<Route> = if (stack.size > 1) stack.dropLast(1) else stack
+
+    /** A form that did its work leaves, and with it the screen that only served to choose that form. */
+    fun finish(stack: List<Route>): List<Route> = back(stack).let { if (it.last() == Route.BorrowChoice) back(it) else it }
 }

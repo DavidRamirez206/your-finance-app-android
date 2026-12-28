@@ -3,6 +3,8 @@ package com.yourfinanceapp.app.core.db
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.yourfinanceapp.rules.category.Categories
+import com.yourfinanceapp.rules.ledger.TransactionType
 
 /** Where a local row stands against the server (ADR-0002). */
 enum class SyncState { PENDING, SYNCED, FAILED }
@@ -44,9 +46,14 @@ data class AccountEntity(
     val ownerId: String? = null,
     /** When the account was created, epoch milliseconds; its chart has no balance before it (FR-ACC-008). */
     val createdAt: Long? = null,
+    /** BR-ACC-034: the days a credit card is cut and paid on; both or none. */
+    val cutoffDay: Int? = null,
+    val paymentDay: Int? = null,
 ) {
     /** DEC-195: a disabled account shows in the gray of an inactive streak and keeps its own color for later. */
     val shownColor: String get() = if (disabled) DISABLED_GRAY else color
+
+    val cycle: com.yourfinanceapp.rules.account.CardCycle? get() = com.yourfinanceapp.rules.account.CardCycle.of(cutoffDay, paymentDay)
 
     companion object {
         const val DISABLED_GRAY = "#8A8A8A"
@@ -66,7 +73,12 @@ data class CategoryEntity(
     val version: Long = 0,
     /** Search key of the name shown in the current language (BR-XCT-012); kept by the DAO writes. */
     val nameKey: String? = null,
-)
+    /** BR-CAT-011: it serves for income and expense at once; [type] is then the one it was created for. */
+    val bothTypes: Boolean = false,
+) {
+    /** BR-CAT-011: the type it has in a record of [wanted]: that one when it serves for both, its own otherwise. */
+    fun typeIn(wanted: TransactionType): TransactionType = TransactionType.fromCode(Categories.typeIn(wanted.code, type, bothTypes))
+}
 
 /** A payer, payee or debt party (FR-CPT-001); [linkedUsername] is the user it links, if any (FR-CPT-005). */
 @Entity(tableName = "counterparty")
@@ -98,7 +110,8 @@ data class DebtEntity(
     val currency: String,
     val principalMinor: Long,
     val outstandingMinor: Long,
-    val dueDate: String,
+    /** Null for a debt without one (BR-DBT-005). */
+    val dueDate: String?,
     val status: String,
     val originTransactionId: String?,
     val createdAt: Long,
@@ -108,7 +121,23 @@ data class DebtEntity(
     val interestRate: String? = null,
     val rateType: String? = null,
     val termMonths: Int? = null,
-)
+    /** BR-GRP-006: the part of a shared expense this debt is; null on any other debt. */
+    val sharedMinor: Long? = null,
+    /** Of whoever paid: the expense of theirs it is a part of. */
+    val sharedTransactionId: String? = null,
+    /** Of whoever owes it: the moment of the expense, and what they spent it on. */
+    val sharedAt: Long? = null,
+    val sharedCategoryId: String? = null,
+    /** BR-DBT-018: what each month costs, in percent of what is owed; null without interest. */
+    val monthlyRate: String? = null,
+    /** BR-DBT-019: what was forgiven; it is no longer in [outstandingMinor]. */
+    val forgivenMinor: Long = 0,
+    /** BR-DBT-020: it was owed before the user recorded it, so it has no movement. */
+    val existed: Boolean = false,
+) {
+    /** DEC-172: what the ids of a bank loan's plan come from: its movement or, without one, the debt. */
+    val planOrigin: String get() = originTransactionId ?: id
+}
 
 /** A repayment or an increase of a debt (FR-DBT-004); [transactionId] is its movement. */
 @Entity(tableName = "debt_record")
@@ -143,7 +172,7 @@ data class TagEntity(
     val version: Long = 0,
 )
 
-@Entity(tableName = "transaction", indices = [Index("accountId"), Index("sourceAccountId"), Index("destinationAccountId"), Index("recordedAt")])
+@Entity(tableName = "transaction", indices = [Index("accountId"), Index("sourceAccountId"), Index("destinationAccountId"), Index("recordedAt"), Index("happenedAt")])
 data class TransactionEntity(
     @PrimaryKey val id: String,
     val type: String,
@@ -188,6 +217,21 @@ data class TransactionEntity(
     val authorName: String? = null,
     /** DEC-141: a repayment the lender rejected that stayed as an ordinary expense of the user. */
     val rejectedRepayment: Boolean = false,
+    /** BR-TRX-027: what the user typed, when it was in another currency than the account's; both or none. */
+    val originalAmountMinor: Long? = null,
+    val originalCurrency: String? = null,
+    /** BR-ACC-029: the installments that a payment ahead replaced, as `PrepaidPlan` writes them. */
+    val prepaidPlan: String? = null,
+    /** BR-TRX-030: the ISO day it happened, when it was recorded later; null when it is the day of [recordedAt]. */
+    val occurredOn: String? = null,
+    /** BR-TRX-031: how much of an expense came back; what counts as spent is the rest. */
+    val refundedMinor: Long = 0,
+    /** BR-TRX-032: the installments of the purchase have no interest. */
+    val interestFree: Boolean = false,
+    /** BR-TRX-032: paid in one installment, with a month of interest and a plan of its own. */
+    val interestInOne: Boolean = false,
+    /** When it happened, for the history, the statistics and the rates; kept by the DAO writes. [recordedAt] still says which one is the latest. */
+    val happenedAt: Long = recordedAt,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
@@ -241,6 +285,13 @@ data class PlannedPaymentEntity(
     val perPerson: String? = null,
     /** The owner of a shared fixed expense the user is a member of; null for the user's own (BR-PLN-017). */
     val ownerId: String? = null,
+    /** Of an installment plan, the monthly rate and the method it was made with (BR-ACC-029); null until they are downloaded. */
+    val planRate: String? = null,
+    val planMethod: String? = null,
+    /** BR-ACC-030: the card it is the handling fee of; null for any other planned payment. */
+    val cardId: String? = null,
+    /** BR-PLN-019: where a planned transfer goes; [accountId] is where it leaves from. */
+    val destinationAccountId: String? = null,
 )
 
 @Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])
@@ -260,7 +311,12 @@ data class OccurrenceEntity(
     /** Planned currency per unit of the paying account's currency, when they differ (BR-PLN-010). */
     val effectiveRate: String? = null,
     val version: Long = 0,
-)
+    /** BR-DBT-021: the insurance paid with an installment of a bank loan. */
+    val insuranceMinor: Long = 0,
+) {
+    /** What an installment costs: principal, interest and insurance; null for any other occurrence. */
+    val installmentMinor: Long? get() = principalMinor?.let { it + (interestMinor ?: 0) + insuranceMinor }
+}
 
 /** One account's view of a transaction, in recording order (BR-TRX-009). */
 @Entity(tableName = "account_entry", primaryKeys = ["accountId", "sequence"], indices = [Index("transactionId")])
@@ -357,6 +413,9 @@ data class NotificationPreferenceEntity(
     val reminderDays: String? = null,
 )
 
+/** What an account got from a transaction, and when it happened (BR-TRX-030). */
+data class DatedEntry(val transactionId: String, val sequence: Long, val deltaMinor: Long, val happenedAt: Long)
+
 /** A category used by a transaction at [recordedAt] (BR-CAT-005). */
 data class CategoryUseRow(val categoryId: String, val recordedAt: Long)
 
@@ -381,6 +440,9 @@ data class PreferencesEntity(
     val soundsEnabled: Boolean = true,
     /** DEC-161: the colors of the feminine icons in dark mode. */
     val darkIconColors: String = "orchid_lavender",
+    /** DEC-237: up to how much an expense is small for the user, in the currency they chose it in; null, the suggested limit. */
+    val smallExpenseMinor: Long? = null,
+    val smallExpenseCurrency: String? = null,
 )
 
 /** The signed-in user's profile (FR-AUT-008 to FR-AUT-014); one row, from the change feed. */

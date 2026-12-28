@@ -1,0 +1,107 @@
+package com.yourfinanceapp.app.ui.statistics
+
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.db.upsert
+import com.yourfinanceapp.app.support.RouteTest
+import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.app.ui.shell.StatisticsSection
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+
+/** The statistics area on the data of the device: what is chosen on a card stays chosen. */
+class StatisticsRouteTest : RouteTest() {
+    private lateinit var wallet: String
+
+    private fun money() {
+        me()
+        wallet = account("Wallet", balance = 10_000_000)
+        runBlocking {
+            db.counterparties().upsert(CounterpartyEntity("cp-acme", "Acme", ""))
+            later()
+            ok(transactions.record(TransactionInput(type = TransactionType.INCOME, amountMinor = 50_000_000, accountId = wallet, categoryId = salary, paymentMethod = PaymentMethod.CASH, counterpartyId = "cp-acme")))
+            later()
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 8_000_000, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH)))
+        }
+    }
+
+    @Test
+    fun `AC-STA-025-04 the detailed cash flow is activated on its card and stays active the next time`() {
+        money()
+        show { StatisticsRoute(StatisticsSection.CASH_FLOW) }
+        waitFor("the simple cash flow") { exists("sta-net") }
+        assertFalse(exists("sta-statement"))
+        tap("sta-flow-detailed")
+        waitFor("the detailed cash flow") { exists("sta-statement") }
+        node("sta-statement-closing").assert(hasAnyDescendant(hasText("520.000 COP")))
+        node("sta-statement-operating").assert(hasAnyDescendant(hasText("420.000 COP")))
+        // The next time the area is opened, it is still the detailed one.
+        assertTrue(choice().on)
+        tap("sta-flow-detailed")
+        waitFor("the simple cash flow again") { exists("sta-net") }
+        assertFalse(choice().on)
+    }
+
+    @Test
+    fun `AC-STA-023-02 the period chosen on a card is kept, the same on the home`() {
+        money()
+        show { StatisticsRoute(StatisticsSection.CASH_FLOW) }
+        tap("sta-period-cash_flow")
+        tap("sta-periods-last_month")
+        waitFor("the period saved") { runBlocking { db.home().get()?.periods == "cash_flow=last_month" } }
+        assertEquals("SetCardPeriod", outbox().last().type)
+        waitFor("the card with its period") { shown("Last month") }
+    }
+
+    @Test
+    fun `AC-STA-026-04 the user chooses up to how much an expense is small and goes back to the suggested limit`() {
+        money()
+        runBlocking {
+            later()
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 350_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        }
+        show { StatisticsRoute(StatisticsSection.SPENDING) }
+        reach("sta-content", "sta-small-limit")
+        // Half of the two expenses are of 3,500.00 or less: 5,000.00.
+        waitFor("the suggested limit") { shown("Small is up to 5.000 COP") }
+        node("sta-small-total").assert(hasAnyDescendant(hasText("3.500 COP")))
+        tap("sta-small-limit")
+        assertFalse(exists("small-limit-suggested"))
+        amount("small-limit-amount", "0")
+        tap("small-limit-save")
+        node("amount-error").assert(hasText("Type an amount from 0.01 to 999,999,999.99"))
+        assertTrue(notices.isEmpty())
+        amount("small-limit-amount", "80000")
+        assertFalse(exists("amount-error"))
+        tap("small-limit-save")
+        told(R.string.sta_small_limit_saved, error = false)
+        waitFor("the chosen limit") { shown("Small is up to 80.000 COP") }
+        node("sta-small-total").assert(hasAnyDescendant(hasText("83.500 COP")))
+        assertEquals("UpdatePreferences", outbox().last().type)
+        tap("sta-small-limit")
+        assertTrue(shown("Use the suggested one: 5.000 COP"))
+        tap("small-limit-suggested")
+        waitFor("the suggested limit again") { shown("Small is up to 5.000 COP") }
+        assertEquals(listOf(R.string.sta_small_limit_saved to false, R.string.sta_small_limit_saved to false), notices)
+    }
+
+    @Test
+    fun `AC-STA-024-03 the income card is grouped by category, by payer or by tag`() {
+        money()
+        show { StatisticsRoute(StatisticsSection.CASH_FLOW) }
+        reach("sta-content", "sta-income-total")
+        node("sta-income-total").assert(hasAnyDescendant(hasText("500.000 COP")))
+        tap("sta-income-payer")
+        waitFor("the payer") { shown("Acme") }
+        tap("sta-income-tag")
+        waitFor("income without a tag") { shown("Untagged") }
+    }
+}

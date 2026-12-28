@@ -16,10 +16,10 @@ import androidx.room.RoomDatabase
         FriendEntity::class, FriendRequestEntity::class, BlockedUserEntity::class, MembershipEntity::class, InvitationEntity::class,
         ShoppingListEntity::class, ShoppingItemEntity::class, GroupEntity::class, GroupSharedAccountEntity::class, SharedAccountEntity::class,
         SharedTransactionEntity::class, SharedCategoryEntity::class, GroupBudgetEntity::class, SplitEntity::class, SplitShareEntity::class,
-        GroupActivityEntity::class, ConversationEntity::class, ChatMessageEntity::class, AccountMemberSettingEntity::class,
+        GroupActivityEntity::class, ConversationEntity::class, ActivityEntity::class, AccountMemberSettingEntity::class,
         GoalEntity::class, GoalAccountEntity::class, BudgetEntity::class, BudgetScopeEntity::class, DebtLinkEntity::class, DebtLinkEventEntity::class,
         PlanMemberEntity::class, SharePaymentEntity::class, HomeLayoutEntity::class,
-        ConversationMemberEntity::class, PendingChatEntity::class, ChatUnreadEntity::class, CreditLimitChangeEntity::class,
+        CreditLimitChangeEntity::class, CardEntity::class, PocketEntity::class, PocketMoveEntity::class, GoalPocketEntity::class,
         ChallengeEntity::class, ChallengeEntryEntity::class,
     ],
     version = AppDatabase.VERSION,
@@ -36,21 +36,22 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun debts(): DebtDao
     abstract fun preferences(): PreferencesDao
     abstract fun home(): HomeDao
-    abstract fun chatQueue(): ChatQueueDao
     abstract fun profile(): ProfileDao
     abstract fun social(): SocialDao
     abstract fun sharing(): SharingDao
     abstract fun shopping(): ShoppingDao
     abstract fun groups(): GroupDao
-    abstract fun chat(): ChatDao
+    abstract fun activity(): ActivityDao
     abstract fun planning(): PlanningDao
     abstract fun challenges(): ChallengeDao
     abstract fun links(): DebtLinkDao
     abstract fun sharedPlans(): SharedPlanDao
     abstract fun creditLimits(): CreditLimitDao
+    abstract fun cards(): CardDao
+    abstract fun pockets(): PocketDao
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 36
+        const val VERSION = 54
     }
 }

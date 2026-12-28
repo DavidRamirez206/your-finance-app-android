@@ -14,6 +14,7 @@ import com.yourfinanceapp.app.counterparties.data.LinkAnswer
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.counterparty.Counterparties
 import com.yourfinanceapp.rules.counterparty.CounterpartyItem
+import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 import com.yourfinanceapp.rules.counterparty.CounterpartyNames
 import com.yourfinanceapp.rules.counterparty.CounterpartyReferences
 import kotlinx.coroutines.flow.Flow
@@ -48,14 +49,14 @@ class CounterpartyUseCases(
     private val api: CounterpartyApi,
 ) {
     /** BR-CPT-001: what would be saved; writes nothing, so declining the confirmation leaves no trace. */
-    fun check(firstName: String?, lastName: String?): RuleResult<CounterpartyNames> = Counterparties.checkNames(firstName, lastName)
+    fun check(firstName: String?, lastName: String?, kind: CounterpartyKind = CounterpartyKind.PERSON): RuleResult<CounterpartyNames> = Counterparties.check(kind, firstName, lastName)
 
     /** FR-CPT-002, BR-CPT-002: one registry for payers, payees and debt parties, searched while typing. */
     fun observe(query: String = ""): Flow<List<CounterpartyEntity>> =
         db.counterparties().observeQuery(SearchSql.query("select * from counterparty", query, listOf(SearchSql.like("firstNameKey"), SearchSql.like("lastNameKey"))))
             .map { found ->
                 val byId = found.associateBy { it.id }
-                Counterparties.sorted(found.filter { it.kind == "person" && it.saved }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
+                Counterparties.sorted(found.filter { it.kind != CounterpartyKind.BANK.code && it.saved }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
             }
 
     /** DEC-172: the banks the user borrowed from, by name. */
@@ -77,30 +78,32 @@ class CounterpartyUseCases(
 
     /** FR-CPT-001: works offline; a username is linked afterwards with [link]. */
     /** DEC-182: [saved] false keeps it out of the lists; it is used only by what the user is recording. */
-    suspend fun create(firstName: String?, lastName: String?, id: String = UUID.randomUUID().toString(), saved: Boolean = true): RuleResult<String> = safely("counterparties.create") {
-        val names = when (val checked = check(firstName, lastName)) {
+    suspend fun create(firstName: String?, lastName: String?, id: String = UUID.randomUUID().toString(), saved: Boolean = true, kind: CounterpartyKind = CounterpartyKind.PERSON): RuleResult<String> = safely("counterparties.create") {
+        val names = when (val checked = check(firstName, lastName, kind)) {
             is RuleResult.Rejected -> return@safely checked
             is RuleResult.Ok -> checked.value
         }
         val time = clock.now()
         db.withTransaction {
-            db.counterparties().upsert(CounterpartyEntity(id, names.firstName, names.lastName, saved = saved))
-            outbox.enqueue("CreateCounterparty", id, payload(id, names, saved), time)
+            db.counterparties().upsert(CounterpartyEntity(id, names.firstName, names.lastName, kind = kind.code, saved = saved))
+            outbox.enqueue("CreateCounterparty", id, payload(id, names, kind, saved), time)
         }
         RuleResult.ok(id)
     }
 
     /** FR-CPT-003: new names; records show them, since they refer to the counterparty. */
-    suspend fun rename(id: String, firstName: String?, lastName: String?): RuleResult<String> = safely("counterparties.rename") {
-        val names = when (val checked = check(firstName, lastName)) {
+    suspend fun rename(id: String, firstName: String?, lastName: String?, kind: CounterpartyKind = CounterpartyKind.PERSON): RuleResult<String> = safely("counterparties.rename") {
+        val names = when (val checked = check(firstName, lastName, kind)) {
             is RuleResult.Rejected -> return@safely checked
             is RuleResult.Ok -> checked.value
         }
         val time = clock.now()
         db.withTransaction {
             val current = db.counterparties().counterparty(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "not_found")
-            db.counterparties().upsert(current.copy(firstName = names.firstName, lastName = names.lastName))
-            outbox.enqueue("UpdateCounterparty", id, payload(id, names), time)
+            val allowed = Counterparties.checkKind(CounterpartyKind.ofOrNull(current.kind) ?: CounterpartyKind.PERSON, kind, linked = current.linkedUsername != null)
+            if (allowed is RuleResult.Rejected) return@withTransaction allowed
+            db.counterparties().upsert(current.copy(firstName = names.firstName, lastName = names.lastName, kind = kind.code))
+            outbox.enqueue("UpdateCounterparty", id, payload(id, names, kind), time)
             RuleResult.ok(id)
         }
     }
@@ -160,10 +163,11 @@ class CounterpartyUseCases(
         }
     }
 
-    private fun payload(id: String, names: CounterpartyNames, saved: Boolean = true) = buildJsonObject {
+    private fun payload(id: String, names: CounterpartyNames, kind: CounterpartyKind, saved: Boolean = true) = buildJsonObject {
         put("id", id)
         put("firstName", names.firstName)
         put("lastName", names.lastName)
+        put("kind", kind.code)
         if (!saved) put("saved", false)
     }
 }

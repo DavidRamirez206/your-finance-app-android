@@ -1,6 +1,9 @@
 package com.yourfinanceapp.app.core.db
 
+import com.yourfinanceapp.rules.ledger.OccurredOn
 import com.yourfinanceapp.rules.text.TextKey
+import java.time.Instant
+import java.time.LocalDate
 
 /*
  * Writes that keep the search keys (BR-XCT-012) and the recording order (BR-TRX-025) in step with the
@@ -9,14 +12,19 @@ import com.yourfinanceapp.rules.text.TextKey
 
 private fun key(text: String?): String? = text?.let(TextKey::of)
 
+/** BR-TRX-030: when it happened follows the day it has. */
+private fun TransactionEntity.placed(): TransactionEntity = copy(
+    happenedAt = OccurredOn.instant(occurredOn?.let(LocalDate::parse), Instant.ofEpochMilli(recordedAt), recordedZone).toEpochMilli(),
+)
+
 suspend fun LedgerDao.insertTransaction(transaction: TransactionEntity) =
-    insertTransactionRow(transaction.copy(noteKey = key(transaction.note), recordSeq = (maxRecordSeq() ?: 0) + 1))
+    insertTransactionRow(transaction.placed().copy(noteKey = key(transaction.note), recordSeq = (maxRecordSeq() ?: 0) + 1))
 
 suspend fun LedgerDao.updateTransaction(transaction: TransactionEntity) =
-    updateTransactionRow(transaction.copy(noteKey = key(transaction.note), recordSeq = transaction(transaction.id)?.recordSeq ?: transaction.recordSeq))
+    updateTransactionRow(transaction.placed().copy(noteKey = key(transaction.note), recordSeq = transaction(transaction.id)?.recordSeq ?: transaction.recordSeq))
 
 suspend fun LedgerDao.upsertTransaction(transaction: TransactionEntity) =
-    upsertTransactionRow(transaction.copy(noteKey = key(transaction.note), recordSeq = transaction(transaction.id)?.recordSeq ?: ((maxRecordSeq() ?: 0) + 1)))
+    upsertTransactionRow(transaction.placed().copy(noteKey = key(transaction.note), recordSeq = transaction(transaction.id)?.recordSeq ?: ((maxRecordSeq() ?: 0) + 1)))
 
 /** A default category keeps the key of its name in the current language, which [CategoryLabels] sets. */
 suspend fun LedgerDao.upsertCategory(category: CategoryEntity) =

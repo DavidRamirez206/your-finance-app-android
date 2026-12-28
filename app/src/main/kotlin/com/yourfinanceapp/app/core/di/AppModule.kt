@@ -4,9 +4,7 @@ import com.yourfinanceapp.app.auth.DeviceAccountTraces
 import com.yourfinanceapp.app.streaks.domain.StreakUseCases
 import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.streaks.data.HttpStreakApi
-import com.yourfinanceapp.app.chat.domain.ChatUseCases
-import com.yourfinanceapp.app.chat.data.HttpChatApi
-import com.yourfinanceapp.app.chat.data.ChatSocket
+import com.yourfinanceapp.app.core.sync.LiveSocket
 import com.yourfinanceapp.app.core.net.TunnelHeader
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
@@ -20,6 +18,8 @@ import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.warranties.domain.WarrantyUseCases
+import com.yourfinanceapp.app.statistics.domain.AdviceUseCases
+import com.yourfinanceapp.app.statistics.domain.HiddenAdvice
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.sharing.data.HttpSharingApi
@@ -56,7 +56,6 @@ import com.yourfinanceapp.app.notifications.push.PreferencesDeviceMemo
 import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
 import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
-import com.yourfinanceapp.app.planned.domain.ConfirmationProposals
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
 import com.yourfinanceapp.app.core.db.DataRestart
 import com.yourfinanceapp.app.core.db.LocalDatabase
@@ -75,6 +74,7 @@ import com.yourfinanceapp.app.settings.domain.AppLanguage
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.tags.domain.TagUseCases
 import com.yourfinanceapp.app.settings.domain.DeviceLock
+import com.yourfinanceapp.app.settings.domain.LockRecovery
 import com.yourfinanceapp.app.settings.data.KeystoreSecretStore
 import com.yourfinanceapp.app.settings.data.PlatformBiometricSupport
 import com.yourfinanceapp.app.settings.domain.AccountDeletion
@@ -200,13 +200,13 @@ object AppModule {
         lock: DeviceLock,
         store: AuthDeviceStore,
         filters: HistoryFilterState,
-        socket: ChatSocket,
+        socket: LiveSocket,
         streaks: StreakReporter,
     ): SignOut {
         // DEC-159: nothing of the account stays on the device for the next one.
         val traces = DeviceAccountTraces(
             api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
-            listOf(filters::reset, socket::hide, { streaks.forget() }), context,
+            listOf(filters::reset, socket::stop, { streaks.forget() }), context,
         )
         return SignOut(db, traces) { identity.signOut() }
     }
@@ -234,12 +234,8 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun currencies(db: AppDatabase, api: CommandApi, refresher: CurrencyRefresher, clock: ServerClock): CurrencyUseCases =
-        CurrencyUseCases(db, api, refresher, clock)
-
-    @Provides
-    @Singleton
-    fun confirmationProposals(db: AppDatabase, clock: ServerClock, rates: DeviceRates): ConfirmationProposals = ConfirmationProposals(db, clock, rates)
+    fun currencies(@ApplicationContext context: Context, db: AppDatabase, api: CommandApi, refresher: CurrencyRefresher, clock: ServerClock): CurrencyUseCases =
+        CurrencyUseCases(db, api, refresher, clock) { UploadWorker.schedule(context) }
 
     @Provides
     @Singleton
@@ -261,17 +257,11 @@ object AppModule {
         // The answer comes once the server confirms; the download of its outcome goes on behind.
         SocialUseCases(db, HttpSocialApi(api), { NetworkState.online(context) }) { background.launch { guardedSuspend("refresh after social action", Unit) { downloader.download() } } }
 
+    /** ADR-0039: hears that something changed while the app is open; the next sync brings it. */
     @Provides
     @Singleton
-    fun chat(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader): ChatUseCases =
-        ChatUseCases(db, HttpChatApi(api), { NetworkState.online(context) }, refresh = { downloader.download() })
-
-    /** ADR-0028: the socket of the chat on screen; what it misses while away comes with the next sync. */
-    @Provides
-    @Singleton
-    fun chatSocket(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint, tokens: TokenSource, chat: ChatUseCases): ChatSocket =
-        ChatSocket(client, endpoint, tokens, CoroutineScope(SupervisorJob() + Dispatchers.IO), chat::receivedLive, { UploadWorker.schedule(context) },
-            changed = { UploadWorker.schedule(context) })
+    fun liveSocket(@ApplicationContext context: Context, client: OkHttpClient, endpoint: ApiEndpoint, tokens: TokenSource): LiveSocket =
+        LiveSocket(client, endpoint, tokens, CoroutineScope(SupervisorJob() + Dispatchers.IO)) { UploadWorker.schedule(context) }
 
     @Provides
     @Singleton
@@ -285,6 +275,11 @@ object AppModule {
     @Provides
     @Singleton
     fun linkedDebts(db: AppDatabase, online: OnlineCommands, debts: DebtUseCases): LinkedDebtUseCases = LinkedDebtUseCases(db, online, debts)
+
+    @Provides
+    @Singleton
+    fun netDebts(db: AppDatabase, debts: DebtUseCases, linked: LinkedDebtUseCases): com.yourfinanceapp.app.debts.domain.NetDebtUseCases =
+        com.yourfinanceapp.app.debts.domain.NetDebtUseCases(db, debts, linked)
 
     @Provides
     @Singleton
@@ -315,6 +310,11 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun advice(@ApplicationContext context: Context, source: StatisticsSource, statistics: StatisticsUseCases, budgets: BudgetUseCases): AdviceUseCases =
+        AdviceUseCases(source, statistics, budgets, HiddenAdvice(context))
+
+    @Provides
+    @Singleton
     fun onlineCommands(
         @ApplicationContext context: Context, db: AppDatabase, api: CommandApi, uploader: OutboxUploader, clock: ServerClock, downloader: ChangeDownloader,
     ): OnlineCommands = OnlineCommands(db, api, uploader, clock, { NetworkState.online(context) }, refresh = { downloader.download() })
@@ -327,6 +327,11 @@ object AppModule {
     @Provides
     @Singleton
     fun groups(db: AppDatabase, online: OnlineCommands, rates: DeviceRates, clock: ServerClock): GroupUseCases = GroupUseCases(db, online, rates, clock)
+
+    @Provides
+    @Singleton
+    fun sharedExpenses(db: AppDatabase, outbox: Outbox, clock: ServerClock, groups: GroupUseCases): com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases =
+        com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases(db, outbox, clock, groups)
 
     @Provides
     @Singleton
@@ -364,6 +369,17 @@ object AppModule {
     @Singleton
     fun tags(db: AppDatabase, outbox: Outbox, clock: ServerClock): TagUseCases = TagUseCases(db, outbox, clock)
 
+    /** FR-HOM-016. */
+    @Provides
+    @Singleton
+    fun firstSteps(@ApplicationContext context: Context, db: AppDatabase): com.yourfinanceapp.app.home.domain.FirstSteps = com.yourfinanceapp.app.home.domain.FirstSteps(context, db)
+
+    /** ADR-0041: the widgets of the phone's home screen. */
+    @Provides
+    @Singleton
+    fun widgets(@ApplicationContext context: Context, db: AppDatabase, statistics: StatisticsUseCases, budgets: com.yourfinanceapp.app.budgets.domain.BudgetUseCases, goals: com.yourfinanceapp.app.goals.domain.GoalUseCases, planned: com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases, lock: DeviceLock): com.yourfinanceapp.app.widget.MoneyWidgets =
+        com.yourfinanceapp.app.widget.MoneyWidgets(context, db, statistics, budgets, goals, planned, lock)
+
     /** One per process: the app starts locked when the lock is on (BR-SET-005). */
     @Provides
     @Singleton
@@ -384,8 +400,12 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun accountDeletion(@ApplicationContext context: Context, db: AppDatabase, api: ApiClient, downloader: ChangeDownloader, identity: FirebaseIdentity, lock: DeviceLock): AccountDeletion =
-        AccountDeletion(db, HttpDeletionApi(api), { NetworkState.online(context) }, { downloader.download() }, { identity.signOut() }, lock)
+    fun accountDeletion(@ApplicationContext context: Context, api: ApiClient, signOut: SignOut): AccountDeletion =
+        AccountDeletion(HttpDeletionApi(api), { NetworkState.online(context) }, signOut)
+
+    @Provides
+    @Singleton
+    fun lockRecovery(@ApplicationContext context: Context, lock: DeviceLock): LockRecovery = LockRecovery(lock) { NetworkState.online(context) }
 
     @Provides
     @Singleton
@@ -394,13 +414,13 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun accounts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): AccountUseCases =
-        AccountUseCases(db, outbox, clock, names)
+    fun accounts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames, online: OnlineCommands): AccountUseCases =
+        AccountUseCases(db, outbox, clock, names, online)
 
     @Provides
     @Singleton
-    fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): TransactionUseCases =
-        TransactionUseCases(db, outbox, clock, names)
+    fun transactions(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames, online: OnlineCommands): TransactionUseCases =
+        TransactionUseCases(db, outbox, clock, names, online)
 
     /** BR-TRX-016: one per process, so the filters last until the app starts again. */
     @Provides
@@ -417,12 +437,22 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun plannedPayments(db: AppDatabase, outbox: Outbox, clock: ServerClock, transactions: TransactionUseCases): PlannedPaymentUseCases =
-        PlannedPaymentUseCases(db, outbox, clock, transactions)
+    fun plannedPayments(db: AppDatabase, outbox: Outbox, clock: ServerClock, transactions: TransactionUseCases, online: OnlineCommands): PlannedPaymentUseCases =
+        PlannedPaymentUseCases(db, outbox, clock, transactions, online)
 
     @Provides
     @Singleton
-    fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases, outbox: Outbox, clock: ServerClock): SharedPlanUseCases =
+    fun cards(db: AppDatabase, outbox: Outbox, clock: ServerClock, planned: PlannedPaymentUseCases): com.yourfinanceapp.app.cards.domain.CardUseCases =
+        com.yourfinanceapp.app.cards.domain.CardUseCases(db, outbox, clock, planned)
+
+    @Provides
+    @Singleton
+    fun pockets(db: AppDatabase, outbox: Outbox, clock: ServerClock): com.yourfinanceapp.app.pockets.domain.PocketUseCases =
+        com.yourfinanceapp.app.pockets.domain.PocketUseCases(db, outbox, clock)
+
+    @Provides
+    @Singleton
+    fun sharedPlans(db: AppDatabase, online: OnlineCommands, planned: PlannedPaymentUseCases): SharedPlanUseCases =
         SharedPlanUseCases(db, online, planned)
 
     /** Work that outlives the screen that started it, such as the download after a social action. */

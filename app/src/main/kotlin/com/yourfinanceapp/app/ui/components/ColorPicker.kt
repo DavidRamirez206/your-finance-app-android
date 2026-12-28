@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.ui.components
 
+import com.yourfinanceapp.app.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,7 +77,10 @@ fun ColorPicker(selected: String, onSelect: (String) -> Unit, sampleText: String
                 contentAlignment = Alignment.Center,
             ) { Text("Aa", style = MaterialTheme.typography.labelMedium.merge(inkOn(color.hex))) }
         }
-        FreeColor(selected, onSelect)
+        // The colors of the theme come first; any other is one touch away.
+        var free by rememberSaveable { mutableStateOf(false) }
+        QuietButton(stringResource(if (free) R.string.color_less else R.string.color_other), { free = !free }, Modifier.testTag("color-other"))
+        if (free) FreeColor(selected, onSelect)
     }
 }
 

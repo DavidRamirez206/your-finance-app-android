@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FR-HOM-015, ADR-0041: texts, figures and colors are set when it is drawn. -->
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_card"
+        android:scaleType="fitXY" />
+
+    <TextView
+        android:id="@+id/widget_message"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        style="@style/Widget.Message"
+        android:text="@string/widget_signed_out"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/widget_body"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_available_label"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                style="@style/Widget.Label"
+                android:text="@string/home_available"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/widget_eye"
+                android:layout_width="44dp"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="yes"
+                android:src="@drawable/act_hide"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:scaleType="center" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_available"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            style="@style/Widget.Figure"
+            android:text="1,250.00"
+            android:layout_weight="1" />
+
+        <ImageView
+            android:id="@+id/widget_bar"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_bar_sample"
+            android:scaleType="fitXY"
+            android:layout_marginTop="4dp" />
+
+        <LinearLayout
+            android:id="@+id/widget_month"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:orientation="horizontal"
+            android:layout_marginTop="6dp">
+
+            <LinearLayout
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_income_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="16dp"
+                    style="@style/Widget.Label"
+                    android:text="@string/widget_income" />
+
+                <TextView
+                    android:id="@+id/widget_income"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    style="@style/Widget.Value"
+                    android:text="2,400.00"
+                    android:layout_weight="1" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_expenses_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="16dp"
+                    style="@style/Widget.Label"
+                    android:text="@string/widget_expenses" />
+
+                <TextView
+                    android:id="@+id/widget_expenses"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    style="@style/Widget.Value"
+                    android:text="1,150.00"
+                    android:layout_weight="1" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_buttons"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:orientation="horizontal"
+            android:layout_marginTop="10dp"
+            android:layout_marginStart="-4dp"
+            android:layout_marginEnd="-4dp">
+
+            <FrameLayout
+                android:id="@+id/widget_expense"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="10">
+
+                <ImageView
+                    android:id="@+id/widget_expense_shape"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_button"
+                    android:scaleType="fitXY" />
+
+                <LinearLayout
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="8dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/widget_expense_icon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/trx_expense" />
+
+                    <TextView
+                        android:id="@+id/widget_expense_text"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        style="@style/Widget.Button"
+                        android:text="@string/trx_expense"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/widget_earn"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="10">
+
+                <ImageView
+                    android:id="@+id/widget_earn_shape"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_button"
+                    android:scaleType="fitXY" />
+
+                <LinearLayout
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="8dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/widget_earn_icon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/trx_income" />
+
+                    <TextView
+                        android:id="@+id/widget_earn_text"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        style="@style/Widget.Button"
+                        android:text="@string/trx_income"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/widget_transfer"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="14">
+
+                <ImageView
+                    android:id="@+id/widget_transfer_shape"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_button"
+                    android:scaleType="fitXY" />
+
+                <LinearLayout
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="8dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/widget_transfer_icon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/trx_transfer" />
+
+                    <TextView
+                        android:id="@+id/widget_transfer_text"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        style="@style/Widget.Button"
+                        android:text="@string/trx_transfer"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

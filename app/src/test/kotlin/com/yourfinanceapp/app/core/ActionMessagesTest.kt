@@ -9,6 +9,7 @@ import com.yourfinanceapp.app.auth.SignOutResult
 import com.yourfinanceapp.app.counterparties.domain.LinkResult
 import com.yourfinanceapp.app.currencies.domain.CurrencyChange
 import com.yourfinanceapp.app.settings.domain.DeletionResult
+import com.yourfinanceapp.app.settings.domain.SignInAgain
 import com.yourfinanceapp.rules.RuleResult
 import org.junit.Test
 import java.time.Instant
@@ -36,7 +37,7 @@ class ActionMessagesTest {
     @Test
     fun `BR-XCT-017 online results`() {
         assertEquals(R.string.msg_done_cur_added, ActionMessages.of(Action.CURRENCY_ADDED, CurrencyChange.Done))
-        assertEquals(R.string.msg_rule_cur_004, ActionMessages.of(Action.CURRENCY_REMOVED, CurrencyChange.Refused("BR-CUR-004", "account", "Wallet")))
+        assertEquals(R.string.msg_c_currency_account, ActionMessages.of(Action.CURRENCY_REMOVED, CurrencyChange.Refused("BR-CUR-004", "account", "Wallet")))
         assertEquals(UserMessages.noAnswer, ActionMessages.of(Action.CURRENCY_ADDED, CurrencyChange.NoConnection))
         assertEquals(R.string.msg_done_cpt_linked, ActionMessages.of(LinkResult.Linked("luis.x")))
         assertEquals(R.string.msg_cpt_link_waiting, ActionMessages.of(LinkResult.WaitingUpload))
@@ -71,7 +72,15 @@ class ActionMessagesTest {
         val profile = com.yourfinanceapp.app.auth.Profile("u-1", "ana", "Ana", "Pérez", "a@x.co", "CO", "COP")
         assertEquals(Action.USERNAME_CHANGED.done, ActionMessages.of(Action.USERNAME_CHANGED, OnlineChange.Done))
         assertEquals(UserMessages.noAnswer, ActionMessages.of(Action.USERNAME_CHANGED, OnlineChange.Failed))
-        assertEquals(R.string.msg_set_not_signed_in_again, ActionMessages.of(Action.DATA_DELETED, DeletionResult.NotSignedInAgain(com.yourfinanceapp.app.settings.domain.SignInAgain.WRONG_PASSWORD)))
+        assertEquals(R.string.msg_set_not_signed_in_again, ActionMessages.of(Action.DATA_DELETED, DeletionResult.NotSignedInAgain(SignInAgain.CANCELLED)))
+        // Why signing in again did not work is said, before deleting and without the PIN.
+        mapOf(
+            SignInAgain.WRONG_PASSWORD to R.string.msg_aut_wrong_password, SignInAgain.OTHER_ACCOUNT to R.string.msg_aut_other_google,
+            SignInAgain.OFFLINE to R.string.msg_offline, SignInAgain.FAILED to R.string.msg_aut_not_completed,
+        ).forEach { (outcome, text) ->
+            assertEquals(text, ActionMessages.of(outcome))
+            assertEquals(text, ActionMessages.of(Action.PROFILE_DELETED, DeletionResult.NotSignedInAgain(outcome)))
+        }
         assertEquals(Action.SIGNED_OUT.done, ActionMessages.of(com.yourfinanceapp.app.auth.SignOutResult.SignedOut))
         assertEquals(R.string.msg_aut_sign_out_loses, ActionMessages.of(com.yourfinanceapp.app.auth.SignOutResult.ConfirmLoss(2)))
         assertEquals(null, ActionMessages.of(PasswordAuthState.SignedIn(profile)))

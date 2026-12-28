@@ -72,8 +72,16 @@ class HomeUseCases(
     /** FR-HOM-005: after the user confirmed (BR-XCT-010). */
     suspend fun remove(kind: CardKind): RuleResult<List<CardKind>> = safely("home.remove") { saveCards(HomeLayout.remove(cards(), kind)) }
 
-    /** FR-HOM-006: [kind] moves to [index] among the movable cards. */
-    suspend fun move(kind: CardKind, index: Int): RuleResult<List<CardKind>> = safely("home.move") { saveCards(HomeLayout.move(cards(), kind, index)) }
+    /**
+     * FR-HOM-006: [kind] moves to [index] among the movable cards. The latest transactions are fixed (DEC-185) and
+     * still in the stored order: they do not count as a place, or moving a card past them would change nothing.
+     */
+    suspend fun move(kind: CardKind, index: Int): RuleResult<List<CardKind>> = safely("home.move") {
+        val stored = cards()
+        val fixed = stored.indexOf(CardKind.LATEST_TRANSACTIONS)
+        if (fixed < 0 || kind == CardKind.LATEST_TRANSACTIONS) saveCards(HomeLayout.move(stored, kind, index))
+        else saveCards(HomeLayout.move(stored - CardKind.LATEST_TRANSACTIONS, kind, index).toMutableList().apply { add(fixed, CardKind.LATEST_TRANSACTIONS) })
+    }
 
     private suspend fun saveCards(cards: List<CardKind>): RuleResult<List<CardKind>> {
         val time = clock.now()

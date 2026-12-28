@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.planned
 
+import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.app.core.db.upsertCategory
 import java.time.LocalDate
 import com.yourfinanceapp.rules.planned.OccurrenceIds
@@ -7,6 +8,7 @@ import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
 import com.yourfinanceapp.app.core.sync.ChangePage
 import com.yourfinanceapp.app.core.sync.CommandResult
@@ -154,21 +156,23 @@ class InstallmentsTest : DatabaseTest() {
     }
 
     @Test
-    fun `BR-PLN-010 offline proposal for an installment paid in another currency`() = runBlocking {
+    fun `BR-PLN-010 an installment paid offline from an account in another currency is converted part by part`() = runBlocking {
         val card = visa()
         val dollars = account("Dollars", AccountType.SAVINGS, 100_000, currency = "USD")
         purchase(card)
         val first = occurrences(card).first()
         val rates = com.yourfinanceapp.app.currencies.domain.DeviceRates(db)
-        val proposals = com.yourfinanceapp.app.planned.domain.ConfirmationProposals(db, clock, rates)
-        // No stored rate yet: nothing is proposed and the amounts are typed in.
-        kotlin.test.assertNull(proposals.propose(first.id, dollars))
+        suspend fun exchange() = Exchange("COP", "USD", rates.rate("COP", "USD", LocalDate.parse("2026-03-10")))
+        // Without a stored rate nothing can be recorded.
+        assertEquals("BR-TRX-027", rule(exchange().record(first.principalMinor!!)))
         db.currencies().upsertRates(listOf(com.yourfinanceapp.app.core.db.ExchangeRateEntity("2026-03-09", "COP", "4000", "frankfurter")))
-        val proposal = proposals.propose(first.id, dollars)!!
-        assertEquals(listOf(10_000L, 600L, 10_600L), listOf(proposal.principalMinor, proposal.interestMinor, proposal.amountMinor))
+        val (principal, interest) = listOf(first.principalMinor!!, first.interestMinor!!).map { ok(exchange().record(it)) }
+        assertEquals(listOf(10_000L, 600L), listOf(principal, interest))
         later()
-        ok(transactions.confirmInstallment(first.id, dollars, proposal.principalMinor, proposal.interestMinor))
+        ok(transactions.confirmInstallment(first.id, dollars, principal, interest))
         assertEquals(89_400L, db.ledger().account(dollars)!!.balanceMinor)
+        // BR-TRX-027: the interest keeps what it was in the card's currency.
+        assertEquals(2_400_000L to "COP", installmentTransactions(first.id).last().let { it.originalAmountMinor to it.originalCurrency })
     }
 
     @Test
@@ -373,5 +377,165 @@ class InstallmentsTest : DatabaseTest() {
         val newPlan = occurrences(card).filter { it.principalMinor == 30_000_000L }
         assertEquals(listOf(1_500_000L, 750_000L), newPlan.map { it.interestMinor })
         assertEquals(listOf(2_400_000L, 1_600_000L, 800_000L), occurrences(card).filter { it.principalMinor == 40_000_000L }.map { it.interestMinor })
+    }
+
+    // ---- paying ahead (FR-ACC-024) ----
+
+    private fun planOf(accountId: String) = runBlocking { db.plans().paymentsOfAccount(accountId).single() }
+
+    private fun pending(accountId: String) = occurrences(accountId).filter { it.state == "pending" }
+
+    private fun prepay(debt: String, paying: String, amount: Long, mode: PrepayMode = PrepayMode.FEWER, paid: Long? = null) = runBlocking {
+        later()
+        transactions.prepayInstallments(planOf(debt).id, paying, amount, mode, paid)
+    }
+
+    @Test
+    fun `AC-ACC-024-01 a card purchase paid ahead offline has fewer installments, and the server is told`() = runBlocking {
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 200_000_000)
+        purchase(card)
+        val id = ok(prepay(card, checking, 40_000_000))
+        assertEquals(160_000_000L to -80_000_000L, balance(checking) to balance(card))
+        assertEquals(listOf("2026-04-10" to (40_000_000L to 1_600_000L), "2026-05-10" to (40_000_000L to 800_000L)).map { it.second }, pending(card).map { it.principalMinor!! to it.interestMinor!! })
+        assertEquals(41_600_000L, planOf(card).amountMinor)
+        val stored = db.ledger().transaction(id)!!
+        assertEquals(listOf("transfer", "installment", null), listOf(stored.type, stored.origin, stored.originRef))
+        val command = outbox().last()
+        val sent = Json.parseToJsonElement(command.payload).jsonObject
+        assertEquals(listOf("PrepayOccurrences", id), listOf(command.type, command.entityId))
+        assertEquals(listOf(planOf(card).id, id, checking, "40000000", "fewer"), listOf("plannedPaymentId", "transactionId", "payingAccountId", "amountMinor", "mode").map { sent[it]!!.jsonPrimitive.content })
+        assertNull(sent["paidMinor"])
+    }
+
+    @Test
+    fun `AC-ACC-024-06 deleting a payment ahead leaves the installments as they were`() = runBlocking {
+        val checking = account("Checking", AccountType.CHECKING, 2_000_000_000)
+        val loan = ok(accounts.create(loanInput()))
+        later()
+        ok(confirm(occurrences(loan).first().id, checking))
+        fun state() = occurrences(loan).map { it.copy(version = 0) } to planOf(loan)
+        val before = state()
+        val owed = balance(loan)
+        val lower = ok(prepay(loan, checking, 300_000_000, PrepayMode.LOWER))
+        assertEquals(11, pending(loan).size)
+        assertEquals(-balance(loan), pending(loan).sumOf { it.principalMinor!! })
+        val all = ok(prepay(loan, checking, -balance(loan)))
+        assertEquals(0L to 0, balance(loan) to pending(loan).size)
+        assertEquals("BR-ACC-029", rule(prepay(loan, checking, 100)))
+        later()
+        // Only the latest is deleted; then the one before.
+        assertTrue(transactions.delete(lower) is com.yourfinanceapp.rules.RuleResult.Rejected)
+        ok(transactions.delete(all))
+        ok(transactions.delete(lower))
+        assertEquals(before, state())
+        assertEquals(owed, balance(loan))
+    }
+
+    @Test
+    fun `AC-ACC-024-05 what cannot be paid ahead changes nothing`() = runBlocking {
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 50_000_000)
+        purchase(card)
+        val before = occurrences(card)
+        assertEquals("BR-ACC-029", rule(prepay(card, checking, 120_000_001)))
+        assertEquals("BR-ACC-004", rule(prepay(card, checking, 60_000_000)))
+        assertEquals("BR-XCT-008", rule(prepay(card, "gone", 100)))
+        assertEquals("BR-XCT-008", rule(transactions.prepayInstallments("gone", checking, 100, PrepayMode.FEWER)))
+        // The rate of a plan made before this version comes with the next download.
+        val plan = planOf(card)
+        db.plans().upsertPayment(plan.copy(planRate = null, planMethod = null))
+        assertEquals("BR-ACC-029", rule(prepay(card, checking, 100)))
+        db.plans().upsertPayment(plan)
+        // An overdue installment goes first.
+        later(40L * 86_400)
+        assertEquals("BR-ACC-029", rule(prepay(card, checking, 100)))
+        assertEquals(before, occurrences(card))
+        assertEquals(50_000_000L, balance(checking))
+    }
+
+    @Test
+    fun `AC-ACC-024-07 paid ahead from an account in another currency, only what leaves it is another`() = runBlocking {
+        val card = visa()
+        val dollars = account("Dollars", AccountType.SAVINGS, 500_00, "USD")
+        purchase(card)
+        assertEquals("BR-PLN-010", rule(prepay(card, dollars, 40_000_000)))
+        ok(prepay(card, dollars, 40_000_000, paid = 100_00))
+        assertEquals(400_00L to -80_000_000L, balance(dollars) to balance(card))
+        assertEquals("10000", Json.parseToJsonElement(outbox().last().payload).jsonObject["paidMinor"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `BR-XCT-005 giving up a payment ahead the server refused returns the money and the installments`() = runBlocking {
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 200_000_000)
+        purchase(card)
+        val before = occurrences(card).map { it.copy(version = 0) }
+        val id = ok(prepay(card, checking, 40_000_000))
+        val api = FakeCommandApi()
+        val uploader = OutboxUploader(db, api, RecordingNotifier())
+        api.willAnswer(CommandResult.Accepted, CommandResult.Accepted, CommandResult.Accepted, CommandResult.Rejected("BR-ACC-029", "error.br_acc_029"))
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        uploader.discard(outbox().single().position)
+        assertNull(db.ledger().transaction(id))
+        assertEquals(200_000_000L to -120_000_000L, balance(checking) to balance(card))
+        assertEquals(before, occurrences(card).map { it.copy(version = 0) })
+    }
+
+    @Test
+    fun `BR-ACC-029 the rate and the method of a plan are downloaded with it`() = runBlocking {
+        val row = Json.parseToJsonElement("""{"id":"pp-1","type":"expense","name":"Visa","category_id":"$interestCategory","account_id":"acc-1","amount_minor":42400000,"currency":"COP",
+            "payment_method":"bank_transfer","payment_date":"2026-02-15","installment_plan_id":"plan-1","plan_rate":"0.020000000000","plan_method":"constant_principal"}""").jsonObject
+        val page = ChangePage(listOf(RemoteChange("planned_payment", 5, row)), emptyList(), 5, false)
+        ChangeDownloader(db) { since -> page.takeIf { since < 5 } ?: ChangePage(emptyList(), emptyList(), since, false) }.download()
+        assertEquals("0.020000000000" to "constant_principal", db.plans().payment("pp-1")!!.let { it.planRate to it.planMethod })
+    }
+
+    @Test
+    fun `AC-ACC-030-01 with the days of the card, the installments are due with its statements`() = runBlocking {
+        val card = visa()
+        db.ledger().updateAccount(db.ledger().account(card)!!.copy(cutoffDay = 31, paymentDay = 10))
+        purchase(card)
+        val day = clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)).toLocalDate() }
+        val cycle = com.yourfinanceapp.rules.account.CardCycle(31, 10)
+        val dues = db.plans().occurrencesOf(db.plans().paymentsOfAccount(card).single().id).map { it.dueDate }
+        assertEquals((1..3).map { "${cycle.dueDate(day, it)}" }, dues)
+    }
+
+    /** What the shops with allied banks offer: a phone in 24 installments at 0 %, and the same card with interest for the rest. */
+    @Test
+    fun `AC-TRX-032-01 a Samsung phone in 24 installments without interest, beside a purchase of the same card with them`() = runBlocking {
+        val card = visa(limit = 2_000_000_000)
+        val phone = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 479_990_000, accountId = card, categoryId = restaurant, note = "Samsung Galaxy, Bancolombia 0 %",
+            paymentMethod = PaymentMethod.CREDIT_CARD, installments = 24, interestFree = true)))
+        val plan = occurrences(card)
+        assertEquals(24, plan.size)
+        assertEquals(479_990_000L to 0L, plan.sumOf { it.principalMinor!! } to plan.sumOf { it.interestMinor!! })
+        later()
+        purchase(card)
+        assertEquals(479_990_000L + 120_000_000L to 4_800_000L, occurrences(card).let { all -> all.sumOf { it.principalMinor!! } to all.sumOf { it.interestMinor!! } })
+        assertEquals(true, db.ledger().transaction(phone)!!.interestFree)
+    }
+
+    @Test
+    fun `AC-TRX-032-03 AC-TRX-029-05 one installment with interest is paid from its plan`() = runBlocking {
+        val card = visa()
+        val wallet = account("Wallet", balance = 0)
+        fun row(id: String) = runBlocking { db.ledger().transaction(id)!! }
+        val meal = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 10_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, interestInOne = true)))
+        assertEquals(listOf<Pair<Long?, Long?>>(10_000_000L to 200_000L), occurrences(card).map { it.principalMinor to it.interestMinor })
+        assertEquals("true", Json.parseToJsonElement(outbox().last().payload).jsonObject.getValue("interestInOne").jsonPrimitive.content)
+        later()
+        val advance = ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 30_000_000, sourceAccountId = card, destinationAccountId = wallet, paymentMethod = PaymentMethod.BANK_TRANSFER)))
+        assertEquals(listOf(true, true), listOf(row(meal).interestInOne, row(advance).interestInOne))
+        // Everything the card is owed is in installments: none of it is counted again in its statement.
+        assertEquals(40_000_000L, db.plans().pendingPrincipal(card))
+        assertEquals(0L, db.ledger().cardSpentSince(card, 0))
+        later()
+        purchase(card, installments = 1)
+        assertEquals(120_000_000L, db.ledger().cardSpentSince(card, 0))
+        // Its installment goes with the advance.
+        ok(transactions.delete(ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 100, sourceAccountId = card, destinationAccountId = wallet, paymentMethod = PaymentMethod.BANK_TRANSFER)))))
+        assertEquals(2, occurrences(card).size)
     }
 }

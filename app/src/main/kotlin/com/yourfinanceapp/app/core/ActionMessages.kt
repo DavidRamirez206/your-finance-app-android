@@ -9,6 +9,7 @@ import com.yourfinanceapp.app.auth.SignOutResult
 import com.yourfinanceapp.app.counterparties.domain.LinkResult
 import com.yourfinanceapp.app.currencies.domain.CurrencyChange
 import com.yourfinanceapp.app.settings.domain.DeletionResult
+import com.yourfinanceapp.app.settings.domain.SignInAgain
 import com.yourfinanceapp.rules.RuleResult
 
 /** The actions of the domains that end with a message to the user, with the text of their success. */
@@ -20,6 +21,11 @@ enum class Action(@StringRes val done: Int) {
     ACCOUNT_CREATED(R.string.msg_done_acc_created),
     ACCOUNT_UPDATED(R.string.msg_done_acc_updated),
     ACCOUNT_DELETED(R.string.msg_done_acc_deleted),
+    POCKET_CREATED(R.string.pck_created),
+    POCKET_UPDATED(R.string.pck_updated),
+    POCKET_DELETED(R.string.pck_deleted),
+    POCKET_FILLED(R.string.pck_put_done),
+    POCKET_TAKEN(R.string.pck_take_done),
     CATEGORY_CREATED(R.string.msg_done_cat_created),
     CATEGORY_UPDATED(R.string.msg_done_cat_updated),
     CATEGORY_SHOWN(R.string.msg_done_cat_shown),
@@ -34,19 +40,30 @@ enum class Action(@StringRes val done: Int) {
     COUNTERPARTY_DELETED(R.string.msg_done_cpt_deleted),
     DEBT_CREATED(R.string.msg_done_dbt_created),
     DEBT_RECORD_ADDED(R.string.msg_done_dbt_record_added),
+    DEBTS_NETTED(R.string.net_done),
     DEBT_EXTENDED(R.string.msg_done_dbt_extended),
+    DEBT_FORGIVEN(R.string.dbt_forgiven_done),
+    DEBT_OWED_AGAIN(R.string.dbt_unforgiven_done),
+    DEBT_DELETED(R.string.dbt_deleted),
+    PART_GIVEN_UP(R.string.part_given_up),
+    PART_CLASSIFIED(R.string.part_category_done),
     DEBT_MOVEMENT_DELETED(R.string.msg_done_dbt_movement_deleted),
     PLANNED_CREATED(R.string.msg_done_pln_created),
     PLANNED_UPDATED(R.string.msg_done_pln_updated),
     PLANNED_DELETED(R.string.msg_done_pln_deleted),
     PLANNED_SKIPPED(R.string.msg_done_pln_skipped),
     PLANNED_CONFIRMED(R.string.msg_done_pln_confirmed),
+    INSTALLMENTS_PREPAID(R.string.msg_done_pln_prepaid),
     TRANSACTION_RECORDED(R.string.msg_done_trx_recorded),
     TRANSACTION_EDITED(R.string.msg_done_trx_edited),
     TRANSACTION_RECLASSIFIED(R.string.msg_done_trx_reclassified),
+    EXPENSE_REFUNDED(R.string.msg_done_trx_refunded),
+    CARD_CASHBACK_RECORDED(R.string.msg_done_card_cashback),
+    TRANSACTION_UNDONE(R.string.msg_done_trx_undone),
     TRANSACTION_DELETED(R.string.msg_done_trx_deleted),
     CURRENCY_ADDED(R.string.msg_done_cur_added),
     CURRENCY_REMOVED(R.string.msg_done_cur_removed),
+    LOCAL_CURRENCY_CHANGED(R.string.msg_done_cur_local),
     SETTINGS_SAVED(R.string.msg_done_set_saved),
     NOTIFICATION_SETTINGS_SAVED(R.string.msg_done_not_saved),
     COUNTERPARTY_LINKED(R.string.msg_done_cpt_linked),
@@ -106,9 +123,18 @@ object ActionMessages {
     fun of(action: Action, deletion: DeletionResult): Int = when (deletion) {
         DeletionResult.Done -> action.done
         DeletionResult.Offline -> UserMessages.offline
-        is DeletionResult.NotSignedInAgain -> R.string.msg_set_not_signed_in_again
+        is DeletionResult.NotSignedInAgain -> if (deletion.outcome == SignInAgain.CANCELLED) R.string.msg_set_not_signed_in_again else of(deletion.outcome)
         DeletionResult.SignInExpired -> UserMessages.refusal("BR-SET-008", null)
         DeletionResult.Failed -> R.string.msg_set_deletion_failed
+    }
+
+    /** Why signing in again did not work; one that worked has nothing to say. */
+    @StringRes
+    fun of(signedIn: SignInAgain): Int = when (signedIn) {
+        SignInAgain.WRONG_PASSWORD -> R.string.msg_aut_wrong_password
+        SignInAgain.OTHER_ACCOUNT -> R.string.msg_aut_other_google
+        SignInAgain.OFFLINE -> UserMessages.offline
+        else -> R.string.msg_aut_not_completed
     }
 
     @StringRes

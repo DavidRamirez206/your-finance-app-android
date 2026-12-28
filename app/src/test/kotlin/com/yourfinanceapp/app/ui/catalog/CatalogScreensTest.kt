@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.ui.catalog
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -122,6 +124,43 @@ class CatalogScreensTest {
     }
 
     @Test
+    fun `AC-CAT-002-05 a category serves for expense, for income or for both`() {
+        val form = CategoryForm(type = "expense")
+        content { EditCategoryScreen(form, null, onSave = {}) }
+        assertEquals("expense" to false, form.type to form.both)
+        tap("cat-serves-both")
+        assertEquals("expense" to true, form.type to form.both)
+        compose.onNodeWithTag("cat-serves-both").assertIsSelected()
+        compose.onNodeWithTag("cat-serves-expense").assertIsNotSelected()
+        tap("cat-serves-income")
+        assertEquals("income" to false, form.type to form.both)
+        compose.onNodeWithTag("cat-serves-income").assertIsSelected()
+    }
+
+    @Test
+    fun `BR-CAT-011 one for both is in the two lists, and its subcategories say they follow it`() {
+        val job = CategoryItem("c5", null, "expense", "Side job", "need", "cat_other_other", true, isDefault = false, both = true)
+        content {
+            CategoriesScreen(listOf(food, salary, job, job.copy(id = "c6", parentId = "c5", name = "Tips")), onOpen = {}, onNew = {})
+        }
+        for (tab in listOf("categories-expense", "categories-income")) {
+            tap(tab)
+            compose.onNodeWithTag("category-c5").assertExists()
+            compose.onNodeWithTag("category-c6").assertExists()
+        }
+        compose.onNodeWithTag("category-c1").assertDoesNotExist()
+        compose.onNodeWithText("Expense and income · Need").assertExists()
+    }
+
+    @Test
+    fun `FR-CAT-003 a subcategory shows what its category serves for and cannot change it`() {
+        val form = CategoryForm(parentId = "c5", type = "expense", both = true)
+        content { EditCategoryScreen(form, "Side job", onSave = {}) }
+        compose.onNodeWithText("Expense and income · In Side job").assertExists()
+        compose.onNodeWithTag("cat-serves-income").assertDoesNotExist()
+    }
+
+    @Test
     fun `FR-TAG-001 the tags list creates and opens a tag with its color`() {
         val drafts = mutableListOf<TagDraft>()
         content { TagsScreen(listOf(TagEntity("g1", "Trip", "trip", "#e91e63")), "", {}, onEdit = { drafts += it }) }
@@ -165,6 +204,17 @@ class CatalogScreensTest {
         compose.onNodeWithText("@ana").assertExists()
         tap("people-new")
         assertEquals(listOf(PersonDraft(null, "", "")), drafts)
+    }
+
+    @Test
+    fun `AC-CPT-001-05 a company is asked only for its name, and who is a friend is a person`() {
+        var saved: PersonDraft? = null
+        content { PersonSheet(PersonDraft(null, "", ""), onSave = { saved = it }, onDelete = null, onDismiss = {}) }
+        tap("person-kind-company")
+        compose.onNodeWithTag("person-last").assertDoesNotExist()
+        compose.onNodeWithTag("person-first").performTextInput("Netflix")
+        tap("person-sheet-save")
+        assertEquals(PersonDraft(null, "Netflix", "", com.yourfinanceapp.rules.counterparty.CounterpartyKind.COMPANY), saved)
     }
 
     @Test

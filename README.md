@@ -99,6 +99,23 @@ adb reverse tcp:8080 tcp:8080     # again after reconnecting the phone
 ./gradlew :app:installDebug
 ```
 
+With `scripts/local-server.sh start` of the backend repository everything runs on this computer, database and
+photos included. The address can be given for one build, without touching `local.properties`:
+
+```bash
+YFA_LOCAL_API_URL=http://localhost:8080 ./gradlew :app:installDebug
+```
+
+### Two phones without phones
+
+`TwoPhonesTest` drives the app's real data layer as two people who share an account, a fixed expense, a split
+expense, a debt, a list and a goal through a real server. It is skipped unless the server's address is given:
+
+```bash
+../your-finance-app/scripts/local-server.sh start --fake
+YFA_E2E_URL=http://localhost:8080 ./gradlew :app:testDebugUnitTest --tests '*TwoPhonesTest'
+```
+
 ### On a phone through the local test server
 
 When the backend runs as the local test server of the backend repository (README, "Local test server"),
@@ -198,9 +215,19 @@ light, dark and automatic mode, the contrast report and every icon. A debuggable
 times slower than a phone does in production, so animations and theme changes stutter there. To judge them,
 install the `preview` build: the same code, backend and components page as debug, without the debugger.
 
+It is an app of its own, "YourFinanceApp Test" (`com.yourfinanceapp.test`), so it can be next to the one from Google
+Play without touching it or its data:
+
 ```bash
-./gradlew :app:installPreview
+YFA_LOCAL_API_URL=http://localhost:8080 ./gradlew :app:packagePreview   # assemblePreview also runs the static analysis
+adb install -r app/build/outputs/apk/preview/app-preview.apk
 ```
+
+With the server of `scripts/local-server.sh start`, its `usb` option forwards the port of the phone. The build writes
+the Firebase configuration of the test app from the one of `app/google-services.json` (git ignores both). Email and
+password work at once; Google sign-in needs the Android app `com.yourfinanceapp.test` with the SHA-1 of the debug key
+in the Firebase project, and its new `google-services.json`. Both apps share the Firebase accounts: deleting a profile
+in one deletes the sign-in of the other.
 
 ## Release build and R8
 
@@ -209,6 +236,14 @@ Room, Hilt workers, the push service). It is signed with the key of `keystore.pr
 `storePassword`, `keyAlias`, `keyPassword`), a file of the developer's machine ignored by git; without it the
 build is unsigned.
 
+- **Automatic release** (`.github/workflows/release.yml`): every push to `master` that passes the tests creates the tag
+  `v<versionName>-<versionCode>` and a GitHub release with the signed `.aab` (the file Google Play takes), the signed
+  `.apk` and the R8 mapping. The version code is the number of the workflow's run plus 2; the version name is that of
+  `app/build.gradle.kts`. Changes of documentation only release nothing.
+- The key, its passwords and `google-services.json` are secrets of the `release` environment of the repository, which only
+  `master` can use: `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` and
+  `GOOGLE_SERVICES_BASE64`; the variable `YFA_RELEASE_API_URL` is the backend. GitHub never shows a secret again, so the
+  key still needs a copy somewhere else.
 - Every release build copies its mapping file to `app/mappings/<versionName>-<versionCode>/mapping.txt`,
   which is committed: crash reports of that version are read with it (`retrace`).
 - The `minified` build is the release build signed with the debug key. Its smoke test runs on a phone:

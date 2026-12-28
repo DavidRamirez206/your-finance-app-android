@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.ui.shell
 
 import com.yourfinanceapp.app.ui.feedback.tapSounds
 import android.content.res.Configuration
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -22,7 +23,10 @@ fun Localized(language: String, content: @Composable () -> Unit) {
         val changed = Configuration(configuration).apply { setLocale(Locale.forLanguageTag(language)) }
         base.createConfigurationContext(changed) to changed
     }
+    // The context of a language is not the activity's: whoever needs the activity, as Google's sign-in does, finds it here.
+    val activity = LocalActivity.current
     CompositionLocalProvider(
+        LocalActivity provides activity,
         LocalContext provides localized.first,
         LocalConfiguration provides localized.second,
         LocalResources provides localized.first.resources,

@@ -7,9 +7,6 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
-import com.yourfinanceapp.app.chat.data.ChatApi
-import com.yourfinanceapp.app.chat.data.SendAnswer
-import com.yourfinanceapp.app.chat.domain.ChatUseCases
 import com.yourfinanceapp.app.core.db.NotificationPreferenceEntity
 import com.yourfinanceapp.app.core.sync.CommandResult
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -30,10 +27,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import kotlin.test.assertEquals
 
-/** The background sync: chat messages first, then the outbox, the download and what follows it (BR-XCT-005, FR-XCT-012). */
+/** The background sync: the outbox first, then, the download and what follows it (BR-XCT-005, FR-XCT-012). */
 class UploadWorkerTest : SharedThingsTest() {
     private var currencies: CurrencySnapshot? = CurrencySnapshot("COP", listOf("COP"), emptyList(), emptyList())
-    private var chatBroken = false
 
     private val currencyApi = object : CurrencyApi {
         override suspend fun currencies(ratesSince: String?) = currencies
@@ -41,17 +37,6 @@ class UploadWorkerTest : SharedThingsTest() {
     private val notificationApi = object : NotificationApi {
         override suspend fun preferences() = listOf(NotificationPreferenceEntity("budgets", true, null, 0))
         override suspend fun registerDevice(installationId: String, pushToken: String?, timeZone: String) = CallOutcome.DONE
-    }
-    private val chatApi = object : ChatApi {
-        override suspend fun openDirect(userId: String) = SocialAnswer.NoConnection
-        override suspend fun createGroup(id: String, name: String, people: List<String>) = SocialAnswer.NoConnection
-        override suspend fun rename(id: String, name: String) = SocialAnswer.NoConnection
-        override suspend fun add(id: String, people: List<String>) = SocialAnswer.NoConnection
-        override suspend fun remove(id: String, userId: String) = SocialAnswer.NoConnection
-        override suspend fun send(id: String, conversationId: String, text: String): SendAnswer = if (chatBroken) error("broken") else SendAnswer.Stored(1, "2026-03-10T15:00:00Z")
-        override suspend fun edit(id: String, text: String) = SocialAnswer.NoConnection
-        override suspend fun delete(id: String) = SocialAnswer.NoConnection
-        override suspend fun reportMessage(id: String, reason: String, text: String?) = SocialAnswer.NoConnection
     }
 
     private fun worker(): UploadWorker {
@@ -72,7 +57,6 @@ class UploadWorkerTest : SharedThingsTest() {
                     },
                 ),
                 SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), DefaultCategoryNames { null }),
-                ChatUseCases(db, chatApi, { true }),
             )
         }
         return TestListenableWorkerBuilder<UploadWorker>(context).setWorkerFactory(factory).build()
@@ -85,9 +69,7 @@ class UploadWorkerTest : SharedThingsTest() {
         me()
         val wallet = account("Wallet")
         isOnline = false
-        ChatUseCases(db, chatApi, { false }).send("c-1", "hola")
         assertEquals(ListenableWorker.Result.success(), run())
-        assertEquals(emptyList(), db.chatQueue().allPending())
         assertEquals(listOf("CreateAccount"), api.types())
         assertEquals(wallet, db.ledger().account(wallet)!!.id)
     }
@@ -101,15 +83,12 @@ class UploadWorkerTest : SharedThingsTest() {
     }
 
     @Test
-    fun `FR-XCT-012 a failed download or refresh tries again, and a broken chat does not stop the rest`() = runBlocking {
+    fun `FR-XCT-012 a failed download or refresh tries again`() = runBlocking {
         me()
-        chatBroken = true
-        ChatUseCases(db, chatApi, { false }).send("c-1", "hola")
         feed.reachable = false
         assertEquals(ListenableWorker.Result.retry(), run())
         feed.reachable = true
         currencies = null
         assertEquals(ListenableWorker.Result.retry(), run())
-        assertEquals(1, db.chatQueue().allPending().size)
     }
 }

@@ -87,7 +87,6 @@ data class ShellState(
     val profileIcon: String,
     val unreadNotifications: Int,
     val dark: Boolean,
-    val feminine: Boolean,
     val hideAmounts: Boolean,
     /** 6.1: the user's photo shows instead of the icon when there is one (DEC-134). */
     val userId: String = "",
@@ -98,7 +97,6 @@ data class ShellState(
 /** The switches of the side menu (SRC L262-L264): each one changes a preference, without restarting anything. */
 class ShellActions(
     val onDark: (Boolean) -> Unit,
-    val onFeminine: (Boolean) -> Unit,
     val onHideAmounts: (Boolean) -> Unit,
 )
 
@@ -118,6 +116,10 @@ fun AppShell(
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit = {},
     /** Each streak that goes up, shown big over everything (UI-STK-001). */
     streakRises: kotlinx.coroutines.flow.Flow<com.yourfinanceapp.app.streaks.domain.StreakRise> = kotlinx.coroutines.flow.emptyFlow(),
+    /** DEC-140: how the last change of a shared thing went, and sending it again or giving it up. */
+    onlineState: com.yourfinanceapp.app.core.sync.OnlineState = com.yourfinanceapp.app.core.sync.OnlineState.Idle,
+    onRetryOnline: (suspend () -> com.yourfinanceapp.app.social.data.SocialAnswer<Unit>)? = null,
+    onGiveUpOnline: () -> Unit = {},
     /** Wraps each screen; the app passes the transaction detail host (FR-TRX-024). */
     screenHost: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
@@ -132,7 +134,14 @@ fun AppShell(
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); guard.touched() }
     }) {
         CompositionLocalProvider(LocalBackGuard provides guard) {
-            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost)
+            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost) { notice ->
+                val retry = rememberCoroutineScope()
+                OnlineBanner(onlineState, onRetry = {
+                    retry.launch {
+                        onRetryOnline?.invoke()?.let { answer -> notice.show(com.yourfinanceapp.app.ui.social.answerText(R.string.online_saved, answer), answer !is com.yourfinanceapp.app.social.data.SocialAnswer.Done) }
+                    }
+                }, onGiveUp = onGiveUpOnline)
+            }
         }
     }
     celebrating?.let { rise ->
@@ -159,6 +168,7 @@ private fun ShellContent(
     onError: () -> Unit,
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit,
     screenHost: @Composable (@Composable () -> Unit) -> Unit,
+    banner: @Composable (Notice) -> Unit,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -183,14 +193,29 @@ private fun ShellContent(
         object : Navigator {
             override fun open(route: Route) = replace(Navigation.push(backStack.filterIsInstance<Route>(), route))
             override fun back() = replace(Navigation.back(backStack.filterIsInstance<Route>()))
+            override fun finish() = replace(Navigation.finish(backStack.filterIsInstance<Route>()))
         }
     }
     val notice = remember(context) {
-        Notice { text, error ->
-            if (error) onError() else onSound(com.yourfinanceapp.app.ui.feedback.soundOf(runCatching { context.resources.getResourceEntryName(text) }.getOrDefault("")))
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                snackbar.showSnackbar(context.getString(text), withDismissAction = false, duration = SnackbarDuration.Short)
+        object : Notice {
+            private fun sound(text: Int, error: Boolean) =
+                if (error) onError() else onSound(com.yourfinanceapp.app.ui.feedback.soundOf(runCatching { context.resources.getResourceEntryName(text) }.getOrDefault("")))
+
+            override fun show(text: Int, error: Boolean, values: List<String>) {
+                sound(text, error)
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(if (values.isEmpty()) context.getString(text) else context.getString(text, *values.toTypedArray()), withDismissAction = false, duration = SnackbarDuration.Short)
+                }
+            }
+
+            override fun undoable(text: Int, undo: suspend () -> Pair<Int, Boolean>) {
+                sound(text, false)
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val answer = snackbar.showSnackbar(context.getString(text), context.getString(R.string.action_undo), withDismissAction = false, duration = SnackbarDuration.Long)
+                    if (answer == androidx.compose.material3.SnackbarResult.ActionPerformed) undo().let { (told, error) -> show(told, error) }
+                }
             }
         }
     }
@@ -237,9 +262,11 @@ private fun ShellContent(
             snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("notice")) },
         ) { padding ->
             val reduce = LocalThemeChoice.current.reduceMotion
+            Column(Modifier.padding(padding)) {
+            banner(notice)
             NavDisplay(
                 backStack = backStack,
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.weight(1f),
                 onBack = { leave() },
                 entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), rememberHiltViewModelNavEntryDecorator()),
                 transitionSpec = { forward(reduce) },
@@ -253,6 +280,7 @@ private fun ShellContent(
                     }
                 },
             )
+            }
         }
     }
 }
@@ -268,7 +296,7 @@ private fun backward(reduce: Boolean): ContentTransform =
     else (slideInHorizontally(tween(320)) { -it / 4 } + fadeIn(tween(220))) togetherWith
         (slideOutHorizontally(tween(320)) { it } + scaleOut(tween(320), targetScale = 0.94f) + fadeOut(tween(220)))
 
-/** UI-XCT-003: profile on top, then every option with its icon, the three switches, and Settings. */
+/** UI-XCT-003: profile on top, then every option with its icon, the two switches, and Settings. */
 @Composable
 private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, onOpen: (Route) -> Unit) {
     var statisticsOpen by rememberSaveable { mutableStateOf(current is Route.Statistics) }
@@ -297,7 +325,6 @@ private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, o
             }
             HorizontalDivider(Modifier.padding(vertical = Spacing.m))
             SwitchRow(stringResource(R.string.menu_dark_mode), state.dark, actions.onDark, Modifier.padding(horizontal = Spacing.s).testTag("switch-dark"), icon = "nav_appearance")
-            SwitchRow(stringResource(R.string.menu_feminine_theme), state.feminine, actions.onFeminine, Modifier.padding(horizontal = Spacing.s).testTag("switch-feminine"), icon = "nav_theme")
             SwitchRow(stringResource(R.string.menu_hide_amounts), state.hideAmounts, actions.onHideAmounts, Modifier.padding(horizontal = Spacing.s).testTag("switch-hide"), icon = "nav_hide_amounts")
             HorizontalDivider(Modifier.padding(vertical = Spacing.m))
             MenuRow(MENU_SETTINGS, selected = current == Route.Settings) { onOpen(Route.Settings) }

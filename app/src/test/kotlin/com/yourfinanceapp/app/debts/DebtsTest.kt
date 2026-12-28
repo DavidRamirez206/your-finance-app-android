@@ -102,6 +102,17 @@ class DebtsTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-DBT-001-09 its transaction keeps the amount of the debt`() = runBlocking {
+        db.currencies().upsertCurrencies(listOf(CurrencyEntity("USD", "$", "US dollar", "Dólar estadounidense", hasRates = true, owned = true, isLocal = false)))
+        val wallet = account("Wallet", balance = 30_000_000)
+        fun movement(debt: String) = runBlocking { db.ledger().transaction(db.debts().debt(debt)!!.originTransactionId!!)!!.let { listOf(it.amountMinor, it.currency, it.originalAmountMinor, it.originalCurrency) } }
+        val dollars = lend(wallet, 5_000, person("Luis", "Gómez"), currency = "USD", accountAmount = 20_000_000)
+        assertEquals(listOf<Any?>(20_000_000L, "COP", 5_000L, "USD"), movement(dollars))
+        // In the account's own currency there is nothing more to keep.
+        assertEquals(listOf<Any?>(1_000_000L, "COP", null, null), movement(lend(wallet, 1_000_000, person("Ana", "Ruiz"))))
+    }
+
+    @Test
     fun `AC-DBT-001-05 due date in the past`() = runBlocking {
         val wallet = account("Wallet", balance = 30_000_000)
         val result = debts.create(DebtInput(kind = DebtKind.LENT, counterpartyId = person("Luis", "Gómez"), accountId = wallet, amountMinor = 1_000, dueDate = LocalDate.parse("2026-03-09")))
@@ -224,6 +235,38 @@ class DebtsTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-DBT-001-10 AC-DBT-007-03 AC-DBT-017-01 a debt with interest and without a due date, which it takes later`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val luis = person("Luis", "Gómez")
+        fun input(rate: String?) = DebtInput(kind = DebtKind.LENT, counterpartyId = luis, accountId = wallet, amountMinor = 1_000_000, dueDate = null, monthlyRate = rate?.toBigDecimal())
+        val debt = ok(debts.create(input("2.5")))
+        assertEquals(listOf(null, "2.5"), db.debts().debt(debt)!!.let { listOf(it.dueDate, it.monthlyRate) })
+        assertTrue(outbox().last().payload.contains("\"monthlyRate\":\"2.5\""))
+        later()
+        assertEquals("BR-DBT-018", rule(debts.create(input("0"))))
+        ok(debts.extend(debt, LocalDate.parse("2026-05-31")))
+        assertEquals("2026-05-31", db.debts().debt(debt)!!.dueDate)
+        assertTrue(db.debts().dueDateChanges(debt).isEmpty())
+    }
+
+    @Test
+    fun `AC-DBT-018-01 AC-DBT-018-02 what is owed is forgiven without moving money, and owed again`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000)
+        val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
+        ok(record(debt, DebtAction.REPAY, wallet, 4_000_000).second)
+        val before = balance(wallet)
+        ok(debts.checkForgive(debt))
+        assertEquals("active", db.debts().debt(debt)!!.status)
+        ok(debts.forgive(debt))
+        assertEquals(listOf<Any>(0L, "closed", 6_000_000L), db.debts().debt(debt)!!.let { listOf(it.outstandingMinor, it.status, it.forgivenMinor) })
+        assertEquals(before, balance(wallet))
+        assertEquals("BR-DBT-019", rule(debts.forgive(debt)))
+        ok(debts.forgive(debt, undo = true))
+        assertEquals(listOf<Any>(6_000_000L, "active", 0L), db.debts().debt(debt)!!.let { listOf(it.outstandingMinor, it.status, it.forgivenMinor) })
+        assertEquals(listOf("ForgiveDebt", "ForgiveDebt"), outbox().takeLast(2).map { it.type })
+    }
+
+    @Test
     fun `AC-DBT-007-01 extend twice`() = runBlocking {
         val wallet = account("Wallet", balance = 30_000_000)
         val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
@@ -283,5 +326,43 @@ class DebtsTest : DatabaseTest() {
         assertNull(db.debts().debt(debt))
         ok(counterparties.delete(luis))
         assertNull(db.ledger().transaction(movement)!!.counterpartyId)
+    }
+
+    @Test
+    fun `AC-DBT-019-01 a debt that existed moves nothing, and its repayments do`() = runBlocking {
+        val wallet = account("Wallet", balance = 5_000_000)
+        later()
+        val spent = ok(transactions.record(com.yourfinanceapp.app.transactions.domain.TransactionInput(type = com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, amountMinor = 1_000_000, accountId = wallet,
+            categoryId = restaurant, paymentMethod = com.yourfinanceapp.rules.ledger.PaymentMethod.CASH)))
+        val debt = ok(debts.create(DebtInput(kind = DebtKind.LENT, counterpartyId = person("Luis", "Gómez"), accountId = wallet, amountMinor = 10_000_000, dueDate = LocalDate.parse("2026-02-28"), existed = true)))
+        assertEquals(4_000_000L, balance(wallet))
+        // The user's last expense can still be corrected.
+        assertEquals(true, transactions.actions(spent).fullEdit)
+        val stored = db.debts().debt(debt)!!
+        assertEquals(listOf<Any?>(10_000_000L, null, true), listOf(stored.outstandingMinor, stored.originTransactionId, stored.existed))
+        assertEquals("CreateDebt" to debt, outbox().last().let { it.type to it.entityId })
+        later()
+        ok(debts.addRecord(DebtRecordInput(debtId = debt, action = DebtAction.REPAY, accountId = wallet, amountMinor = 3_000_000)))
+        assertEquals(7_000_000L, balance(wallet))
+        assertEquals("BR-DBT-001", rule(debts.deleteDebt(debt)))
+    }
+
+    @Test
+    fun `AC-DBT-019-02 a bank loan that existed keeps its installments, and is deleted with them`() = runBlocking {
+        val checking = account("Checking", balance = 0)
+        db.counterparties().upsert(com.yourfinanceapp.app.core.db.CounterpartyEntity("bank", "Bank", "", null, kind = "bank"))
+        val loan = ok(debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = "bank", accountId = checking, amountMinor = 1_200_000_00, dueDate = null,
+            source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN, interestRate = java.math.BigDecimal("1.00"), rateType = com.yourfinanceapp.rules.interest.RateType.MV, termMonths = 12, existed = true)))
+        assertEquals(0L, balance(checking))
+        val plan = db.plans().paymentsOfAccount(checking).single()
+        assertEquals(12, db.plans().occurrencesOf(plan.id).size)
+        assertEquals(loan, com.yourfinanceapp.app.planned.domain.PendingInstallments(db).loanOf(plan)?.id)
+        ok(debts.checkDeleteDebt(loan))
+        ok(debts.deleteDebt(loan))
+        assertNull(db.debts().debt(loan))
+        assertTrue(db.plans().paymentsOfAccount(checking).isEmpty())
+        assertEquals("DeleteDebt", outbox().last().type)
+        val ordinary = lend(account("Wallet", balance = 5_000), 1_000, person("Ana", "Ruiz"))
+        assertEquals("BR-DBT-020", rule(debts.deleteDebt(ordinary)))
     }
 }

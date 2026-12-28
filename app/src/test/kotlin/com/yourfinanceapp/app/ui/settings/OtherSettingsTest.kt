@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -106,6 +108,8 @@ class OtherSettingsTest {
         compose.onNodeWithTag("pin").performTextInput("12a")
         compose.onNodeWithTag("pin").performTextInput("1234")
         compose.onNodeWithTag("pin-again").performTextInput("1234")
+        // DEC-221: a fifth digit is not taken.
+        compose.onNodeWithTag("pin").performTextInput("5")
         tap("pin-save")
         assertEquals(Triple("1234", "1234", false), saved)
     }
@@ -154,11 +158,12 @@ class OtherSettingsTest {
                 assertTrue(blocks.first().first)
                 assertTrue(blocks.none { it.second.contains("**") || it.second.startsWith("|") })
                 assertTrue(text.contains("baradails2627@gmail.com"))
-                // Who makes it, where its code is and that it is free (DEC-214); nothing about friends in the first release.
+                // Who makes it, where its code is and that it is free (DEC-215); what friends see is described and there are no messages (DEC-217, DEC-218).
                 assertTrue(text.contains("Ismael Barrionuevo") && text.contains("2026"))
                 assertTrue(text.contains("https://github.com/DavidRamirez206/your-finance-app-android") && text.contains("https://github.com/DavidRamirez206/your-finance-app\n"))
                 if (doc == "terms") assertTrue(text.contains("PolyForm Noncommercial"))
-                assertTrue(!Regex("(?i)chat|amig|friend").containsMatchIn(text))
+                assertTrue(!Regex("(?i)chat").containsMatchIn(text))
+                assertTrue(Regex("(?i)amistad|friend").containsMatchIn(text))
                 // Nothing left for the owner to fill in.
                 assertTrue(!Regex("\\[[A-ZÁÉÍÓÚ]").containsMatchIn(text))
             }
@@ -191,8 +196,7 @@ class OtherSettingsTest {
     fun `DEC-181 the feminine variants are listed one per row with the chosen one selected`() {
         val rosa = com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY; val lila = com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN; val orq = com.yourfinanceapp.rules.settings.DarkIconColors.ORCHID_LAVENDER
         content {
-            AppearanceSettingsScreen(com.yourfinanceapp.rules.settings.AppearanceMode.DARK, feminine = true, dark = true, variant = lila, whiteText = false, sounds = true,
-                onMode = {}, onFeminine = {}, onVariant = { calls += it.code }, onWhiteText = {}, onSounds = {})
+            FeminineThemeCard(feminine = true, dark = true, variant = lila, whiteText = false, onFeminine = { calls += "feminine $it" }, onVariant = { calls += it.code }, onWhiteText = { calls += "white $it" })
         }
         compose.onNodeWithTag("variant-${lila.code}").assertIsSelected()
         compose.onNodeWithTag("variant-${rosa.code}").assertIsNotSelected()
@@ -201,7 +205,19 @@ class OtherSettingsTest {
         assertTrue(lilac.top >= rose.bottom)
         assertEquals(rose.width, lilac.width)
         tap("variant-${orq.code}")
-        assertEquals(listOf(orq.code), calls)
+        tap("appearance-white-text")
+        tap("switch-feminine")
+        assertEquals(listOf(orq.code, "white true", "feminine false"), calls)
+    }
+
+    @Test
+    fun `DEC-181 DEC-229 the neutral theme shows no variants, and the light mode no color for the texts`() {
+        var feminine by androidx.compose.runtime.mutableStateOf(false)
+        content { FeminineThemeCard(feminine, dark = false, variant = com.yourfinanceapp.rules.settings.DarkIconColors.ROSE_HONEY, whiteText = false, onFeminine = { feminine = it }, onVariant = {}, onWhiteText = {}) }
+        compose.onNodeWithTag("variant-rose_honey").assertDoesNotExist()
+        tap("switch-feminine")
+        compose.onNodeWithTag("variant-rose_honey").assertExists()
+        compose.onNodeWithTag("appearance-white-text").assertDoesNotExist()
     }
 
     @Test
@@ -214,5 +230,18 @@ class OtherSettingsTest {
         compose.setContent { Localized(fresh.language) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.action_save)) } }
         compose.onNodeWithText("Save").assertExists()
         compose.onNodeWithText("Guardar").assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-HOM-015-05 the settings ask the phone to place a widget, or explain how to do it`() {
+        var byHand by androidx.compose.runtime.mutableStateOf(false)
+        content { androidx.compose.foundation.layout.Column { WidgetSection(onAdd = if (byHand) null else { kind -> calls += kind.tag }) } }
+        com.yourfinanceapp.app.widget.WidgetKind.entries.map { "widget-${it.tag}" }.forEach { compose.onNodeWithTag(it).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
+        assertEquals(listOf("summary", "record", "flow", "budget", "goal", "payments"), calls)
+        byHand = true
+        compose.waitForIdle()
+        // They are still seen, but the phone is the one that adds them.
+        compose.onNode(androidx.compose.ui.test.hasTestTag("widget-summary") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
+        compose.onNodeWithTag("widget-by-hand").assertExists()
     }
 }

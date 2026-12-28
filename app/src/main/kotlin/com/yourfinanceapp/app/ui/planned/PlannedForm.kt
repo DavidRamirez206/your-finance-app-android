@@ -2,17 +2,24 @@ package com.yourfinanceapp.app.ui.planned
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
+import com.yourfinanceapp.app.ui.transactions.methods
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.money.Money
 import com.yourfinanceapp.rules.money.NumberFormat
+import com.yourfinanceapp.rules.planned.PlanSplit
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -57,6 +64,8 @@ class RecurrenceDraft {
     }
 }
 
+private const val SAME_DAY = "same_day"
+
 /** A planned payment as the form of UI-PLN-001 fills it; the amount is typed in the user's number format. */
 class PlannedForm(private val format: NumberFormat) {
     var id by mutableStateOf<String?>(null)
@@ -64,15 +73,24 @@ class PlannedForm(private val format: NumberFormat) {
     var name by mutableStateOf("")
     var description by mutableStateOf("")
     var amount by mutableStateOf("")
+
+    /** BR-PLN-010: the currency chosen for the amount; null plans it in the account's. */
+    var typedIn by mutableStateOf<String?>(null)
     var accountId by mutableStateOf<String?>(null)
     var categoryId by mutableStateOf<String?>(null)
-    var method by mutableStateOf<PaymentMethod?>(null)
+    /** BR-PLN-019: where a planned transfer goes. */
+    var destinationId by mutableStateOf<String?>(null)
+    val transfer: Boolean get() = type == TransactionType.TRANSFER
+    val payment = com.yourfinanceapp.app.ui.transactions.MethodChoice()
+    var method: PaymentMethod? by payment::method
+    /** The account and the method of the payment being edited, which it can go on with while it stays in that account. */
+    private var stored by mutableStateOf<Pair<String, PaymentMethod?>?>(null)
     var personId by mutableStateOf<String?>(null)
     val tagIds = mutableStateListOf<String>()
     var paymentDate by mutableStateOf(LocalDate.now())
-    var reminder by mutableStateOf("none")
-    /** DEC-206: the chosen reminders, up to three; empty is none. */
-    val reminders = mutableStateListOf<String>()
+    var reminder by mutableStateOf(SAME_DAY)
+    /** DEC-206: the chosen reminders, up to three; empty is none. A new payment comes with one on its day (DEC-259). */
+    val reminders = mutableStateListOf(SAME_DAY)
 
     /** DEC-206: a reminder is added or removed; a fourth is not taken. Returns false when it was not taken. */
     fun toggleReminder(code: String): Boolean {
@@ -85,21 +103,56 @@ class PlannedForm(private val format: NumberFormat) {
     var recurring by mutableStateOf(false)
     val recurrence = RecurrenceDraft()
 
-    /** Income or expense; a category of the other type no longer applies (BR-CAT-008). */
+    /** FR-PLN-009: how the expense is split among the members of a joint account; null while it is only the user's. */
+    var split by mutableStateOf<PlanSplit?>(null)
+    /** What each member puts when the split is per person, as typed. */
+    val perPerson = mutableStateMapOf<String, String>()
+    /** BR-PLN-017: it is already shared, so it stays shared and on its account. */
+    var wasShared by mutableStateOf(false)
+        private set
+
+    /** Only the owner of a joint account shares an expense charged to it. */
+    fun canSplit(options: TransactionOptions): Boolean =
+        type == TransactionType.EXPENSE && (wasShared || (id == null && options.accounts.firstOrNull { it.id == accountId }?.let { it.joint && it.mine } == true))
+
+    /** An expense split among the members of a joint account is in the account's currency (FR-PLN-009). */
+    fun choosesCurrency(options: TransactionOptions): Boolean = !transfer && !(split != null && canSplit(options))
+
+    /** The currency of the amount: the chosen one or the account's; null until there is either. */
+    fun currency(options: TransactionOptions): String? = typedIn?.takeIf { choosesCurrency(options) } ?: options.accounts.firstOrNull { it.id == accountId }?.currency
+
+    fun typeIn(currency: String, options: TransactionOptions) { typedIn = currency.takeIf { it != options.accounts.firstOrNull { a -> a.id == accountId }?.currency } }
+
+    private fun account(options: TransactionOptions) = options.accounts.firstOrNull { it.id == accountId }
+
+    /** How it can be paid from the chosen account (DEC-178, DEC-235). */
+    fun methods(options: TransactionOptions): List<PaymentMethod> = account(options).methods(type, stored?.takeIf { it.first == accountId }?.second)
+
+    fun followAccount(options: TransactionOptions) { account(options)?.let { payment.follow(methods(options), it.suggestedMethod(type)) } }
+
+    /** BR-PLN-019: a transfer leaves from an account with money of the user and arrives at another one. */
+    fun sources(options: TransactionOptions) = if (transfer) options.accounts.filter { !it.type.isDebt } else options.accounts
+    fun destinations(options: TransactionOptions) = options.accounts.filter { it.id != accountId }
+
+    /** Income, expense or transfer; a category that does not serve for it no longer applies (BR-CAT-008, BR-CAT-011). */
     fun choose(next: TransactionType, options: TransactionOptions) {
         if (next == type) return
         type = next
-        if (options.categories.firstOrNull { it.id == categoryId }?.type != next) categoryId = null
+        if (transfer) { personId = null; split = null; if (sources(options).none { it.id == accountId }) accountId = sources(options).firstOrNull()?.id } else destinationId = null
+        if (options.categories.firstOrNull { it.id == categoryId }?.serves(next) != true) categoryId = null
         if (method != null && !method!!.allowedFor(next)) method = null
     }
 
     fun fill(p: PlannedPaymentEntity, tags: List<String>) {
         id = p.id; type = TransactionType.fromCode(p.type); name = p.name; description = p.description.orEmpty()
-        amount = format.format(p.amountMinor).replace(format.thousands.toString(), ""); accountId = p.accountId; categoryId = p.categoryId
-        method = PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }; personId = p.counterpartyId
+        amount = format.format(p.amountMinor).replace(format.thousands.toString(), ""); accountId = p.accountId; destinationId = p.destinationAccountId; typedIn = p.currency; categoryId = p.categoryId
+        method = PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }; stored = p.accountId to method; personId = p.counterpartyId
         tagIds.clear(); tagIds.addAll(tags); paymentDate = LocalDate.parse(p.paymentDate); reminder = p.reminder
         reminders.clear(); reminders.addAll(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" })
         recurring = p.recUnit != null
+        split = PlanSplit.of(p.split); wasShared = split != null
+        perPerson.clear()
+        p.perPerson?.let { json -> Json.parseToJsonElement(json).jsonObject.forEach { (user, minor) -> perPerson[user] = format.format(minor.jsonPrimitive.long).replace(format.thousands.toString(), "") } }
         if (p.recUnit != null) recurrence.fill(RecurrenceSpec(p.recUnit, p.recEvery ?: 1, p.recWeekdays, p.recMonthlyMode, p.recMonthDay, p.recOrdinal, p.recWeekday,
             p.recEnd ?: "never", p.recUntil?.let(LocalDate::parse), p.recCount))
     }
@@ -109,13 +162,19 @@ class PlannedForm(private val format: NumberFormat) {
         val value = format.parse(amount)
         if (value == null || value.scale() > Money.DECIMALS) return RuleResult.rejected("BR-XCT-001", "malformed")
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
-        val category = categoryId ?: return RuleResult.rejected("BR-TRX-002", "the category is required")
+        val shared = split?.takeIf { canSplit(options) }
+        val each = if (shared != PlanSplit.PER_PERSON) null else perPerson.filterValues { it.isNotBlank() }.mapValues { (_, typed) ->
+            format.parse(typed)?.takeIf { it.scale() <= Money.DECIMALS }?.let(Money::toMinor) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
+        }
+        val category = if (transfer) null else categoryId ?: return RuleResult.rejected("BR-TRX-002", "the category is required")
+        val destination = if (transfer) destinationId ?: return RuleResult.rejected("BR-TRX-002", "source and destination accounts are required") else null
         return RuleResult.ok(
             PlannedPaymentInput(
                 id = id ?: java.util.UUID.randomUUID().toString(), type = type, name = name.trim(), description = description.trim().ifEmpty { null },
-                categoryId = category, accountId = account.id, amountMinor = Money.toMinor(value), currency = account.currency,
-                paymentMethod = method, counterpartyId = personId, tagIds = tagIds.toList(), paymentDate = paymentDate, reminder = reminder,
+                categoryId = category, accountId = account.id, amountMinor = Money.toMinor(value), currency = currency(options)!!,
+                paymentMethod = method.takeUnless { transfer }, counterpartyId = personId, destinationAccountId = destination, tagIds = tagIds.toList(), paymentDate = paymentDate, reminder = reminder,
                 recurrence = if (recurring) recurrence.spec() else null, reminders = reminders.toList(),
+                split = shared, perPerson = each,
             ),
         )
     }

@@ -25,13 +25,42 @@ object OnlineWrite : AbstractCoroutineContextElement(Key) {
     object Key : CoroutineContext.Key<OnlineWrite>
 }
 
+/** Whether the running change is only checked, or captured to be sent: nothing it writes stays. */
+suspend fun inOnlineWrite(): Boolean = currentCoroutineContext()[OnlineWrite.Key] != null
+
 /**
  * BR-ACC-020: a joint account is never written on the device first. Outside an online write, a change
  * that touches one is refused before anything is stored or queued.
  */
 suspend fun AppDatabase.requireWritable(accountIds: Collection<String?>) {
-    if (currentCoroutineContext()[OnlineWrite.Key] != null) return
+    if (inOnlineWrite()) return
     if (accountIds.filterNotNull().any { sharing().isJoint(it) }) throw RuleStop(JointAccounts.ONLINE_RULE, "online_only")
+}
+
+/** BR-XCT-009: the rule of a change that needs the server, and why it was not made. */
+const val ONLINE_CHANGE_RULE = "BR-XCT-009"
+const val OFFLINE_REASON = "offline"
+
+/** No answer came in time and nothing is queued; the screens offer to try again ([OnlineCommands.retry]). */
+const val NOT_SAVED_REASON = "not_saved"
+
+/** The answer of an online change as the result every use case gives, so the screens tell both the same way. */
+fun <T> SocialAnswer<T>.asResult(): RuleResult<T> = when (this) {
+    is SocialAnswer.Done -> RuleResult.ok(value)
+    is SocialAnswer.Refused -> RuleResult.rejected(ruleId, reason)
+    SocialAnswer.Offline -> RuleResult.rejected(ONLINE_CHANGE_RULE, OFFLINE_REASON)
+    SocialAnswer.NoConnection -> RuleResult.rejected(ONLINE_CHANGE_RULE, NOT_SAVED_REASON)
+}
+
+/**
+ * BR-ACC-020: [change] of [accountIds] goes to the server first when one of them is a joint account, and is
+ * made on the device otherwise. Inside an online write it only runs, for its checks and its command.
+ */
+suspend fun <T> OnlineCommands?.throughJoint(db: AppDatabase, accountIds: suspend () -> List<String?>, change: suspend () -> RuleResult<T>): RuleResult<T> {
+    // Without a sender the change runs as it is, and [requireWritable] refuses it.
+    if (this == null || inOnlineWrite()) return change()
+    val joint = guardedSuspend("joint.route", null) { accountIds().filterNotNull().firstOrNull { db.sharing().isJoint(it) } } ?: return change()
+    return sendChange(OnlineCommands.jointAccount(joint), change).asResult()
 }
 
 /** BR-ACC-021, BR-ACC-024: only its author changes a transaction of a joint account; nobody one of a deleted user. */

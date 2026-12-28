@@ -10,6 +10,8 @@ import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.CardUtilization
 import com.yourfinanceapp.rules.statistics.SubPeriods
 import com.yourfinanceapp.rules.statistics.CashFlow
+import com.yourfinanceapp.rules.statistics.CashStatement
+import com.yourfinanceapp.rules.statistics.CashStatements
 import com.yourfinanceapp.rules.statistics.Comparison
 import com.yourfinanceapp.rules.statistics.ComparisonPeriods
 import com.yourfinanceapp.rules.statistics.Credit
@@ -19,19 +21,34 @@ import com.yourfinanceapp.rules.statistics.Forecast
 import com.yourfinanceapp.rules.statistics.Gauge
 import com.yourfinanceapp.rules.statistics.Gauges
 import com.yourfinanceapp.rules.statistics.IncomeExpenseLedger
+import com.yourfinanceapp.rules.statistics.IncomeView
 import com.yourfinanceapp.rules.statistics.KeyAmount
 import com.yourfinanceapp.rules.statistics.MoneyFlowTable
 import com.yourfinanceapp.rules.statistics.Nature
 import com.yourfinanceapp.rules.statistics.NetWorth
 import com.yourfinanceapp.rules.statistics.Outlook
+import com.yourfinanceapp.rules.statistics.SmallExpenses
+import com.yourfinanceapp.rules.statistics.SmallSpending
 import com.yourfinanceapp.rules.statistics.TimelineEntry
 import com.yourfinanceapp.rules.statistics.Utilization
 import com.yourfinanceapp.rules.time.Period
 import com.yourfinanceapp.rules.time.PeriodOption
 import java.time.temporal.ChronoUnit
 
+/** One credit card (FR-STA-016): its use in the period, and what it owes now of its limit, in its own currency. */
+data class CardUse(val id: String, val name: String, val period: CardUtilization, val debtMinor: Long, val limitMinor: Long, val currency: String) {
+    /** The percentage of the limit owed now. */
+    val now: java.math.BigDecimal get() = Credit.cardUtilization(listOf(com.yourfinanceapp.rules.statistics.CardDay(debtMinor, limitMinor)))!!.average
+}
+
 /**
- * Statistics on the device (FR-STA-004 to FR-STA-023): each card is computed by the shared rules from what
+ * FR-STA-026: the small expenses of a period, null while the user has recorded no expense; the limit [suggestedMinor] by
+ * their expenses, and whether they [chosen] another one.
+ */
+data class SmallExpensesView(val spending: SmallSpending?, val suggestedMinor: Long?, val chosen: Boolean)
+
+/**
+ * Statistics on the device (FR-STA-004 to FR-STA-026): each card is computed by the shared rules from what
  * the device holds, with or without a connection. Spending, cash flow and the tables count only the
  * user's own transactions (BR-ACC-023); balances count the user's accounts and the joint accounts they
  * are in, never what a group only shows.
@@ -65,8 +82,8 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     suspend fun balanceByCurrency(): List<CurrencyBalance> = Balances.byCurrency(source.accounts())
 
     /** FR-STA-021: assets, liabilities and net worth, with what the user lent and borrowed. */
-    /** DEC-168: the money available now, cash, checking and savings (BR-STA-014), in local currency. */
-    suspend fun available(): Long = Balances.liquidMinor(source.accounts())
+    /** DEC-168: the money available now, cash, checking and savings (BR-STA-014) less what their pockets set aside (BR-ACC-032), in local currency. */
+    suspend fun available(): Long = Balances.availableMinor(source.accounts())
 
     suspend fun netWorth(): NetWorth = source.debts().let { Balances.netWorth(source.accounts(), it.lentMinor, it.borrowedMinor) }
 
@@ -90,8 +107,31 @@ class StatisticsUseCases(private val source: StatisticsSource) {
 
     suspend fun expensesByTag(option: PeriodOption): List<KeyAmount> = Flows.expensesByTag(source.transactions(), period(option))
 
+    /** FR-STA-024: where the income of the period came from: by category, by who paid it or by tag. */
+    suspend fun incomeBySource(option: PeriodOption, view: IncomeView): List<KeyAmount> = Flows.incomeBySource(source.transactions(), period(option), view)
+
+    /**
+     * FR-STA-025: the period as a company reports its cash flow, over the everyday money. A period still running ends
+     * today: nothing is known of the days to come.
+     */
+    suspend fun cashStatement(option: PeriodOption): Pair<Period, CashStatement> {
+        val whole = period(option)
+        val period = Period(whole.start, minOf(whole.end, source.today()))
+        val money = source.everydayMoney(period)
+        return period to CashStatements.of(period, money.openingMinor, money.addedMinor, money.closingMinor, money.moves, Flows.expensesOnCredit(source.transactions(), period))
+    }
+
     /** FR-STA-014. */
     suspend fun expensesByNature(option: PeriodOption): Map<Nature, Long> = Flows.expensesByNature(source.transactions(), period(option))
+
+    /** FR-STA-026: the small expenses of the period, with the limit the user chose or the suggested one. */
+    suspend fun smallExpenses(option: PeriodOption): SmallExpensesView {
+        val transactions = source.transactions()
+        val today = source.today()
+        val chosen = source.smallExpenseLimit()
+        val suggested = SmallExpenses.suggestedLimit(transactions, today)
+        return SmallExpensesView((chosen ?: suggested)?.let { SmallExpenses.of(transactions, period(option), it, today) }, suggested, chosen != null)
+    }
 
     /** FR-STA-019. */
     suspend fun moneyFlowTable(option: PeriodOption): MoneyFlowTable = Flows.moneyFlowTable(source.transactions(), period(option))
@@ -131,13 +171,14 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     /** FR-STA-015: what the credit cards owe of their limits; null without a card. */
     suspend fun creditUtilization(): Utilization? = Credit.utilization(source.accounts())
 
-    /** FR-STA-016: per credit card, its name with the average and maximum daily utilization up to today. */
-    suspend fun utilizationByCard(option: PeriodOption): List<Triple<String, String, CardUtilization>> {
+    /** FR-STA-016: per credit card, what it owes now and its average and maximum daily utilization up to today, the most used first. */
+    suspend fun utilizationByCard(option: PeriodOption): List<CardUse> {
         val today = source.today()
         val period = period(option)
         val days = generateSequence(period.start) { it.plusDays(1) }.takeWhile { !it.isAfter(period.end) && !it.isAfter(today) }.toList()
-        return source.cardDays(days).mapNotNull { (id, card) -> Credit.cardUtilization(card.second)?.let { Triple(id, card.first, it) } }
-            .sortedByDescending { it.third.average }
+        return source.cardDays(days).mapNotNull { (card, daily) ->
+            Credit.cardUtilization(daily)?.let { CardUse(card.id, card.name, it, maxOf(0, -card.balanceMinor), card.creditLimitMinor!!, card.currency) }
+        }.sortedByDescending { it.period.average }
     }
 
     /** FR-STA-018: the recurring debt payments due in the period, by plan, with its name, largest first. */

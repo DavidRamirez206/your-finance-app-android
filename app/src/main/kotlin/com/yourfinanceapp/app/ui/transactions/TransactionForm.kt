@@ -7,17 +7,67 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.app.currencies.domain.DatedRate
+import com.yourfinanceapp.app.currencies.domain.Exchange
+import com.yourfinanceapp.app.currencies.domain.between
+import com.yourfinanceapp.rules.category.Categories
+import com.yourfinanceapp.rules.currency.Conversion
+import com.yourfinanceapp.rules.interest.Amortization
+import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.money.AmountExpression
 import com.yourfinanceapp.rules.money.NumberFormat
 
 /** An account as the form offers it. */
-data class AccountOption(val id: String, val name: String, val type: AccountType, val currency: String, val color: String, val balanceMinor: Long)
+data class AccountOption(val id: String, val name: String, val type: AccountType, val currency: String, val color: String, val balanceMinor: Long,
+    /** BR-ACC-025: someone besides its owner is in it; [mine] is false when it is another member's. */
+    val joint: Boolean = false, val mine: Boolean = true,
+    /** The limit of a credit card. */
+    val creditLimitMinor: Long? = null,
+    /** BR-ACC-012: what a credit card charges each month for purchases and for cash advances. */
+    val purchaseRate: java.math.BigDecimal? = null, val advanceRate: java.math.BigDecimal? = null,
+    /** DEC-247: the names of the user's debit cards that spend from it. */
+    val debitCards: List<String> = emptyList(),
+    /** BR-ACC-028: what of its debt is paid by installments still pending. */
+    val inInstallmentsMinor: Long = 0,
+    /** BR-ACC-032: what its pockets set aside. */
+    val pocketedMinor: Long = 0,
+    /** BR-ACC-034: when what is bought with a credit card is paid. */
+    val cycle: com.yourfinanceapp.rules.account.CardCycle? = null,
+) {
+    /** BR-ACC-027: whether a debit card can be registered here to pay with: a savings or checking account without one of the user. */
+    val takesDebitCard: Boolean get() = type.acceptsDebitCard && debitCards.isEmpty()
 
-/** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name. */
-data class CategoryOption(val id: String, val path: String, val type: TransactionType, val icon: String, val parentId: String? = null, val name: String = path)
+    /** DEC-235: what is suggested to pay from it: its debit card, for an expense. */
+    fun suggestedMethod(type: TransactionType): PaymentMethod? = PaymentMethod.DEBIT_CARD.takeIf { type == TransactionType.EXPENSE && debitCards.isNotEmpty() }
+
+    /** BR-ACC-004: what can still leave the account; null when it has no floor. */
+    val availableMinor: Long? get() = when {
+        !type.isDebt -> Pockets.availableMinor(balanceMinor, pocketedMinor)
+        type == AccountType.CREDIT_CARD && creditLimitMinor != null -> balanceMinor + creditLimitMinor
+        else -> null
+    }
+
+    /** What it can pay now. */
+    val payableMinor: Long get() = availableMinor ?: balanceMinor
+}
+
+/** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name; [both] serves for income and expense. */
+data class CategoryOption(
+    val id: String, val path: String, val type: TransactionType, val icon: String, val parentId: String? = null, val name: String = path, val both: Boolean = false,
+    /** The default category of the interest of cards and loans, where paying the debt itself does not go (DEC-236). */
+    val interest: Boolean = false,
+) {
+    /** BR-CAT-008, BR-CAT-011. */
+    fun serves(wanted: TransactionType): Boolean = Categories.serves(wanted.code, type.code, both)
+}
+
+/** The account and the payment method of a record. */
+data class LastUse(val accountId: String, val method: PaymentMethod?)
 
 data class NamedOption(val id: String, val name: String, val color: String? = null)
 
@@ -32,60 +82,96 @@ data class TransactionOptions(
     val names: Map<String, String> = emptyMap(),
     /** FR-CAT-007, BR-CAT-005: up to 5 most frequent category ids per type, most used first. */
     val frequent: Map<TransactionType, List<String>> = emptyMap(),
-    /** DEC-173: the user's currencies, for the currency of a credit card purchase. */
-    val currencies: List<String> = emptyList(),
-)
+    /** BR-TRX-029: how the user recorded the last income and the last expense by hand. */
+    val last: Map<TransactionType, LastUse> = emptyMap(),
+    /** False until they are read from the device: an empty list does not mean there are none yet. */
+    val loaded: Boolean = false,
+) {
+    /** The account a new record of [type] starts with: the last one used for it, while it is still offered. */
+    fun usualAccount(type: TransactionType): String? = last[type]?.accountId?.takeIf { id -> accounts.any { it.id == id } }
 
-/** Which amount the keypad types: the amount, or the amount received by a transfer between currencies. */
-enum class AmountTarget { AMOUNT, RECEIVED, GROSS }
+    /** The same choices without the joint accounts, for what is only the user's: debts (BR-ACC-020). */
+    fun withoutJoint(): TransactionOptions = copy(accounts = accounts.filter { !it.joint })
+}
+
+/** Which amount the keypad types: the amount, or the gross amount of an income. */
+enum class AmountTarget { AMOUNT, GROSS }
+
+/**
+ * FR-TRX-025: the amounts of the movement being edited, as they were typed ([typedMinor], [currency]) and recorded.
+ * [convertedMinor] is what the account or the destination got from them. While what they depend on stays, so do they;
+ * a new conversion uses the rate of [date], the movement's own.
+ */
+data class StoredAmounts(
+    val typedMinor: Long, val currency: String, val accountId: String?, val toAccountId: String?, val convertedMinor: Long?, val date: java.time.LocalDate,
+    /** The day it was recorded, which the day it happened is never later than (BR-TRX-030). */
+    val recordedOn: java.time.LocalDate = date,
+) : java.io.Serializable
 
 /**
  * The new transaction as the user fills it (UI-TRX-004, UI-TRX-005). Amounts are typed on the calculator
- * keypad as expressions (BR-XCT-001) and evaluated by the shared rule; the date is never chosen (BR-TRX-007).
+ * keypad as expressions (BR-XCT-001) and evaluated by the shared rule; the day it
+ * happened is only chosen when it was another one (BR-TRX-030).
  */
 class TransactionForm(private val format: NumberFormat, initialAccount: String? = null) {
     var type by mutableStateOf(TransactionType.EXPENSE)
         private set
     var amount by mutableStateOf("")
         private set
-    var received by mutableStateOf("")
-        private set
     var gross by mutableStateOf("")
         private set
     var target by mutableStateOf(AmountTarget.AMOUNT)
 
-    /**
-     * DEC-179: between currencies the amount received is computed with the stored rate of the day, never typed.
-     * [conversion] says which rate was used ("1 USD = 4,100.00 COP · 12 Dec"), or null while there is none.
-     */
-    var conversion by mutableStateOf<String?>(null)
-    var noRate by mutableStateOf(false)
+    /** DEC-227: the currency chosen for the amount; null types it in the account's. */
+    var typedIn by mutableStateOf<String?>(null)
 
-    /**
-     * DEC-173: a credit card purchase made in another currency: the amount is typed in [purchaseCurrency] and
-     * recorded in the card's currency, converted at the stored rate of the day ([purchaseConverted]).
-     */
-    var purchaseCurrency by mutableStateOf<String?>(null)
-    var purchaseConverted by mutableStateOf<Long?>(null)
-    var purchaseRate by mutableStateOf<String?>(null)
+    /** The amounts of the movement being edited; null for a new one. */
+    var stored by mutableStateOf<StoredAmounts?>(null)
+        private set
 
-    /** Whether the amount is typed in another currency than the account's. */
-    fun foreignPurchase(options: TransactionOptions): Boolean =
-        purchaseCurrency != null && allowsInstallments(options) && type == TransactionType.EXPENSE && purchaseCurrency != account(options)?.currency
+    /** The amount of a transfer is in the currency of its source, and a gross amount in the account's (BR-TRX-027). */
+    val choosesCurrency: Boolean get() = type != TransactionType.TRANSFER && !grossMode
 
-    fun setConverted(minor: Long?) {
-        received = minor?.let { format.format(it).replace(format.thousands.toString(), "") }.orEmpty()
+    /** The currency the amount is typed in: the chosen one or the account's; null until there is either. */
+    fun amountCurrency(options: TransactionOptions): String? = typedIn?.takeIf { choosesCurrency } ?: account(options)?.currency
+
+    /** What has to be converted to be recorded: the typed currency and the account's, or those of the two accounts of a transfer. */
+    fun conversion(options: TransactionOptions): Pair<String, String>? {
+        val from = amountCurrency(options) ?: return null
+        val to = (if (type == TransactionType.TRANSFER) toAccount(options) else account(options))?.currency ?: return null
+        return (from to to).takeIf { from != to }
     }
+
+    /** BR-TRX-030: the day it happened; null while it is the day it is recorded. */
+    var occurredOn by mutableStateOf<java.time.LocalDate?>(null)
+
+    /** The day it counts in: the one chosen, or the one it is recorded. */
+    fun day(today: java.time.LocalDate): java.time.LocalDate = occurredOn ?: recordedOn(today)
+    fun recordedOn(today: java.time.LocalDate): java.time.LocalDate = stored?.recordedOn ?: today
+    fun happenedOn(day: java.time.LocalDate, today: java.time.LocalDate) { occurredOn = day.takeIf { it != recordedOn(today) } }
+
     var accountId by mutableStateOf(initialAccount)
     var toAccountId by mutableStateOf<String?>(null)
     var categoryId by mutableStateOf<String?>(null)
     var note by mutableStateOf("")
     val tagIds = mutableStateListOf<String>()
     var personId by mutableStateOf<String?>(null)
-    var method by mutableStateOf<PaymentMethod?>(null)
+    val payment = MethodChoice()
+    var method: PaymentMethod? by payment::method
+    /** The method of the movement being edited, which it can go on with while it stays in its account. */
+    private var storedMethod by mutableStateOf<PaymentMethod?>(null)
     var warrantyMonths by mutableStateOf("")
     var warrantyProduct by mutableStateOf("")
     var installments by mutableIntStateOf(1)
+    /** What the user said about the interest of the purchase, while it is not what is usual for its installments. */
+    private var interestChoice by mutableStateOf<Boolean?>(null)
+
+    /** BR-TRX-032: whether the card charges interest for the purchase: as usual, in several installments and not in one, or as the user says. */
+    var interest: Boolean
+        get() = interestChoice ?: (installments > 1)
+        set(value) { interestChoice = value.takeIf { it != installments > 1 } }
+    /** BR-TRX-033: what the bank charged for the transfer, in the currency of its source. */
+    var transferCost by mutableStateOf("")
     /** DEC-190: the itemized operating costs of an income with a gross amount. */
     val costs = mutableStateListOf<com.yourfinanceapp.rules.ledger.OperatingCost>()
 
@@ -100,23 +186,22 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
 
     val decimal: Char get() = format.decimal
 
-    fun choose(newType: TransactionType) {
+    fun choose(newType: TransactionType, options: TransactionOptions = TransactionOptions()) {
         if (newType == type) return
         type = newType
-        // A category of the other type, a method the type does not allow, or a transfer's second account no longer apply.
-        categoryId = null
+        // A category that does not serve for the type, a method it does not allow, or a transfer's second account no longer apply.
+        if (options.categories.firstOrNull { it.id == categoryId }?.serves(newType) != true) categoryId = null
         if (method?.allowedFor(newType) == false) method = null
-        if (newType != TransactionType.TRANSFER) { toAccountId = null; received = ""; if (target == AmountTarget.RECEIVED) target = AmountTarget.AMOUNT }
+        if (newType != TransactionType.TRANSFER) { toAccountId = null; transferCost = "" } else typedIn = null
         if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
-        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; purchaseCurrency = null; purchaseConverted = null }
+        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; interestChoice = null }
         if (newType == TransactionType.INCOME) installments = 1
     }
 
-    private fun current(): String = when (target) { AmountTarget.AMOUNT -> amount; AmountTarget.RECEIVED -> received; AmountTarget.GROSS -> gross }
+    private fun current(): String = when (target) { AmountTarget.AMOUNT -> amount; AmountTarget.GROSS -> gross }
 
     private fun set(text: String) = when (target) {
         AmountTarget.AMOUNT -> amount = text
-        AmountTarget.RECEIVED -> received = text
         AmountTarget.GROSS -> gross = text
     }
 
@@ -139,56 +224,136 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun account(options: TransactionOptions): AccountOption? = options.accounts.firstOrNull { it.id == accountId }
     fun toAccount(options: TransactionOptions): AccountOption? = options.accounts.firstOrNull { it.id == toAccountId }
 
-    /** A transfer between currencies needs the amount the destination receives (BR-TRX-002). */
-    fun needsReceived(options: TransactionOptions): Boolean {
-        val from = account(options) ?: return false
-        val to = toAccount(options) ?: return false
-        return type == TransactionType.TRANSFER && from.currency != to.currency
-    }
-
-    /** Installments only on credit card expenses (BR-TRX-022). */
+    /** Installments only on credit card expenses and cash advances (BR-TRX-022). */
     fun allowsInstallments(options: TransactionOptions): Boolean =
         (type == TransactionType.EXPENSE || type == TransactionType.TRANSFER) && account(options)?.type == AccountType.CREDIT_CARD
 
+    /** How it can be paid from the chosen account. */
+    fun methods(options: TransactionOptions): List<PaymentMethod> = account(options).methods(type, storedMethod.takeIf { stored?.accountId == accountId })
+
+    /**
+     * DEC-178, DEC-230, DEC-235: the method follows the account. An expense suggests its debit card; a cash advance, what
+     * its destination takes: cash into a cash account and bank transfer into any other.
+     */
+    fun followAccounts(options: TransactionOptions) {
+        val from = account(options) ?: return
+        val to = toAccount(options)?.type.takeIf { isAdvance(options) }
+        // BR-TRX-029: without a debit card, the method the user last paid with from this same account.
+        val usual = options.last[type]?.takeIf { stored == null && it.accountId == from.id }?.method?.takeIf { it in methods(options) }
+        payment.follow(methods(options), if (to == null) from.suggestedMethod(type) ?: usual else if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER)
+    }
+
+    /** The amount the form opens with, which the user can change. */
+    fun propose(minor: Long) { amount = text(minor) }
+
+    private fun text(minor: Long) = format.format(minor).replace(format.thousands.toString(), "")
+
+    /** BR-STA-002, DEC-236: a transfer that pays what a card or a loan owes, which is no expense. */
+    fun paysDebt(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && !isAdvance(options) && toAccount(options)?.type?.isDebt == true
+
+    /** BR-TRX-033: only a new transfer between accounts of the user alone; the cost of one already recorded is a movement of its own. */
+    fun takesCost(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && stored == null && account(options)?.joint == false && toAccount(options)?.joint != true
+
+    /** The cost typed, null without one. */
+    fun cost(options: TransactionOptions): RuleResult<Long?> {
+        if (!takesCost(options) || transferCost.isBlank()) return RuleResult.ok(null)
+        val minor = com.yourfinanceapp.app.ui.debts.parseMinor(format, transferCost) ?: return RuleResult.rejected("BR-TRX-001", "amount must be greater than 0")
+        return RuleResult.ok(minor.takeIf { it != 0L })
+    }
+
+    /** FR-TRX-029: money a credit card lends, delivered in another account. */
+    fun isAdvance(options: TransactionOptions): Boolean = type == TransactionType.TRANSFER && allowsInstallments(options)
+
+    /** What [typedMinor] is in the account: itself, or what it is recorded as when it was typed in another currency. */
+    fun inAccount(options: TransactionOptions, typedMinor: Long?, current: Exchange?): Long? {
+        val exchange = exchange(options, typedMinor, current).takeIf { type != TransactionType.TRANSFER } ?: return typedMinor
+        return typedMinor?.let(exchange::convert)
+    }
+
+    /** BR-TRX-032: a cash advance always has interest; a purchase, as [interest] says. */
+    fun hasInterest(options: TransactionOptions): Boolean = isAdvance(options) || interest
+
+    /** The monthly rate of the chosen card for what is being recorded; null when its account has none. */
+    fun cardRate(options: TransactionOptions): java.math.BigDecimal? = account(options)?.let { if (isAdvance(options)) it.advanceRate else it.purchaseRate }
+
+    /**
+     * BR-ACC-013, DEC-230: the installments a card purchase or a cash advance will have, to show them before it is
+     * recorded; null for one without interest, and while the amount or the rate of the card is missing.
+     */
+    fun installmentPlan(options: TransactionOptions, typedMinor: Long?, current: Exchange?, today: java.time.LocalDate): List<Installment>? {
+        if (!allowsInstallments(options) || installments == 1 && !hasInterest(options)) return null
+        val principal = inAccount(options, typedMinor, current)?.takeIf { it > 0 } ?: return null
+        return Amortization.constantPrincipal(principal, installments, if (!hasInterest(options)) java.math.BigDecimal.ZERO else cardRate(options) ?: return null, day(today), account(options)?.cycle)
+    }
+
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
     fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>, operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()) {
-        fun text(minor: Long) = format.format(minor).replace(format.thousands.toString(), "")
         type = TransactionType.fromCode(t.type)
-        amount = text(t.amountMinor)
+        val typed = t.originalAmountMinor ?: t.amountMinor
+        amount = text(typed)
+        typedIn = t.originalCurrency
         val transfer = type == TransactionType.TRANSFER
         accountId = if (transfer) t.sourceAccountId else t.accountId
         toAccountId = t.destinationAccountId
-        received = t.destinationAmountMinor?.let(::text).orEmpty()
         gross = t.grossAmountMinor?.let(::text).orEmpty()
         categoryId = t.categoryId
         note = t.note.orEmpty()
         tagIds.clear(); tagIds.addAll(tags)
         personId = t.counterpartyId
         method = t.paymentMethod?.let { PaymentMethod.fromCode(it) }
+        storedMethod = method
         warrantyMonths = t.warrantyMonths?.toString().orEmpty()
         warrantyProduct = t.warrantyProduct.orEmpty()
         installments = t.installments
+        interestChoice = if (type != TransactionType.EXPENSE) null else if (t.interestInOne) true else if (t.interestFree) false else null
         costs.clear(); costs.addAll(operatingCosts)
+        stored = StoredAmounts(typed, t.originalCurrency ?: t.currency, accountId, toAccountId,
+            convertedMinor = if (transfer) t.destinationAmountMinor else t.amountMinor.takeIf { t.originalCurrency != null },
+            date = java.time.Instant.ofEpochMilli(t.happenedAt).atZone(java.time.ZoneId.of(t.recordedZone)).toLocalDate(),
+            recordedOn = java.time.Instant.ofEpochMilli(t.recordedAt).atZone(java.time.ZoneId.of(t.recordedZone)).toLocalDate())
+        occurredOn = t.occurredOn?.let(java.time.LocalDate::parse)
         target = if (t.grossAmountMinor != null && type == TransactionType.INCOME) AmountTarget.GROSS else AmountTarget.AMOUNT
     }
 
-    /** The input, or the first refusal of the amounts typed here; every other rule is checked by the use case. */
-    fun input(options: TransactionOptions): RuleResult<TransactionInput> {
+    /** FR-TRX-030: what was filled is a new movement, which happens when it is recorded. */
+    fun repeat() { stored = null; storedMethod = null; occurredOn = null }
+
+    /** Takes out the accounts and the category that [options] no longer offers. */
+    fun keepOffered(options: TransactionOptions) {
+        if (accountId != null && account(options) == null) accountId = null
+        if (toAccountId != null && toAccount(options) == null) toAccountId = null
+        if (categoryId != null && options.categories.none { it.id == categoryId }) categoryId = null
+    }
+
+    /**
+     * What [typedMinor] is recorded with: [current], the exchange of [conversion], or the one the movement being edited
+     * already has, while nothing it depends on changed. Null when there is nothing to convert.
+     */
+    fun exchange(options: TransactionOptions, typedMinor: Long?, current: Exchange?): Exchange? {
+        val (from, to) = conversion(options) ?: return null
+        val kept = stored?.takeIf { it.typedMinor == typedMinor && it.currency == from && it.accountId == accountId && it.toAccountId == toAccountId && it.date == day(it.recordedOn) }
+        return if (kept?.convertedMinor == null) current.between(from, to)
+        else Exchange(from, to, DatedRate(Conversion.effectiveRate(kept.typedMinor, kept.convertedMinor), kept.date))
+    }
+
+    /** The user chose the currency of the amount; the account's own needs no choice, so the amount follows the account again. */
+    fun typeIn(currency: String, options: TransactionOptions) { typedIn = currency.takeIf { it != account(options)?.currency } }
+
+    /**
+     * The input, or the first refusal of the amounts typed here; every other rule is checked by the use case. An amount
+     * in another currency is recorded with [current], the exchange of [conversion] (BR-TRX-027, FR-CUR-005).
+     */
+    fun input(options: TransactionOptions, current: Exchange? = null): RuleResult<TransactionInput> {
         val grossFirst = grossMode
-        val amountMinor = if (grossFirst) {
+        val typedMinor = if (grossFirst) {
             val net = when (val r = evaluate(gross)) { is RuleResult.Ok -> com.yourfinanceapp.rules.ledger.OperatingCosts.net(r.value, costs); is RuleResult.Rejected -> return r }
             if (net <= 0) return RuleResult.rejected("BR-TRX-023", "operating costs reach the gross amount")
             net
         } else {
             if (amount.isBlank()) return RuleResult.rejected("BR-TRX-001", "amount must be greater than 0")
-            val typed = when (val r = evaluate(amount)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
-            // DEC-173: a purchase in another currency is recorded converted into the card's.
-            if (foreignPurchase(options)) purchaseConverted ?: return RuleResult.rejected("BR-TRX-002", "no stored rate for the purchase currency") else typed
+            when (val r = evaluate(amount)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         }
-        val receivedMinor = if (needsReceived(options)) {
-            if (received.isBlank()) return RuleResult.rejected("BR-TRX-002", "the destination amount is required")
-            when (val r = evaluate(received)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
-        } else null
+        val converted = when (val r = exchange(options, typedMinor, current)?.record(typedMinor)) { null -> null; is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         val grossMinor = if (type == TransactionType.INCOME && gross.isNotBlank()) {
             when (val r = evaluate(gross)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         } else null
@@ -197,11 +362,11 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         return RuleResult.ok(
             TransactionInput(
                 type = type,
-                amountMinor = amountMinor,
+                amountMinor = if (transfer) typedMinor else converted ?: typedMinor,
                 accountId = if (transfer) null else accountId,
                 sourceAccountId = if (transfer) accountId else null,
                 destinationAccountId = if (transfer) toAccountId else null,
-                destinationAmountMinor = receivedMinor,
+                destinationAmountMinor = converted.takeIf { transfer },
                 categoryId = if (transfer) null else categoryId,
                 note = note.trim().ifEmpty { null },
                 tagIds = tagIds.toList(),
@@ -211,7 +376,11 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
                 warrantyProduct = warrantyProduct.trim().ifEmpty { null }.takeIf { months != null },
                 grossAmountMinor = grossMinor,
                 installments = if (allowsInstallments(options)) installments else 1,
+                interestFree = type == TransactionType.EXPENSE && allowsInstallments(options) && installments > 1 && !interest,
+                interestInOne = allowsInstallments(options) && installments == 1 && hasInterest(options),
                 operatingCosts = if (grossFirst) costs.toList() else emptyList(),
+                occurredOn = occurredOn,
+                original = if (transfer || converted == null) null else OriginalAmount.of(typedMinor, amountCurrency(options)),
             ),
         )
     }

@@ -5,9 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
+import com.yourfinanceapp.app.core.attempt
 import com.yourfinanceapp.app.core.db.AppDatabase
-import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.home.domain.HomeUseCases
+import com.yourfinanceapp.app.ui.transactions.TransactionRows
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.time.PeriodOption
@@ -33,24 +34,32 @@ class HomeViewModel @Inject constructor(
     private val statistics: com.yourfinanceapp.app.statistics.domain.StatisticsUseCases,
     private val cardsLoader: com.yourfinanceapp.app.ui.statistics.StatCardLoader,
     private val streaks: com.yourfinanceapp.app.streaks.domain.StreakReporter,
+    private val advisor: com.yourfinanceapp.app.statistics.domain.AdviceUseCases,
+    private val firstSteps: com.yourfinanceapp.app.home.domain.FirstSteps,
+    private val detailedFlow: com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
-    /** The choices inside the statistics cards of the home (by tag, comparison view), as in the statistics area. */
-    private val choice = MutableStateFlow(com.yourfinanceapp.app.ui.statistics.CardOptions())
+    /** The choices inside the statistics cards of the home (by tag, comparison view, how income is grouped), as in the statistics area. */
+    private val choice = MutableStateFlow(com.yourfinanceapp.app.ui.statistics.CardOptions(detailed = detailedFlow.on))
 
     fun byTag(on: Boolean) { choice.value = choice.value.copy(byTag = on) }
     fun comparison(view: com.yourfinanceapp.rules.statistics.ComparisonView) { choice.value = choice.value.copy(comparison = view) }
+    fun income(view: com.yourfinanceapp.rules.statistics.IncomeView) { choice.value = choice.value.copy(income = view) }
+
+    /** FR-STA-025: the same choice as in the statistics area. */
+    fun detailed(on: Boolean) { detailedFlow.on = on }
 
     init {
+        viewModelScope.launch { detailedFlow.observe().collect { on -> choice.value = choice.value.copy(detailed = on) } }
         viewModelScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             // Any write to the finance tables (the first download included) recomputes what the home shows.
             kotlinx.coroutines.flow.combine(com.yourfinanceapp.app.core.db.DataChanges.observe(db), choice) { _, c -> c }
                 .debounce(120)
                 .collectLatest {
-                    _state.value = runCatching { load() }.getOrElse { e ->
+                    _state.value = attempt { load() }.getOrElse { e ->
                         android.util.Log.w("YourFinanceApp", "home not loaded: ${e.javaClass.simpleName}")
                         _state.value.copy(loading = false)
                     }
@@ -67,26 +76,18 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun load(): HomeState {
-        val categories = db.ledger().categories().associateBy { it.id }
-        val accounts = db.ledger().observeAccountsOnce().associateBy { it.id }
-        fun name(category: CategoryEntity?): String? = category?.let { names.nameOf(it) }
+        val rows = TransactionRows.of(db, names)
+        val categories = rows.categories
+        val accounts = db.ledger().observeAccountsOnce()
+        val latest = home.latestTransactions().map { rows.of(it) }
         val view = home.view()
         val cards = view.cards.map { kind ->
             when (kind) {
                 CardKind.SPENDING_BREAKDOWN -> HomeCard.Spending(
                     home.period(kind),
-                    home.spendingBreakdown().sortedByDescending { it.amountMinor }.map { Slice(name(categories[it.key]), categories[it.key]?.icon, it.amountMinor) },
+                    home.spendingBreakdown().sortedByDescending { it.amountMinor }.map { Slice(rows.name(categories[it.key]), categories[it.key]?.icon, it.amountMinor) },
                 )
-                CardKind.LATEST_TRANSACTIONS -> HomeCard.Latest(
-                    home.latestTransactions().map { t ->
-                        val category = categories[t.categoryId]
-                        TransactionRow(
-                            t.id, t.type, name(category), category?.icon,
-                            accounts[t.accountId ?: t.sourceAccountId]?.name, accounts[t.destinationAccountId]?.name,
-                            t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone,
-                        )
-                    },
-                )
+                CardKind.LATEST_TRANSACTIONS -> HomeCard.Latest(latest)
                 CardKind.UPCOMING_PLANNED_PAYMENTS -> HomeCard.Upcoming(
                     home.period(kind),
                     home.upcomingPlannedPayments().mapNotNull { o ->
@@ -94,24 +95,22 @@ class HomeViewModel @Inject constructor(
                         UpcomingRow(o.id, plan.name, plan.type, o.dueDate, plan.amountMinor, plan.currency, categories[plan.categoryId]?.icon)
                     },
                 )
-                else -> HomeCard.Statistic(kind, home.period(kind), runCatching { cardsLoader.content(kind, home.period(kind) ?: kind.defaultPeriod ?: com.yourfinanceapp.rules.time.PeriodOption.THIS_MONTH, choice.value) }.getOrNull())
+                else -> HomeCard.Statistic(kind, home.period(kind), attempt { cardsLoader.content(kind, home.period(kind) ?: kind.defaultPeriod ?: com.yourfinanceapp.rules.time.PeriodOption.THIS_MONTH, choice.value) }.getOrNull())
             }
         }
         return HomeState(
             loading = false,
             gauges = home.gauges(),
+            advice = attempt { advisor.view().advice }.getOrDefault(emptyList()),
+            steps = attempt { firstSteps.view() }.getOrNull(),
             accounts = home.shownAccounts(),
-            ownAccounts = accounts.values.filter { it.ownerId == null }.sortedBy { it.nameKey },
+            ownAccounts = accounts.filter { it.ownerId == null }.sortedBy { it.nameKey },
             // DEC-185: the latest transactions card is fixed, never among the movable or addable ones.
             cards = cards.filterNot { it.kind == CardKind.LATEST_TRANSACTIONS },
             addable = home.catalog().filterNot { it.onHome }.map { it.kind }.filterNot { it == CardKind.LATEST_TRANSACTIONS },
-            latest = home.latestTransactions().map { t ->
-                val category = categories[t.categoryId]
-                TransactionRow(t.id, t.type, name(category), category?.icon, accounts[t.accountId ?: t.sourceAccountId]?.name, accounts[t.destinationAccountId]?.name,
-                    t.amountMinor, t.currency, t.note, t.recordedAt, t.recordedZone)
-            },
-            netWorthMinor = runCatching { statistics.netWorth().netMinor }.getOrNull(),
-            availableMinor = runCatching { statistics.available() }.getOrNull(),
+            latest = latest,
+            netWorthMinor = attempt { statistics.netWorth().netMinor }.getOrNull(),
+            availableMinor = attempt { statistics.available() }.getOrNull(),
             streak = _state.value.streak,
         )
     }
@@ -123,7 +122,23 @@ class HomeViewModel @Inject constructor(
                 val text = if (action != null) ActionMessages.of(action, result) else ActionMessages.of(Action.HOME_CARDS_CHANGED, result)
                 done(HomeResult(text, result is RuleResult.Rejected))
             }
-            _state.value = runCatching { load() }.getOrElse { _state.value }
+            _state.value = attempt { load() }.getOrElse { _state.value }
+        }
+    }
+
+    /** FR-HOM-016: the user does not want the first steps. */
+    fun hideSteps(done: (HomeResult) -> Unit) {
+        firstSteps.hide()
+        _state.value = _state.value.copy(steps = null)
+        done(HomeResult(com.yourfinanceapp.app.R.string.steps_hidden, false))
+    }
+
+    /** BR-STA-018: hides a piece of advice for a while. */
+    fun hide(advice: com.yourfinanceapp.rules.statistics.Advice, done: (HomeResult) -> Unit) {
+        viewModelScope.launch {
+            advisor.hide(advice)
+            done(HomeResult(com.yourfinanceapp.app.R.string.adv_hidden, false))
+            _state.value = _state.value.copy(advice = attempt { advisor.view().advice }.getOrDefault(emptyList()))
         }
     }
 

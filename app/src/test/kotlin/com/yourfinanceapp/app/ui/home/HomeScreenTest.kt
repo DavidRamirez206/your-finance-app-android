@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performTextInput
@@ -115,13 +116,13 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `AC-HOM-002-01 AC-HOM-002-03 net worth first, then gauges and accounts, one section and the streak above the button`() {
+    fun `AC-HOM-002-01 AC-HOM-002-03 net worth first, then accounts and gauges, one section and the streak above the button`() {
         show()
-        compose.onNodeWithText("2.600.000,00 COP").assertExists()
-        compose.onNodeWithText("1.200.000,00 COP").assertExists()
+        compose.onNodeWithText("2.600.000 COP").assertExists()
+        compose.onNodeWithText("1.200.000 COP").assertExists()
         compose.onNodeWithTag("home-tab-1").assertDoesNotExist()
         compose.onNodeWithTag("home-streak").assertExists()
-        val order = listOf("net-worth", "gauges", "accounts-card").map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
+        val order = listOf("net-worth", "accounts-card", "gauges").map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(order.sorted(), order)
     }
 
@@ -132,7 +133,7 @@ class HomeScreenTest {
         show(full.copy(cards = full.cards.filterNot { it is HomeCard.Latest }, latest = fiveLatest))
         reach("card-latest_transactions")
         (1..5).forEach { compose.onNodeWithText("Item $it", useUnmergedTree = true).assertExists() }
-        compose.onNodeWithText("5.000,00 COP", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("5.000 COP", substring = true, useUnmergedTree = true).assertExists()
         tap("share-latest_transactions")
         assertEquals(listOf("share latest_transactions"), calls)
     }
@@ -142,7 +143,7 @@ class HomeScreenTest {
         hidden = true
         show(full.copy(latest = fiveLatest))
         reach("card-latest_transactions")
-        compose.onNodeWithText("5.000,00 COP", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("5.000 COP", substring = true, useUnmergedTree = true).assertDoesNotExist()
         tap("menu-upcoming_planned_payments")
         tap("share-upcoming_planned_payments")
         assertEquals(listOf("share upcoming_planned_payments"), calls)
@@ -226,7 +227,7 @@ class HomeScreenTest {
         show()
         tap("add-cards")
         // DEC-168: the catalog is searched, and every card shows an example of how it looks with data.
-        compose.onNodeWithTag("catalog-search").performTextInput("assets")
+        compose.onNodeWithTag("catalog-search").performTextInput("own and owe")
         compose.waitForIdle()
         compose.onNodeWithTag("catalog-cash_flow").assertDoesNotExist()
         compose.onAllNodesWithText("Example with data").assertCountEquals(1)
@@ -280,6 +281,7 @@ class HomeScreenTest {
         assertEquals(listOf("more latest_transactions", "new transaction"), calls)
         assertEquals(Route.Records, showMore(CardKind.LATEST_TRANSACTIONS))
         assertEquals(Route.Statistics(StatisticsSection.ASSETS), showMore(CardKind.ASSETS))
+        assertEquals(Route.Statistics(StatisticsSection.SPENDING), showMore(CardKind.SMALL_EXPENSES))
     }
 
     @Test
@@ -287,7 +289,7 @@ class HomeScreenTest {
         hidden = true
         show()
         compose.onNodeWithText("1.234,56 COP").assertDoesNotExist()
-        compose.onNodeWithText("12.000,00 COP").assertDoesNotExist()
+        compose.onNodeWithText("12.000 COP").assertDoesNotExist()
     }
 
     @Test
@@ -305,6 +307,24 @@ class HomeScreenTest {
         show(HomeState(loading = false))
         compose.onNodeWithText("Create one to start recording").assertExists()
         compose.onNodeWithTag("add-account").assertExists()
+    }
+
+    @Test
+    fun `DEC-256 while the home loads no figure is shown as zero, nor are there said to be no transactions`() {
+        show(HomeState(loading = true))
+        compose.onNodeWithTag("net-worth-value").assertTextEquals("—")
+        compose.onNodeWithTag("available-value").assertTextEquals("—")
+        reach("card-latest_transactions")
+        compose.onNodeWithText("No transactions yet").assertDoesNotExist()
+        compose.onNodeWithTag("more-latest_transactions").assertDoesNotExist()
+    }
+
+    @Test
+    fun `DEC-256 without transactions the card says so and leads nowhere else`() {
+        show(HomeState(loading = false))
+        reach("card-latest_transactions")
+        compose.onNodeWithText("No transactions yet").assertExists()
+        compose.onNodeWithTag("more-latest_transactions").assertDoesNotExist()
     }
 
     @Test

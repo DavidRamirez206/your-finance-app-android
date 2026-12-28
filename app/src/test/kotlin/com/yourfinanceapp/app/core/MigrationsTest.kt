@@ -181,4 +181,241 @@ class MigrationsTest {
         v36.prepare("select percent from challenge_entry where challengeId = 'c-1'").use { it.step(); assertEquals(40L, it.getLong(0)) }
         v36.close()
     }
+
+    @Test
+    fun `DEC-217 36 to 37 keeps the activity of shared things and drops the chats`() {
+        helper.createDatabase(36).apply {
+            execSQL("INSERT INTO conversation (id, kind, thingKind, thingId, version) VALUES ('c-house', 'membership', 'account', 'a-1', 2), ('c-luis', 'direct', NULL, NULL, 3)")
+            execSQL(
+                "INSERT INTO chat_message (id, conversationId, authorId, authorName, kind, body, event, amountMinor, currency, receivedAt, version, position, edited, deleted) VALUES " +
+                    "('m-1', 'c-house', 'u-1', 'Luis G', 'event', NULL, 'spent', 1200, 'COP', 10, 4, 1, 0, 0), ('m-2', 'c-luis', 'u-1', 'Luis G', 'text', 'Hi', NULL, NULL, NULL, 11, 5, 2, 0, 0)",
+            )
+            close()
+        }
+        val v37 = helper.runMigrationsAndValidate(37, Migrations.ALL.toList())
+        v37.prepare("select id, event, amountMinor from activity").use {
+            it.step(); assertEquals(listOf("m-1", "spent", "1200"), (0..2).map { i -> it.getText(i) }); assertEquals(false, it.step())
+        }
+        v37.prepare("select id from conversation").use { it.step(); assertEquals("c-house", it.getText(0)); assertEquals(false, it.step()) }
+        v37.prepare("select count(*) from sqlite_master where name in ('chat_message', 'conversation_member', 'chat_pending', 'chat_unread')").use { it.step(); assertEquals(0L, it.getLong(0)) }
+        v37.close()
+    }
+
+    @Test
+    fun `DEC-227 37 to 38 keeps the transactions, with nothing typed in another currency`() {
+        helper.createDatabase(37).apply {
+            execSQL(
+                "INSERT INTO `transaction` (id, type, amountMinor, currency, installments, origin, recordedAt, recordedZone, deleted, version, syncState, recordSeq, authorKnown, rejectedRepayment) VALUES " +
+                    "('t-1', 'expense', 4000000, 'COP', 1, 'manual', 10, 'America/Bogota', 0, 3, 'SYNCED', 1, 1, 0)",
+            )
+            close()
+        }
+        val v38 = helper.runMigrationsAndValidate(38, Migrations.ALL.toList())
+        v38.prepare("select amountMinor, currency, originalAmountMinor is null, originalCurrency is null from `transaction`").use {
+            it.step(); assertEquals(listOf("4000000", "COP", "1", "1"), (0..3).map { i -> it.getText(i) }); assertEquals(false, it.step())
+        }
+        v38.close()
+    }
+
+    @Test
+    fun `DEC-237 40 to 41 keeps the preferences, with the suggested limit of small expenses`() {
+        helper.createDatabase(40).apply {
+            execSQL("insert into preferences (id, language, theme, appearanceMode, hideAmounts, numberFormat, monthStartDay, emailOptOut, version, whiteText, soundsEnabled, darkIconColors) values (0, 'es', 'feminine', 'dark', 1, 'dot_comma', 25, 0, 7, 0, 1, 'orchid_lavender')")
+            close()
+        }
+        val v41 = helper.runMigrationsAndValidate(41, Migrations.ALL.toList())
+        v41.prepare("select language, monthStartDay, smallExpenseMinor is null, smallExpenseCurrency is null from preferences").use {
+            it.step(); assertEquals(listOf("es", "25", "1", "1"), (0..3).map { i -> it.getText(i) }); assertEquals(false, it.step())
+        }
+        v41.close()
+    }
+
+    @Test
+    fun `DEC-232 38 to 39 keeps every category with the one type it had`() {
+        helper.createDatabase(38).apply {
+            execSQL("INSERT INTO `category` (id, parentId, type, name, defaultKey, nature, icon, visible, version, nameKey) VALUES ('c-1', NULL, 'income', 'Tutoring', NULL, 'none', 'cat_other_other', 1, 4, 'tutoring')")
+            close()
+        }
+        val v39 = helper.runMigrationsAndValidate(39, Migrations.ALL.toList())
+        v39.prepare("select type, bothTypes, name from `category`").use { it.step(); assertEquals(listOf("income", "0", "Tutoring"), (0..2).map { i -> it.getText(i) }); assertEquals(false, it.step()) }
+        v39.close()
+    }
+
+    @Test
+    fun `DEC-241 41 to 42 keeps the installment plans and downloads their rate again`() {
+        helper.createDatabase(41).apply {
+            execSQL("INSERT INTO `planned_payment` (id, type, name, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, installmentPlanId, nameAuto, reminder, version) VALUES ('pp-1', '', 'Visa', '', 42400000, '', '', '', '', 'plan-1', 0, '', 0)")
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 0)")
+            close()
+        }
+        val v42 = helper.runMigrationsAndValidate(42, Migrations.ALL.toList())
+        v42.prepare("select name, amountMinor, planRate is null, planMethod is null from planned_payment").use {
+            it.step(); assertEquals(listOf("Visa", "42400000", "1", "1"), (0..3).map { i -> it.getText(i) }); assertEquals(false, it.step())
+        }
+        v42.prepare("select `cursor`, resyncNeeded from sync_state").use { it.step(); assertEquals("70" to "1", it.getText(0) to it.getText(1)) }
+        v42.prepare("select count(*) from pragma_table_info('transaction') where name = 'prepaidPlan'").use { it.step(); assertEquals("1", it.getText(0)) }
+        v42.close()
+    }
+
+    @Test
+    fun `DEC-247 DEC-248 42 to 43 makes a card of each debit card and credit card, and keeps the accounts without the name`() {
+        helper.createDatabase(42).apply {
+            for ((id, type, card, owner) in listOf(listOf("a-1", "savings", "'Visa debit'", "null"), listOf("a-2", "credit_card", "null", "null"), listOf("a-3", "checking", "'Of another'", "'luis'"), listOf("a-4", "cash", "null", "null"))) {
+                execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, debitCard, disabled, lastSequence, version, syncState, ownerId) " +
+                    "VALUES ('$id', 'N $id', '$id', '', '$type', 'COP', '#000000', 0, 1500, 0, 0, 0, $card, 0, 4, 9, 'SYNCED', $owner)")
+            }
+            close()
+        }
+        val v43 = helper.runMigrationsAndValidate(43, Migrations.ALL.toList())
+        v43.prepare("select id, kind, coalesce(name, '-'), coalesce(accountId, '-') from card order by id").use {
+            it.step(); assertEquals(listOf("a-1", "debit", "Visa debit", "a-1"), (0..3).map { i -> it.getText(i) })
+            it.step(); assertEquals(listOf("a-2", "credit", "-", "-"), (0..3).map { i -> it.getText(i) })
+            assertEquals(false, it.step())
+        }
+        v43.prepare("select count(*), sum(balanceMinor), min(lastSequence), min(version), count(ownerId) from account").use { it.step(); assertEquals(listOf("4", "6000", "4", "9", "1"), (0..4).map { i -> it.getText(i) }) }
+        v43.close()
+    }
+
+    @Test
+    fun `DEC-250 43 to 44 keeps the debts and downloads again what part of an expense they are`() {
+        helper.createDatabase(43).apply {
+            execSQL("INSERT INTO `debt` (id, kind, counterpartyId, accountId, currency, principalMinor, outstandingMinor, dueDate, status, createdAt, version, source) VALUES ('d-1', 'lent', 'cp', 'a', 'COP', 500, 200, '2026-04-30', 'active', 1, 7, 'person')")
+            execSQL("INSERT INTO `debt_link` (id, lenderId, borrowerId, lenderDebtId, currency, amountMinor, dueDate, state, version) VALUES ('l-1', 'me', 'luis', 'd-1', 'COP', 500, '2026-04-30', 'accepted', 7)")
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 0)")
+            close()
+        }
+        val v44 = helper.runMigrationsAndValidate(44, Migrations.ALL.toList())
+        v44.prepare("select outstandingMinor, sharedMinor is null, sharedTransactionId is null, sharedAt is null, sharedCategoryId is null from debt").use {
+            it.step(); assertEquals(listOf("200", "1", "1", "1", "1"), (0..4).map { i -> it.getText(i) })
+        }
+        v44.prepare("select resyncNeeded from sync_state").use { it.step(); assertEquals("1", it.getText(0)) }
+        v44.close()
+    }
+
+    @Test
+    fun `DEC-253 44 to 45 adds the pockets, empty, and keeps the goals`() {
+        helper.createDatabase(44).apply {
+            execSQL("INSERT INTO `goal` (id, name, targetMinor, currency, manualSavedMinor, desiredDate, color, icon, version) VALUES ('g-1', 'Trip', 100, 'COP', 5, '2027-01-01', '#000000', 'goal_trip', 3)")
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 0)")
+            close()
+        }
+        val v45 = helper.runMigrationsAndValidate(45, Migrations.ALL.toList())
+        v45.prepare("select (select count(*) from pocket), (select count(*) from pocket_move), (select count(*) from goal_pocket), (select name from goal), (select resyncNeeded from sync_state)").use {
+            it.step(); assertEquals(listOf("0", "0", "0", "Trip", "0"), (0..4).map { i -> it.getText(i) })
+        }
+        v45.close()
+    }
+
+    @Test
+    fun `DEC-258 45 to 46 what was recorded happened when it was recorded`() {
+        helper.createDatabase(45).apply {
+            execSQL("INSERT INTO `transaction` (id, type, amountMinor, currency, installments, origin, recordedAt, recordedZone, deleted, version, syncState, recordSeq, authorKnown, rejectedRepayment) VALUES ('t-1', 'expense', 100, 'COP', 1, 'manual', 1234, 'UTC', 0, 0, 'synced', 0, 0, 0)")
+            close()
+        }
+        val v46 = helper.runMigrationsAndValidate(46, Migrations.ALL.toList())
+        v46.prepare("select happenedAt, occurredOn is null, recordedAt from `transaction`").use { it.step(); assertEquals(listOf("1234", "1", "1234"), (0..2).map { i -> it.getText(i) }) }
+        v46.close()
+    }
+
+    @Test
+    fun `DEC-260 46 to 47 debts keep their due date and nothing was forgiven`() {
+        helper.createDatabase(46).apply {
+            execSQL("INSERT INTO `debt` (id, kind, counterpartyId, accountId, currency, principalMinor, outstandingMinor, dueDate, status, createdAt, version, source) VALUES ('d-1', 'lent', 'p-1', 'a-1', 'COP', 100, 40, '2026-12-30', 'active', 1234, 3, 'person')")
+            close()
+        }
+        val v47 = helper.runMigrationsAndValidate(47, Migrations.ALL.toList())
+        v47.prepare("select dueDate, monthlyRate is null, forgivenMinor, outstandingMinor, version from `debt`").use { it.step(); assertEquals(listOf("2026-12-30", "1", "0", "40", "3"), (0..4).map { i -> it.getText(i) }) }
+        v47.close()
+    }
+
+    @Test
+    fun `DEC-262 47 to 48 planned payments have no destination until one is a transfer`() {
+        helper.createDatabase(47).apply {
+            execSQL("INSERT INTO `planned_payment` (id, type, name, categoryId, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, nameAuto, reminder, version) VALUES ('p-1', 'expense', 'Rent', 'c-1', 'a-1', 100, 'COP', 'cash', 'one_time', '2026-12-30', 0, 'none', 3)")
+            close()
+        }
+        val v48 = helper.runMigrationsAndValidate(48, Migrations.ALL.toList())
+        v48.prepare("select destinationAccountId is null, name, version from `planned_payment`").use { it.step(); assertEquals(listOf("1", "Rent", "3"), (0..2).map { i -> it.getText(i) }) }
+        v48.close()
+    }
+
+    @Test
+    fun `DEC-263 48 to 49 nothing came back yet and every installment keeps its interest`() {
+        helper.createDatabase(48).apply {
+            execSQL("INSERT INTO `transaction` (id, type, amountMinor, currency, accountId, categoryId, installments, origin, recordedAt, recordedZone, deleted, version, syncState, recordSeq, authorKnown, rejectedRepayment, happenedAt) VALUES ('t-1', 'expense', 100, 'COP', 'a-1', 'c-1', 3, 'manual', 5, 'UTC', 0, 7, 'SYNCED', 1, 1, 0, 5)")
+            close()
+        }
+        val v49 = helper.runMigrationsAndValidate(49, Migrations.ALL.toList())
+        v49.prepare("select refundedMinor, interestFree, amountMinor, version from `transaction`").use { it.step(); assertEquals(listOf(0L, 0L, 100L, 7L), (0..3).map { i -> it.getLong(i) }) }
+        v49.close()
+    }
+
+    @Test
+    fun `DEC-267 49 to 50 there is one of each item and nothing was recorded yet`() {
+        helper.createDatabase(49).apply {
+            execSQL("INSERT INTO `shopping_item` (id, listId, name, priceMinor, bought, createdBy, createdAt, version) VALUES ('i-1', 'l-1', 'Milk', 100, 1, 'me', 5, 3)")
+            close()
+        }
+        val v50 = helper.runMigrationsAndValidate(50, Migrations.ALL.toList())
+        v50.prepare("select quantity, recorded, priceMinor, bought, version from `shopping_item`").use { it.step(); assertEquals(listOf(1L, 0L, 100L, 1L, 3L), (0..4).map { i -> it.getLong(i) }) }
+        v50.close()
+    }
+
+    @Test
+    fun `DEC-268 50 to 51 no card has its days until the user gives them`() {
+        helper.createDatabase(50).apply {
+            execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, disabled, lastSequence, version, syncState) VALUES ('a-1', 'Visa', 'visa', '', 'credit_card', 'COP', '#2E7D32', 0, -500, 0, 0, 0, 0, 2, 7, 'SYNCED')")
+            close()
+        }
+        val v51 = helper.runMigrationsAndValidate(51, Migrations.ALL.toList())
+        v51.prepare("select cutoffDay is null and paymentDay is null, balanceMinor, version from `account`").use { it.step(); assertEquals(listOf(1L, -500L, 7L), (0..2).map { i -> it.getLong(i) }) }
+        v51.close()
+    }
+
+    @Test
+    fun `DEC-270 51 to 52 the debts there were have their movement`() {
+        helper.createDatabase(51).apply {
+            execSQL("INSERT INTO `debt` (id, kind, counterpartyId, accountId, currency, principalMinor, outstandingMinor, status, originTransactionId, createdAt, version, source, forgivenMinor) VALUES ('d-1', 'lent', 'cp', 'a-1', 'COP', 100, 60, 'active', 't-1', 5, 3, 'person', 0)")
+            close()
+        }
+        val v52 = helper.runMigrationsAndValidate(52, Migrations.ALL.toList())
+        v52.prepare("select existed, outstandingMinor, version from `debt`").use { it.step(); assertEquals(listOf(0L, 60L, 3L), (0..2).map { i -> it.getLong(i) }) }
+        v52.close()
+    }
+
+    @Test
+    fun `DEC-271 52 to 53 what was paid in one installment goes on without interest`() {
+        helper.createDatabase(52).apply {
+            execSQL("INSERT INTO `transaction` (id, type, amountMinor, currency, sourceAccountId, destinationAccountId, paymentMethod, installments, origin, recordedAt, recordedZone, deleted, version, syncState, rejectedRepayment, authorKnown, refundedMinor, interestFree, happenedAt, recordSeq) VALUES ('t-1', 'transfer', 100, 'COP', 'v', 'a', 'bank_transfer', 1, 'manual', 5, 'UTC', 0, 7, 'SYNCED', 0, 1, 0, 0, 5, 1)")
+            close()
+        }
+        val v53 = helper.runMigrationsAndValidate(53, Migrations.ALL.toList())
+        v53.prepare("select interestInOne, amountMinor, version from `transaction`").use { it.step(); assertEquals(listOf(0L, 100L, 7L), (0..2).map { i -> it.getLong(i) }) }
+        v53.close()
+    }
+
+    @Test
+    fun `DEC-272 53 to 54 the installments there were have no insurance`() {
+        helper.createDatabase(53).apply {
+            execSQL("INSERT INTO `occurrence` (id, plannedPaymentId, dueDate, state, principalMinor, interestMinor, version) VALUES ('o-1', 'p-1', '2026-04-10', 'pending', 100, 2, 7)")
+            close()
+        }
+        val v54 = helper.runMigrationsAndValidate(54, Migrations.ALL.toList())
+        v54.prepare("select insuranceMinor, principalMinor, interestMinor, version from `occurrence`").use { it.step(); assertEquals(listOf(0L, 100L, 2L, 7L), (0..3).map { i -> it.getLong(i) }) }
+        v54.close()
+    }
+
+    @Test
+    fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
+        helper.createDatabase(36).apply {
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")
+            execSQL("INSERT INTO outbox (commandId, type, entityId, payload, recordedAt, recordedZone, state, attempts) VALUES ('c-1', 'CreateTag', 't-1', '{}', 0, 'UTC', 'PENDING', 0)")
+            execSQL("INSERT INTO `occurrence` (id, plannedPaymentId, dueDate, state, principalMinor, interestMinor, version) VALUES ('o-1', 'p-1', '2026-04-10', 'pending', 100, 2, 7)")
+            close()
+        }
+        val now = helper.runMigrationsAndValidate(AppDatabase.VERSION, Migrations.ALL.toList())
+        now.prepare("select `cursor`, resyncNeeded, generation from sync_state").use { it.step(); assertEquals(listOf(70L, 1L, 3L), (0..2).map { i -> it.getLong(i) }) }
+        now.prepare("select (select count(*) from outbox), (select count(*) from `occurrence`)").use { it.step(); assertEquals(1L to 1L, it.getLong(0) to it.getLong(1)) }
+        now.close()
+    }
 }

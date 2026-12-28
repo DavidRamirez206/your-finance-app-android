@@ -1,17 +1,23 @@
 package com.yourfinanceapp.app.statistics.domain
 
 import com.yourfinanceapp.rules.statistics.CardDay
+import com.yourfinanceapp.rules.statistics.CashMove
+import com.yourfinanceapp.rules.statistics.CashStatements
 import com.yourfinanceapp.rules.currency.Conversion
+import com.yourfinanceapp.rules.money.Money
 import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtKind
 import com.yourfinanceapp.rules.statistics.DebtHistory
 import com.yourfinanceapp.rules.statistics.DebtDelta
 import com.yourfinanceapp.rules.statistics.CreditLimits
 import com.yourfinanceapp.rules.statistics.LimitChange
 import com.yourfinanceapp.rules.statistics.DebtPayment
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.rules.group.SharedExpenses
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -20,6 +26,7 @@ import com.yourfinanceapp.rules.statistics.OccurrenceState
 import com.yourfinanceapp.rules.statistics.PlannedOccurrence
 import com.yourfinanceapp.rules.statistics.StatAccount
 import com.yourfinanceapp.rules.statistics.StatTransaction
+import com.yourfinanceapp.rules.time.Period
 import com.yourfinanceapp.rules.time.PeriodCalculator
 import java.math.BigDecimal
 import java.time.Instant
@@ -42,7 +49,15 @@ class OwnTransaction(
     val topCategoryId: String?,
     val nature: Nature,
     val tagIds: Set<String>,
+    val counterpartyId: String? = null,
+    /** Recorded in a credit card, loan or mortgage account. */
+    val onCredit: Boolean = false,
+    /** Bought with a credit card in more than one installment. */
+    val inInstallments: Boolean = false,
 )
+
+/** The everyday money (BR-STA-016) at the start and at the end of a period, and all that moved it, in the local currency. */
+class EverydayMoney(val openingMinor: Long, val addedMinor: Long, val closingMinor: Long, val moves: List<CashMove>)
 
 /** The user's debts still outstanding, in the local currency. */
 class DebtTotals(val lentMinor: Long, val overdueLentMinor: Long, val borrowedMinor: Long)
@@ -70,24 +85,50 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
 
     suspend fun localCurrency(): String? = db.currencies().local()?.code
 
-    /** BR-ACC-023: the user's own transactions, deleted ones included (the rules leave them out). */
+    /** BR-STA-017: the limit of small expenses the user chose; null while it is the suggested one or was chosen in another local currency. */
+    suspend fun smallExpenseLimit(): Long? = db.preferences().get()?.let { p -> p.smallExpenseMinor?.takeIf { p.smallExpenseCurrency == localCurrency() } }
+
+    /**
+     * BR-ACC-023, BR-GRP-006: the user's own transactions. Of an expense shared with others only their part counts, and
+     * their part of an expense somebody else paid is an expense of theirs too, on credit until they pay it back.
+     */
     suspend fun ownTransactions(): List<OwnTransaction> {
         val zone = zone()
         val accounts = db.planning().accounts().associateBy { it.id }
         val categories = db.ledger().categories().associateBy { it.id }
         val tags = db.planning().transactionTags().groupBy({ it.transactionId }, { it.tagId })
-        return db.planning().ownTransactions().filter { !it.deleted }.map { row ->
+        val debts = db.planning().debts()
+        val owed = othersParts(debts)
+        val mine = db.planning().ownTransactions().filter { !it.deleted && !TransactionOrigin.fromCode(it.origin).givesBack }.mapNotNull { row ->
+            // BR-TRX-031: what came back of an expense was not spent, on the day of the expense.
+            val spent = SharedExpenses.ownPart(row.amountMinor, (owed[row.id] ?: 0) + row.refundedMinor)
+            if (spent == 0L && (row.id in owed || row.refundedMinor > 0)) return@mapNotNull null
             val category = categories[row.categoryId]
             val top = category?.parentId?.let(categories::get) ?: category
             OwnTransaction(
                 id = row.id, type = TransactionType.fromCode(row.type), origin = TransactionOrigin.fromCode(row.origin),
-                date = Instant.ofEpochMilli(row.recordedAt).atZone(zone).toLocalDate(), amountMinor = row.amountMinor, grossAmountMinor = row.grossAmountMinor,
+                date = Instant.ofEpochMilli(row.happenedAt).atZone(zone).toLocalDate(), amountMinor = spent, grossAmountMinor = row.grossAmountMinor,
                 currency = row.currency, storedLocalRate = row.localRate, accountId = row.accountId,
                 accountExcluded = accounts[row.accountId]?.excludedFromStatistics == true, categoryId = row.categoryId, topCategoryId = top?.id,
-                nature = nature(category, top), tagIds = tags[row.id].orEmpty().toSet(),
+                nature = nature(category, top), tagIds = tags[row.id].orEmpty().toSet(), counterpartyId = row.counterpartyId,
+                onCredit = accounts[row.accountId]?.let { AccountType.fromCode(it.type).isDebt } == true, inInstallments = row.installments > 1,
+            )
+        }
+        return mine + debts.filter { it.sharedAt != null && (it.sharedMinor ?: 0) > 0 }.map { part ->
+            val category = categories[part.sharedCategoryId]
+            val top = category?.parentId?.let(categories::get) ?: category
+            OwnTransaction(
+                id = part.id, type = TransactionType.EXPENSE, origin = TransactionOrigin.MANUAL, date = Instant.ofEpochMilli(part.sharedAt!!).atZone(zone).toLocalDate(),
+                amountMinor = part.sharedMinor!!, grossAmountMinor = null, currency = part.currency, storedLocalRate = null, accountId = part.accountId,
+                accountExcluded = accounts[part.accountId]?.excludedFromStatistics == true, categoryId = part.sharedCategoryId, topCategoryId = top?.id,
+                nature = nature(category, top), tagIds = emptySet(), counterpartyId = part.counterpartyId, onCredit = true,
             )
         }
     }
+
+    /** BR-GRP-006: what others owe of each of the user's expenses. */
+    private fun othersParts(debts: List<com.yourfinanceapp.app.core.db.DebtEntity>): Map<String, Long> =
+        debts.filter { it.sharedTransactionId != null }.groupBy({ it.sharedTransactionId!! }, { it.sharedMinor ?: 0 }).mapValues { it.value.sum() }
 
     /** BR-CAT-003: a subcategory without a nature of its own takes its category's. */
     private fun nature(category: CategoryEntity?, top: CategoryEntity?): Nature {
@@ -103,9 +144,65 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             StatTransaction(
                 own.id, own.type, own.origin, deleted = false, accountExcluded = own.accountExcluded, date = own.date, amountMinor = own.amountMinor,
                 rateToLocal = rate, grossAmountMinor = own.grossAmountMinor, categoryId = own.categoryId, topCategoryId = own.topCategoryId, nature = own.nature,
-                tagIds = own.tagIds,
+                tagIds = own.tagIds, counterpartyId = own.counterpartyId, onCredit = own.onCredit, inInstallments = own.inInstallments,
             )
         }
+    }
+
+    /**
+     * FR-STA-025, BR-STA-016: the balances of the everyday accounts, included in statistics, at the end of the day before
+     * [period] and at its last day, each at the rate of its day (BR-CUR-006), and what every transaction of the period added
+     * to them or took from them. An account created in the period adds what it had then. An account without a rate at
+     * those days is left out whole.
+     */
+    suspend fun everydayMoney(period: Period): EverydayMoney {
+        val local = localCurrency() ?: return EverydayMoney(0, 0, 0, emptyList())
+        val zone = zone()
+        fun dayOf(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        val before = period.start.minusDays(1)
+        val accounts = db.planning().accounts().associateBy { it.id }
+        val everyday = accounts.values.filter { !it.excludedFromStatistics && CashStatements.isEveryday(AccountType.fromCode(it.type)) }.associateBy { it.id }
+        val rows = db.planning().transactionsSince(period.start.atStartOfDay(zone).toInstant().toEpochMilli()).associateBy { it.id }
+        val categories = db.ledger().categories().associateBy { it.id }
+        val owed = othersParts(db.planning().debts())
+        val debts = db.planning().debts().associate { it.id to DebtKind.fromCode(it.kind) }
+        var opening = BigDecimal.ZERO
+        var added = BigDecimal.ZERO
+        var closing = BigDecimal.ZERO
+        val moves = mutableListOf<CashMove>()
+        for (account in everyday.values) {
+            val created = account.createdAt?.let(::dayOf)
+            if (created?.isAfter(period.end) == true) continue
+            val isNew = created?.isAfter(before) == true
+            val first = rates.rateOfDay(account.currency, local, if (isNew) created!! else before)?.rate ?: continue
+            val last = rates.rateOfDay(account.currency, local, period.end)?.rate ?: continue
+            val later = db.ledger().datedEntries(account.id).filter { dayOf(it.happenedAt).isAfter(before) }
+            val (inside, after) = later.partition { !dayOf(it.happenedAt).isAfter(period.end) }
+            val atEnd = account.balanceMinor - after.sumOf { it.deltaMinor }
+            val atStart = Conversion.convertExact(atEnd - inside.sumOf { it.deltaMinor }, first)
+            if (isNew) added += atStart else opening += atStart
+            closing += Conversion.convertExact(atEnd, last)
+            inside.flatMapTo(moves) { entry ->
+                val day = dayOf(entry.happenedAt)
+                val row = rows[entry.transactionId]
+                val category = categories[row?.categoryId]
+                val stored = row?.localRate?.takeIf { row.currency == account.currency }?.let(::BigDecimal)
+                val otherId = if (row?.sourceAccountId == account.id) row.destinationAccountId else row?.sourceAccountId
+                val move = CashMove(
+                    day, entry.deltaMinor, row?.let { TransactionType.fromCode(it.type) } ?: TransactionType.EXPENSE,
+                    stored ?: rates.rateOfDay(account.currency, local, day)?.rate ?: last,
+                    row?.let { TransactionOrigin.fromCode(it.origin) } ?: TransactionOrigin.MANUAL,
+                    // An income keeps the category chosen; an expense counts under its top-level one, as in the other cards.
+                    categoryId = if (row?.type == TransactionType.EXPENSE.code || row != null && TransactionOrigin.fromCode(row.origin).givesBack) category?.parentId ?: category?.id else category?.id,
+                    debt = debts[row?.originRef],
+                    // An account the user no longer sees is just another account.
+                    other = if (otherId in everyday) null else accounts[otherId]?.let { AccountType.fromCode(it.type) } ?: AccountType.GENERAL,
+                    byOthers = row == null || row.recordedBy != null,
+                )
+                CashStatements.shared(move, owed[entry.transactionId] ?: 0)
+            }
+        }
+        return EverydayMoney(Money.toMinor(opening), Money.toMinor(added), Money.toMinor(closing), moves)
     }
 
     /**
@@ -116,9 +213,13 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
     suspend fun accounts(): List<StatAccount> {
         val local = localCurrency() ?: return emptyList()
         val today = today()
+        val inPockets = db.pockets().pocketedByAccount()
         return db.planning().accounts().mapNotNull { account ->
             val rate = rates.rate(account.currency, local, today)?.rate ?: return@mapNotNull null
-            StatAccount(account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor, rate, account.excludedFromStatistics, account.creditLimitMinor)
+            StatAccount(
+                account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor, rate, account.excludedFromStatistics, account.creditLimitMinor,
+                pocketedMinor = inPockets[account.id] ?: 0,
+            )
         }
     }
 
@@ -133,8 +234,8 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
         return db.planning().accounts().mapNotNull { account ->
             if (account.createdAt?.let(::dayOf)?.isAfter(day) == true) return@mapNotNull null
-            val rate = rates.rate(account.currency, local, day)?.rate ?: return@mapNotNull null
-            val later = db.ledger().entries(account.id).filter { !it.deleted && dayOf(it.recordedAt).isAfter(day) }.sumOf { it.deltaMinor }
+            val rate = rates.rateOfDay(account.currency, local, day)?.rate ?: return@mapNotNull null
+            val later = db.ledger().datedEntries(account.id).filter { dayOf(it.happenedAt).isAfter(day) }.sumOf { it.deltaMinor }
             StatAccount(account.id, AccountType.fromCode(account.type), account.currency, account.balanceMinor - later, rate, account.excludedFromStatistics, account.creditLimitMinor)
         }
     }
@@ -146,10 +247,11 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         val payments = db.planning().plannedPayments().associateBy { it.id }
         val categories = db.ledger().categories().associateBy { it.id }
         return db.planning().occurrences().mapNotNull { occurrence ->
-            val payment = payments[occurrence.plannedPaymentId] ?: return@mapNotNull null
+            // BR-PLN-019: a planned transfer is neither an income nor an expense.
+            val payment = payments[occurrence.plannedPaymentId]?.takeIf { it.type != TransactionType.TRANSFER.code } ?: return@mapNotNull null
             val rate = rates.rate(payment.currency, local, today)?.rate ?: return@mapNotNull null
-            // An installment is its principal plus its interest; any other occurrence, the planned amount.
-            val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor
+            // An installment is its principal, its interest and its insurance; any other occurrence, the planned amount.
+            val amount = occurrence.installmentMinor ?: payment.amountMinor
             val category = categories[payment.categoryId]
             PlannedOccurrence(
                 occurrence.id, TransactionType.fromCode(payment.type), OccurrenceState.fromCode(occurrence.state), LocalDate.parse(occurrence.dueDate), amount, rate,
@@ -172,7 +274,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val payment = payments[occurrence.plannedPaymentId] ?: return@mapNotNull null
             val loanInterest = payment.frequency == "recurring" && categories[payment.categoryId]?.defaultKey == LOANS_INTEREST
             if (occurrence.state == "skipped" || (payment.installmentPlanId == null && !loanInterest)) return@mapNotNull null
-            val amount = occurrence.principalMinor?.plus(occurrence.interestMinor ?: 0) ?: payment.amountMinor
+            val amount = occurrence.installmentMinor ?: payment.amountMinor
             val converted = rates.propose(amount, payment.currency, local, today) ?: return@mapNotNull null
             DebtPayment(payment.installmentPlanId ?: payment.id, LocalDate.parse(occurrence.dueDate), converted, recurring = true)
         }
@@ -186,16 +288,16 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
      * BR-STA-009, DEC-164: what each credit card owed at the end of each day of [days], with the limit in
      * force at the end of that day; days before the card's first recorded limit use its current limit.
      */
-    suspend fun cardDays(days: List<LocalDate>): Map<String, Pair<String, List<CardDay>>> {
+    suspend fun cardDays(days: List<LocalDate>): Map<com.yourfinanceapp.app.core.db.AccountEntity, List<CardDay>> {
         val zone = zone()
         fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
         return db.planning().accounts().filter { it.type == AccountType.CREDIT_CARD.code && !it.excludedFromStatistics && (it.creditLimitMinor ?: 0) > 0 }.associate { card ->
-            val entries = db.ledger().entries(card.id).filter { !it.deleted }.map { dayOf(it.recordedAt) to it.deltaMinor }
+            val entries = db.ledger().datedEntries(card.id).map { dayOf(it.happenedAt) to it.deltaMinor }
             val limits = db.creditLimits().of(card.id).map { LimitChange(java.time.Instant.ofEpochMilli(it.effectiveAt), it.limitMinor) }
             val created = card.createdAt?.let(::dayOf)
-            card.id to (card.name to days.filter { created == null || !it.isBefore(created) }.map { day ->
+            card to days.filter { created == null || !it.isBefore(created) }.map { day ->
                 CardDay(-(card.balanceMinor - entries.filter { it.first.isAfter(day) }.sumOf { it.second }), CreditLimits.limitOn(day, zone, limits, card.creditLimitMinor!!))
-            })
+            }
         }
     }
 
@@ -211,14 +313,14 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         for (debt in db.planning().debts()) {
             val deltas = db.debts().records(debt.id).map { record ->
                 // A movement counts from the time of its transaction, the one the user saw it happen.
-                val at = db.ledger().transaction(record.transactionId)?.recordedAt ?: record.createdAt
+                val at = db.ledger().transaction(record.transactionId)?.happenedAt ?: record.createdAt
                 DebtDelta(java.time.Instant.ofEpochMilli(at), if (record.action == DebtAction.REPAY.code) -record.amountMinor else record.amountMinor)
             } + db.links().linkOf(debt.id)?.let { link ->
                 db.links().acceptedAdjustments(link.id).mapNotNull { e -> e.amountMinor?.let { DebtDelta(java.time.Instant.ofEpochMilli(e.decidedAt ?: e.createdAt), it) } }
             }.orEmpty()
             val outstanding = DebtHistory.outstandingAt(day, zone, java.time.Instant.ofEpochMilli(debt.createdAt), debt.outstandingMinor, deltas)
             if (outstanding == 0L) continue
-            val rate = rates.rate(debt.currency, local, day)?.rate ?: continue
+            val rate = rates.rateOfDay(debt.currency, local, day)?.rate ?: continue
             val amount = Conversion.convert(outstanding, rate)
             if (debt.kind == "lent") lent += amount else borrowed += amount
         }
@@ -236,7 +338,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
             val amount = rates.propose(debt.outstandingMinor, debt.currency, local, today) ?: continue
             if (debt.kind == "lent") {
                 lent += amount
-                if (LocalDate.parse(debt.dueDate).isBefore(today)) overdue += amount
+                if (debt.dueDate != null && LocalDate.parse(debt.dueDate).isBefore(today)) overdue += amount
             } else {
                 borrowed += amount
             }

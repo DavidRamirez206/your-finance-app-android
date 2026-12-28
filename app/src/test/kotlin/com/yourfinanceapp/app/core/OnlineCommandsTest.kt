@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.core
 
+import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.sync.CommandApi
@@ -10,7 +11,8 @@ import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.sync.OutboxUploader
 import com.yourfinanceapp.app.core.sync.RetryPolicy
 import com.yourfinanceapp.app.shopping.domain.ItemInput
-import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
+import com.yourfinanceapp.app.core.sync.NOT_SAVED_REASON
+import com.yourfinanceapp.app.core.sync.ONLINE_CHANGE_RULE
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.support.SharedThingsTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
@@ -182,7 +184,7 @@ class OnlineCommandsTest : SharedThingsTest() {
         server.script += List(5) { "down" }
         val refused = shopping.addItem(id, ItemInput("Milk"))
         assertEquals("BR-XCT-009", rule(refused))
-        assertEquals(R.string.msg_not_saved, UserMessages.refusal("BR-XCT-009", ShoppingUseCases.NOT_SAVED))
+        assertEquals(R.string.msg_not_saved, UserMessages.refusal(ONLINE_CHANGE_RULE, NOT_SAVED_REASON))
         assertEquals(R.string.msg_sending, UserMessages.sending)
         assertEquals(listOf("Bread"), shopping.observeItems(id).first().map { it.name })
         assertTrue(outbox().isEmpty())

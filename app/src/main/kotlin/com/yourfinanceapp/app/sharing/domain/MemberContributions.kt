@@ -16,11 +16,12 @@ class MemberContributions(private val db: AppDatabase) {
     suspend fun ofAccount(accountId: String, from: Long = 0, until: Long = Long.MAX_VALUE, belongs: (TransactionEntity) -> Boolean = { true }): Map<String?, Long> {
         val me = db.profile().myId()
         return Contributions.jointAccount(
-            db.chat().movementsOf(accountId, from, until).filter(belongs).map {
+            // BR-TRX-031: an expense that came back took nothing out, and what came back is nobody's contribution.
+            db.activity().movementsOf(accountId, from, until).filter { belongs(it) && !com.yourfinanceapp.rules.ledger.TransactionOrigin.fromCode(it.origin).givesBack && it.refundedMinor < it.amountMinor }.map {
                 val into = it.destinationAccountId == accountId
                 JointMovement(
                     authorId = if (it.authorKnown) it.recordedBy ?: me else null, type = TransactionType.fromCode(it.type),
-                    intoAccount = into || it.type == TransactionType.INCOME.code, amountMinor = if (into) it.destinationAmountMinor ?: it.amountMinor else it.amountMinor,
+                    intoAccount = into || it.type == TransactionType.INCOME.code, amountMinor = if (into) it.destinationAmountMinor ?: it.amountMinor else it.amountMinor - it.refundedMinor,
                 )
             },
         )

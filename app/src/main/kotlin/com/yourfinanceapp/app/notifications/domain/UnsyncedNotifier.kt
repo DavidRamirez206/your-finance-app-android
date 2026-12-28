@@ -17,6 +17,15 @@ interface UnsyncedTexts {
     fun refused(ruleId: String, reason: String?): String
 }
 
+/** BR-NOT-009: what a reminder of a planned payment can be answered with, from the notification itself. */
+enum class PushAnswer(val code: String) {
+    PAY("pay"), RECEIVE("receive"), SKIP("skip");
+
+    companion object {
+        fun listOf(codes: String?): List<PushAnswer> = codes?.split(',')?.mapNotNull { code -> entries.firstOrNull { it.code == code.trim() } }?.distinct().orEmpty()
+    }
+}
+
 /** Shows a notification on this device. */
 fun interface LocalPush {
     fun show(id: String, title: String, body: String)
@@ -24,8 +33,8 @@ fun interface LocalPush {
     /** The same, for an entry about one thing (FR-NOT-001): touching it opens the app on that thing. */
     fun show(id: String, title: String, body: String, targetType: String?, targetId: String?) = show(id, title, body)
 
-    /** DEC-156: the notification of a chat, replaced by the next one: the last message and how many are new. */
-    fun showChat(conversationId: String, title: String, body: String, newMessages: Int) = show(conversationId, title, body, "conversation", conversationId)
+    /** The same, with its [answers] on it (BR-NOT-009). */
+    fun show(id: String, title: String, body: String, targetType: String?, targetId: String?, answers: List<PushAnswer>) = show(id, title, body, targetType, targetId)
 
     /** DEC-159: removes every notification this app shows. */
     fun clearAll() = Unit

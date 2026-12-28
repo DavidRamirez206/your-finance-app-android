@@ -22,8 +22,8 @@ class StreakCelebrationTest {
     fun `UI-STK-001 a rise fills the screen, cheers, and a touch anywhere closes it`() {
         var cheers = 0
         var closed = false
-        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { StreakCelebration(StreakRise(4, "Luis"), { cheers++ }, { closed = true }) } }
-        compose.onNodeWithText("4 day streak with Luis!").assertExists()
+        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { StreakCelebration(StreakRise(4), { cheers++ }, { closed = true }) } }
+        compose.onNodeWithText("4 day streak!").assertExists()
         compose.onNodeWithTag("streak-cheer", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("streak-celebration-count", useUnmergedTree = true).assertExists()
         assertEquals(1, cheers)

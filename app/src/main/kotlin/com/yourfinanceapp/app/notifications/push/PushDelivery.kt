@@ -1,7 +1,6 @@
 package com.yourfinanceapp.app.notifications.push
 
 import com.yourfinanceapp.app.core.guardedSuspend
-import com.yourfinanceapp.app.chat.domain.ChatUseCases
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import dagger.hilt.android.AndroidEntryPoint
@@ -29,6 +28,7 @@ import com.yourfinanceapp.app.notifications.domain.DeviceMemo
 import com.yourfinanceapp.app.notifications.domain.IncomingPush
 import com.yourfinanceapp.app.notifications.domain.PushHandler
 import com.yourfinanceapp.app.notifications.domain.LocalPush
+import com.yourfinanceapp.app.notifications.domain.PushAnswer
 import com.yourfinanceapp.app.notifications.domain.PushIdentity
 import com.yourfinanceapp.app.notifications.domain.UnsyncedTexts
 import java.util.UUID
@@ -58,12 +58,9 @@ object PushChannel {
  */
 @AndroidEntryPoint
 class PushService : FirebaseMessagingService() {
-    @Inject lateinit var chat: ChatUseCases
-
-    // DEC-156: the count of a chat's notification lives in the local database; the push thread can wait for it.
     private val handler by lazy {
         PushHandler(
-            SystemNotifications(this), { conversation -> runBlocking { guardedSuspend("chat count", 1) { chat.pushed(conversation) } } },
+            SystemNotifications(this),
             signedIn = { FirebasePushIdentity(this).accountId() != null },
         ) { UploadWorker.schedule(this) }
     }
@@ -85,7 +82,9 @@ class PushService : FirebaseMessagingService() {
 class SystemNotifications(private val context: Context) : LocalPush {
     override fun show(id: String, title: String, body: String) = show(id, title, body, null, null)
 
-    override fun show(id: String, title: String, body: String, targetType: String?, targetId: String?) {
+    override fun show(id: String, title: String, body: String, targetType: String?, targetId: String?) = show(id, title, body, targetType, targetId, emptyList())
+
+    override fun show(id: String, title: String, body: String, targetType: String?, targetId: String?, answers: List<PushAnswer>) {
         if (!allowed()) return
         PushChannel.create(context)
         val builder = NotificationCompat.Builder(context, PushChannel.ID)
@@ -96,6 +95,8 @@ class SystemNotifications(private val context: Context) : LocalPush {
             .setGroup(GROUP)
             .setAutoCancel(true)
         open(id, targetType, targetId)?.let(builder::setContentIntent)
+        // BR-NOT-009: each answer opens the app on its question, behind the lock when there is one: nothing is recorded from here.
+        answers.forEach { answer -> open(id, targetType, targetId, answer)?.let { builder.addAction(0, context.getString(labelOf(answer)), it) } }
         guarded("show notification", Unit) { NotificationManagerCompat.from(context).notify(id, id.hashCode(), builder.build()) }
     }
 
@@ -104,34 +105,30 @@ class SystemNotifications(private val context: Context) : LocalPush {
         guarded("clear notifications", Unit) { NotificationManagerCompat.from(context).cancelAll() }
     }
 
-    /** DEC-156: one notification per chat, replaced by the next, with how many messages are new. */
-    override fun showChat(conversationId: String, title: String, body: String, newMessages: Int) {
-        if (!allowed()) return
-        PushChannel.create(context)
-        val builder = NotificationCompat.Builder(context, PushChannel.ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setNumber(newMessages)
-            .setGroup(GROUP)
-            .setAutoCancel(true)
-        if (newMessages > 1) builder.setSubText(context.resources.getQuantityString(R.plurals.chat_new_messages, newMessages, newMessages))
-        open(conversationId, "conversation", conversationId)?.let(builder::setContentIntent)
-        guarded("show chat notification", Unit) { NotificationManagerCompat.from(context).notify(conversationId, conversationId.hashCode(), builder.build()) }
+    /** An answer on a notification does not remove it, as touching it does. */
+    fun answered(id: String) {
+        guarded("remove notification", Unit) { NotificationManagerCompat.from(context).cancel(id, id.hashCode()) }
+    }
+
+    private fun labelOf(answer: PushAnswer): Int = when (answer) {
+        PushAnswer.PAY -> R.string.push_pay
+        PushAnswer.RECEIVE -> R.string.push_receive
+        PushAnswer.SKIP -> R.string.pln_skip
     }
 
     private fun allowed(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** The app's own start, with the entry it is about; none while the build has no screen to open. */
-    private fun open(id: String, targetType: String?, targetId: String?): PendingIntent? {
+    private fun open(id: String, targetType: String?, targetId: String?, answer: PushAnswer? = null): PendingIntent? {
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_NOTIFICATION, id)
         targetType?.let { intent.putExtra(EXTRA_TARGET_TYPE, it) }
         targetId?.let { intent.putExtra(EXTRA_TARGET_ID, it) }
-        return PendingIntent.getActivity(context, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        answer?.let { intent.putExtra(EXTRA_ANSWER, it.code) }
+        // One request per answer: with the same one, the last would replace the others.
+        return PendingIntent.getActivity(context, (id + answer?.code.orEmpty()).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     companion object {
@@ -139,6 +136,7 @@ class SystemNotifications(private val context: Context) : LocalPush {
         const val EXTRA_NOTIFICATION = "notificationId"
         const val EXTRA_TARGET_TYPE = "targetType"
         const val EXTRA_TARGET_ID = "targetId"
+        const val EXTRA_ANSWER = "answer"
     }
 }
 

@@ -34,9 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.catalog.NewCategory
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.IconBadge
+import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -44,7 +46,8 @@ import com.yourfinanceapp.rules.text.Search
 
 /**
  * UI-CAT-001: "Most frequent", then "All categories", with a search. A category with subcategories opens a
- * second level to pick it or one of them; a search lists every match with its path.
+ * second level to pick it or one of them; a search lists every match with its path. A missing one is created here,
+ * with the name already typed, and stays chosen (FR-CAT-007).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,7 +59,8 @@ fun CategoryPickerSheet(
     fun on(id: String) = chosen?.contains(id) ?: (selected == id)
     var query by rememberSaveable { mutableStateOf("") }
     var parent by rememberSaveable { mutableStateOf<String?>(null) }
-    val offered = remember(options, type) { options.categories.filter { it.type == type } }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    val offered = remember(options, type) { options.categories.filter { it.serves(type) } }
     val byId = remember(offered) { offered.associateBy { it.id } }
     val keep = keepLanguage()
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -66,8 +70,10 @@ fun CategoryPickerSheet(
                     if (parent != null) IconButton({ parent = null }, Modifier.testTag("category-picker-back")) { AppIcon("act_back", stringResource(R.string.action_back)) }
                     Text(parent?.let { byId[it]?.name } ?: stringResource(R.string.trx_category), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
+                if (parent == null) Text(stringResource(if (type == TransactionType.INCOME) R.string.cat_pick_income_hint else R.string.cat_pick_expense_hint),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (parent == null) AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("category-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 520.dp).testTag("category-list"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     val level = parent
                     when {
                         level != null -> {
@@ -93,11 +99,13 @@ fun CategoryPickerSheet(
                             }
                         }
                     }
-                    item(key = "end") { Spacer(Modifier.padding(bottom = Spacing.xl)) }
                 }
+                SecondaryButton(stringResource(if (parent == null) R.string.cat_new_title else R.string.cat_new_subcategory), { creating = true },
+                    Modifier.fillMaxWidth().padding(bottom = Spacing.xl).testTag("category-new"), icon = "act_add")
             }
         }
     }
+    if (creating) NewCategory(type, parent?.let(byId::get), typed = query.trim(), onCreated = onPick, onClose = { creating = false })
 }
 
 @Composable

@@ -31,12 +31,14 @@ private fun outcome(action: Action, r: RuleResult<*>) = Outcome(ActionMessages.o
 /** A category as the screens show it: the name in the app's language, and whether the app gave it (BR-CAT-007). */
 data class CategoryItem(
     val id: String, val parentId: String?, val type: String, val name: String, val nature: String, val icon: String, val visible: Boolean, val isDefault: Boolean,
+    /** BR-CAT-011: it serves for income and expense at once. */
+    val both: Boolean = false,
 )
 
 @HiltViewModel
 class CategoriesViewModel @Inject constructor(db: AppDatabase, private val names: DefaultCategoryNames, private val categories: CategoryUseCases) : ViewModel() {
     val items: StateFlow<List<CategoryItem>?> = db.ledger().observeCategories().map { list ->
-        list.mapNotNull { c -> names.nameOf(c)?.let { CategoryItem(c.id, c.parentId, c.type, it, c.nature, c.icon, c.visible, c.defaultKey != null) } }.sortedBy { it.name.lowercase() }
+        list.mapNotNull { c -> names.nameOf(c)?.let { CategoryItem(c.id, c.parentId, c.type, it, c.nature, c.icon, c.visible, c.defaultKey != null, c.bothTypes) } }.sortedBy { it.name.lowercase() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setVisible(id: String, visible: Boolean, done: (Outcome) -> Unit) = viewModelScope.launch {
@@ -44,12 +46,12 @@ class CategoriesViewModel @Inject constructor(db: AppDatabase, private val names
     }
 
     fun check(form: CategoryForm, done: (Outcome?) -> Unit) = viewModelScope.launch {
-        val r = if (form.id == null) categories.checkCreate(form.name, form.icon, form.nature, form.type, form.parentId) else categories.checkUpdate(form.id!!, form.nameOrNull(), form.nature, form.icon)
+        val r = if (form.id == null) categories.checkCreate(form.name, form.icon, form.nature, form.type, form.parentId, form.both) else categories.checkUpdate(form.id!!, form.nameOrNull(), form.nature, form.icon, form.type, form.both)
         done(if (r is RuleResult.Rejected) outcome(form.action(), r) else null)
     }
 
     fun save(form: CategoryForm, done: (Outcome) -> Unit) = viewModelScope.launch {
-        val r = if (form.id == null) categories.create(form.name, form.icon, form.nature, form.type, form.parentId) else categories.update(form.id!!, form.nameOrNull(), form.nature, form.icon)
+        val r = if (form.id == null) categories.create(form.name, form.icon, form.nature, form.type, form.parentId, form.both) else categories.update(form.id!!, form.nameOrNull(), form.nature, form.icon, form.type, form.both)
         done(outcome(form.action(), r))
     }
 
@@ -91,10 +93,10 @@ class PeopleViewModel @Inject constructor(private val people: CounterpartyUseCas
     val items: StateFlow<List<CounterpartyEntity>?> = query.flatMapLatest { people.observe(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** BR-CPT-001 is checked here, before asking to confirm. */
-    fun check(first: String, last: String): Outcome? = (people.check(first, last) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
+    fun check(d: PersonDraft): Outcome? = (people.check(d.first, d.last, d.kind) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_CREATED, it) }
 
-    fun save(id: String?, first: String, last: String, done: (Outcome) -> Unit) = viewModelScope.launch {
-        done(if (id == null) outcome(Action.COUNTERPARTY_CREATED, people.create(first, last)) else outcome(Action.COUNTERPARTY_RENAMED, people.rename(id, first, last)))
+    fun save(d: PersonDraft, done: (Outcome) -> Unit) = viewModelScope.launch {
+        done(if (d.id == null) outcome(Action.COUNTERPARTY_CREATED, people.create(d.first, d.last, kind = d.kind)) else outcome(Action.COUNTERPARTY_RENAMED, people.rename(d.id, d.first, d.last, d.kind)))
     }
 
     fun delete(id: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.COUNTERPARTY_DELETED, people.delete(id))) }

@@ -112,6 +112,9 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
         if (field == null || message?.field == field) message = null
     }
 
+    /** Something that just happened, said over the sign-in (DEC-222). */
+    fun tell(@StringRes text: Int) { message = EntryMessage(text, error = false) }
+
     fun go(to: EntryStep) {
         message = null
         if (to == EntryStep.SignIn) password = ""

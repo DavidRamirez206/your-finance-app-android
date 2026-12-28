@@ -20,11 +20,14 @@ data class Display(
     val localCurrency: String = "USD",
     val language: String = "en",
 ) {
-    /** "1,234.56 USD": two decimals always (D07), the code after the figure. */
-    fun money(minor: Long, currency: String): String = "${format.format(minor)} $currency"
+    /** "1,234.56 USD": the code after the figure, without cents where nobody uses them (BR-XCT-023). */
+    fun money(minor: Long, currency: String): String = format.money(minor, currency)
 
     /** [money] inside a sentence, masked while amounts are hidden (BR-SET-002). */
     fun shown(minor: Long, currency: String): String = if (hideAmounts) HIDDEN_AMOUNT else money(minor, currency)
+
+    /** BR-XCT-022: the figure alone, whole and then ever shorter, for where there is little room; masked while amounts are hidden. */
+    fun shorter(minor: Long): List<String> = if (hideAmounts) listOf(HIDDEN_AMOUNT) else format.shorter(minor, localCurrency)
 
     /** A decimal rounded half away from zero only to show it (ADR-0003), with the user's decimal separator. */
     fun decimal(value: BigDecimal, places: Int = 1): String =

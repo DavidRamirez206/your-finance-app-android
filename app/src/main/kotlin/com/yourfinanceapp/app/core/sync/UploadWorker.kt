@@ -1,6 +1,5 @@
 package com.yourfinanceapp.app.core.sync
 
-import com.yourfinanceapp.app.chat.domain.ChatUseCases
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.app.core.guardedSuspend
 import android.content.Context
@@ -30,17 +29,15 @@ class UploadWorker @AssistedInject constructor(
     private val currencies: CurrencyRefresher,
     private val notifications: NotificationSync,
     private val settings: SettingsUseCases,
-    private val chat: ChatUseCases,
 ) : CoroutineWorker(context, parameters) {
 
     // An unexpected exception (a row the app cannot read, a full disk) is tried again with back-off instead of
     // ending the sync for good.
-    // FR-CHT-007: chat messages written without a connection go first, each on its own.
     override suspend fun doWork(): Result = guarded("sync", Result.retry()) {
         // DEC-187: a fresh start (the app opened, a new change, the connection back), not a back-off retry,
         // gives a change stopped by technical failures another round of attempts.
         if (runAttemptCount == 0) guardedSuspend("resume stopped uploads", Unit) { uploader.resumeTechnical() }
-        guardedSuspend("chat messages", Unit) { chat.flush() }.let { sync() }
+        sync()
     }
 
     private suspend fun sync(): Result = when (uploader.upload()) {

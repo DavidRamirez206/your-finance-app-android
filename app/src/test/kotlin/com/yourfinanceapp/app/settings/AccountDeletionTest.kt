@@ -1,10 +1,13 @@
 package com.yourfinanceapp.app.settings
 
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.yourfinanceapp.app.auth.AccountTraces
+import com.yourfinanceapp.app.auth.SignOut
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.core.db.ProfileEntity
 import com.yourfinanceapp.app.core.db.TagEntity
-import com.yourfinanceapp.app.core.sync.ChangeDownloader
-import com.yourfinanceapp.app.core.sync.ChangePage
-import com.yourfinanceapp.app.core.sync.RemoteChange
-import com.yourfinanceapp.app.core.sync.RemoteTombstone
 import com.yourfinanceapp.app.settings.domain.AccountDeletion
 import com.yourfinanceapp.app.settings.domain.DeletionResult
 import com.yourfinanceapp.app.settings.domain.DeletionScope
@@ -16,8 +19,6 @@ import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,7 +31,6 @@ class AccountDeletionTest : DatabaseTest() {
     private var answer = 204
     private var online = true
     private var signedOut = false
-    private var serverPage = ChangePage(emptyList(), emptyList(), 0, false)
 
     private val store = object : SecretStore {
         val values = mutableMapOf<String, ByteArray>()
@@ -40,13 +40,13 @@ class AccountDeletionTest : DatabaseTest() {
     }
     private val lock by lazy { DeviceLock(store, { false }) }
 
-    private val deletion by lazy {
-        AccountDeletion(
-            db, { scope -> calls += scope; answer }, { online },
-            { ChangeDownloader(db) { serverPage }.download() },
-            { signedOut = true }, lock,
-        )
-    }
+    /** The app's own sign-out: what a deletion leaves on the phone is what it leaves. */
+    private fun signOut(of: AppDatabase) = SignOut(of, object : AccountTraces {
+        override suspend fun forgetDevice() = Unit
+        override fun clearLocal() = lock.turnOff()
+    }) { signedOut = true }
+
+    private val deletion by lazy { AccountDeletion({ scope -> calls += scope; answer }, { online }, signOut(db)) }
 
     /** Ana's data: an account, an expense with a tag, and a change still waiting to be uploaded. */
     private fun data(): Triple<String, String, String> = runBlocking {
@@ -60,26 +60,24 @@ class AccountDeletionTest : DatabaseTest() {
     private fun delete(scope: DeletionScope, signIn: SignInAgain = SignInAgain.OK) = runBlocking { deletion.delete(scope) { signIn } }
 
     @Test
-    fun `AC-SET-009-01 data removed, profile kept`() = runBlocking {
-        val (wallet, trip, expense) = data()
+    fun `AC-SET-009-03 deleting all data ends the session on the phone, and the sign-in says so`() = runBlocking {
+        val (wallet, _, expense) = data()
+        db.preferences().upsert(PreferencesEntity(language = "es", theme = "feminine", hideAmounts = true))
+        lock.turnOn("1234", "1234", fingerprint = false)
         assertTrue(outbox().isNotEmpty())
-        // What the server sends after deleting: tombstones of every row, and the default categories again.
-        val fresh = RemoteChange("category", 950, JsonObject(mapOf("id" to JsonPrimitive("cat-new-groceries"), "type" to JsonPrimitive("expense"), "default_key" to JsonPrimitive("food_drinks_groceries"), "nature" to JsonPrimitive("need"), "icon" to JsonPrimitive("cat_food_groceries"), "visible" to JsonPrimitive(true))))
-        serverPage = ChangePage(
-            listOf(fresh),
-            listOf(RemoteTombstone("transaction", expense, 901), RemoteTombstone("account", wallet, 902), RemoteTombstone("tag", trip, 903), RemoteTombstone("category", groceries, 904)),
-            950, false,
-        )
         assertEquals(DeletionResult.Done, delete(DeletionScope.DATA))
         assertEquals(listOf(DeletionScope.DATA), calls)
-        // Pending changes are discarded (BR-SET-008).
+        // Pending changes are discarded (BR-SET-008) and nothing of the account stays here.
         assertEquals(emptyList(), outbox())
         assertNull(db.ledger().transaction(expense))
         assertNull(db.ledger().account(wallet))
-        assertNull(db.ledger().tag(trip))
-        assertEquals(emptyList(), db.ledger().tagIds(expense))
-        assertEquals("food_drinks_groceries", db.ledger().category("cat-new-groceries")!!.defaultKey)
-        assertFalse(signedOut)
+        assertTrue(signedOut)
+        assertFalse(lock.enabled)
+        // The sign-in shows in the user's language; the other settings come back with the profile.
+        assertEquals(PreferencesEntity(language = "es"), db.preferences().get())
+        // It is told once.
+        assertEquals(DeletionScope.DATA, deletion.takeDeleted())
+        assertNull(deletion.takeDeleted())
     }
 
     @Test
@@ -118,6 +116,8 @@ class AccountDeletionTest : DatabaseTest() {
         answer = -1
         assertEquals(DeletionResult.Failed, delete(DeletionScope.PROFILE))
         assertTrue(outbox().isNotEmpty())
+        assertFalse(signedOut)
+        assertNull(deletion.takeDeleted())
     }
 
     @Test
@@ -130,5 +130,20 @@ class AccountDeletionTest : DatabaseTest() {
         assertEquals(emptyList<TagEntity>(), listOfNotNull(db.ledger().tag("tag-Trip")))
         assertTrue(signedOut)
         assertFalse(lock.enabled)
+    }
+
+    /** On a phone the deletion is asked from the main thread, where Room refuses to clear the tables. */
+    @Test
+    fun `AC-SET-010-01 the profile goes from the phone too when the deletion starts on the main thread`() = runBlocking {
+        val phone = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            phone.profile().upsert(ProfileEntity(userId = "u1", username = "ana.x", firstName = "Ana", lastName = "Pérez", email = "ana@example.com", country = "CO", profileIcon = "avatar_fox", photoVersion = null))
+            val onPhone = AccountDeletion({ 204 }, { true }, signOut(phone))
+            assertEquals(DeletionResult.Done, onPhone.delete(DeletionScope.PROFILE) { SignInAgain.OK })
+            assertNull(phone.profile().get())
+            assertTrue(signedOut)
+        } finally {
+            phone.close()
+        }
     }
 }

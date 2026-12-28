@@ -1,7 +1,10 @@
 package com.yourfinanceapp.app.core.sync
 
+import com.yourfinanceapp.app.planned.domain.PendingInstallments
+import com.yourfinanceapp.rules.interest.PrepaidPlan
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.remove
 import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.db.SyncState
@@ -109,9 +112,9 @@ class OutboxUploader(
                     db.ledger().deleteTags(command.entityId)
                     db.ledger().deleteTransactionRow(command.entityId)
                     db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
-                    db.debts().debtCreatedBy(command.entityId)?.let { db.debts().delete(it.id) }
+                    (db.debts().debtCreatedBy(command.entityId) ?: db.debts().debt(command.entityId))?.let { db.debts().delete(it.id) }
                 }
-                "RecordTransaction" -> {
+                "RecordTransaction", "RecordCardCashback" -> {
                     for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
                         val account = db.ledger().account(entry.accountId) ?: continue
                         db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
@@ -120,8 +123,22 @@ class OutboxUploader(
                     db.ledger().deleteTags(command.entityId)
                     db.ledger().deleteTransactionRow(command.entityId)
                 }
+                "PrepayOccurrences", "RefundExpense" -> {
+                    val movement = db.ledger().transaction(command.entityId)
+                    val prepaid = PrepaidPlan.decode(movement?.prepaidPlan)
+                    // BR-TRX-031: the expense counts whole again.
+                    if (command.type == "RefundExpense") movement?.originRef?.let { db.ledger().transaction(it) }?.let { db.ledger().updateTransactionRow(it.copy(refundedMinor = it.refundedMinor - movement.amountMinor)) }
+                    for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
+                        val account = db.ledger().account(entry.accountId) ?: continue
+                        db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
+                    }
+                    db.ledger().deleteEntriesOfTransaction(command.entityId)
+                    db.ledger().deleteTransactionRow(command.entityId)
+                    db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
+                    prepaid?.let { PendingInstallments(db).restore(it) }
+                }
                 "ConfirmOccurrence" -> {
-                    // In reverse order: the interest, then the transfer.
+                    // In reverse order: the insurance, the interest, then the principal.
                     for (transaction in db.ledger().installmentTransactions(command.entityId).reversed()) {
                         for (entry in db.ledger().entriesOf(transaction.id).filter { !it.deleted }) {
                             val account = db.ledger().account(entry.accountId) ?: continue
@@ -129,6 +146,8 @@ class OutboxUploader(
                         }
                         db.ledger().deleteEntriesOfTransaction(transaction.id)
                         db.ledger().deleteTransactionRow(transaction.id)
+                        // The repayment of a bank loan: what it owes returns when the device reloads.
+                        db.debts().recordOf(transaction.id)?.let { db.debts().deleteRecord(it.id) }
                     }
                     db.plans().occurrence(command.entityId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null)) }
                 }
@@ -136,6 +155,7 @@ class OutboxUploader(
                     db.ledger().deleteEntriesOfAccount(command.entityId)
                     db.ledger().deleteAccount(command.entityId)
                 }
+                "CreatePocket" -> db.pockets().remove(command.entityId)
             }
             val state = db.sync().get() ?: SyncStateEntity()
             db.sync().save(state.copy(resyncNeeded = true))
@@ -176,7 +196,7 @@ class OutboxUploader(
     }
 
     companion object {
-        private val MOVEMENT = Regex("Transaction|Debt|Occurrence")
+        private val MOVEMENT = Regex("Transaction|RefundExpense|RecordCardCashback|Debt|Occurrence|PocketMoney")
 
         /** A movement or something created that waits ahead of a movement. */
         private fun chains(type: String) = MOVEMENT.containsMatchIn(type) || type.startsWith("Create")

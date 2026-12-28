@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.auth.GoogleSignInResult
+import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.PrimaryButton
@@ -142,26 +144,23 @@ private fun stepTransition(from: EntryStep, to: EntryStep, reduce: Boolean): Con
         (slideOutHorizontally { if (forward) -it / 3 else it / 3 } + fadeOut())
 }
 
-/** Back (except on the first screen) and the language, which can be changed before signing in (FR-AUT-011). */
+/** Back (except on the first screen) and the languages, each by its own name: anyone finds theirs at sight, before signing in (FR-AUT-011, DEC-228). */
 @Composable
 private fun TopRow(model: EntryModel, language: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
         if (model.step != EntryStep.SignIn && model.step != EntryStep.Preparing) {
             IconButton({ model.back() }, Modifier.testTag("entry-back")) { AppIcon("act_back", stringResource(R.string.action_back)) }
         }
-        Spacer(Modifier.weight(1f))
         if (model.step != EntryStep.Preparing) {
-            var choosing by rememberSaveable { mutableStateOf(false) }
             val focus = LocalFocusManager.current
-            IconButton({ focus.clearFocus(); choosing = true }, Modifier.testTag("language")) {
-                AppIcon("act_language", stringResource(R.string.language_title))
-            }
-            if (choosing) {
-                val current = stringResource(R.string.language_current)
-                val rows = remember(language, current) {
-                    Languages.all(language).map { Triple(it.code, it.name, listOfNotNull(it.native.takeIf { n -> n != it.name }, current.takeIf { _ -> it.code == language }).joinToString(" · ")) }
+            FlowRow(
+                Modifier.weight(1f).testTag("languages"), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs), itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIcon("act_language", stringResource(R.string.language_title), size = 24.dp, tint = MaterialTheme.colorScheme.primary)
+                Languages.all(language).forEach { l ->
+                    AppChip(l.native, l.code == language, { focus.clearFocus(); if (l.code != language) model.setLanguage(l.code) }, Modifier.testTag("language-${l.code}"))
                 }
-                Picker(stringResource(R.string.language_title), rows, { model.setLanguage(it); choosing = false }, { choosing = false })
             }
         }
     }

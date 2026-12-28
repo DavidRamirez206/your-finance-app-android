@@ -53,7 +53,7 @@ class ForegroundSync(private val context: Context) : DefaultLifecycleObserver {
 }
 
 /** ADR-0039: the live socket is open exactly while the app is in the foreground. */
-class LiveSocketKeeper(private val socket: () -> com.yourfinanceapp.app.chat.data.ChatSocket) : DefaultLifecycleObserver {
+class LiveSocketKeeper(private val socket: () -> LiveSocket) : DefaultLifecycleObserver {
     override fun onStart(owner: LifecycleOwner) {
         guarded("live socket start", Unit) { socket().start() }
     }

@@ -142,4 +142,25 @@ class ChallengeScreensTest {
         tap("confirm-yes")
         assertEquals(listOf("create"), calls)
     }
+
+    @Test
+    fun `BR-SET-001 turning the phone keeps a half-filled challenge`() {
+        var created: List<Any>? = null
+        val today = LocalDate.of(2026, 12, 13)
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        tester.setContent {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", "en")) {
+                AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
+                    NewChallengeSheet(listOf(GoalChoice("g-1", "Trip", "nav_goals", 40)), listOf(FriendEntity("f-1", "u-1", "u1.x", "Luis", "G", "avatar_fox", null, 0)), today,
+                        onCreate = { n, d, g, f -> created = listOf(n, d, g, f) }, onDismiss = {})
+                }
+            }
+        }
+        compose.onNodeWithTag("challenge-name").performTextInput("December saving")
+        tap("challenge-friend-u-1")
+        tester.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        tap("challenge-save")
+        assertEquals(listOf("December saving", today.plusMonths(1), "g-1", listOf("u-1")), created)
+    }
 }

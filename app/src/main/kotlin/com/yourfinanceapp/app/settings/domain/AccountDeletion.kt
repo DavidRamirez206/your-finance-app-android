@@ -1,8 +1,6 @@
 package com.yourfinanceapp.app.settings.domain
 
-import androidx.room.withTransaction
-import com.yourfinanceapp.app.core.db.AppDatabase
-import com.yourfinanceapp.app.core.db.SyncStateEntity
+import com.yourfinanceapp.app.auth.SignOut
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.net.ApiAnswer
 import com.yourfinanceapp.app.core.net.ApiClient
@@ -10,9 +8,11 @@ import com.yourfinanceapp.app.core.net.ApiClient
 /** What to delete: all data, keeping the profile (FR-SET-009), or the profile too (FR-SET-010). */
 enum class DeletionScope(val code: String) { DATA("data"), PROFILE("profile") }
 
-/** The outcome of signing in again just before deleting (BR-SET-008, DEC-094). */
-/** OTHER_ACCOUNT: a Google user chose a Google account that is not theirs (BR-AUT-016). */
-enum class SignInAgain { OK, WRONG_PASSWORD, CANCELLED, OTHER_ACCOUNT }
+/**
+ * The outcome of signing in again, before deleting (BR-SET-008, DEC-094) or without the PIN (BR-SET-005).
+ * OTHER_ACCOUNT: a Google user chose a Google account that is not theirs (BR-AUT-016).
+ */
+enum class SignInAgain { OK, WRONG_PASSWORD, CANCELLED, OTHER_ACCOUNT, OFFLINE, FAILED }
 
 sealed interface DeletionResult {
     data object Done : DeletionResult
@@ -41,17 +41,20 @@ class HttpDeletionApi(private val api: ApiClient) : DeletionApi {
 
 /**
  * Deleting all data or the profile (FR-SET-009, FR-SET-010, BR-SET-007, BR-SET-008, ADR-0020). Needs a
- * connection; the user signs in again first ([signInAgain]: email and password, or the Google account);
- * changes still waiting to be uploaded are discarded.
+ * connection; the user signs in again first ([delete]'s `signInAgain`: email and password, or the Google
+ * account). Once the server deleted, the session on this phone ends with everything it kept here, changes
+ * still waiting included (DEC-222): what the server keeps comes back at the next sign-in.
  */
 class AccountDeletion(
-    private val db: AppDatabase,
     private val api: DeletionApi,
     private val isOnline: () -> Boolean,
-    private val download: suspend () -> Boolean,
-    private val signOut: () -> Unit,
-    private val lock: DeviceLock? = null,
+    private val signOut: SignOut,
 ) {
+    @Volatile private var deleted: DeletionScope? = null
+
+    /** What was deleted when the session just ended, so the sign-in says so; read once. */
+    fun takeDeleted(): DeletionScope? = deleted.also { deleted = null }
+
     suspend fun delete(scope: DeletionScope, signInAgain: suspend () -> SignInAgain): DeletionResult = guardedSuspend("settings.deletion", DeletionResult.Failed) {
         if (!isOnline()) return@guardedSuspend DeletionResult.Offline
         val signedIn = signInAgain()
@@ -61,22 +64,8 @@ class AccountDeletion(
             403 -> return@guardedSuspend DeletionResult.SignInExpired
             else -> return@guardedSuspend DeletionResult.Failed
         }
-        when (scope) {
-            DeletionScope.DATA -> {
-                // Pending changes are discarded; everything is downloaded again: the server's tombstones
-                // remove the old rows and the default categories arrive (BR-SET-007).
-                db.withTransaction {
-                    db.outbox().deleteAll()
-                    db.sync().save((db.sync().get() ?: SyncStateEntity()).copy(resyncNeeded = true))
-                }
-                guardedSuspend("deletion download", false) { download() }
-            }
-            DeletionScope.PROFILE -> {
-                db.clearAllTables()
-                lock?.turnOff()
-                signOut()
-            }
-        }
+        deleted = scope
+        signOut.request(confirmed = true)
         return@guardedSuspend DeletionResult.Done
     }
 }

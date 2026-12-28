@@ -25,8 +25,8 @@ import kotlinx.serialization.json.put
 import java.util.UUID
 
 /**
- * FR-CAT-004: name, nature and icon of a category the user created; only the icon of a default one, whose
- * name always comes from the app in the current language (BR-CAT-007).
+ * FR-CAT-004: name, nature and icon of a category the user created, and what it serves for (BR-CAT-011); a default
+ * one keeps everything, and its name always comes from the app in the current language (BR-CAT-007).
  */
 class CategoryUseCases(
     private val db: AppDatabase,
@@ -37,24 +37,25 @@ class CategoryUseCases(
     private val schedules = InstallmentSchedules(db, names)
 
     /** BR-CAT-003: own names of the siblings, and default ones in every language of the app. */
-    private suspend fun siblingKeys(type: String, parentId: String?, exceptId: String?): Set<String> {
-        val siblings = db.ledger().siblings(exceptId.orEmpty(), type, parentId)
+    private suspend fun siblingKeys(type: String, both: Boolean, parentId: String?, exceptId: String?): Set<String> {
+        val siblings = db.ledger().siblings(exceptId.orEmpty(), type, both, parentId)
         return Categories.siblingKeys(siblings.mapNotNull { it.name }, siblings.mapNotNull { it.defaultKey }.flatMap(names::inEveryLanguage))
     }
 
     /**
-     * FR-CAT-002, FR-CAT-003: a category of [type], or a subcategory of [parentId], which takes the type
-     * and the visibility of its category.
+     * FR-CAT-002, FR-CAT-003: a category of [type], for income and expense when [both], or a subcategory of
+     * [parentId], which takes what its category serves for and its visibility.
      */
-    suspend fun create(name: String, icon: String, nature: String = "none", type: String? = null, parentId: String? = null): RuleResult<String> = safely("categories.create") {
+    suspend fun create(name: String, icon: String, nature: String = "none", type: String? = null, parentId: String? = null, both: Boolean = false): RuleResult<String> = safely("categories.create") {
         val time = clock.now()
         val id = UUID.randomUUID().toString()
         return db.withTransaction {
             val parent = parentId?.let { db.ledger().category(it) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists") }
             val actualType = parent?.type ?: type?.takeIf { it == "income" || it == "expense" } ?: return@withTransaction RuleResult.rejected("BR-CAT-008", "income or expense")
+            val forBoth = parent?.bothTypes ?: both
             val created = when (
                 val checked = Categories.checkCreate(
-                    name, nature, icon, siblingKeys(actualType, parentId, null),
+                    name, nature, icon, siblingKeys(actualType, forBoth, parentId, null),
                     parentIsTopLevel = parent == null || parent.parentId == null,
                     parentHasSameType = type == null || parent == null || type == parent.type,
                 )
@@ -62,13 +63,14 @@ class CategoryUseCases(
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> checked.value
             }
-            db.ledger().upsertCategory(CategoryEntity(id, parentId, actualType, created.name, null, created.nature, created.icon, parent?.visible ?: true))
+            db.ledger().upsertCategory(CategoryEntity(id, parentId, actualType, created.name, null, created.nature, created.icon, parent?.visible ?: true, bothTypes = forBoth))
             outbox.enqueue(
                 "CreateCategory", id,
                 buildJsonObject {
                     put("id", id)
                     put("parentId", parentId)
                     put("type", actualType.takeIf { parentId == null })
+                    put("bothTypes", forBoth)
                     put("name", created.name)
                     put("nature", created.nature)
                     put("icon", created.icon)
@@ -79,17 +81,28 @@ class CategoryUseCases(
         }
     }
 
-    /** [name] is null for a default category: sending one is a rename, which is refused. */
-    suspend fun update(id: String, name: String?, nature: String, icon: String): RuleResult<String> = safely("categories.update") {
+    /**
+     * [name] is null for a default category: sending one is a rename, which is refused. [type] and [both] are what it
+     * serves for (BR-CAT-011); without a type it stays as it was. Its subcategories serve for the same.
+     */
+    suspend fun update(id: String, name: String?, nature: String, icon: String, type: String? = null, both: Boolean = false): RuleResult<String> = safely("categories.update") {
         val time = clock.now()
         return db.withTransaction {
             val current = db.ledger().category(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists")
-            val siblings = siblingKeys(current.type, current.parentId, id)
+            val newType = type ?: current.type
+            val newBoth = if (type == null) current.bothTypes else both
+            val moves = newType != current.type || newBoth != current.bothTypes
+            if (moves && current.parentId != null) return@withTransaction RuleResult.rejected("BR-CAT-008", "a subcategory has the type of its category")
+            val siblings = siblingKeys(newType, newBoth, current.parentId, id)
             val change = when (val checked = Categories.checkEdit(current.defaultKey != null, current.nature, name, nature, icon, siblings)) {
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> checked.value
             }
-            db.ledger().upsertCategory(current.copy(name = change.name, nature = change.nature, icon = change.icon))
+            if (moves) {
+                Categories.checkServes(newType, newBoth, db.ledger().typesUsingCategory(id).toSet()).let { if (it is RuleResult.Rejected) return@withTransaction it }
+                db.ledger().setSubcategoriesType(id, newType, newBoth)
+            }
+            db.ledger().upsertCategory(current.copy(name = change.name, nature = change.nature, icon = change.icon, type = newType, bothTypes = newBoth))
             // BR-PLN-014: automatic names made of this category follow it.
             schedules.refreshNames()
             outbox.enqueue(
@@ -99,6 +112,7 @@ class CategoryUseCases(
                     put("name", change.name)
                     put("nature", change.nature)
                     put("icon", change.icon)
+                    if (moves) { put("type", newType); put("bothTypes", newBoth) }
                 },
                 time,
             )
@@ -108,10 +122,11 @@ class CategoryUseCases(
 
     // ---- checks before asking to confirm (BR-XCT-010) ----
 
-    suspend fun checkCreate(name: String, icon: String, nature: String = "none", type: String? = null, parentId: String? = null): RuleResult<String> =
-        db.dryRun { create(name, icon, nature, type, parentId) }
+    suspend fun checkCreate(name: String, icon: String, nature: String = "none", type: String? = null, parentId: String? = null, both: Boolean = false): RuleResult<String> =
+        db.dryRun { create(name, icon, nature, type, parentId, both) }
 
-    suspend fun checkUpdate(id: String, name: String?, nature: String, icon: String): RuleResult<String> = db.dryRun { update(id, name, nature, icon) }
+    suspend fun checkUpdate(id: String, name: String?, nature: String, icon: String, type: String? = null, both: Boolean = false): RuleResult<String> =
+        db.dryRun { update(id, name, nature, icon, type, both) }
 
     suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { delete(id) }
 
@@ -142,7 +157,7 @@ class CategoryUseCases(
         db.withTransaction {
             val category = db.ledger().category(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the category no longer exists")
             val references = CategoryReferences(
-                transactions = db.ledger().transactionsWithCategory(id),
+                transactions = db.ledger().transactionsWithCategory(id) + db.debts().partsWithCategory(id),
                 plannedPayments = db.ledger().plannedPaymentsWithCategory(id),
                 subcategories = db.ledger().subcategoryCount(id),
             )
@@ -159,20 +174,20 @@ class CategoryUseCases(
     /**
      * FR-CAT-007: for a new record of [type], the visible categories and subcategories whose name has every
      * fragment of [query] (BR-XCT-012), and, while nothing is typed, up to 5 most frequent (BR-CAT-005).
-     * Hidden ones and those of the other type are never offered (BR-CAT-006, BR-CAT-008).
+     * Hidden ones and those of the other type are never offered (BR-CAT-006, BR-CAT-008, BR-CAT-011).
      */
     fun observeChoices(type: String, query: String = "", today: () -> LocalDate = { LocalDate.now() }, zone: () -> ZoneId = { ZoneId.systemDefault() }): Flow<CategoryChoices> =
         db.ledger().observeCategoryQuery(
             SearchSql.query(
                 "select c.* from category c left join category p on p.id = c.parentId", query, listOf(SearchSql.like("c.nameKey")),
-                extra = "c.type = ? and c.visible and (p.id is null or p.visible)", extraArgs = listOf(type),
+                extra = "(c.bothTypes or c.type = ?) and c.visible and (p.id is null or p.visible)", extraArgs = listOf(type),
                 orderBy = "coalesce(p.nameKey, c.nameKey), c.parentId is not null, c.nameKey",
             ),
         ).map { offered ->
             if (Search.fragments(query).isNotEmpty()) return@map CategoryChoices(emptyList(), offered)
             val day = today()
             val since = day.minusDays(Categories.MOST_FREQUENT_DAYS - 1).atStartOfDay(zone()).toInstant().toEpochMilli()
-            val uses = db.ledger().categoryUses(since).map { CategoryUse(it.categoryId, Instant.ofEpochMilli(it.recordedAt).atZone(zone()).toLocalDate()) }
+            val uses = db.ledger().categoryUses(type, since).map { CategoryUse(it.categoryId, Instant.ofEpochMilli(it.recordedAt).atZone(zone()).toLocalDate()) }
             val byId = offered.associateBy { it.id }
             CategoryChoices(Categories.mostFrequent(uses, byId.keys, day).mapNotNull(byId::get), offered)
         }

@@ -144,7 +144,8 @@ class SharedPlansTest : SharedThingsTest() {
         // The owner skips a date of it.
         feed.row("occurrence", """{"id":"o-apr","user_id":"me","planned_payment_id":"p-rent","due_date":"2026-04-01","state":"pending"}""")
         download()
-        assertEquals("o-apr", ok(planned.skip("o-apr")))
+        assertEquals("BR-ACC-020", rule(planned.skip("o-apr")))
+        assertEquals("pending", db.plans().occurrence("o-apr")!!.state)
         done(plans.delete("p-rent"))
         assertEquals("DeletePlannedPayment", api.types().last())
         assertEquals("BR-ACC-020", rule(planned.delete("p-rent")))
@@ -314,5 +315,26 @@ class SharedPlansTest : SharedThingsTest() {
         feed.row("plan_member", """{"id":"pm-1","plan_id":"p-rent","user_id":"me","source_account_id":null,"category_id":"$restaurant"}""")
         download()
         assertEquals(restaurant, plans.proposedCategory("p-rent"))
+    }
+
+    @Test
+    fun `AC-PLN-008-03 skipping a date of a shared one needs a connection`() = runBlocking {
+        val house = myHouse()
+        feed.row("planned_payment", """{"id":"p-rent","user_id":"me","type":"expense","name":"Rent","category_id":"$groceries","account_id":"$house","amount_minor":150000000,"currency":"COP",
+            "payment_method":"bank_transfer","frequency":"recurring","payment_date":"2026-04-01","reminder":"same_day","rec_unit":"month","rec_every":1,"rec_end":"never",
+            "split":"equal","per_person":null,"tag_ids":[]}""")
+        feed.row("occurrence", """{"id":"o-apr","user_id":"me","planned_payment_id":"p-rent","due_date":"2026-04-01","state":"pending"}""")
+        download()
+        db.outbox().deleteAll()
+        val routed = PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online)
+        isOnline = false
+        assertEquals("BR-XCT-009", rule(routed.skip("o-apr")))
+        assertTrue(api.sent.isEmpty() && db.outbox().all().isEmpty())
+        isOnline = true
+        assertEquals("o-apr", ok(routed.skip("o-apr")))
+        assertEquals("SkipOccurrence", api.types().last())
+        // The device learns it from the download, not before.
+        assertEquals("pending", db.plans().occurrence("o-apr")!!.state)
+        assertTrue(db.outbox().all().isEmpty())
     }
 }

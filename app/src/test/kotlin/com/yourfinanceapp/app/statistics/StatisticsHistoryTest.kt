@@ -7,6 +7,7 @@ import com.yourfinanceapp.app.core.db.DebtLinkEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEventEntity
 import com.yourfinanceapp.app.core.db.DebtRecordEntity
 import com.yourfinanceapp.app.core.db.ExchangeRateEntity
+import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
@@ -24,6 +25,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** DEC-164 and DEC-165: the limits each card had, and the debts as they stood, on each past day. */
@@ -55,7 +57,7 @@ class StatisticsHistoryTest : SharedThingsTest() {
         assertEquals(listOf(200_000_000L, 100_000_000L), rows.map { it.limitMinor })
         assertEquals(listOf(created, lowered).map { CreditLimits.changeId(card, it) }, rows.map { it.id })
         // The day ended with 500,000.00 owed of 1,000,000.00.
-        assertEquals(0, BigDecimal("50").compareTo(statistics.utilizationByCard(PeriodOption.THIS_MONTH).single().third.maximum))
+        assertEquals(0, BigDecimal("50").compareTo(statistics.utilizationByCard(PeriodOption.THIS_MONTH).single().period.maximum))
     }
 
     @Test
@@ -70,8 +72,67 @@ class StatisticsHistoryTest : SharedThingsTest() {
         assertEquals(1, db.creditLimits().of(card).size)
         // A record from before the card existed is never used for a day the card did not exist.
         db.creditLimits().upsert(CreditLimitChangeEntity("old", card, 100_000_000, ms("2026-02-01T15:00:00Z")))
-        val days = source.cardDays(listOf(d("2026-03-09"), d("2026-03-10"))).getValue(card).second
+        val days = source.cardDays(listOf(d("2026-03-09"), d("2026-03-10"))).entries.single { it.key.id == card }.value
         assertEquals(listOf(200_000_000L), days.map { it.limitMinor })
+    }
+
+    @Test
+    fun `AC-STA-009-03 a purchase in installments counts once, in its installments`() = runBlocking {
+        me()
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        val card = visa(limit = 500_000_000)
+        suspend fun bought(amountMinor: Long, account: String, installments: Int = 1) {
+            later()
+            val method = if (account == card) PaymentMethod.CREDIT_CARD else PaymentMethod.BANK_TRANSFER
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amountMinor, accountId = account, categoryId = groceries, paymentMethod = method, installments = installments)))
+        }
+        bought(1_000_000, checking)
+        deviceNow = Instant.parse("2026-04-05T15:00:00Z")
+        bought(120_000_000, card, installments = 12)
+        bought(5_000_000, card)
+        bought(30_000_000, checking)
+        deviceNow = Instant.parse("2026-05-02T15:00:00Z")
+        val forecast = statistics.forecast(PeriodOption.NEXT_30_DAYS)
+        // The installment of May 5: 100,000.00 of principal and 2 % of 1,200,000.00.
+        assertEquals(listOf(12_400_000L, 35_000_000L), listOf(forecast.plannedExpensesMinor, forecast.expectedExpensesMinor))
+        assertEquals(469_000_000L - 12_400_000L - 35_000_000L, forecast.finalBalanceMinor)
+    }
+
+    @Test
+    fun `AC-STA-026-02 a coffee with the credit card counts the day it is bought, and paying the card never does`() = runBlocking {
+        me()
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        val card = visa()
+        suspend fun spent(amountMinor: Long, account: String, category: String, installments: Int = 1) {
+            later()
+            val method = if (account == card) PaymentMethod.CREDIT_CARD else PaymentMethod.BANK_TRANSFER
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amountMinor, accountId = account, categoryId = category, paymentMethod = method, installments = installments)))
+        }
+        // Nothing recorded yet: there is no limit to suggest.
+        assertNull(statistics.smallExpenses(PeriodOption.THIS_MONTH).spending)
+        spent(400_000, card, restaurant)
+        spent(350_000, checking, groceries)
+        spent(9_000_000, checking, groceries)
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 400_000, sourceAccountId = checking, destinationAccountId = card, paymentMethod = PaymentMethod.BANK_TRANSFER)))
+        val view = statistics.smallExpenses(PeriodOption.THIS_MONTH)
+        assertEquals(500_000L to false, view.suggestedMinor to view.chosen)
+        val small = view.spending!!
+        assertEquals(listOf(500_000L, 750_000L, 2L, 400_000L, 9_750_000L), listOf(small.limitMinor, small.totalMinor, small.count.toLong(), small.wantMinor, small.spentMinor))
+        assertEquals(listOf(restaurant to 400_000L, groceries to 350_000L), small.groups.map { it.categoryId to it.totalMinor })
+    }
+
+    @Test
+    fun `AC-STA-026-04 the chosen limit counts while the local currency is the one it was chosen in`() = runBlocking {
+        me()
+        val wallet = account("Wallet", balance = 50_000_000)
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 700_000, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH)))
+        suspend fun chosen(limit: Long, currency: String) = db.preferences().upsert(PreferencesEntity(smallExpenseMinor = limit, smallExpenseCurrency = currency))
+        chosen(600_000, "COP")
+        statistics.smallExpenses(PeriodOption.THIS_MONTH).let { assertEquals(listOf<Any?>(600_000L, 0, 1_000_000L, true), listOf(it.spending!!.limitMinor, it.spending.count, it.suggestedMinor, it.chosen)) }
+        chosen(600, "USD")
+        statistics.smallExpenses(PeriodOption.THIS_MONTH).let { assertEquals(listOf<Any?>(1_000_000L, 1, false), listOf(it.spending!!.limitMinor, it.spending.count, it.chosen)) }
     }
 
     @Test
@@ -79,7 +140,7 @@ class StatisticsHistoryTest : SharedThingsTest() {
         me()
         val card = visa(limit = 200_000_000)
         db.creditLimits().deleteOf(card)
-        val days = source.cardDays(listOf(d("2026-03-10"))).getValue(card).second
+        val days = source.cardDays(listOf(d("2026-03-10"))).entries.single { it.key.id == card }.value
         assertEquals(listOf(200_000_000L), days.map { it.limitMinor })
     }
 

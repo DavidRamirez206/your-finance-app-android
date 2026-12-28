@@ -1,6 +1,6 @@
 # YourFinanceApp terms of use
 
-Version 2 · In force from its publication on Google Play
+Version 3 · In force from its publication on Google Play
 
 ## 1. Who we are and what you accept
 
@@ -36,16 +36,21 @@ Google account and access to your phone).
 The App helps you record and organize your personal finances. It is not a bank or a financial
 institution, it does not move real money, it does not connect to your bank and it does not give
 financial, tax or legal advice. Calculations (interest, installments, statistics, exchange rates) are
-estimates based on the data you record.
+estimates based on the data you record. Your bank may work out installments and early payments differently,
+with other dates or charges: what it tells you is what counts. The advice the App shows is general suggestions
+made from your data, not a professional recommendation.
 
 ## 5. Proper use
 
-In your profile (photo, names and username) it is forbidden to publish offensive, sexual or violent
+In your profile (photo, names and username) and in what you share with your friends it is forbidden to publish offensive, sexual or violent
 content, content that promotes hatred or discrimination, and to impersonate another person or an
 organization. It is also forbidden to try to access other people's data or to disrupt the service. If
-this happens, we may remove that content or suspend the account.
+this happens, any user can block or report you, and we may remove that content or suspend the account.
 
 ## 6. Your content
+
+What you share is seen by the people you share it with. They can record in it, and what they record is
+theirs. Debts and splits between friends are only notes: the App does not collect or pay them.
 
 What you record remains yours. You authorize us to store and process it only to provide the service to
 you.

@@ -154,7 +154,7 @@ fun darkFeminineIconColors(colors: DarkIconColors): Pair<String, String> = when 
     DarkIconColors.ORCHID_LAVENDER -> "#f292d3" to "#bda8fc"
 }
 
-private fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
+fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
     // DEC-181: the variant colors the icons too, in both modes.
     val c = feminineColors(choice.darkIconColors, choice.dark)
     AppColors(hex("#8fe1a1"), hex("#fda19a"), hex("#8cbaf7"), hex(c.tertiary), hex(c.surfaceVariant), hex(c.icon), hex(c.iconAccent))
@@ -166,6 +166,10 @@ private fun appColors(choice: ThemeChoice): AppColors = if (choice.feminine) {
 val LocalThemeChoice = staticCompositionLocalOf { ThemeChoice(feminine = false, dark = false) }
 val LocalAppColors = staticCompositionLocalOf { appColors(ThemeChoice(feminine = false, dark = false)) }
 
+/** An income in a list: the green of the statistics; the feminine green is too pale for text, so its theme keeps the tertiary color. */
+val incomeText: Color
+    @Composable get() = if (LocalThemeChoice.current.feminine) MaterialTheme.colorScheme.tertiary else LocalAppColors.current.income
+
 /** Whether the phone asks to remove animations (ADR-0033): motion becomes instant. */
 @Composable
 fun systemReducesMotion(): Boolean {
@@ -173,10 +177,13 @@ fun systemReducesMotion(): Boolean {
     return runCatching { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
 }
 
+/** The colors of a theme, also for what is drawn outside the app's screens (ADR-0041). */
+fun schemeOf(choice: ThemeChoice): ColorScheme = if (choice.feminine) feminineScheme(choice.dark, choice.darkIconColors) else neutralScheme(choice.dark)
+
 /** The app's theme (ADR-0032): Material 3 with our colors, type and shapes; nothing of Material's defaults shows. */
 @Composable
 fun AppTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
-    val scheme = if (choice.feminine) feminineScheme(choice.dark, choice.darkIconColors) else neutralScheme(choice.dark)
+    val scheme = schemeOf(choice)
     // The status and navigation bars draw dark icons on a light theme and light ones on a dark theme.
     val view = androidx.compose.ui.platform.LocalView.current
     if (!view.isInEditMode) {

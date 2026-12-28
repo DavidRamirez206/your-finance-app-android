@@ -199,12 +199,31 @@ class LinkedDebtsTest : SharedThingsTest() {
         assertEquals("false", api.payload().getValue("confirm").jsonPrimitive.content)
         assertEquals("BR-DBT-014 answered", refused(links.rejectRepayment("e-2")))
         assertEquals("BR-XCT-008 not_found", refused(links.rejectRepayment("e-none")))
-        // The borrower does not answer repayments; the lender does not repay.
+        // Whoever recorded it does not answer it.
         db.profile().upsert(db.profile().get()!!.copy(userId = "u-luis"))
-        assertEquals("BR-XCT-008 not_found", refused(links.rejectRepayment("e-1")))
-        db.profile().upsert(db.profile().get()!!.copy(userId = "me"))
-        assertEquals("BR-DBT-014", rule(debts.addRecord(DebtRecordInput(debtId = "d-ana", action = DebtAction.REPAY, accountId = wallet, amountMinor = 1))))
+        assertEquals("BR-DBT-014 own_repayment", refused(links.rejectRepayment("e-1")))
+    }
 
+    @Test
+    fun `AC-DBT-012-07 the lender records online that they were paid, and the borrower answers what the lender recorded`() = runBlocking {
+        me()
+        val wallet = account("Wallet")
+        db.debts().upsert(DebtEntity("d-ana", "lent", "cp-luis", wallet, "COP", 20_000_000, 15_000_000, "2026-04-30", "active", null, 0))
+        link("accepted", borrowerDebt = "d-luis")
+        event("e-1", "repayment", "me")
+        download()
+        db.outbox().deleteAll()
+        done(links.repay(DebtRecordInput(debtId = "d-ana", action = DebtAction.REPAY, accountId = wallet, amountMinor = 5_000_000)))
+        assertEquals("AddDebtRecord", api.types().single())
+        // Outside the online path it is refused, as the borrower's.
+        assertEquals("BR-DBT-014", rule(debts.addRecord(DebtRecordInput(debtId = "d-ana", action = DebtAction.REPAY, accountId = wallet, amountMinor = 1))))
+        assertEquals("BR-DBT-014 own_repayment", refused(links.confirmRepayment("e-1", wallet)))
+        // On Luis's phone it is his to answer, with the account it left.
+        db.profile().upsert(db.profile().get()!!.copy(userId = "u-luis"))
+        done(links.confirmRepayment("e-1", wallet))
+        assertEquals(listOf("e-1", "true", wallet), listOf("eventId", "confirm", "accountId").map { api.payload().getValue(it).jsonPrimitive.content })
+        done(links.rejectRepayment("e-1"))
+        Unit
     }
 
     @Test

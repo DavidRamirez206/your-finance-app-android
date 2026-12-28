@@ -4,7 +4,7 @@ import com.yourfinanceapp.app.accounts.data.JointAccountApi
 import com.yourfinanceapp.app.accounts.data.MemberAlerts
 import com.yourfinanceapp.app.core.db.AccountMemberSettingEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
-import com.yourfinanceapp.app.core.db.ChatMessageEntity
+import com.yourfinanceapp.app.core.db.ActivityEntity
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.sharing.domain.MemberContributions
@@ -37,8 +37,8 @@ class JointAccountUseCases(
     suspend fun <T> write(accountId: String, change: suspend () -> RuleResult<T>): SocialAnswer<T> =
         online.sendChange(OnlineCommands.jointAccount(accountId), change)
 
-    /** FR-CHT-003: the events of a shared thing's chat, in the server's order. */
-    fun observeChat(kind: String, thingId: String): Flow<List<ChatMessageEntity>> = db.chat().observeMessages(kind, thingId)
+    /** FR-SHR-007: the activity of a shared thing, the newest first. */
+    fun observeActivity(kind: String, thingId: String): Flow<List<ActivityEntity>> = db.activity().observeActivity(kind, thingId)
 
     /**
      * FR-SHR-005, BR-SHR-007: what each member put into the account between [from] and [until] (UTC
@@ -49,7 +49,7 @@ class JointAccountUseCases(
         guardedSuspend("joint.contributions", emptyMap()) { MemberContributions(db).ofAccount(accountId, from, until) }
 
     /** FR-ACC-020: the alerts of a member who is not the owner; the owner's are the account's own. */
-    fun observeAlerts(accountId: String): Flow<AccountMemberSettingEntity?> = db.chat().observeSetting(accountId)
+    fun observeAlerts(accountId: String): Flow<AccountMemberSettingEntity?> = db.activity().observeSetting(accountId)
 
     /** FR-ACC-020, BR-ACC-006, BR-ACC-007: each member's own thresholds, online only. */
     suspend fun setAlerts(accountId: String, alerts: MemberAlerts): SocialAnswer<Unit> = guardedSuspend("joint.setAlerts", SocialAnswer.NoConnection) {

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FR-HOM-015, ADR-0041: texts, figures and colors are set when it is drawn. -->
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_card"
+        android:scaleType="fitXY" />
+
+    <TextView
+        android:id="@+id/widget_message"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        style="@style/Widget.Message"
+        android:text="@string/widget_signed_out"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/widget_body"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:gravity="center_vertical"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/widget_header_icon"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/nav_budgets" />
+
+            <TextView
+                android:id="@+id/widget_title"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                style="@style/Widget.Title"
+                android:text="@string/menu_budgets"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp" />
+
+            <ImageView
+                android:id="@+id/widget_previous"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="yes"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:scaleType="center" />
+
+            <ImageView
+                android:id="@+id/widget_next"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="yes"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:scaleType="center" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_weight="1"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_left"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                style="@style/Widget.Lead"
+                android:text="350.00"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/widget_percent"
+                android:layout_width="52dp"
+                android:layout_height="match_parent"
+                style="@style/Widget.Value.End"
+                android:text="65 %" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_bar"
+            android:layout_width="match_parent"
+            android:layout_height="12dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_bar_sample"
+            android:scaleType="fitXY" />
+
+        <TextView
+            android:id="@+id/widget_spent"
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            style="@style/Widget.Label"
+            android:text="650.00 / 1,000.00"
+            android:layout_marginTop="4dp" />
+    </LinearLayout>
+</FrameLayout>

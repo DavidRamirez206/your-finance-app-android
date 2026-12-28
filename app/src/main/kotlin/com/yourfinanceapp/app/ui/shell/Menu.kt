@@ -16,6 +16,7 @@ val MENU: List<MenuEntry> = listOf(
         Route.Statistics(StatisticsSection.BALANCE), "nav_statistics", R.string.menu_statistics,
         listOf(
             MenuEntry(Route.Statistics(StatisticsSection.GAUGES), "nav_statistics", R.string.menu_gauges),
+            MenuEntry(Route.Statistics(StatisticsSection.ADVICE), "act_info", R.string.menu_advice),
             MenuEntry(Route.Statistics(StatisticsSection.BALANCE), "nav_balance", R.string.menu_balance),
             MenuEntry(Route.Statistics(StatisticsSection.OUTLOOK), "nav_outlook", R.string.menu_outlook),
             MenuEntry(Route.Statistics(StatisticsSection.CASH_FLOW), "nav_cash_flow", R.string.menu_cash_flow),
@@ -31,6 +32,7 @@ val MENU: List<MenuEntry> = listOf(
     MenuEntry(Route.ShoppingLists, "nav_shopping_lists", R.string.menu_shopping_lists),
     MenuEntry(Route.Warranties, "nav_warranties", R.string.menu_warranties),
     MenuEntry(Route.GroupSharing, "nav_group_sharing", R.string.menu_group_sharing),
+    MenuEntry(Route.Learn, "act_help", R.string.menu_learn),
 )
 
 /** DEC-214: the menu of this build; without social features, no friends entry. */
@@ -44,8 +46,9 @@ fun titleOf(route: Route): Int = when (route) {
     is Route.Statistics -> R.string.menu_statistics
     Route.Notifications -> R.string.menu_notifications
     is Route.NewTransaction -> R.string.trx_new_title
-    is Route.EditAccount -> if (route.accountId == null) R.string.acc_new_title else R.string.acc_edit_title
+    is Route.EditAccount -> if (route.accountId != null) R.string.acc_edit_title else if (route.type == "credit_card") R.string.acc_new_card_title else R.string.acc_new_title
     is Route.AccountDetail -> R.string.acc_detail_title
+    is Route.Card -> R.string.method_debit_card
     is Route.ShoppingListDetail -> R.string.shp_detail_title
     is Route.AccountHistory -> R.string.menu_records
     Route.Categories, is Route.CategoryDetail -> R.string.set_categories
@@ -71,6 +74,9 @@ fun titleOf(route: Route): Int = when (route) {
     is Route.EditBudget -> if (route.budgetId == null) R.string.bud_new_title else R.string.bud_edit_title
     is Route.EditGoal -> if (route.goalId == null) R.string.gol_new_title else R.string.gol_edit_title
     Route.Challenges -> R.string.chl_title
+    is Route.SharedPeople -> R.string.ppl_screen
+    is Route.GroupDetail -> R.string.grp_detail_title
+    is Route.EditGroupBudget -> if (route.budgetId == null) R.string.bud_new_title else R.string.bud_edit_title
     is Route.UserProfile -> R.string.soc_profile_title
     is Route.EditPlanned -> if (route.planId == null) R.string.pln_new_title else R.string.pln_edit_title
     else -> (MENU + MENU_SETTINGS).first { it.route == route }.label
@@ -81,7 +87,7 @@ fun iconOf(route: Route): String = when (route) {
     is Route.Statistics -> MENU.first { it.route is Route.Statistics }.children.first { it.route == route }.icon
     Route.Notifications -> "nav_notifications"
     is Route.NewTransaction -> "nav_records"
-    is Route.EditAccount, is Route.AccountDetail -> "nav_accounts"
+    is Route.EditAccount, is Route.AccountDetail, is Route.Card -> "nav_accounts"
     is Route.ShoppingListDetail -> "nav_shopping_lists"
     is Route.AccountHistory -> "nav_records"
     Route.Categories, is Route.CategoryDetail, is Route.EditCategory -> "cat_other_box"
@@ -91,7 +97,8 @@ fun iconOf(route: Route): String = when (route) {
     is Route.DebtDetail, is Route.NewDebt, Route.BorrowChoice, Route.NewBankLoan -> "nav_debts"
     is Route.EditBudget -> "nav_budgets"
     is Route.EditGoal, Route.Challenges -> "nav_goals"
-    is Route.UserProfile -> "nav_group_sharing"
+    is Route.UserProfile, is Route.SharedPeople, is Route.GroupDetail -> "nav_group_sharing"
+    is Route.EditGroupBudget -> "nav_budgets"
     Route.NotificationSettings -> "nav_notifications"
     Route.PendingChanges -> "act_sync"
     is Route.EditTransaction -> "nav_records"

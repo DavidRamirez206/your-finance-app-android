@@ -13,6 +13,8 @@ import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.RuleViolation
+import com.yourfinanceapp.rules.card.CardKind
+import com.yourfinanceapp.rules.card.Cards
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -24,7 +26,11 @@ import com.yourfinanceapp.rules.planned.PlanSplit
 import com.yourfinanceapp.rules.planned.SharedPlans
 import com.yourfinanceapp.rules.account.JointAccounts
 import com.yourfinanceapp.rules.notification.ReminderOffset
+import com.yourfinanceapp.app.core.RuleStop as Rejection
+import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.OnlineWrite
+import com.yourfinanceapp.app.core.sync.requireWritable
+import com.yourfinanceapp.app.core.sync.throughJoint
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -44,7 +50,8 @@ data class PlannedPaymentInput(
     val type: TransactionType,
     val name: String,
     val description: String? = null,
-    val categoryId: String,
+    /** Null on a planned transfer (BR-PLN-019). */
+    val categoryId: String? = null,
     val accountId: String,
     val amountMinor: Long,
     val currency: String,
@@ -61,6 +68,10 @@ data class PlannedPaymentInput(
     val split: PlanSplit? = null,
     /** BR-PLN-015: member id to amount, when [split] is per person. */
     val perPerson: Map<String, Long>? = null,
+    /** BR-ACC-030: the card a new planned payment is the handling fee of; an existing one keeps its own. */
+    val cardId: String? = null,
+    /** BR-PLN-019: where a planned transfer goes; [accountId] is where it leaves from. */
+    val destinationAccountId: String? = null,
 )
 
 /** A planned payment as the list shows it, with its next pending date (FR-PLN-002). */
@@ -76,10 +87,10 @@ class PlannedPaymentUseCases(
     private val outbox: Outbox,
     private val clock: ServerClock,
     private val transactions: TransactionUseCases,
+    /** DEC-147: sends the changes of shared fixed expenses; without it they are refused. */
+    private val online: OnlineCommands? = null,
 ) {
     private val schedules = PlannedSchedules(db)
-
-    private class Rejection(val result: RuleResult.Rejected) : RuntimeException()
 
     private fun stop(ruleId: String, detail: String): Nothing = throw Rejection(RuleResult.Rejected(RuleViolation(ruleId, detail)))
 
@@ -105,15 +116,17 @@ class PlannedPaymentUseCases(
 
     private suspend fun check(input: PlannedPaymentInput, today: LocalDate, paymentDateChanged: Boolean): CheckedPlanned {
         val account = db.ledger().account(input.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
-        val category = db.ledger().category(input.categoryId) ?: stop("BR-XCT-008", "the category no longer exists")
+        val category = input.categoryId?.let { db.ledger().category(it) ?: stop("BR-XCT-008", "the category no longer exists") }
+        val destination = input.destinationAccountId?.let { db.ledger().account(it) ?: stop("BR-XCT-008", "the account no longer exists") }
         val tags = input.tagIds.distinct()
         if (tags.isNotEmpty() && db.ledger().tagsFound(tags) != tags.size) stop("BR-XCT-008", "a tag no longer exists")
         return PlannedPayments.check(
             PlannedDraft(
                 type = input.type, name = input.name, description = input.description, amountMinor = input.amountMinor,
-                accountType = AccountType.fromCode(account.type), categoryType = TransactionType.fromCode(category.type),
+                accountType = AccountType.fromCode(account.type), categoryType = category?.typeIn(input.type),
                 paymentMethod = input.paymentMethod, tagIds = input.tagIds, hasCounterparty = input.counterpartyId != null,
                 paymentDate = input.paymentDate, reminder = input.reminder, recurrence = input.recurrence, reminders = input.reminders,
+                destinationType = destination?.let { AccountType.fromCode(it.type) }, sameAccount = destination?.id == account.id, inAccountCurrency = input.currency == account.currency,
             ),
             today, paymentDateChanged,
         ).orStop()
@@ -144,6 +157,19 @@ class PlannedPaymentUseCases(
         return input.copy(perPerson = perPerson, reminder = ReminderOffset.SAME_DAY.code, reminders = null)
     }
 
+    /** DEC-147: a shared fixed expense changes on the server first; any other planned payment, here. */
+    private suspend fun sharedOnline(shared: Boolean, accountId: String?, change: suspend () -> RuleResult<String>): RuleResult<String> =
+        if (shared) online.throughJoint(db, { listOf(accountId) }, change) else change()
+
+    /** BR-ACC-030: the fee of a card is one, charged where the card spends; it stays so when it is edited. */
+    private suspend fun checkFee(input: PlannedPaymentInput, cardId: String, creating: Boolean) {
+        val card = db.cards().card(cardId) ?: stop("BR-XCT-008", "the card no longer exists")
+        if (creating && db.cards().fee(cardId) != null) stop("BR-ACC-030", "has_fee_already")
+        if (input.accountId != (if (card.kind == CardKind.CREDIT.code) card.id else card.accountId) || input.split != null) stop("BR-ACC-030", "account")
+        val account = db.ledger().account(input.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        Cards.checkFee(input.type, input.paymentDate, input.recurrence, input.currency, account.currency).orStop()
+    }
+
     private fun entity(input: PlannedPaymentInput, checked: CheckedPlanned, current: PlannedPaymentEntity?): PlannedPaymentEntity {
         val draft = checked.draft
         val r = draft.recurrence
@@ -154,7 +180,7 @@ class PlannedPaymentUseCases(
             description = draft.description, counterpartyId = input.counterpartyId, reminder = earliest(input) ?: draft.reminder, reminders = stored(input),
             recUnit = r?.unit, recEvery = r?.every, recWeekdays = r?.weekdays, recMonthlyMode = r?.monthlyMode, recMonthDay = r?.monthDay,
             recOrdinal = r?.ordinal, recWeekday = r?.weekday, recEnd = r?.end, recUntil = r?.untilDate?.toString(), recCount = r?.count,
-            version = current?.version ?: 0, split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
+            version = current?.version ?: 0, cardId = if (current == null) input.cardId else current.cardId, destinationAccountId = input.destinationAccountId, split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
         )
     }
 
@@ -188,6 +214,8 @@ class PlannedPaymentUseCases(
         put("reminder", p.reminder)
         p.reminders?.let { list -> putJsonArray("reminders") { list.split(',').filter { it.isNotEmpty() }.forEach { add(JsonPrimitive(it)) } } }
         put("split", p.split)
+        put("cardId", p.cardId)
+        put("destinationAccountId", p.destinationAccountId)
         p.perPerson?.let { put("perPerson", Json.parseToJsonElement(it)) }
         p.recurrenceSpec()?.let { r ->
             putJsonObject("recurrence") {
@@ -205,7 +233,6 @@ class PlannedPaymentUseCases(
         }
     }
 
-    /** FR-PLN-001: a one-time or recurring planned payment and its occurrences. */
     /**
      * FR-PLN-002: every planned payment by its next pending date, those without one last by name; searched
      * by name, description, category, account or counterparty (BR-XCT-012).
@@ -220,7 +247,8 @@ class PlannedPaymentUseCases(
                     query,
                     listOf(
                         payment.name, payment.description, category?.nameKey ?: category?.name, db.ledger().account(payment.accountId)?.name,
-                        counterparty?.let { "${it.firstName} ${it.lastName}" },
+                        payment.destinationAccountId?.let { db.ledger().account(it)?.name },
+                        counterparty?.let { "${it.firstName} ${it.lastName}".trim() },
                     ),
                 )
             }
@@ -228,8 +256,12 @@ class PlannedPaymentUseCases(
             .sortedWith(compareBy<PlannedListItem>({ it.nextDue == null }, { it.nextDue }, { it.payment.name }))
     }
 
-    suspend fun create(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
+    /** FR-PLN-001: a one-time or recurring planned payment and its occurrences. */
+    suspend fun create(raw: PlannedPaymentInput): RuleResult<String> = sharedOnline(raw.split != null, raw.accountId) { createHere(raw) }
+
+    private suspend fun createHere(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
         val input = shared(raw, null)
+        input.cardId?.let { checkFee(input, it, creating = true) }
         val checked = check(input, today, paymentDateChanged = true)
         val payment = entity(input, checked, null)
         db.plans().upsertPayment(payment)
@@ -244,7 +276,11 @@ class PlannedPaymentUseCases(
      * the pending occurrences from today on. On an installment plan's planned payment, amount, account,
      * currency and schedule are fixed (BR-PLN-011) and a name the user writes stays (BR-PLN-014).
      */
-    suspend fun update(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
+    suspend fun update(raw: PlannedPaymentInput): RuleResult<String> = db.plans().payment(raw.id).let { current ->
+        sharedOnline(current?.split != null, current?.accountId) { updateHere(raw) }
+    }
+
+    private suspend fun updateHere(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
         val current = db.plans().payment(raw.id) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         val input = shared(raw, current)
         val scheduleChanged = input.paymentDate.toString() != current.paymentDate ||
@@ -253,9 +289,9 @@ class PlannedPaymentUseCases(
             val locked = scheduleChanged || input.type.code != current.type || input.amountMinor != current.amountMinor ||
                 input.accountId != current.accountId || input.currency != current.currency
             if (locked) stop("BR-PLN-011", "amount, account and schedule of an installment are fixed")
-            val category = db.ledger().category(input.categoryId) ?: stop("BR-XCT-008", "the category no longer exists")
+            val category = input.categoryId?.let { db.ledger().category(it) } ?: stop("BR-XCT-008", "the category no longer exists")
             val (name, description) = PlannedPayments.checkInstallmentEdit(
-                input.name, input.description, TransactionType.fromCode(category.type), input.reminder, input.tagIds,
+                input.name, input.description, category.typeIn(TransactionType.EXPENSE), input.reminder, input.tagIds,
             ).orStop()
             val changed = current.copy(
                 name = name, nameAuto = current.nameAuto && name == current.name, description = description,
@@ -266,6 +302,7 @@ class PlannedPaymentUseCases(
             outbox.enqueue("UpdatePlannedPayment", input.id, payload(changed, input.tagIds.distinct()), time)
             return@change input.id
         }
+        current.cardId?.let { checkFee(input, it, creating = false) }
         val checked = check(input, today, paymentDateChanged = input.paymentDate.toString() != current.paymentDate)
         val payment = entity(input, checked, current)
         db.plans().upsertPayment(payment)
@@ -276,7 +313,11 @@ class PlannedPaymentUseCases(
     }
 
     /** FR-PLN-004: the planned payment and its occurrences go; transactions of confirmed ones stay (BR-PLN-008). */
-    suspend fun delete(id: String): RuleResult<String> = change { time, _ ->
+    suspend fun delete(id: String): RuleResult<String> = db.plans().payment(id).let { current ->
+        sharedOnline(current?.split != null, current?.accountId) { deleteHere(id) }
+    }
+
+    private suspend fun deleteHere(id: String): RuleResult<String> = change { time, _ ->
         val current = db.plans().payment(id) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         if (current.installmentPlanId != null) stop("BR-PLN-011", "an installment plan's planned payment lives with its plan")
         // BR-PLN-017: only the owner deletes a shared fixed expense, online.
@@ -290,11 +331,18 @@ class PlannedPaymentUseCases(
     }
 
     /** FR-PLN-008: skipped, no transaction; it counts toward the end (BR-PLN-012); the horizon is completed. */
-    suspend fun skip(occurrenceId: String): RuleResult<String> = change { time, today ->
+    suspend fun skip(occurrenceId: String): RuleResult<String> =
+        db.plans().occurrence(occurrenceId)?.let { db.plans().payment(it.plannedPaymentId) }.let { current ->
+            sharedOnline(current?.split != null, current?.accountId) { skipHere(occurrenceId) }
+        }
+
+    private suspend fun skipHere(occurrenceId: String): RuleResult<String> = change { time, today ->
         val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
         if (occurrence.state != "pending") stop("FR-PLN-008", "the occurrence is not pending")
         val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         if (payment.ownerId != null) SharedPlans.checkOwner(false).orStop()
+        // BR-PLN-012: another member may have paid it meanwhile, so a shared one is never skipped from the queue.
+        if (payment.split != null) db.requireWritable(listOf(payment.accountId))
         db.plans().upsertOccurrence(occurrence.copy(state = "skipped"))
         schedules.extend(payment, today)
         outbox.enqueue("SkipOccurrence", occurrenceId, buildJsonObject { put("occurrenceId", occurrenceId) }, time)
@@ -310,6 +358,22 @@ class PlannedPaymentUseCases(
         return@guardedSuspend db.withTransaction { schedules.extendAll(time.instant.atZone(ZoneId.of(time.zone)).toLocalDate()) }
     }
 
-    /** FR-PLN-005; an installment is confirmed with the account that pays it (BR-ACC-016). */
-    suspend fun confirm(occurrenceId: String, amountMinor: Long? = null): RuleResult<String> = transactions.confirmPlanned(occurrenceId, amountMinor)
+    /**
+     * FR-PLN-005: [amountMinor] in the account's currency when it is not the planned amount; planned in another currency
+     * it is required, and [plannedMinor] is what the user adjusted the planned amount to (BR-PLN-010). [from] is another
+     * account to charge it to, paid by [method] (BR-PLN-018); [arrivesMinor], what reaches the destination of a
+     * transfer in another currency.
+     */
+    suspend fun confirm(occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null, from: String? = null, method: PaymentMethod? = null, arrivesMinor: Long? = null): RuleResult<String> =
+        transactions.confirmPlanned(occurrenceId, amountMinor, plannedMinor, from, method, arrivesMinor)
+
+    /** BR-ACC-016: an installment is confirmed with the account that pays it; the amounts only when that is in another currency. */
+    suspend fun payInstallment(occurrenceId: String, payingAccountId: String, principalMinor: Long? = null, interestMinor: Long? = null): RuleResult<String> =
+        transactions.confirmInstallment(occurrenceId, payingAccountId, principalMinor, interestMinor)
+
+    suspend fun today(): LocalDate = clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)).toLocalDate() }
+
+    /** FR-ACC-024: pays installments ahead, to end sooner or to pay less in each. */
+    suspend fun prepay(paymentId: String, payingAccountId: String, amountMinor: Long, mode: com.yourfinanceapp.rules.interest.PrepayMode, paidMinor: Long? = null): RuleResult<String> =
+        transactions.prepayInstallments(paymentId, payingAccountId, amountMinor, mode, paidMinor)
 }

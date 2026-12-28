@@ -32,6 +32,10 @@ data class ShoppingItemEntity(
     /** Order in which it was added. */
     val createdAt: Long,
     val version: Long = 0,
+    /** BR-SHP-007: how many; the price is of one. */
+    val quantity: Int = 1,
+    /** BR-SHP-008: bought, and already recorded as an expense by whoever paid. */
+    val recorded: Boolean = false,
 )
 
 /** A group the user is in (FR-GRP-001). */
@@ -79,6 +83,8 @@ data class SharedTransactionEntity(
     val recordedAt: Long,
     val deleted: Boolean,
     val version: Long = 0,
+    /** BR-TRX-031: how much of it came back. */
+    val refundedMinor: Long = 0,
 )
 
 /**
@@ -129,40 +135,30 @@ data class GroupActivityEntity(
     val version: Long = 0,
 )
 
-/** A chat: one to one, a free group or the chat of a shared thing (BR-CHT-004, DEC-155). */
+/** The activity of a shared thing (FR-SHR-007); the server still calls it a conversation. */
 @Entity(tableName = "conversation", indices = [Index(value = ["thingKind", "thingId"])])
 data class ConversationEntity(
     @PrimaryKey val id: String,
-    val kind: String,
-    val thingKind: String?,
-    val thingId: String?,
+    val thingKind: String,
+    val thingId: String,
     val version: Long = 0,
-    /** The name of a free group chat. */
-    val name: String? = null,
 )
 
 /**
- * A message of a chat. An event (spent, withdrew, joined, left) has no text: the app writes it in the
- * reader's language (FR-CHT-003). [authorName] is null for a deleted user (BR-CHT-006).
+ * One entry of the activity of a shared thing: its author joined, left, spent or withdrew. The app writes it in
+ * the reader's language. [authorName] is null for a deleted user (BR-SHR-010).
  */
-@Entity(tableName = "chat_message", indices = [Index("conversationId", "receivedAt")])
-data class ChatMessageEntity(
+@Entity(tableName = "activity", indices = [Index("conversationId", "receivedAt")])
+data class ActivityEntity(
     @PrimaryKey val id: String,
     val conversationId: String,
     val authorId: String?,
     val authorName: String?,
-    val kind: String,
-    val body: String?,
-    val event: String?,
+    val event: String,
     val amountMinor: Long?,
     val currency: String?,
     val receivedAt: Long,
     val version: Long = 0,
-    /** BR-CHT-007: the place the server gave it. */
-    val position: Long = 0,
-    /** BR-CHT-003: changed by its author; deleted shows "Message deleted" and has no text on the device. */
-    val edited: Boolean = false,
-    val deleted: Boolean = false,
 )
 
 /** The user's own balance alerts on a joint account they do not own (FR-ACC-020). */

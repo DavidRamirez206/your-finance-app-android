@@ -264,4 +264,73 @@ class PlannedPaymentsTest : DatabaseTest() {
         assertEquals(listOf("Gym"), planned.list("gimnasio").map { it.payment.name })
         assertEquals(listOf("Bare"), planned.list("bare").map { it.payment.name })
     }
+
+    @Test
+    fun `AC-PLN-012-01 a planned payment is charged to the account chosen when it is confirmed`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING, 1_000_000)
+        val savings = account("Savings", AccountType.SAVINGS, 90_000_000)
+        val wallet = account("Wallet", AccountType.CASH, 90_000_000)
+        val id = ok(planned.create(input(checking, "2026-03-20", "Electricity", 40_000_000, monthly)))
+        later()
+        ok(planned.confirm(occurrences(id)[0].id, from = savings, method = PaymentMethod.CASH))
+        assertEquals(listOf(1_000_000L, 50_000_000L), listOf(checking, savings).map { db.ledger().account(it)!!.balanceMinor })
+        val payload = Json.parseToJsonElement(outbox().last().payload).jsonObject
+        assertEquals(listOf(savings, "cash"), listOf("payingAccountId", "paymentMethod").map { payload.getValue(it).jsonPrimitive.content })
+        assertEquals(checking, db.plans().payment(id)!!.accountId)
+        // It is the latest of the account that paid it, by order of recording: one recorded after it there closes it.
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 100_000, accountId = savings, categoryId = rent, paymentMethod = PaymentMethod.CASH, occurredOn = d("2026-03-01"))))
+        later()
+        assertEquals("BR-TRX-010", rule(transactions.delete(occurrences(id)[0].transactionId!!)))
+        // Without a method said, the account sets it.
+        ok(planned.confirm(occurrences(id)[1].id, from = wallet))
+        assertEquals("cash", db.ledger().transaction(occurrences(id)[1].transactionId!!)!!.paymentMethod)
+    }
+
+    private fun saving(from: String, to: String?, id: String = java.util.UUID.randomUUID().toString(), currency: String = "COP") = PlannedPaymentInput(
+        id = id, type = TransactionType.TRANSFER, name = "Savings", accountId = from, destinationAccountId = to, amountMinor = 20_000_000, currency = currency, paymentDate = d("2026-03-20"), recurrence = monthly)
+
+    @Test
+    fun `AC-PLN-013-01 AC-PLN-013-03 a planned transfer moves the money between two accounts when it is confirmed`() = runBlocking {
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        val savings = account("Savings", AccountType.SAVINGS, 0)
+        val dollars = account("Dollars", AccountType.SAVINGS, 0, currency = "USD")
+        val id = ok(planned.create(saving(checking, savings)))
+        assertEquals(savings, Json.parseToJsonElement(outbox().last().payload).jsonObject.getValue("destinationAccountId").jsonPrimitive.content)
+        assertEquals(listOf(id), planned.list("savings").map { it.payment.id })
+        later()
+        ok(planned.confirm(occurrences(id)[0].id))
+        assertEquals(listOf(80_000_000L, 20_000_000L), listOf(checking, savings).map { db.ledger().account(it)!!.balanceMinor })
+        val moved = db.ledger().transaction(occurrences(id)[0].transactionId!!)!!
+        assertEquals(listOf("transfer", "planned_payment", "bank_transfer", null, null), listOf(moved.type, moved.origin, moved.paymentMethod, moved.categoryId, moved.originalCurrency))
+        // Deleting it gives both accounts back what they had, and it is pending again.
+        later()
+        ok(transactions.delete(moved.id))
+        assertEquals(listOf(100_000_000L, 0L), listOf(checking, savings).map { db.ledger().account(it)!!.balanceMinor })
+        assertEquals("pending", occurrences(id)[0].state)
+        // To an account in another currency, what arrives is needed.
+        ok(planned.update(saving(checking, dollars, id)))
+        later()
+        assertEquals("BR-TRX-002", rule(planned.confirm(occurrences(id)[0].id)))
+        ok(planned.confirm(occurrences(id)[0].id, arrivesMinor = 5_000))
+        assertEquals(5_000L, db.ledger().account(dollars)!!.balanceMinor)
+        assertEquals("5000", Json.parseToJsonElement(outbox().last().payload).jsonObject.getValue("destinationAmountMinor").jsonPrimitive.content)
+        // BR-ACC-009: the account it goes to counts as used.
+        assertEquals(1, db.ledger().accountUses(dollars))
+    }
+
+    @Test
+    fun `AC-PLN-013-02 what a planned transfer cannot be`() = runBlocking {
+        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        val card = visa()
+        assertEquals("BR-PLN-019", rule(planned.create(saving(card, checking))))
+        assertEquals("BR-PLN-019", rule(planned.create(saving(checking, card, currency = "USD"))))
+        assertEquals("BR-TRX-002", rule(planned.create(saving(checking, null))))
+        assertEquals("BR-TRX-004", rule(planned.create(saving(checking, checking))))
+        assertEquals("BR-XCT-008", rule(planned.create(saving(checking, "gone"))))
+        val id = ok(planned.create(saving(checking, card)))
+        later()
+        assertEquals("BR-PLN-019", rule(planned.confirm(occurrences(id)[0].id, from = card)))
+    }
 }

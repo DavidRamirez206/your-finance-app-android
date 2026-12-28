@@ -57,11 +57,24 @@ class LinkedDebtUseCases(private val db: AppDatabase, private val online: Online
         buildJsonObject { put("linkId", linkId); put("accept", false) }
     }
 
-    /** FR-DBT-012: the borrower repays from one of their accounts; it counts for both and waits for the lender. */
+    /** The link of one of the user's debts; null for an ordinary debt. */
+    suspend fun linkOf(debtId: String): DebtLinkEntity? = guardedSuspend("links.of", null) { db.links().linkOf(debtId) }
+
+    /** BR-XCT-010: a repayment that would be refused is told before the user confirms it; nothing is sent. */
+    suspend fun checkRepay(input: DebtRecordInput): RuleResult<String> =
+        kotlinx.coroutines.withContext(com.yourfinanceapp.app.core.sync.OnlineWrite) { debts.checkRecord(input.copy(action = DebtAction.REPAY)) }
+
+    /** FR-DBT-010: the friend [counterpartyId] is linked to, when they still are one. */
+    suspend fun friendOf(counterpartyId: String?): com.yourfinanceapp.app.core.db.FriendEntity? = guardedSuspend("links.friend", null) {
+        val username = counterpartyId?.let { db.counterparties().counterparty(it) }?.linkedUsername ?: return@guardedSuspend null
+        db.social().friends().firstOrNull { it.username == username }
+    }
+
+    /** FR-DBT-012, DEC-252: the borrower repays, or the lender was paid; it counts for both and waits for the other. */
     suspend fun repay(input: DebtRecordInput): SocialAnswer<String> =
         online.sendChange(OnlineCommands.COMMANDS) { debts.addRecord(input.copy(action = DebtAction.REPAY)) }
 
-    /** FR-DBT-012: the lender confirms a repayment into one of their accounts. */
+    /** FR-DBT-012: whoever did not record it confirms a repayment: the account where it arrived, or the one it left. */
     suspend fun confirmRepayment(eventId: String, accountId: String, accountAmountMinor: Long? = null): SocialAnswer<String> = send("AnswerLinkedRepayment", eventId) {
         val link = repaymentForMe(eventId)
         val account = db.ledger().account(accountId) ?: throw Refusal(SocialAnswer.Refused("BR-XCT-008", "not_found"))
@@ -72,7 +85,7 @@ class LinkedDebtUseCases(private val db: AppDatabase, private val online: Online
         }
     }
 
-    /** FR-DBT-012, DEC-141: the lender rejects a repayment; it stops counting for both. */
+    /** FR-DBT-012, DEC-141: whoever did not record a repayment rejects it; it stops counting for both. */
     suspend fun rejectRepayment(eventId: String): SocialAnswer<String> = send("AnswerLinkedRepayment", eventId) {
         repaymentForMe(eventId)
         buildJsonObject { put("eventId", eventId); put("confirm", false) }
@@ -86,7 +99,7 @@ class LinkedDebtUseCases(private val db: AppDatabase, private val online: Online
 
     /** FR-DBT-013: a new due date, later than the current one, that the other accepts. */
     suspend fun proposeDueDate(linkId: String, dueDate: LocalDate): SocialAnswer<String> = propose(linkId) { debt ->
-        Debts.extendDueDate(DueDates(LocalDate.parse(debt.dueDate)), dueDate).orRefuse()
+        Debts.extendDueDate(DueDates(debt.dueDate?.let(LocalDate::parse)), dueDate, LocalDate.now()).orRefuse()
         buildJsonObject { put("kind", LinkProposal.DUE_DATE.code); put("dueDate", dueDate.toString()) }
     }
 
@@ -116,8 +129,8 @@ class LinkedDebtUseCases(private val db: AppDatabase, private val online: Online
 
     private suspend fun repaymentForMe(eventId: String): DebtLinkEntity {
         val event = db.links().repayment(eventId) ?: throw Refusal(SocialAnswer.Refused("BR-XCT-008", "not_found"))
-        val link = db.links().lent(event.linkId, db.profile().myId()) ?: throw Refusal(SocialAnswer.Refused("BR-XCT-008", "not_found"))
-        LinkedDebts.checkRepaymentAnswer(event.state == "pending").orRefuse()
+        val link = db.links().link(event.linkId) ?: throw Refusal(SocialAnswer.Refused("BR-XCT-008", "not_found"))
+        LinkedDebts.checkRepaymentAnswer(event.state == "pending", recordedByMe = event.authorId == db.profile().myId()).orRefuse()
         return link
     }
 

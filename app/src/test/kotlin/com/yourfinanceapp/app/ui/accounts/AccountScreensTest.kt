@@ -12,7 +12,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import com.yourfinanceapp.app.cards.domain.CardView
 import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.core.db.CardEntity
 import com.yourfinanceapp.app.ui.common.Display
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.home.TransactionRow
@@ -64,7 +68,7 @@ class AccountScreensTest {
     @Test
     fun `UI-ACC-004 the list searches, totals by currency and opens an account`() {
         content { AccountsScreen(list, onOpen = { calls += "open $it" }, onNew = { calls += "new" }) }
-        compose.onNodeWithText("150,00 COP").assertExists()
+        compose.onNodeWithText("150 COP").assertExists()
         compose.onAllNodesWithText("7,00 USD").assertCountEquals(2)
         compose.onNodeWithText("Checking · Joint").assertExists()
         compose.onNodeWithTag("accounts-search").performTextInput("wal")
@@ -161,8 +165,10 @@ class AccountScreensTest {
         val form = AccountForm(NumberFormat.DOT_COMMA)
         form.name = "Visa"; form.type = AccountType.CREDIT_CARD; form.currency = "COP"
         form.initial = "1.250,5"; form.creditLimit = "3000000"; form.rate = "2,5"; form.rateType = RateType.MV
-        // DEC-173: a card asks its cash advance rate.
-        assertEquals("BR-ACC-010", (form.input() as RuleResult.Rejected).violation.ruleId)
+        // DEC-230: a card asks its cash advance rate; without one, its advances use the interest rate.
+        assertNull((form.input() as RuleResult.Ok).value.cashAdvanceRate)
+        form.advanceRate = "abc"
+        assertEquals("cash advance rate must be between 1 and 100 with two decimals", (form.input() as RuleResult.Rejected).violation.detail)
         form.advanceRate = "3,1"
         form.minAlert = false; form.minThreshold = "10"
         val input = (form.input() as RuleResult.Ok).value
@@ -212,5 +218,113 @@ class AccountScreensTest {
         compose.onNodeWithTag("acc-initial").assertDoesNotExist()
         compose.onNodeWithTag("acc-excluded").assertDoesNotExist()
     }
-}
 
+    @Test
+    fun `DEC-230 the rate of a card is chosen by the words of the statement and says what it is each month`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA).apply { type = AccountType.CREDIT_CARD }
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
+        compose.onNodeWithText("These letters are next to the rate on your statement or contract").assertExists()
+        listOf("Effective annual · EA", "Monthly · MV", "Nominal annual · NAMV").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithTag("acc-rate").performTextInput("24")
+        tap("acc-rate-namv")
+        assertEquals(com.yourfinanceapp.rules.interest.RateType.NAMV, form.rateType)
+        compose.onNodeWithText("It is 2,00 % each month", useUnmergedTree = true).assertExists()
+        // 24 % effective each year is 1.81 % each month.
+        tap("acc-rate-ea")
+        compose.onNodeWithText("It is 1,81 % each month", useUnmergedTree = true).assertExists()
+        // A monthly rate has nothing to convert.
+        tap("acc-rate-mv")
+        compose.onNodeWithText("each month", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-ACC-022-02 only a savings or checking account has a debit card in its form, and it needs a name`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA).apply { name = "Bank"; currency = "COP" }
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null, onDebitCard = { calls += "card" }) }
+        tap("acc-type-debit_card")
+        assertEquals(listOf("card"), calls)
+        for (type in AccountType.entries.filterNot { it == AccountType.LOAN || it == AccountType.MORTGAGE }) {
+            tap("acc-type-${type.code}")
+            compose.onNodeWithTag("acc-debit").run { if (type.acceptsDebitCard) assertExists() else assertDoesNotExist() }
+        }
+        tap("acc-type-savings")
+        assertNull((form.cards("Fee") as RuleResult.Ok).value.debit)
+        tap("acc-debit")
+        compose.onNodeWithTag("acc-debit-name").performTextInput("Visa debit")
+        assertEquals("Visa debit", (form.cards("Fee") as RuleResult.Ok).value.debit)
+        // Turned to another type, the card is not sent.
+        tap("acc-type-general")
+        assertNull((form.cards("Fee") as RuleResult.Ok).value.debit)
+    }
+
+    @Test
+    fun `AC-ACC-002-03 each type of account says what it is for`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
+        val said = mutableSetOf<String>()
+        for (type in AccountType.entries.filterNot { it == AccountType.LOAN || it == AccountType.MORTGAGE }) {
+            tap("acc-type-${type.code}")
+            said += compose.onNodeWithTag("acc-type-meaning").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
+        }
+        assertEquals(8, said.size)
+        assertTrue(said.any { it.startsWith("The bank lends you up to a limit") })
+        // An older loan or mortgage account says it too.
+        val kept = listOf(AccountType.LOAN, AccountType.MORTGAGE).map { com.yourfinanceapp.app.ui.common.Labels.accountTypeMeaning(it) }
+        assertEquals(listOf(com.yourfinanceapp.app.R.string.acc_about_loan, com.yourfinanceapp.app.R.string.acc_about_mortgage), kept)
+    }
+
+    @Test
+    fun `AC-ACC-022-05 the cards are apart from the accounts, and are found by their name and that of their account`() {
+        val bank = account("a7", "Bank", "COP", 10_00).copy(type = "savings")
+        val credit = account("a8", "Gold", "COP", -5_00).copy(type = "credit_card")
+        val visa = CardView(CardEntity("k1", "debit", "Visa debit", "a7"), "Visa debit", bank, bank)
+        content { AccountsScreen(list + bank + credit, onOpen = { calls += it }, onNew = {}, cards = listOf(visa), onCard = { calls += it }, onNewDebit = { calls += "debit" }, onNewCredit = { calls += "credit" }) }
+        fun reach(tag: String) = compose.onNodeWithTag("accounts-list").performScrollToNode(hasTestTag(tag))
+        reach("card-row-k1"); compose.onNodeWithText("Debit card · Bank").assertExists(); tap("card-row-k1")
+        reach("account-row-a8"); tap("account-row-a8")
+        reach("cards-new-debit"); tap("cards-new-debit"); tap("cards-new-credit")
+        assertEquals(listOf("k1", "a8", "debit", "credit"), calls)
+        reach("accounts-search")
+        compose.onNodeWithTag("accounts-search").performTextInput("visa")
+        compose.onNodeWithTag("card-row-k1").assertExists()
+        compose.onNodeWithTag("account-row-a7").assertDoesNotExist()
+        compose.onNodeWithTag("cards-new-debit").assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-ACC-029-01 the balance is adjusted by the movement that is missing`() {
+        val asked = mutableListOf<com.yourfinanceapp.rules.account.BalanceAdjustment>()
+        content { AdjustBalanceSheet(com.yourfinanceapp.rules.ledger.AccountType.SAVINGS, 500_000_00, "COP", onAdjust = { asked += it }, onDismiss = {}) }
+        compose.onNodeWithText("In the app: 500.000 COP").assertExists()
+        fun type(text: String) {
+            tap("adjust-amount")
+            text.forEach { compose.onNodeWithTag("calc-$it", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick) }
+            compose.onNodeWithTag("amount-save", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+        }
+        type("500000")
+        compose.onNodeWithTag("amount-error").assertExists()
+        tap("adjust-amount")
+        compose.onNodeWithTag("calc-⌫", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("amount-save", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("An expense of 450.000 COP is missing").assertExists()
+        tap("adjust-continue")
+        assertEquals(listOf(com.yourfinanceapp.rules.account.BalanceAdjustment(com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, 450_000_00)), asked)
+    }
+
+    @Test
+    fun `FR-ACC-029 the detail of an account offers to adjust its balance unless it is disabled`() {
+        content { AccountDetailScreen(AccountDetail(list[0], null, emptyList()), onEdit = {}, onNewTransaction = {}, onShowMore = {}, onAdjust = {}) }
+        tap("account-adjust")
+        compose.onNodeWithTag("adjust-sheet", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `DEC-259 a new account asks for its type before anything else`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA).apply { name = "Bank"; currency = "COP" }
+        assertEquals("choose_type", (form.input() as com.yourfinanceapp.rules.RuleResult.Rejected).violation.detail)
+        form.type = com.yourfinanceapp.rules.ledger.AccountType.CASH
+        assertEquals(com.yourfinanceapp.rules.ledger.AccountType.CASH, (form.input() as com.yourfinanceapp.rules.RuleResult.Ok).value.type)
+    }
+}
