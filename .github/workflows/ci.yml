@@ -36,6 +36,12 @@ jobs:
             17
             21
       - uses: gradle/actions/setup-gradle@v4
+      # The Android versions the tests run on. Maven refuses downloads when a runner's address asked for too many.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
       - name: Test
         env:
           YFA_RULES_BUILD: rules-source
