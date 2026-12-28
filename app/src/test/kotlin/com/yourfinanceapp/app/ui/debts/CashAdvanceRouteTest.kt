@@ -84,6 +84,8 @@ class CashAdvanceRouteTest : RouteTest() {
         show { NewTransactionRoute(card, "transfer") }
         keys("1000")
         type("note", long)
+        // The account that receives it is proposed once the accounts are read.
+        waitFor("the account that receives it") { shown("Checking", substring = true) }
         tap("save-transaction")
         waitFor("the question about the note") { shown("The note is too long") }
         tap("confirm-yes")
