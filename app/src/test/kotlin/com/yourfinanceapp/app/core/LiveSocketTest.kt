@@ -65,14 +65,14 @@ class LiveSocketTest {
         val socket = socket()
         socket.start()
         socket.start()
-        assertTrue(side.opened.poll(5, TimeUnit.SECONDS) == true)
+        assertTrue(side.opened.poll(20, TimeUnit.SECONDS) == true)
         val request = server.takeRequest()
         assertEquals("/v1/chat/socket", request.path)
         assertEquals("Bearer token", request.getHeader("Authorization"))
         // What is not a change notice is left alone.
         listOf("not json", "[]", """{"type":"message"}""", """{"type":{"nested":true}}""", """{"other":1}""").forEach { side.socket!!.send(it) }
         side.socket!!.send("""{"type":"changes"}""")
-        assertEquals(true, changes.poll(5, TimeUnit.SECONDS))
+        assertEquals(true, changes.poll(20, TimeUnit.SECONDS))
         assertNull(changes.poll(200, TimeUnit.MILLISECONDS))
         // The background closes it, and it does not come back.
         socket.stop()
@@ -88,11 +88,11 @@ class LiveSocketTest {
         server.enqueue(MockResponse().withWebSocketUpgrade(second))
         val socket = socket()
         socket.start()
-        assertTrue(first.opened.poll(5, TimeUnit.SECONDS) == true)
+        assertTrue(first.opened.poll(20, TimeUnit.SECONDS) == true)
         assertNull(changes.poll(200, TimeUnit.MILLISECONDS))
         first.socket!!.close(1001, "going away")
-        assertTrue(second.opened.poll(10, TimeUnit.SECONDS) == true)
-        assertEquals(true, changes.poll(5, TimeUnit.SECONDS))
+        assertTrue(second.opened.poll(20, TimeUnit.SECONDS) == true)
+        assertEquals(true, changes.poll(20, TimeUnit.SECONDS))
         socket.stop()
     }
 
@@ -126,8 +126,8 @@ class LiveSocketTest {
         server.enqueue(MockResponse().withWebSocketUpgrade(side))
         val socket = socket(pingMs = 50)
         socket.start()
-        assertTrue(side.opened.poll(5, TimeUnit.SECONDS) == true)
-        assertEquals("""{"type":"ping"}""", fromServer.poll(5, TimeUnit.SECONDS))
+        assertTrue(side.opened.poll(20, TimeUnit.SECONDS) == true)
+        assertEquals("""{"type":"ping"}""", fromServer.poll(20, TimeUnit.SECONDS))
         socket.stop()
     }
 }

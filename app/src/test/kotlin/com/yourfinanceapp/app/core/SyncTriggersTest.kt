@@ -48,6 +48,9 @@ class SyncTriggersTest {
         val driver = WorkManagerTestInitHelper.getTestDriver(context)!!
         driver.setAllConstraintsMet(again.id)
         driver.setPeriodDelayMet(again.id)
+        // The work runs on a thread of its own.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        while (sync().isEmpty() && System.nanoTime() < deadline) Thread.sleep(20)
         assertTrue(sync().isNotEmpty())
     }
 

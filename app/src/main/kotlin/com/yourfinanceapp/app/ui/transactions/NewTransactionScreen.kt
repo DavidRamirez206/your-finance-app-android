@@ -543,7 +543,7 @@ fun NewTransactionRoute(
         repeatId?.let { model.fill(it, form); form.repeat() }
     }
     // DEC-173: a cash advance arrives by default in an account of the local currency.
-    LaunchedEffect(options.accounts, form.type) {
+    LaunchedEffect(options.accounts, form.type, display.localCurrency) {
         // An account or a category no longer offered is chosen again.
         if (repeatId != null && options.loaded) form.keepOffered(options)
         // BR-TRX-029: a new record starts with the account used the last time.

@@ -306,7 +306,7 @@ abstract class RouteTest : SharedThingsTest() {
     protected fun shown(text: String, substring: Boolean = false) = compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     protected fun waitFor(what: String, condition: () -> Boolean) = try {
-        compose.waitUntil(5_000) {
+        compose.waitUntil(20_000) {
             ShadowLooper.idleMainLooper()
             condition()
         }

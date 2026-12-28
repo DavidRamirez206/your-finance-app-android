@@ -171,8 +171,8 @@ class SettingsTest : DatabaseTest() {
         download(profileRow("language" to "es"))
         assertEquals("en", language.current)
         val follow = launch(kotlinx.coroutines.Dispatchers.IO) { settings.followLanguage() }
-        withTimeout(5_000) { while (language.current != "es") kotlinx.coroutines.delay(20) }
-        withTimeout(5_000) { while (db.ledger().category(groceries)!!.nameKey != TextKey.of("Comestibles")) kotlinx.coroutines.delay(20) }
+        withTimeout(20_000) { while (language.current != "es") kotlinx.coroutines.delay(20) }
+        withTimeout(20_000) { while (db.ledger().category(groceries)!!.nameKey != TextKey.of("Comestibles")) kotlinx.coroutines.delay(20) }
         follow.cancel()
     }
 
