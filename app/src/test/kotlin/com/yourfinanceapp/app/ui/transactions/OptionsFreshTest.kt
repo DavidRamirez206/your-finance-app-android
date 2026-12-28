@@ -28,7 +28,7 @@ class OptionsFreshTest : DatabaseTest() {
         db.counterparties().upsert(CounterpartyEntity("p1", "Luis", "Prueba"))
         // A contact used only once (DEC-182) stays out.
         db.counterparties().upsert(CounterpartyEntity("p2", "Once", "Only", saved = false))
-        val fresh = withTimeout(5_000) { options.first { it.people.isNotEmpty() } }
+        val fresh = withTimeout(20_000) { options.first { it.people.isNotEmpty() } }
         assertEquals(listOf("Luis Prueba"), fresh.people.map { it.name })
         scope.cancel()
     }

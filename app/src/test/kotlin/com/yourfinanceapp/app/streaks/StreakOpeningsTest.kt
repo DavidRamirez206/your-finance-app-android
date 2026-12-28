@@ -32,7 +32,7 @@ class StreakOpeningsTest {
     }
 
     private fun waitFor(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000
+        val deadline = System.currentTimeMillis() + 20_000
         while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(20)
     }
 

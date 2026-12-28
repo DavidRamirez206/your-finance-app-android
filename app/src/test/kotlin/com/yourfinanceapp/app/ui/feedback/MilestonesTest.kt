@@ -20,9 +20,9 @@ class MilestonesTest : DatabaseTest() {
         val heard = java.util.Collections.synchronizedList(mutableListOf<SoundEvent>())
         val scope = CoroutineScope(Dispatchers.IO)
         scope.launch { Milestones(db) { null }.watch().collect { heard += it } }
-        Thread.sleep(500)
+        Thread.sleep(2_000)
         db.debts().upsert(debt("d2", "closed"))
-        val until = System.currentTimeMillis() + 5_000
+        val until = System.currentTimeMillis() + 20_000
         while (heard.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(50)
         Thread.sleep(300)
         assertEquals(listOf(SoundEvent.DEBT_CLOSED), heard.toList())

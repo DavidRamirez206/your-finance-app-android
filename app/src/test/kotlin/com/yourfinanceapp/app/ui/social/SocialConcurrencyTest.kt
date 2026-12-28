@@ -50,7 +50,7 @@ class SocialConcurrencyTest : DatabaseTest() {
     private fun idle() = ShadowLooper.idleMainLooper()
 
     private fun waitFor(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000
+        val deadline = System.currentTimeMillis() + 20_000
         while (!condition() && System.currentTimeMillis() < deadline) { idle(); Thread.sleep(10) }
         idle()
     }

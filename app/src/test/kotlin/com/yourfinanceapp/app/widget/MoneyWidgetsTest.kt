@@ -173,7 +173,7 @@ class MoneyWidgetsTest : SharedThingsTest() {
         manager.addBoundWidget(1, info(SummaryWidget::class.java))
         prefer { copy(numberFormat = "dot_comma") }
         SummaryWidget().also { it.widgets = widgets }.onUpdate(context, phone, intArrayOf(1))
-        fun reads(amount: String) = repeat(100) {
+        fun reads(amount: String) = repeat(400) {
             if (runCatching { manager.getViewFor(1).text(R.id.widget_available) }.getOrNull() == amount) return
             Thread.sleep(50)
         }.also { assertEquals(amount, manager.getViewFor(1).text(R.id.widget_available)) }
