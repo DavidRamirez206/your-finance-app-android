@@ -124,13 +124,16 @@ fun AmountText(text: String, hidden: Boolean, modifier: Modifier = Modifier, sty
 const val HIDDEN_AMOUNT = "••••••"
 private const val HIDDEN = HIDDEN_AMOUNT
 
-/** Every change asks to confirm (SRC L60, L114): the question, what happens, and the two answers. */
+/**
+ * Every change asks to confirm (SRC L60, L114): the question, what happens, and the two answers. [onClose] is the
+ * phone's back or a touch outside: the same as [onDismiss], unless that answer does something of its own.
+ */
 @Composable
-fun ConfirmDialog(title: String, body: String, confirm: String, dismiss: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false) {
+fun ConfirmDialog(title: String, body: String, confirm: String, dismiss: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false, onClose: () -> Unit = onDismiss) {
     // The dialog opens in a window of its own: its texts keep the app's language.
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
     AlertDialog(
-        onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large,
+        onDismissRequest = onClose, shape = MaterialTheme.shapes.large,
         title = { keep { Text(title, style = MaterialTheme.typography.titleLarge) } },
         text = { keep { Text(body, style = MaterialTheme.typography.bodyMedium) } },
         confirmButton = {

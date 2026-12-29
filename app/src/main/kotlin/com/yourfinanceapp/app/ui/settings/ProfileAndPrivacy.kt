@@ -390,7 +390,7 @@ fun PrivacyRoute(model: ProfileViewModel = viewModel()) {
 fun SignOutAction(model: ProfileViewModel = viewModel()) {
     val notice = LocalNotice.current
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
-    var asking by remember { mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf(false) }
     PrimaryButton(stringResource(R.string.set_sign_out), { asking = true }, Modifier.fillMaxWidth().testTag("profile-sign-out"), icon = "act_logout")
     if (asking) SignOutDialogs(
         signOut = { confirmed, done -> model.signOut(confirmed, done) },
@@ -406,7 +406,7 @@ fun SignOutAction(model: ProfileViewModel = viewModel()) {
  */
 @Composable
 fun SignOutDialogs(signOut: (Boolean, (SignOutResult) -> Unit) -> Unit, onDone: (SignOutResult) -> Unit, onDismiss: () -> Unit, onSeeChanges: (() -> Unit)? = null) {
-    var losing by remember { mutableStateOf(false) }
+    var losing by rememberSaveable { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     fun leave(confirmed: Boolean) {
         leaving = true
@@ -416,7 +416,7 @@ fun SignOutDialogs(signOut: (Boolean, (SignOutResult) -> Unit) -> Unit, onDone: 
         leaving -> SigningOutDialog()
         losing -> ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.msg_aut_sign_out_loses), stringResource(R.string.set_sign_out),
             stringResource(if (onSeeChanges != null) R.string.pending_title else R.string.action_cancel),
-            onConfirm = { leave(true) }, onDismiss = onSeeChanges ?: onDismiss, destructive = true)
+            onConfirm = { leave(true) }, onDismiss = onSeeChanges ?: onDismiss, destructive = true, onClose = onDismiss)
         else -> ConfirmDialog(stringResource(R.string.set_sign_out_confirm), stringResource(R.string.set_sign_out_body), stringResource(R.string.set_sign_out), stringResource(R.string.action_cancel),
             onConfirm = { leave(false) }, onDismiss = onDismiss)
     }

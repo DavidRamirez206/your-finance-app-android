@@ -60,6 +60,17 @@ class OtherSettingsTest {
     }
 
     @Test
+    fun `UI-SET-001 every option opens its own screen`() {
+        val opened = mutableListOf<Route>()
+        content { SettingsScreen(onOpen = { opened += it }) }
+        val options = GENERAL + OTHER
+        options.forEach { tap(it.tag) }
+        assertEquals(options.map { it.route }, opened)
+        assertEquals(options.size, opened.distinct().size)
+        assertTrue(opened.containsAll(listOf(Route.Profile, Route.AppearanceSettings, Route.Rates, Route.Privacy, Route.PendingChanges)))
+    }
+
+    @Test
     fun `UI-SET-001 every option of the settings has an icon of its own`() {
         val icons = (GENERAL + OTHER).map { it.icon }
         assertEquals(icons.distinct(), icons)
