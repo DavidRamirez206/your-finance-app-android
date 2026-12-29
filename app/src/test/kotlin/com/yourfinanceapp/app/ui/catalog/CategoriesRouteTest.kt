@@ -92,11 +92,12 @@ class CategoriesRouteTest : RouteTest() {
     // ---- detail ----
 
     @Test
-    fun `BR-CAT-006 hiding a category hides its subcategories, and one of them is not shown alone`() {
+    fun `BR-CAT-006 AC-XCT-002-07 hiding a category at once hides its subcategories, and one of them is not shown alone`() {
         me(); val pets = stored("Pets"); val vet = stored("Vet", pets)
         show { CategoryDetailRoute(pets, model) }
         tap("category-show")
         waitFor("both hidden") { !category(pets)!!.visible }
+        assertFalse(exists("confirm-yes"))
         assertFalse(category(vet)!!.visible)
         assertTrue(runBlocking { categories.setVisibility(vet, true) } is RuleResult.Rejected)
         tap("category-$vet")

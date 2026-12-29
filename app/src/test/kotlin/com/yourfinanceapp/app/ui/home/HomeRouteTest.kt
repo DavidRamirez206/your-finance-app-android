@@ -126,7 +126,7 @@ class HomeRouteTest : RouteTest() {
     }
 
     @Test
-    fun `FR-HOM-008 the accounts shown are saved, and the last one stays`() {
+    fun `FR-HOM-008 AC-XCT-002-07 the accounts shown are saved at once, and the last one stays`() {
         me()
         val wallet = account("Wallet")
         val savings = account("Savings", AccountType.SAVINGS)
@@ -139,6 +139,7 @@ class HomeRouteTest : RouteTest() {
         tap("pick-account-$wallet")
         told(Action.HOME_CARDS_CHANGED.done, error = false)
         waitFor("only one") { !exists("account-$wallet") }
+        assertFalse(exists("confirm-yes"))
         val before = notices.size
         tap("pick-account-$savings")
         waitFor("the refusal") { notices.size > before }

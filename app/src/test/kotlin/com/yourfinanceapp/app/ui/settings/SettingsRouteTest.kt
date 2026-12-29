@@ -57,6 +57,19 @@ class SettingsRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-XCT-002-07 the sounds are turned off at once, and on again`() {
+        me()
+        show { AppearanceSettingsRoute(model) }
+        tap("appearance-sounds")
+        told(R.string.msg_done_set_saved, error = false)
+        waitFor("the sounds off") { !preferences().soundsEnabled }
+        assertTrue(!exists("confirm-yes"))
+        tap("appearance-sounds")
+        waitFor("the sounds on") { preferences().soundsEnabled }
+        assertEquals(listOf("""{"soundsEnabled":false}""", """{"soundsEnabled":true}"""), sent())
+    }
+
+    @Test
     fun `BR-SET-001 the question of the month start day is still there when Android restores the app`() {
         me()
         val restore = showRestorable { AdvancedSettingsRoute(model) }
