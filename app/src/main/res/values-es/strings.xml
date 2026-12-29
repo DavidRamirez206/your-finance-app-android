@@ -934,7 +934,8 @@
     <string name="sta_explain_spending_by_category">A dónde se fue tu dinero: las cinco categorías o etiquetas más grandes del período, lo que gastaste en cada parte de él y tus cinco gastos más grandes</string>
     <string name="sta_spending_trend">Lo que gastaste a lo largo del período</string>
     <string name="sta_largest_expenses">Gastos más grandes</string>
-    <string name="sta_explain_spending_by_nature">Tus gastos divididos en lo que debes, necesitas y quieres pagar</string>
+    <string name="sta_explain_spending_by_nature">Tus gastos divididos en lo que debes, necesitas y quieres pagar; elige uno para ver cuándo lo gastaste y en qué</string>
+    <string name="sta_main_categories">Categorías principales</string>
     <string name="sta_explain_credit_utilization" formatted="false">Cuánto de los cupos de tus tarjetas debes hoy. Menos del 30 % es sano</string>
     <string name="sta_explain_utilization_by_card" formatted="false">Cuánto del cupo de cada tarjeta debes ahora y cuánto usaste en el período. Menos del 30 % es sano; más del 50 %, alto</string>
     <string name="sta_explain_debt_to_income">Tus pagos recurrentes de deudas del mes frente a tus ingresos de ese mes</string>

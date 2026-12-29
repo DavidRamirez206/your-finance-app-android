@@ -164,4 +164,33 @@ class StatisticsRouteTest : RouteTest() {
         tap("sta-largest-0")
         assertEquals(listOf(dinner), seen)
     }
+
+    @Test
+    fun `FR-STA-014 the nature of the spending is chosen, and its trend and main categories are only of that one`() {
+        money()
+        runBlocking {
+            later()
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 3_000_000, accountId = wallet, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+        }
+        show { StatisticsRoute(StatisticsSection.SPENDING) }
+        fun of(amount: String) = hasAnyDescendant(hasText(amount))
+        fun categories(vararg amounts: String) = listOf("80.000 COP", "30.000 COP").forEach { one ->
+            waitFor("${amounts.toList()}") { exists("sta-nature-categories") && of(one).matches(node("sta-nature-categories").fetchSemanticsNode()) == (one in amounts) }
+        }
+        reach("sta-content", "sta-nature-want")
+        node("sta-nature-all").assertIsSelected()
+        categories("80.000 COP", "30.000 COP")
+        // Groceries are needed and eating out is wanted.
+        tap("sta-nature-want")
+        categories("30.000 COP")
+        assertTrue(exists("sta-spending-trend"))
+        tap("sta-nature-need")
+        categories("80.000 COP")
+        tap("sta-nature-must")
+        waitFor("nothing that must be paid") { !exists("sta-nature-categories") && exists("sta-empty") }
+        // The totals of the three stay to compare them.
+        assertTrue(exists("sta-nature-all"))
+        tap("sta-nature-all")
+        categories("80.000 COP", "30.000 COP")
+    }
 }

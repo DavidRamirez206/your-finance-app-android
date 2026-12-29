@@ -132,6 +132,12 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     /** FR-STA-014. */
     suspend fun expensesByNature(option: PeriodOption): Map<Nature, Long> = Flows.expensesByNature(source.transactions(), period(option))
 
+    /** FR-STA-014: the expenses of [nature], or all of them without one: in each part of the period and by main category. */
+    suspend fun spendingOf(nature: Nature?, option: PeriodOption): Pair<List<Pair<Period, Long>>, List<KeyAmount>> {
+        val transactions = source.transactions().filter { nature == null || it.nature == nature }
+        return Flows.trend(transactions, period(option), source.calculator()).map { (part, flow) -> part to flow.expensesMinor } to Flows.expensesByCategory(transactions, period(option))
+    }
+
     /** FR-STA-026: the small expenses of the period, with the limit the user chose or the suggested one. */
     suspend fun smallExpenses(option: PeriodOption): SmallExpensesView {
         val transactions = source.transactions()

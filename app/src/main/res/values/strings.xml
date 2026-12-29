@@ -935,7 +935,8 @@
     <string name="sta_explain_spending_by_category">Where your money went: the five largest categories or tags of the period, what you spent in each part of it and your five largest expenses</string>
     <string name="sta_spending_trend">What you spent through the period</string>
     <string name="sta_largest_expenses">Largest expenses</string>
-    <string name="sta_explain_spending_by_nature">Your expenses split into what you must, need and want to pay</string>
+    <string name="sta_explain_spending_by_nature">Your expenses split into what you must, need and want to pay; choose one to see when you spent it and on what</string>
+    <string name="sta_main_categories">Main categories</string>
     <string name="sta_explain_credit_utilization" formatted="false">How much of your credit card limits you owe today. Below 30 % is healthy</string>
     <string name="sta_explain_utilization_by_card" formatted="false">How much of each card\'s limit you owe now, and how much you used in the period. Below 30 % is healthy; above 50 %, high</string>
     <string name="sta_explain_debt_to_income">Your recurring debt payments of the month against your income of that month</string>

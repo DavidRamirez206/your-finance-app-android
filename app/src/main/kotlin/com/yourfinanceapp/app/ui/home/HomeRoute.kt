@@ -48,6 +48,7 @@ fun HomeRoute(model: HomeViewModel = viewModel()) {
             onAllAccounts = { navigator.open(Route.Accounts) },
             onComparison = model::comparison,
             onIncomeView = model::income,
+            onNature = model::nature,
             onDetailed = model::detailed,
             onShare = { _, layer ->
                 scope.launch {

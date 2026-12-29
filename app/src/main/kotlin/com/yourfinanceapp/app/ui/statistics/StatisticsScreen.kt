@@ -105,6 +105,8 @@ data class StatisticsActions(
     val onSmallLimit: ((Long?) -> Unit)? = null,
     /** FR-STA-027: follows a piece of advice, hides it for a while, and brings the hidden ones back. */
     val onAdvice: (com.yourfinanceapp.app.ui.shell.Route) -> Unit = {},
+    /** FR-STA-014: null for every expense. */
+    val onNature: (Nature?) -> Unit = {},
     val onHideAdvice: (com.yourfinanceapp.rules.statistics.Advice) -> Unit = {},
     val onHiddenAdvice: () -> Unit = {},
     val onShare: (CardKind, GraphicsLayer) -> Unit = { _, _ -> },
@@ -293,7 +295,7 @@ private val TOUCHABLE = setOf(
     CardKind.BALANCE_TREND, CardKind.BALANCE_FORECAST, CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON,
     CardKind.SPENDING_BREAKDOWN, CardKind.SPENDING_BY_CATEGORY, CardKind.ASSETS, CardKind.CREDIT_UTILIZATION,
     CardKind.DEBT_TO_INCOME, CardKind.RECURRING_DEBT_PAYMENTS, CardKind.BALANCE_BY_ACCOUNT, CardKind.PLANNED_BY_CATEGORY, CardKind.INCOME_BY_SOURCE,
-    CardKind.SMALL_EXPENSES,
+    CardKind.SMALL_EXPENSES, CardKind.SPENDING_BY_NATURE,
 )
 
 @Composable
@@ -444,8 +446,19 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             if (content.rows.isEmpty()) Text(stringResource(R.string.sta_income_empty), Modifier.testTag("sta-income-empty"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else Shares(content.rows, stringResource(none), "sta-income-total")
         }
-        is StatContent.Natures -> if (content.rows.values.all { it == 0L }) Empty() else
+        is StatContent.Natures -> if (content.rows.values.all { it == 0L }) Empty() else {
             HorizontalBars(colors = colors, rows = Nature.entries.mapNotNull { n -> content.rows[n]?.takeIf { it > 0 }?.let { BarRow(stringResource(natureLabel(n.code)), it, display.shown(it, local)) } })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                listOf(null, Nature.MUST, Nature.NEED, Nature.WANT).forEach { nature ->
+                    AppChip(stringResource(nature?.let { natureLabel(it.code) } ?: R.string.history_all), content.view == nature, { actions.onNature(nature) }, Modifier.testTag("sta-nature-${nature?.code ?: "all"}"))
+                }
+            }
+            if (content.categories.isEmpty()) Empty() else {
+                SpendingTrend(content.trend)
+                Text(stringResource(R.string.sta_main_categories), style = MaterialTheme.typography.titleSmall)
+                Column(Modifier.testTag("sta-nature-categories")) { CategoryBars(content.categories) }
+            }
+        }
         is StatContent.Small -> SmallExpensesBody(content, colors, actions.onSmallLimit)
         is StatContent.CreditUse -> content.utilization?.let { u ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -539,6 +552,16 @@ private fun Shares(rows: List<Named>, none: String, totalTag: String) {
     // The rest has its own bar, so the bars add up to the total.
     val bars = if (top.size > 5) sliceNames.indices else top.indices
     HorizontalBars(colors = colors, rows = bars.map { i -> BarRow(sliceNames[i], sliceValues[i], display.shown(sliceValues[i], local), colors[i % colors.size]) })
+}
+
+/** The five main categories, the largest first, and the others together. */
+@Composable
+private fun CategoryBars(rows: List<Named>) {
+    val display = LocalDisplay.current
+    val none = stringResource(R.string.trx_uncategorized)
+    val rest = rows.drop(5)
+    val bars = rows.take(5).map { (it.name ?: none) to it.amountMinor } + if (rest.isEmpty()) emptyList() else listOf(stringResource(R.string.sta_other) to rest.sumOf { it.amountMinor })
+    HorizontalBars(colors = palette(), rows = bars.map { (name, minor) -> BarRow(name, minor, display.shown(minor, display.localCurrency)) })
 }
 
 /** FR-STA-013, FR-STA-014: what was spent in each part of the period. */
@@ -719,7 +742,9 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     var comparison by rememberSaveable { mutableStateOf(com.yourfinanceapp.rules.statistics.ComparisonView.CASH_FLOW) }
     var byTag by rememberSaveable { mutableStateOf(false) }
     var income by rememberSaveable { mutableStateOf(com.yourfinanceapp.rules.statistics.IncomeView.CATEGORY) }
+    var nature by rememberSaveable { mutableStateOf<Nature?>(null) }
     LaunchedEffect(current) { model.open(current) }
+    LaunchedEffect(nature) { model.nature(nature) }
     LaunchedEffect(comparison) { model.comparison(comparison) }
     LaunchedEffect(byTag) { model.byTag(byTag) }
     LaunchedEffect(income) { model.income(income) }
@@ -735,7 +760,7 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val share = stringResource(R.string.sta_share)
     StatisticsScreen(current, cards, StatisticsActions(
-        onSection = { current = it }, onPeriod = model::period, onComparison = { comparison = it }, onByTag = { byTag = it }, onIncomeView = { income = it }, onDetailed = model::detailed,
+        onSection = { current = it }, onPeriod = model::period, onComparison = { comparison = it }, onByTag = { byTag = it }, onIncomeView = { income = it }, onNature = { nature = it }, onDetailed = model::detailed,
         onSmallLimit = { model.smallLimit(it, notice::show) },
         onAdvice = { route -> if (route is com.yourfinanceapp.app.ui.shell.Route.Statistics) current = route.section else navigator.open(route) },
         onHideAdvice = { model.hideAdvice(it, notice::show) }, onHiddenAdvice = model::showHiddenAdvice,

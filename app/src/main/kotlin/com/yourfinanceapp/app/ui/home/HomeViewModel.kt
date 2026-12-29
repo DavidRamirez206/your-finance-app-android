@@ -47,6 +47,7 @@ class HomeViewModel @Inject constructor(
     fun byTag(on: Boolean) { choice.value = choice.value.copy(byTag = on) }
     fun comparison(view: com.yourfinanceapp.rules.statistics.ComparisonView) { choice.value = choice.value.copy(comparison = view) }
     fun income(view: com.yourfinanceapp.rules.statistics.IncomeView) { choice.value = choice.value.copy(income = view) }
+    fun nature(view: com.yourfinanceapp.rules.statistics.Nature?) { choice.value = choice.value.copy(nature = view) }
 
     /** FR-STA-025: the same choice as in the statistics area. */
     fun detailed(on: Boolean) { detailedFlow.on = on }

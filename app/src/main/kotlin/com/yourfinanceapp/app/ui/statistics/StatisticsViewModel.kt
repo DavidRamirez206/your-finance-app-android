@@ -77,7 +77,8 @@ sealed interface StatContent {
     /** Where the money goes, with what was spent in each part of the period and its largest expenses (FR-STA-013). */
     data class Spending(val byTag: Boolean, val rows: List<Named>, val trend: List<TrendPoint> = emptyList(), val largest: List<LargestExpense> = emptyList()) : StatContent
     data class Income(val view: IncomeView, val rows: List<Named>) : StatContent
-    data class Natures(val rows: Map<Nature, Long>) : StatContent
+    /** What must, need and want add up to; of the chosen [view], or of everything without one, its trend and its main categories (FR-STA-014). */
+    data class Natures(val rows: Map<Nature, Long>, val view: Nature? = null, val trend: List<TrendPoint> = emptyList(), val categories: List<Named> = emptyList()) : StatContent
     /** The small expenses and where they go; [spending] is null while the user has recorded none (FR-STA-026). */
     data class Small(val spending: SmallSpending?, val rows: List<SmallRow>, val suggestedMinor: Long?, val chosen: Boolean) : StatContent
     data class CreditUse(val utilization: Utilization?) : StatContent
@@ -117,9 +118,10 @@ val SECTION_CARDS: Map<StatisticsSection, List<CardKind>> = mapOf(
     StatisticsSection.ASSETS to listOf(CardKind.ASSETS),
 )
 
-/** What the user chose on a card beyond its period: the comparison view, spending by tag, how income is grouped and the detailed cash flow. */
+/** What the user chose on a card beyond its period: the comparison view, spending by tag, how income is grouped, the detailed cash flow and the nature looked at. */
 data class CardOptions(
     val comparison: ComparisonView = ComparisonView.CASH_FLOW, val byTag: Boolean = false, val income: IncomeView = IncomeView.CATEGORY, val detailed: Boolean = false,
+    /** FR-STA-014: null for every expense. */ val nature: Nature? = null,
 )
 
 /** FR-STA-025: whether the user activated the detailed cash flow; it stays on this device until they turn it off. */
@@ -167,6 +169,7 @@ class StatisticsViewModel @Inject constructor(
     fun comparison(view: ComparisonView) { options.value = options.value.copy(comparison = view) }
     fun byTag(on: Boolean) { options.value = options.value.copy(byTag = on) }
     fun income(view: IncomeView) { options.value = options.value.copy(income = view) }
+    fun nature(view: Nature?) { options.value = options.value.copy(nature = view) }
     fun detailed(on: Boolean) { detailedFlow.on = on }
 
     /** FR-STA-026: up to how much an expense is small, null for the suggested limit; it changes on every device of the user. */
@@ -267,7 +270,9 @@ class StatCardLoader @Inject constructor(
                 }
                 StatContent.Spending(choice.byTag, rows, statistics.cashFlowTrend(period).map { (part, flow) -> TrendPoint(part, flow.expensesMinor) }, largest)
             }
-            CardKind.SPENDING_BY_NATURE -> StatContent.Natures(statistics.expensesByNature(period))
+            CardKind.SPENDING_BY_NATURE -> statistics.spendingOf(choice.nature, period).let { (trend, main) ->
+                StatContent.Natures(statistics.expensesByNature(period), choice.nature, trend.map { TrendPoint(it.first, it.second) }, byCategory(main))
+            }
             CardKind.SMALL_EXPENSES -> statistics.smallExpenses(period).let { view ->
                 StatContent.Small(view.spending, view.spending?.groups.orEmpty().map { SmallRow(category(it.categoryId).copy(amountMinor = it.totalMinor), it.count) }, view.suggestedMinor, view.chosen)
             }
