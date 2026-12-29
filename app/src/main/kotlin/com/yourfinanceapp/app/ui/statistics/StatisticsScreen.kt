@@ -290,6 +290,9 @@ private fun CardUses(rows: List<CardUse>) {
     }
 }
 
+/** How many payments of the timeline are added each time. */
+private const val TIMELINE_PAGE = 10
+
 /** The cards whose chart answers a touch with its detail (the "i" says so). */
 private val TOUCHABLE = setOf(
     CardKind.BALANCE_TREND, CardKind.BALANCE_FORECAST, CardKind.CASH_FLOW, CardKind.CASH_FLOW_TREND, CardKind.PERIOD_COMPARISON,
@@ -314,7 +317,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 // DEC-183: the card is filtered by the accounts or categories it shows.
                 val allNames = content.rows.map { it.name ?: stringResource(R.string.trx_uncategorized) }
                 val kept = cardFilter(allNames)
-                val rows = content.rows.filterIndexed { i, _ -> allNames[i] in kept }.take(8)
+                val rows = content.rows.filterIndexed { i, _ -> allNames[i] in kept }
                 val total = content.rows.sumOf { kotlin.math.abs(it.amountMinor) }.coerceAtLeast(1)
                 val names = rows.map { it.name ?: stringResource(R.string.trx_uncategorized) }
                 val tips = rows.mapIndexed { i, r -> "${names[i]}: ${display.shown(r.amountMinor, local)} (${display.decimal(BigDecimal(kotlin.math.abs(r.amountMinor) * 100).divide(BigDecimal(total), 1, java.math.RoundingMode.HALF_UP))} %)" }
@@ -324,7 +327,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             // The total of every account in the local currency, always first and in its own color; then each
             // account in its currency. Bars compare the local values; the filter keeps the total.
             val kept = cardFilter(content.rows.map { it.name })
-            val rows = content.rows.filter { it.name in kept }.take(8)
+            val rows = content.rows.filter { it.name in kept }
             val totalLabel = stringResource(R.string.sta_total_local, local)
             val bars = listOf(BarRow(totalLabel, content.totalLocalMinor, display.shown(content.totalLocalMinor, local), MaterialTheme.colorScheme.tertiary)) +
                 rows.mapIndexed { i, r -> BarRow(r.name, r.localMinor, display.shown(r.balanceMinor, r.currency), colors[i % colors.size]) }
@@ -341,18 +344,22 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 }
             }
         }
-        is StatContent.Timeline -> if (content.rows.isEmpty()) Empty() else content.rows.take(10).forEach { row ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(row.name, style = MaterialTheme.typography.bodyMedium)
-                    Text(longDate(row.dueDate.toString()) + if (row.overdue) " · " + stringResource(R.string.sta_overdue) else "", style = MaterialTheme.typography.labelSmall,
-                        color = if (row.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Money(row.amountMinor, local, style = MaterialTheme.typography.bodyMedium)
-                    Money(row.runningMinor, local, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        is StatContent.Timeline -> if (content.rows.isEmpty()) Empty() else {
+            var shown by rememberSaveable { mutableStateOf(TIMELINE_PAGE) }
+            content.rows.take(shown).forEach { row ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(row.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(longDate(row.dueDate.toString()) + if (row.overdue) " · " + stringResource(R.string.sta_overdue) else "", style = MaterialTheme.typography.labelSmall,
+                            color = if (row.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Money(row.amountMinor, local, style = MaterialTheme.typography.bodyMedium)
+                        Money(row.runningMinor, local, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
+            if (content.rows.size > shown) QuietButton(stringResource(R.string.home_show_more), { shown += TIMELINE_PAGE }, Modifier.testTag("sta-timeline-more"))
         }
         is StatContent.ForecastBars -> {
             val f = content.forecast
@@ -725,7 +732,8 @@ private fun TableRow(label: String, income: String, expenses: String, header: Bo
 private fun LedgerBlock(title: Int, total: Long, rows: List<Named>, color: Color) {
     val display = LocalDisplay.current
     Row { Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall); Money(total, display.localCurrency, style = MaterialTheme.typography.titleSmall, color = color) }
-    rows.take(6).forEach { row ->
+    // Every one, so they add up to the total above.
+    rows.forEach { row ->
         Row(Modifier.padding(start = Spacing.m)) {
             Text(row.name ?: stringResource(R.string.trx_uncategorized), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             Money(row.amountMinor, display.localCurrency, style = MaterialTheme.typography.bodySmall)

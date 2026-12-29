@@ -274,6 +274,36 @@ class StatisticsScreenTest {
     }
 
     @Test
+    fun `FR-STA-020 the ledger lists every category, so they add up to its total`() {
+        val nine = (1..9).map { Named("C$it", it * 1_000_00L) }
+        content { StatCardBody(StatContent.Ledger(0, emptyList(), 45_000_00, nine)) }
+        nine.forEach { compose.onNodeWithText(it.name!!, useUnmergedTree = true).assertExists() }
+    }
+
+    @Test
+    fun `FR-STA-005 FR-STA-018 every account and every debt payment has its bar`() {
+        content {
+            androidx.compose.foundation.layout.Column {
+                StatCardBody(StatContent.AccountBalances(55_000_00, (1..10).map { AccountBalance("A$it", it * 1_000_00L, "COP", it * 1_000_00L, null) }))
+                StatCardBody(StatContent.Amounts((1..10).map { Named("D$it", it * 1_000_00L) }))
+            }
+        }
+        compose.onNodeWithText("A10", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("D10", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `FR-STA-008 the timeline shows ten payments and the next ones when they are asked for`() {
+        val day = java.time.LocalDate.parse("2026-04-01")
+        content { StatCardBody(StatContent.Timeline((1..12).map { TimelineRow("P$it", day.plusDays(it.toLong()), 1_000_00, it * 1_000_00L, overdue = false) })) }
+        compose.onNodeWithText("P10", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("P11", useUnmergedTree = true).assertDoesNotExist()
+        tap("sta-timeline-more")
+        compose.onNodeWithText("P12", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("sta-timeline-more", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `UI-STA-001 expenses without a tag are untagged in the tag view`() {
         content { StatCardBody(StatContent.Spending(true, listOf(Named(null, 50_000)))) }
         compose.onAllNodesWithText("Untagged", useUnmergedTree = true).onFirst().assertExists()
