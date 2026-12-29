@@ -2386,4 +2386,10 @@
     <string name="trx_card_cashback_hint">That of a single purchase is recorded in that purchase</string>
     <string name="msg_done_card_cashback">Cashback recorded</string>
     <string name="msg_c_cashback_card">This cashback goes to a credit card</string>
+    <string name="entry_previous_data">The previous account\'s data could not be removed from this phone. Try again</string>
+    <string name="entry_session_ended">Your session has expired. Sign in again to continue</string>
+    <plurals name="entry_session_ended_waiting">
+        <item quantity="one">Your session has expired with %d change not sent. Sign in with the same account to send it; with another one it is discarded</item>
+        <item quantity="other">Your session has expired with %d changes not sent. Sign in with the same account to send them; with another one they are discarded</item>
+    </plurals>
 </resources>

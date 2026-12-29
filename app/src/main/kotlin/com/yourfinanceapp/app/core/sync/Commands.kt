@@ -27,9 +27,15 @@ interface CommandApi {
     suspend fun send(command: OutboxEntity, path: String): CommandResult = send(command)
 }
 
-/** The signed-in user's ID token, or null while nobody is signed in (ADR-0010). */
+/**
+ * The signed-in user's ID token, or null while nobody is signed in (ADR-0010). When it cannot be known, such
+ * as without a connection, it fails with an [java.io.IOException]: that is not a session that ended.
+ */
 fun interface TokenSource {
     suspend fun idToken(): String?
+
+    /** A token asked for again after the server refused the last one; null when there is none. */
+    suspend fun renewed(): String? = null
 }
 
 /** Tells the user about uploads that stopped (FR-XCT-007); the notifications feature provides it. */

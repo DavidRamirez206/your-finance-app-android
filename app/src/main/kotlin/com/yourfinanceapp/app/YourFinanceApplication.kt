@@ -10,6 +10,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.yourfinanceapp.app.core.guarded
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.ForegroundSync
 import com.yourfinanceapp.app.core.sync.SyncTriggers
 import com.yourfinanceapp.app.core.sync.UploadWorker
@@ -17,6 +18,10 @@ import com.yourfinanceapp.app.notifications.push.PushChannel
 import com.yourfinanceapp.app.planned.domain.HorizonWorker
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class YourFinanceApplication : Application(), Configuration.Provider {
@@ -26,6 +31,9 @@ class YourFinanceApplication : Application(), Configuration.Provider {
     @Inject lateinit var liveSocket: dagger.Lazy<com.yourfinanceapp.app.core.sync.LiveSocket>
     @Inject lateinit var database: dagger.Lazy<com.yourfinanceapp.app.core.db.AppDatabase>
     @Inject lateinit var widgets: dagger.Lazy<com.yourfinanceapp.app.widget.MoneyWidgets>
+
+    @Inject lateinit var identity: dagger.Lazy<com.yourfinanceapp.app.auth.FirebaseIdentity>
+    @Inject lateinit var session: dagger.Lazy<com.yourfinanceapp.app.auth.SessionKeeper>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -37,6 +45,11 @@ class YourFinanceApplication : Application(), Configuration.Provider {
         // Each start-up step on its own: one that fails is logged and retried at the next start, never a crash.
         // ADR-0012: pushes arrive on this channel.
         guarded("push channel", Unit) { PushChannel.create(this) }
+        // FR-AUT-016: an ended session takes the app to the sign-in, and the widgets stop showing figures.
+        guarded("session watch", Unit) {
+            val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            identity.get().watch { work.launch { guardedSuspend("session lost", Unit) { session.get().lost(); widgets.get().refresh() } } }
+        }
         // Changes made while the app was closed or offline are uploaded as soon as there is a connection.
         guarded("upload schedule", Unit) { UploadWorker.schedule(this) }
         // FR-XCT-012: a sync each time the app comes to the foreground, and every 12 hours as a safety net.

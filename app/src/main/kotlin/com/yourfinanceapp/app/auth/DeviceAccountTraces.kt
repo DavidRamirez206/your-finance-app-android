@@ -31,6 +31,11 @@ class DeviceAccountTraces(
         push.deleteToken()
     }
 
+    override suspend fun silence() {
+        notifications.clearAll()
+        push.deleteToken()
+    }
+
     override fun clearLocal() {
         lock.turnOff()
         store.savePending(null)

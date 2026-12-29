@@ -120,7 +120,21 @@ class EntryModelTest {
         m.signIn()
         assertEquals(EntryStep.Preparing, m.step)
         assertTrue("signedIn" in backend.calls)
+        assertEquals("u1", backend.entered)
         assertFalse(m.back())
+    }
+
+    @Test
+    fun `AC-AUT-016-03 nobody enters when the previous account's data could not be removed`() {
+        backend.enters = false
+        backend.signInAnswer = PasswordAuthState.SignedIn(ANA)
+        val m = model()
+        m.email = "ana@example.com"; m.password = "secreto12"
+        m.signIn()
+        assertEquals(EntryStep.SignIn, m.step)
+        assertEquals(R.string.entry_previous_data, m.message!!.text)
+        assertTrue(m.message!!.error)
+        assertEquals("signOut", backend.calls.last())
     }
 
     @Test

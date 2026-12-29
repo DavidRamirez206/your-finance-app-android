@@ -2390,4 +2390,11 @@
     <string name="trx_card_cashback_hint">El de una sola compra se registra en esa compra</string>
     <string name="msg_done_card_cashback">Cashback registrado</string>
     <string name="msg_c_cashback_card">Este cashback va a una tarjeta de crédito</string>
+    <string name="entry_previous_data">No se pudieron quitar los datos de la cuenta anterior de este teléfono. Inténtalo de nuevo</string>
+    <string name="entry_session_ended">Tu sesión venció. Inicia sesión de nuevo para continuar</string>
+    <plurals name="entry_session_ended_waiting">
+        <item quantity="one">Tu sesión venció con %d cambio sin subir. Entra con la misma cuenta para subirlo; con otra se descarta</item>
+        <item quantity="many">Tu sesión venció con %d cambios sin subir. Entra con la misma cuenta para subirlos; con otra se descartan</item>
+        <item quantity="other">Tu sesión venció con %d cambios sin subir. Entra con la misma cuenta para subirlos; con otra se descartan</item>
+    </plurals>
 </resources>

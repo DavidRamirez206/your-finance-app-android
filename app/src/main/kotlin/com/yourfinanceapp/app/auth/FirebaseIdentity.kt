@@ -12,6 +12,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
 import com.google.firebase.FirebaseNetworkException
+import java.io.IOException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -30,10 +31,32 @@ import kotlinx.coroutines.tasks.await
 class FirebaseIdentity(private val context: Context) : TokenSource, PasswordAccounts {
     private fun auth(): FirebaseAuth? = if (FirebaseApp.getApps(context).isEmpty()) null else FirebaseAuth.getInstance()
 
-    override suspend fun idToken(): String? = try {
-        auth()?.currentUser?.getIdToken(false)?.await()?.token
-    } catch (e: FirebaseException) {
-        null
+    /** The user asked to leave: the provider then tells that nobody is signed in, and that is no ended session. */
+    @Volatile private var leaving = false
+
+    override suspend fun idToken(): String? = token(renew = false)
+
+    override suspend fun renewed(): String? = token(renew = true)
+
+    private suspend fun token(renew: Boolean): String? {
+        val auth = auth() ?: return null
+        val user = auth.currentUser ?: return null
+        return try {
+            user.getIdToken(renew).await().token
+        } catch (e: FirebaseAuthInvalidUserException) {
+            // FR-AUT-016: the password changed, or the account was disabled or deleted. Nobody is signed in here.
+            android.util.Log.w("YourFinanceApp", "session ended: ${e.errorCode}")
+            if (auth.currentUser?.uid == user.uid) auth.signOut()
+            null
+        } catch (e: FirebaseException) {
+            // No connection or the provider failing: the session may be fine.
+            throw IOException(e)
+        }
+    }
+
+    /** FR-AUT-016: [lost] runs each time nobody is signed in and the user did not ask for it, also at start-up. */
+    fun watch(lost: () -> Unit) {
+        auth()?.addAuthStateListener { if (it.currentUser != null) leaving = false else if (!leaving) lost() }
     }
 
     fun current(): SignedInIdentity? = auth()?.currentUser?.let { SignedInIdentity(it.email, it.displayName) }
@@ -62,6 +85,7 @@ class FirebaseIdentity(private val context: Context) : TokenSource, PasswordAcco
     fun hasPassword(): Boolean = auth()?.currentUser?.providerData?.any { it.providerId == EmailAuthProvider.PROVIDER_ID } == true
 
     override fun signOut() {
+        leaving = true
         auth()?.signOut()
     }
 

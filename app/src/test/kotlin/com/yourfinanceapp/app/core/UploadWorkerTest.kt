@@ -39,6 +39,10 @@ class UploadWorkerTest : SharedThingsTest() {
         override suspend fun registerDevice(installationId: String, pushToken: String?, timeZone: String) = CallOutcome.DONE
     }
 
+    private val ended by lazy {
+        com.yourfinanceapp.app.auth.EndedSession(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("session-test", Context.MODE_PRIVATE))
+    }
+
     private fun worker(): UploadWorker {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val factory = object : WorkerFactory() {
@@ -56,13 +60,29 @@ class UploadWorkerTest : SharedThingsTest() {
                         override fun rememberRegistration(value: String) = Unit
                     },
                 ),
-                SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), DefaultCategoryNames { null }),
+                SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), DefaultCategoryNames { null }), ended,
             )
         }
         return TestListenableWorkerBuilder<UploadWorker>(context).setWorkerFactory(factory).build()
     }
 
     private fun run() = runBlocking { worker().doWork() }
+
+    @Test
+    fun `AC-AUT-016-02 the changes of an ended session wait untouched and go up when their user is back`() = runBlocking {
+        me()
+        account("Wallet")
+        isOnline = false
+        ended.mark("me")
+        val before = db.outbox().all()
+        assertEquals(ListenableWorker.Result.success(), run())
+        assertEquals(emptyList(), api.types())
+        assertEquals(before, db.outbox().all())
+        ended.clear()
+        assertEquals(ListenableWorker.Result.success(), run())
+        assertEquals(listOf("CreateAccount"), api.types())
+        assertEquals(emptyList(), db.outbox().all())
+    }
 
     @Test
     fun `FR-XCT-012 everything goes and comes, and the sync succeeds`() = runBlocking {

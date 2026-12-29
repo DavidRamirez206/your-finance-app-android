@@ -35,8 +35,11 @@ interface EntryBackend {
     suspend fun setLanguage(code: String)
     fun signedInEmail(): String?
 
-    /** Signed in with a profile: the first sync brings the user's data, and the app opens when it arrives. */
-    fun signedIn()
+    /**
+     * [userId] signed in with a profile: the first sync brings the user's data, and the app opens when it arrives.
+     * False when the data of another account could not be removed from the phone (BR-AUT-017).
+     */
+    suspend fun signedIn(userId: String): Boolean
     fun signOut()
     fun now(): Instant
 }
@@ -98,7 +101,7 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
     val verifyingEmail: String get() = backend.signedInEmail() ?: email
 
     init {
-        run { backend.resume()?.let(::show) }
+        run { backend.resume()?.let { show(it) } }
     }
 
     /** DEC-163: choosing a country suggests its currency when the app offers it. */
@@ -179,7 +182,8 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
             }
             else -> Unit
         }
-        ActionMessages.of(state)?.let { message = EntryMessage(it, error = state !is SignInState.SignedIn && state !is SignInState.NeedsProfile) }
+        // A sign-in that could not go on has already said why.
+        if (message?.error != true) ActionMessages.of(state)?.let { message = EntryMessage(it, error = state !is SignInState.SignedIn && state !is SignInState.NeedsProfile) }
     }
 
     /** FR-AUT-005: the same answer whether or not the email has an account (BR-AUT-015). */
@@ -196,11 +200,16 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
         go(EntryStep.SignIn)
     }
 
-    private fun show(state: PasswordAuthState) {
+    private suspend fun show(state: PasswordAuthState) {
         when (state) {
             is PasswordAuthState.SignedIn -> {
                 step = EntryStep.Preparing
-                backend.signedIn()
+                if (!backend.signedIn(state.profile.id)) {
+                    backend.signOut()
+                    step = EntryStep.SignIn
+                    message = EntryMessage(R.string.entry_previous_data, error = true)
+                    return
+                }
             }
             PasswordAuthState.VerificationSent, PasswordAuthState.NotVerified, is PasswordAuthState.TryLater -> {
                 step = EntryStep.Verify

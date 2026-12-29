@@ -76,7 +76,12 @@ class LiveSocket(
     }
 
     private suspend fun connect(): Boolean {
-        val token = tokens.idToken() ?: return false
+        val token = try {
+            tokens.idToken()
+        } catch (e: java.io.IOException) {
+            // No connection to renew it: tried again after the next wait.
+            null
+        } ?: return false
         val request = try {
             Request.Builder().url(endpoint.url() + PATH).header("Authorization", "Bearer $token").build()
         } catch (e: IllegalArgumentException) {

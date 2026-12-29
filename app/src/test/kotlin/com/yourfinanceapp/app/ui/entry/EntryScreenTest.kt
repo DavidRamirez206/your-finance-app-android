@@ -141,6 +141,24 @@ class EntryScreenTest {
     }
 
     @Test
+    fun `AC-AUT-016-01 the sign-in says the session ended and what happens with the waiting changes`() {
+        var waiting by mutableStateOf<Int?>(2)
+        compose.setContent { Localized(language) { AppTheme(ThemeChoice(false, false, reduceMotion = true)) { EntryScreen(model, language, { GoogleSignInResult.Cancelled }, waiting) } } }
+        compose.onNodeWithText("Your session has expired with 2 changes not sent. Sign in with the same account to send them; with another one they are discarded").assertExists()
+        waiting = 1
+        language = "es"
+        compose.waitForIdle()
+        compose.onNodeWithText("Tu sesión venció con 1 cambio sin subir. Entra con la misma cuenta para subirlo; con otra se descarta").assertExists()
+        waiting = 0
+        compose.waitForIdle()
+        compose.onNodeWithText("Tu sesión venció. Inicia sesión de nuevo para continuar").assertExists()
+        // Nobody was signed in: nothing to say.
+        waiting = null
+        compose.waitForIdle()
+        compose.onNodeWithTag("session-ended").assertDoesNotExist()
+    }
+
+    @Test
     fun `AC-AUT-011-02 BR-SET-001 switching the language keeps what was typed`() {
         show()
         type("email", "ana@example.com")

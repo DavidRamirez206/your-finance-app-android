@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +88,8 @@ fun EntryScreen(
     model: EntryModel,
     language: String,
     chooseGoogleAccount: suspend () -> GoogleSignInResult,
+    /** FR-AUT-016: the session ended by itself with this many changes waiting; null when nobody was signed in. */
+    waitingChanges: Int? = null,
     onError: () -> Unit = {},
 ) {
     BackHandler(enabled = model.step != EntryStep.SignIn && model.step != EntryStep.Preparing) { model.back() }
@@ -115,7 +118,7 @@ fun EntryScreen(
             ) {
                 Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
                     when (step) {
-                        EntryStep.SignIn -> SignIn(model, chooseGoogleAccount)
+                        EntryStep.SignIn -> SignIn(model, waitingChanges, chooseGoogleAccount)
                         is EntryStep.Register -> Register(model, step.page, language)
                         EntryStep.Verify -> Verify(model)
                         EntryStep.Recover -> Recover(model)
@@ -211,7 +214,7 @@ private fun Busy(model: EntryModel, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SignIn(model: EntryModel, chooseGoogleAccount: suspend () -> GoogleSignInResult) {
+private fun SignIn(model: EntryModel, waitingChanges: Int?, chooseGoogleAccount: suspend () -> GoogleSignInResult) {
     var google by remember { mutableStateOf(false) }
     LaunchedEffect(google) {
         if (google) {
@@ -220,6 +223,18 @@ private fun SignIn(model: EntryModel, chooseGoogleAccount: suspend () -> GoogleS
         }
     }
     Header(stringResource(R.string.app_name), stringResource(R.string.entry_sign_in_subtitle))
+    waitingChanges?.let { waiting ->
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant).padding(Spacing.m).testTag("session-ended"),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon("act_info", null, size = 22.dp, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                if (waiting == 0) stringResource(R.string.entry_session_ended) else pluralStringResource(R.plurals.entry_session_ended_waiting, waiting, waiting),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     Message(model)
     AppTextField(model.email, { model.email = it; model.clear(EntryField.EMAIL) }, stringResource(R.string.entry_email), Modifier.testTag("email"), error = errorOf(model, EntryField.EMAIL), keyboard = KeyboardType.Email, text = com.yourfinanceapp.app.ui.components.TextSpec.email())
     AppTextField(model.password, { model.password = it; model.clear(EntryField.PASSWORD) }, stringResource(R.string.entry_password), Modifier.testTag("password"), error = errorOf(model, EntryField.PASSWORD), password = true, text = com.yourfinanceapp.app.ui.components.TextSpec.secret())
