@@ -3,6 +3,7 @@ package com.yourfinanceapp.app.e2e
 import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.budgets.domain.BudgetInput
 import com.yourfinanceapp.app.cards.domain.FeeInput
+import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.debts.domain.DebtInput
 import com.yourfinanceapp.app.debts.domain.DebtRecordInput
 import com.yourfinanceapp.app.goals.domain.GoalInput
@@ -83,6 +84,8 @@ class AnyOrderTest : MirroredTest() {
             rateType = RateType.MV.takeIf { type.isDebt }, termMonths = random.nextInt(2, 40).takeIf { type == AccountType.LOAN || type == AccountType.MORTGAGE })) },
         "change account" to { accounts().any()?.let { a -> ana.accounts.update(AccountInput(id = a.id, name = name(), description = name(), type = if (chance(70)) AccountType.fromCode(a.type) else AccountType.entries.random(random), currency = a.currency, color = "#1A2B3C",
             initialBalanceMinor = a.initialBalanceMinor, creditLimitMinor = a.creditLimitMinor?.let { if (chance(50)) it else amount(9_000_000) }, interestRate = BigDecimal("1.9999").takeIf { AccountType.fromCode(a.type).isDebt }, rateType = RateType.MV.takeIf { AccountType.fromCode(a.type).isDebt })) } },
+        "close account" to { accounts().filter { chance(10) || it.balanceMinor == 0L }.any()?.let { ana.accounts.disable(it.id) } },
+        "open account" to { ana.db.planning().accounts().filter { it.disabled }.any()?.let { ana.accounts.enable(it.id) } },
         "close account" to { accounts().filter { chance(10) || it.balanceMinor == 0L }.any()?.let { ana.accounts.disable(it.id) } },
         "open account" to { ana.db.planning().accounts().filter { it.disabled }.any()?.let { ana.accounts.enable(it.id) } },
         "delete account" to { accounts().any()?.let { ana.accounts.delete(it.id) } },
@@ -169,6 +172,17 @@ class AnyOrderTest : MirroredTest() {
         if (type == AccountType.CREDIT_CARD && a.balanceMinor < -a.creditLimitMinor!!) found += "${a.name} owes more than its limit"
     }
 
+    /** All the phone holds and what waits to be uploaded. */
+    private suspend fun left() = ana.holds() + ("waiting" to ana.db.outbox().all().associate { it.commandId to "${it.type} ${it.payload}" })
+
+    private suspend fun same(before: Map<String, Map<String, String>>, what: String) {
+        val after = left()
+        before.keys.filter { before[it] != after[it] }.forEach { table ->
+            val a = before.getValue(table); val b = after.getValue(table)
+            found += "$what left something in $table: ${(a.keys + b.keys).filter { a[it] != b[it] }.take(4).map { "$it ${a[it]} -> ${b[it]}" }}"
+        }
+    }
+
     private fun seeds(): List<Int> = System.getenv("YFA_E2E_SEEDS")?.takeIf { it.isNotBlank() }?.split("-")?.map { it.toInt() }?.let { (it.first()..it.last()).toList() } ?: (1..6).toList()
 
     @Test
@@ -188,7 +202,16 @@ class AnyOrderTest : MirroredTest() {
                     val problem = runCatching {
                         repeat(random.nextInt(1, 7)) {
                             val (what, act) = actions.random(random); step++
-                            when (val result = act()) {
+                            val before = left()
+                            // The app tries each change before asking (BR-XCT-010): sometimes the answer is no.
+                            if (chance(15)) {
+                                ana.db.dryRun { act() ?: RuleResult.rejected("", "nothing to do") }
+                                same(before, "$what, asked and declined")
+                                return@repeat
+                            }
+                            val result = act()
+                            if (result is RuleResult.Rejected) same(before, "$what, refused ${result.violation.ruleId}")
+                            when (result) {
                                 null -> Unit
                                 is RuleResult.Ok -> { done += "$what ${result.value}"; accepted.merge(what, 1, Int::plus); sound() }
                                 is RuleResult.Rejected -> { done += "($what: ${result.violation.ruleId} ${result.violation.detail})"; refused.merge("$what: ${result.violation.ruleId} ${result.violation.detail}", 1, Int::plus) }
