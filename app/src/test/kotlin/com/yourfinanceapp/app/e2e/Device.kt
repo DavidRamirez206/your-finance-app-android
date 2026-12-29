@@ -11,9 +11,12 @@ import com.yourfinanceapp.app.cards.domain.CardUseCases
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.ResourceCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
+import com.yourfinanceapp.app.core.sync.CommandApi
+import com.yourfinanceapp.app.core.sync.CommandResult
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
 import com.yourfinanceapp.app.core.sync.HttpCommandApi
 import com.yourfinanceapp.app.core.sync.OnlineCommands
@@ -74,7 +77,10 @@ class Device(private val url: String, private val firstName: String, private val
     private val rates = DeviceRates(db)
     val notifier = RecordingNotifier()
     private val downloader = ChangeDownloader(db, HttpChangeFeedApi(api))
-    private val uploader = OutboxUploader(db, HttpCommandApi(api), notifier)
+    private var lastAnswer = ""
+    private val uploader = OutboxUploader(db, object : CommandApi {
+        override suspend fun send(command: OutboxEntity) = HttpCommandApi(api).send(command).also { if (it != CommandResult.Accepted) lastAnswer = "${command.type} $it" }
+    }, notifier)
     private val online = OnlineCommands(db, HttpCommandApi(api), uploader, clock, { connected }, refresh = { downloader.download() })
     private val refresh: suspend () -> Unit = { downloader.download() }
 
@@ -87,6 +93,7 @@ class Device(private val url: String, private val firstName: String, private val
     val planned = PlannedPaymentUseCases(db, outbox, clock, transactions, online)
     val plans = SharedPlanUseCases(db, online, planned)
     val groups = GroupUseCases(db, online, rates, clock)
+    val split = com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases(db, outbox, clock, groups)
     val debts = DebtUseCases(db, outbox, clock)
     val links = LinkedDebtUseCases(db, online, debts)
     val nets = NetDebtUseCases(db, debts, links)
@@ -98,9 +105,15 @@ class Device(private val url: String, private val firstName: String, private val
     val categories = CategoryUseCases(db, outbox, clock, names)
     val budgets = BudgetUseCases(db, outbox, clock, rates, StatisticsSource(db, rates, clock))
     val shopping = ShoppingUseCases(db, outbox, clock, online) { connected }
+    private val source = StatisticsSource(db, rates, clock)
+    val home = com.yourfinanceapp.app.home.domain.HomeUseCases(db, outbox, clock, source, com.yourfinanceapp.app.statistics.domain.StatisticsUseCases(source))
+    val settings = com.yourfinanceapp.app.settings.domain.SettingsUseCases(db, outbox, clock, com.yourfinanceapp.app.settings.domain.AppLanguage(), names)
+    val notices = com.yourfinanceapp.app.notifications.domain.NotificationUseCases(db, outbox, clock)
+    val warranties = com.yourfinanceapp.app.warranties.domain.WarrantyUseCases(db, clock)
     val people = CounterpartyUseCases(db, outbox, clock, HttpCounterpartyApi(api))
     val social = SocialUseCases(db, HttpSocialApi(api), { connected }, refresh)
     val sharing = SharingUseCases(db, HttpSharingApi(api), { connected }, refresh)
+    val challenges = com.yourfinanceapp.app.goals.domain.ChallengeUseCases(db, online, sharing, clock)
 
     suspend fun register() {
         userId = assertIs<ProfileResult.Found>(ProfileApi(api).create(firstName, "Prueba", "CO", "COP")).profile.id
@@ -108,12 +121,32 @@ class Device(private val url: String, private val firstName: String, private val
         check(CurrencyRefresher(db, HttpCurrencyApi(api)).refresh()) { "currencies of $firstName" }
     }
 
-    /** Another phone of the same person, with what the server has of them. */
-    suspend fun anotherPhone(): Device = Device(url, firstName, uid).also { it.userId = userId; it.sync() }
+    /** Another phone of the same person, with what the server has of them; [rates] only when it is going to be used. */
+    suspend fun anotherPhone(rates: Boolean = true): Device = Device(url, firstName, uid).also {
+        it.userId = userId
+        it.sync()
+        if (rates) check(CurrencyRefresher(it.db, HttpCurrencyApi(it.api)).refresh()) { "currencies of the other phone" }
+    }
 
     /** What the app does by itself: uploads what waits, in order, and downloads what changed. */
     suspend fun sync() {
-        assertEquals(UploadOutcome.DONE, uploader.upload(), "upload of $firstName: ${notifier.rejected} ${notifier.failed}")
+        assertEquals(UploadOutcome.DONE, uploader.upload(), "upload of $firstName: $lastAnswer")
+        check(downloader.download()) { "download of $firstName" }
+    }
+
+    /** The notices the person chose, as the app reads them when it opens. */
+    suspend fun readNotices() = db.notifications().savePreferences(com.yourfinanceapp.app.notifications.data.HttpNotificationApi(api).preferences()!!)
+
+    /**
+     * What the user does when the server refuses changes: gives up each one, as the app lets them, and goes on. The
+     * changes refused; the last one ends in "stuck" when the app does not let it go.
+     */
+    suspend fun settle(): List<String> = buildList {
+        while (uploader.upload() != UploadOutcome.DONE) {
+            val head = db.outbox().head()!!
+            add("${head.type} ${head.failureRuleId}")
+            if (!uploader.discard(head.position)) { add("stuck behind ${db.outbox().all().drop(1).map { it.type }}"); return@buildList }
+        }
         check(downloader.download()) { "download of $firstName" }
     }
 
@@ -130,8 +163,9 @@ class Device(private val url: String, private val firstName: String, private val
     fun holds(): Map<String, Map<String, String>> {
         val sql = db.openHelper.readableDatabase
         val tables = sql.query("select name from sqlite_master where type = 'table'").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
-        return tables.filter { it !in OWN_TABLES && !it.startsWith("sqlite") && !it.startsWith("room") && !it.startsWith("android") }.associateWith { table ->
-            sql.query("select * from `$table`").use { c ->
+        val shown = sql.query("select id from `transaction` where not deleted order by happenedAt desc, recordedAt desc, recordSeq desc").use { c -> buildMap { while (c.moveToNext()) put("$size.place", c.getString(0)) } }
+        return mapOf("history" to shown) + tables.filter { it !in OWN_TABLES && !it.startsWith("sqlite") && !it.startsWith("room") && !it.startsWith("android") }.associateWith { table ->
+            sql.query("select * from `$table`" + if (table == "account_entry") " where not deleted" else "").use { c ->
                 buildMap {
                     while (c.moveToNext()) for (i in 0 until c.columnCount) {
                         val column = c.getColumnName(i)
@@ -153,7 +187,7 @@ class Device(private val url: String, private val firstName: String, private val
 private val OWN_TABLES = setOf("outbox", "sync_state", "currency", "exchange_rate", "notification")
 /** What tells a row from another when its id is not the same in both: a step of a balance, a change of a due date. */
 private val KEYS = listOf(listOf("transactionId", "accountId", "sequence"), listOf("debtId", "newDueDate"))
-private val OWN_COLUMNS = setOf("version", "syncState", "generation")
+private val OWN_COLUMNS = setOf("version", "syncState", "generation", "recordSeq")
 
 fun <T> ok(result: RuleResult<T>): T = assertIs<RuleResult.Ok<T>>(result, result.toString()).value
 

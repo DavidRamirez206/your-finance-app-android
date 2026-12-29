@@ -121,6 +121,16 @@ expense, a debt, a list and a goal through a real server. It is skipped unless t
 YFA_E2E_URL=http://localhost:8080 ./gradlew :app:testDebugUnitTest --tests '*e2e*'
 ```
 
+The other classes of `e2e` cover the rest: `ChoicesFlowTest` (home, settings, notices, warranties, currencies),
+`UndoneFlowTest` (what is undone or refused), and `SamePersonTwoPhonesTest` (one person who uses two phones at once).
+
+`AnyOrderTest` and `TwoPeopleAnyOrderTest` do things at random, one person and two friends, and compare the phones
+with the server and with a new phone. A failure prints its seed and its last steps. Other seeds, one or many:
+
+```bash
+YFA_E2E_SEEDS=100-130 YFA_E2E_URL=http://localhost:8080 ./gradlew :app:testDebugUnitTest --tests '*AnyOrderTest'
+```
+
 ### On a phone through the local test server
 
 When the backend runs as the local test server of the backend repository (README, "Local test server"),

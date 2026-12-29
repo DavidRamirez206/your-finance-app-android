@@ -1,0 +1,214 @@
+package com.yourfinanceapp.app.e2e
+
+import com.yourfinanceapp.app.accounts.domain.AccountInput
+import com.yourfinanceapp.app.budgets.domain.BudgetInput
+import com.yourfinanceapp.app.cards.domain.FeeInput
+import com.yourfinanceapp.app.debts.domain.DebtInput
+import com.yourfinanceapp.app.debts.domain.DebtRecordInput
+import com.yourfinanceapp.app.goals.domain.GoalInput
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
+import com.yourfinanceapp.app.pockets.domain.PocketInput
+import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.budget.BudgetPeriod
+import com.yourfinanceapp.rules.card.FeeFrequency
+import com.yourfinanceapp.rules.counterparty.CounterpartyKind
+import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.debt.DebtKind
+import com.yourfinanceapp.rules.debt.DebtSource
+import com.yourfinanceapp.rules.interest.PrepayMode
+import com.yourfinanceapp.rules.interest.RateType
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.OriginalAmount
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.ledger.Transactions
+import com.yourfinanceapp.rules.planned.RecurrenceSpec
+import java.math.BigDecimal
+import java.time.LocalDate
+import kotlin.random.Random
+import kotlin.test.assertEquals
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Actions nobody wrote down in an order: each seed mixes them at random, several without connection at a time, on days
+ * that go from a month ago to today. What the phone accepted the server must accept too, with the same result, and no
+ * account ends below what its rules allow. `YFA_E2E_SEEDS` runs others, such as `100-130`.
+ */
+@RunWith(RobolectricTestRunner::class)
+class AnyOrderTest : MirroredTest() {
+    private lateinit var random: Random
+    private val done = mutableListOf<String>()
+    /** How often each action was accepted: one that never is proves nothing. */
+    private val accepted = java.util.TreeMap<String, Int>()
+    private val refused = java.util.TreeMap<String, Int>()
+
+    private fun chance(percent: Int) = random.nextInt(100) < percent
+    private fun amount(most: Int = 300_000) = random.nextLong(1, most.toLong()) * 100 + if (chance(20)) random.nextLong(100) else 0
+    private fun <T> List<T>.any(): T? = if (isEmpty()) null else this[random.nextInt(size)]
+    private fun name() = "N" + random.nextInt(100_000)
+
+    private suspend fun accounts(debts: Boolean = true) = ana.db.ledger().observeAccountsOnce().filter { debts || !AccountType.fromCode(it.type).isDebt }
+    private suspend fun movements() = ana.db.home().latest(500)
+    private suspend fun plan(): String? = ana.db.plans().payments().filter { it.installmentPlanId == null }.any()?.id
+    private suspend fun tags(): List<String> = ana.db.ledger().tags().map { it.id }.filter { chance(40) }
+    private suspend fun contact(): String? = ana.db.counterparties().all().any()?.id?.takeIf { chance(50) }
+    private suspend fun kind(type: TransactionType): String = ana.db.ledger().categories().filter { it.type == type.code && it.visible }.any()!!.id
+
+    private suspend fun input(type: TransactionType): TransactionInput? {
+        if (type == TransactionType.TRANSFER) {
+            val from = accounts().any() ?: return null; val to = accounts().filter { it.id != from.id }.any() ?: return null
+            return TransactionInput(type = type, amountMinor = amount(), sourceAccountId = from.id, destinationAccountId = to.id, destinationAmountMinor = if (from.currency == to.currency) null else amount(), paymentMethod = PaymentMethod.BANK_TRANSFER,
+                installments = if (from.type == "credit_card") random.nextInt(1, 7) else 1, occurredOn = day())
+        }
+        val account = accounts(debts = type == TransactionType.EXPENSE).filter { it.type !in setOf("loan", "mortgage") }.any() ?: return null
+        val debit = ana.db.cards().of(account.id).filter { it.name != null }.any()
+        val method = Transactions.paymentMethods(type, AccountType.fromCode(account.type), debit != null).any() ?: return null
+        val credit = account.type == "credit_card"
+        val installments = if (credit) random.nextInt(1, 13) else 1
+        return TransactionInput(type = type, amountMinor = amount(), accountId = account.id, categoryId = kind(type), paymentMethod = method, installments = installments,
+            interestFree = credit && installments > 1 && chance(30), interestInOne = credit && installments == 1 && chance(30), debitCardId = debit?.id?.takeIf { method == PaymentMethod.DEBIT_CARD },
+            note = name().takeIf { chance(30) }, tagIds = tags(), counterpartyId = contact(), occurredOn = day(),
+            original = if (chance(20)) OriginalAmount(amount(500), if (account.currency == "COP") "USD" else "COP") else null)
+    }
+
+    private suspend fun day(): LocalDate? = ana.planned.today().minusDays(random.nextLong(0, 20)).takeIf { chance(20) }
+
+    private val actions: List<Pair<String, suspend () -> RuleResult<*>?>> = listOf(
+        "account" to { val type = AccountType.entries.random(random); ana.accounts.create(AccountInput(name = name(), description = "", type = type, currency = if (chance(25)) "USD" else "COP", color = "#2E7D32",
+            initialBalanceMinor = if (chance(40)) 0 else if (type.isDebt) -amount(3_000_000) else amount(3_000_000), creditLimitMinor = 9_000_000_00L.takeIf { type == AccountType.CREDIT_CARD }, interestRate = BigDecimal("2.1594").takeIf { type.isDebt },
+            rateType = RateType.MV.takeIf { type.isDebt }, termMonths = random.nextInt(2, 40).takeIf { type == AccountType.LOAN || type == AccountType.MORTGAGE })) },
+        "change account" to { accounts().any()?.let { a -> ana.accounts.update(AccountInput(id = a.id, name = name(), description = name(), type = if (chance(70)) AccountType.fromCode(a.type) else AccountType.entries.random(random), currency = a.currency, color = "#1A2B3C",
+            initialBalanceMinor = a.initialBalanceMinor, creditLimitMinor = a.creditLimitMinor?.let { if (chance(50)) it else amount(9_000_000) }, interestRate = BigDecimal("1.9999").takeIf { AccountType.fromCode(a.type).isDebt }, rateType = RateType.MV.takeIf { AccountType.fromCode(a.type).isDebt })) } },
+        "close account" to { accounts().filter { chance(10) || it.balanceMinor == 0L }.any()?.let { ana.accounts.disable(it.id) } },
+        "open account" to { ana.db.planning().accounts().filter { it.disabled }.any()?.let { ana.accounts.enable(it.id) } },
+        "delete account" to { accounts().any()?.let { ana.accounts.delete(it.id) } },
+        "debit card" to { accounts().any()?.let { a -> ana.cards.createDebit(name(), a.id, if (chance(40)) FeeInput(name(), amount(20_000), ana.planned.today().plusDays(random.nextLong(0, 28)).let { if (it.dayOfMonth > 28) it.withDayOfMonth(28) else it }, FeeFrequency.MONTHLY) else null) } },
+        "move card" to { ana.db.cards().all().filter { it.name != null }.any()?.let { c -> ana.cards.update(c.id, name(), accounts().any()?.id) } },
+        "delete card" to { ana.db.cards().all().filter { it.name != null }.any()?.let { ana.cards.delete(it.id) } },
+        "income" to { input(TransactionType.INCOME)?.let { ana.transactions.record(it) } },
+        "income" to { input(TransactionType.INCOME)?.let { ana.transactions.record(it) } },
+        "expense" to { input(TransactionType.EXPENSE)?.let { ana.transactions.record(it) } },
+        "expense" to { input(TransactionType.EXPENSE)?.let { ana.transactions.record(it) } },
+        "expense" to { input(TransactionType.EXPENSE)?.let { ana.transactions.record(it) } },
+        "transfer" to { input(TransactionType.TRANSFER)?.let { ana.transactions.record(it) } },
+        "transfer with cost" to { input(TransactionType.TRANSFER)?.let { ana.transactions.recordTransfer(it, amount(5_000)) } },
+        "correct" to { correction() },
+        "correct" to { correction() },
+        "classify" to { movements().any()?.let { t -> ana.transactions.reclassify(t.id, name(), if (t.type == "transfer") null else kind(TransactionType.fromCode(t.type)), tags()) } },
+        "delete movement" to { movements().take(5).any()?.let { t -> if (t.origin == "debt") ana.debts.deleteMovement(t.id) else ana.transactions.delete(t.id) } },
+        "delete movement" to { movements().take(5).any()?.let { t -> if (t.origin == "debt") ana.debts.deleteMovement(t.id) else ana.transactions.delete(t.id) } },
+        "refund" to { movements().filter { it.type == "expense" }.any()?.let { ana.transactions.refund(it.id, minOf(amount(50_000), it.amountMinor), cashback = chance(30)) } },
+        "card cashback" to { accounts().filter { it.type == "credit_card" }.any()?.let { ana.transactions.cardCashback(it.id, amount(5_000)) } },
+        "pocket" to { accounts().any()?.let { ana.pockets.create(PocketInput(it.id, name(), "#2E7D32", "cat_finance_savings", incomePercent = BigDecimal(random.nextInt(1, 6000)).movePointLeft(2).takeIf { chance(60) })) } },
+        "change pocket" to { ana.db.pockets().all().any()?.let { ana.pockets.update(PocketInput(it.accountId, name(), it.color, it.icon, id = it.id, incomePercent = BigDecimal(random.nextInt(1, 6000)).movePointLeft(2).takeIf { chance(60) })) } },
+        "put in pocket" to { ana.db.pockets().all().any()?.let { ana.pockets.put(it.id, amount(50_000)) } },
+        "take from pocket" to { ana.db.pockets().all().filter { it.amountMinor > 0 }.any()?.let { ana.pockets.take(it.id, random.nextLong(1, it.amountMinor + 1)) } },
+        "delete pocket" to { ana.db.pockets().all().any()?.let { ana.pockets.delete(it.id) } },
+        "contact" to { ana.people.create(name(), "Prueba", kind = CounterpartyKind.entries.random(random)) },
+        "rename contact" to { ana.db.counterparties().all().any()?.let { ana.people.rename(it.id, name(), "Prueba", CounterpartyKind.ofOrNull(it.kind)!!) } },
+        "delete contact" to { ana.db.counterparties().all().any()?.let { ana.people.delete(it.id) } },
+        "debt" to { val existed = chance(40); val account = accounts().any(); val currency = listOf("COP", "USD").random(random); ana.debts.create(DebtInput(kind = DebtKind.entries.random(random), counterpartyId = ana.db.counterparties().all().filter { it.kind != "bank" }.any()?.id.orEmpty(), accountId = account?.id.orEmpty(), amountMinor = amount(),
+            currency = currency, accountAmountMinor = amount().takeIf { account?.currency != currency }, dueDate = ana.planned.today().plusDays(random.nextLong(0, 60)).takeIf { chance(60) }, monthlyRate = BigDecimal("1.2345").takeIf { chance(30) }, existed = existed)) },
+        "bank loan" to { ana.db.counterparties().all().filter { it.kind == "bank" }.any()?.let { ana.debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = it.id, accountId = accounts().any()?.id.orEmpty(), amountMinor = amount(5_000_000),
+            currency = null, dueDate = null, source = DebtSource.BANK_LOAN, interestRate = BigDecimal("29.2230"), rateType = RateType.EA, termMonths = random.nextInt(2, 40), insuranceMinor = amount(3_000).takeIf { chance(50) } ?: 0)) } },
+        "repay" to { ana.db.planning().debts().filter { it.status == "active" }.any()?.let { val account = accounts().any()!!; ana.debts.addRecord(DebtRecordInput(debtId = it.id, action = DebtAction.REPAY, accountId = account.id, accountAmountMinor = amount().takeIf { _ -> account.currency != it.currency }, amountMinor = if (chance(30)) it.outstandingMinor else random.nextLong(1, it.outstandingMinor + 1))) } },
+        "lend more" to { ana.db.planning().debts().any()?.let { val account = accounts().any()!!; ana.debts.addRecord(DebtRecordInput(debtId = it.id, action = DebtAction.INCREASE, accountId = account.id, accountAmountMinor = amount().takeIf { _ -> account.currency != it.currency }, amountMinor = amount(50_000))) } },
+        "extend debt" to { ana.db.planning().debts().any()?.let { ana.debts.extend(it.id, ana.planned.today().plusDays(random.nextLong(1, 200))) } },
+        "forgive" to { ana.db.planning().debts().filter { chance(20) || (it.kind == "lent" && it.status == "active") }.any()?.let { ana.debts.forgive(it.id, undo = chance(20)) } },
+        "delete debt" to { ana.db.planning().debts().filter { chance(20) || it.existed }.any()?.let { ana.debts.deleteDebt(it.id) } },
+        "plan" to { TransactionType.entries.random(random).let { type -> input(type)?.let { i -> ana.planned.create(planned(type, i)) } } },
+        "change plan" to { plan()?.let { id -> ana.db.plans().payment(id)!!.let { p -> TransactionType.fromCode(p.type).let { type -> input(type)?.let { i -> ana.planned.update(planned(type, i).copy(id = id)) } } } } },
+        "pay plan" to { plan()?.let { id -> pending(id).minByOrNull { it.dueDate }?.let { ana.planned.confirm(it.id) } } },
+        "pay plan" to { plan()?.let { id -> pending(id).minByOrNull { it.dueDate }?.let { ana.planned.confirm(it.id, amountMinor = amount(80_000)) } } },
+        "skip plan" to { plan()?.let { id -> pending(id).minByOrNull { it.dueDate }?.let { ana.planned.skip(it.id) } } },
+        "delete plan" to { plan()?.let { ana.planned.delete(it) } },
+        "pay installment" to { ana.db.plans().pending().filter { it.principalMinor != null }.distinctBy { it.plannedPaymentId }.any()?.let { ana.planned.payInstallment(it.id, accounts(debts = false).any()?.id.orEmpty()) } },
+        "pay installment" to { ana.db.plans().pending().filter { it.principalMinor != null }.distinctBy { it.plannedPaymentId }.any()?.let { ana.planned.payInstallment(it.id, accounts(debts = false).any()?.id.orEmpty()) } },
+        "pay ahead" to { ana.db.plans().pending().filter { it.principalMinor != null }.any()?.let { ana.planned.prepay(it.plannedPaymentId, accounts(debts = false).any()?.id.orEmpty(), amount(400_000), PrepayMode.entries.random(random)) } },
+        "tag" to { ana.tags.create(name(), "#112233") },
+        "change tag" to { ana.db.ledger().tags().any()?.let { ana.tags.update(it.id, name(), "#445566") } },
+        "change category" to { ana.db.ledger().categories().filter { it.parentId == null || chance(20) }.filter { it.defaultKey == null || chance(10) }.any()?.let { ana.categories.update(it.id, name().takeIf { _ -> it.defaultKey == null }, it.nature ?: "need", it.icon, type = it.type, both = chance(30)) } },
+        "delete tag" to { ana.db.ledger().tags().filter { chance(20) || ana.db.ledger().transactionsWithTag(it.id) == 0L }.any()?.let { ana.tags.delete(it.id) } },
+        "category" to { ana.categories.create(name(), "cat_other_box", type = "expense") },
+        "delete category" to { ana.db.ledger().categories().filter { it.defaultKey == null }.any()?.let { ana.categories.delete(it.id) } },
+        "budget" to { ana.budgets.create(budget()) },
+        "change budget" to { ana.db.planning().budgets().any()?.let { ana.budgets.update(it.id, budget()) } },
+        "delete budget" to { ana.db.planning().budgets().any()?.let { ana.budgets.delete(it.id) } },
+        "goal" to { ana.goals.create(goal()) },
+        "change goal" to { ana.db.planning().goals().any()?.let { ana.goals.update(it.id, goal()) } },
+        "delete goal" to { ana.db.planning().goals().any()?.let { ana.goals.delete(it.id) } },
+    )
+
+    /** One the app lets the user correct, most times in the accounts it had. */
+    private suspend fun correction(): RuleResult<*>? {
+        val t = movements().take(20).filter { chance(10) || ana.transactions.actions(it.id).fullEdit }.any() ?: return null
+        val tries = List(12) { input(TransactionType.fromCode(t.type)) }.filterNotNull()
+        val same = tries.filter { it.accountId == t.accountId && it.sourceAccountId == t.sourceAccountId && it.destinationAccountId == t.destinationAccountId }
+        return (same.takeIf { chance(75) }?.any() ?: tries.any())?.let { ana.transactions.edit(it.copy(id = t.id)) }
+    }
+
+    private suspend fun budget() = BudgetInput(name(), null, BudgetPeriod.MONTHLY, amountMinor = amount(), currency = "COP", categoryIds = listOf(kind(TransactionType.EXPENSE)), accountIds = accounts().map { it.id }.filter { chance(30) }, tagIds = tags())
+
+    private suspend fun goal() = GoalInput(name(), null, amount(), "COP", 0, ana.planned.today().plusDays(30), "#2E7D32", "cat_finance_savings", accountIds = accounts(debts = false).map { it.id }.filter { chance(15) }, pocketIds = ana.db.pockets().all().map { it.id }.filter { chance(15) })
+
+    private suspend fun planned(type: TransactionType, i: TransactionInput) = PlannedPaymentInput(type = type, name = name(), categoryId = i.categoryId, accountId = i.accountId ?: i.sourceAccountId!!, destinationAccountId = i.destinationAccountId,
+        amountMinor = i.amountMinor, currency = ana.db.ledger().account(i.accountId ?: i.sourceAccountId!!)!!.currency.let { own -> if (chance(20)) "USD" else own }, paymentMethod = i.paymentMethod!!, counterpartyId = i.counterpartyId, tagIds = i.tagIds, debitCardId = i.debitCardId, paymentDate = ana.planned.today().plusDays(random.nextLong(0, 40)),
+        recurrence = if (chance(60)) RecurrenceSpec(listOf("week", "month", "year").random(random), end = "never") else null)
+
+    /** What is true of every account whatever happened (BR-ACC-004, BR-ACC-032). */
+    private suspend fun sound() = accounts().forEach { a ->
+        val type = AccountType.fromCode(a.type); val last = ana.db.ledger().latestEntry(a.id)
+        val held = ana.db.pockets().pocketedMinor(a.id)
+        if (last != null && last.balanceAfterMinor != a.balanceMinor) found += "${a.name} ${a.type} holds ${a.balanceMinor} and its last movement left ${last.balanceAfterMinor}"
+        if (a.balanceMinor != a.initialBalanceMinor + ana.db.ledger().entries(a.id).filter { !it.deleted }.sumOf { it.deltaMinor }) found += "${a.name} ${a.type} holds ${a.balanceMinor}, not what its movements add up to"
+        if (!type.isDebt && a.balanceMinor < held) found += "${a.name} holds ${a.balanceMinor} with $held in its pockets"
+        if (type == AccountType.CREDIT_CARD && a.balanceMinor < -a.creditLimitMinor!!) found += "${a.name} owes more than its limit"
+    }
+
+    private fun seeds(): List<Int> = System.getenv("YFA_E2E_SEEDS")?.takeIf { it.isNotBlank() }?.split("-")?.map { it.toInt() }?.let { (it.first()..it.last()).toList() } ?: (1..6).toList()
+
+    @Test
+    fun `whatever is done, in any order, ends the same everywhere`() {
+        val failed = mutableListOf<String>()
+        seeds().forEach { seed ->
+            random = Random(seed); done.clear()
+            if (seed != seeds().first()) { ana.db.close(); tablet.db.close(); phones() }
+            runBlocking {
+                ana.behind = java.time.Duration.ofDays(30)
+                assertEquals("Done", ana.currencies.add("USD")::class.simpleName)
+                ok(ana.accounts.create(AccountInput(name = "Dollars", description = "", type = AccountType.SAVINGS, currency = "USD", color = "#2E7D32", initialBalanceMinor = 3_000_00)))
+                open("Main", 5_000_000_00); open("Cash", 1_000_000_00, AccountType.CASH); card(owed = 200_000_00)
+                ok(ana.people.create("Luis", "Prueba")); ok(ana.people.createBank("First bank"))
+                var step = 0
+                while (step < STEPS && found.isEmpty()) {
+                    val problem = runCatching {
+                        repeat(random.nextInt(1, 7)) {
+                            val (what, act) = actions.random(random); step++
+                            when (val result = act()) {
+                                null -> Unit
+                                is RuleResult.Ok -> { done += "$what ${result.value}"; accepted.merge(what, 1, Int::plus); sound() }
+                                is RuleResult.Rejected -> { done += "($what: ${result.violation.ruleId} ${result.violation.detail})"; refused.merge("$what: ${result.violation.ruleId} ${result.violation.detail}", 1, Int::plus) }
+                            }
+                        }
+                        ana.behind = ana.behind.minusHours(random.nextLong(0, 12)).coerceAtLeast(java.time.Duration.ZERO)
+                        mirrored("step $step")
+                    }.exceptionOrNull()
+                    if (problem != null) found += "step $step: $problem"
+                }
+            }
+            if (found.isNotEmpty()) failed += "SEED $seed\n${found.take(12).joinToString("\n")}\nafter:\n${done.filter { !it.startsWith("(") }.takeLast(14).joinToString("\n")}"
+            found.clear()
+        }
+        assertEquals("", failed.joinToString("\n\n"))
+        // Few histories leave out the rarest actions by chance.
+        if (seeds().size < 16) return
+        val never = actions.map { it.first }.toSet() - accepted.keys
+        assertEquals(emptySet(), never, "never accepted, because of ${refused.filterKeys { it.substringBefore(':') in never }}")
+    }
+
+    private companion object { const val STEPS = 120 }
+}

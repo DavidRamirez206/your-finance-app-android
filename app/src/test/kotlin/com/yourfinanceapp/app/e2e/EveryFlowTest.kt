@@ -25,76 +25,17 @@ import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
 import java.math.BigDecimal
-import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Each flow of one person, from the phone to a real server and to another phone of theirs. The phone works alone
- * and shows its own result at once; [mirrored] checks that the server reached the same one, and that the other
- * phone receives all of it. It runs as [TwoPhonesTest] does, only with `YFA_E2E_URL`.
+ * Each flow of one person, from the phone to a real server and to another phone of theirs.
  */
 @RunWith(RobolectricTestRunner::class)
-class EveryFlowTest {
-    private val url = System.getenv("YFA_E2E_URL").orEmpty()
-    private lateinit var ana: Device
-    private lateinit var tablet: Device
-    private val today = LocalDate.now(java.time.ZoneId.of("America/Bogota"))
-
-    @Before
-    fun phones() = runBlocking {
-        assumeTrue("YFA_E2E_URL is not set", url.isNotBlank())
-        ana = Device(url, "Ana").also { it.register() }
-        tablet = ana.anotherPhone()
-    }
-
-    @After
-    fun close() {
-        phones.forEach { it.db.close() }
-        assertEquals(emptyList(), found)
-    }
-
-    private val phones get() = listOfNotNull(if (::ana.isInitialized) ana else null, if (::tablet.isInitialized) tablet else null)
-
-    private val found = mutableListOf<String>()
-
-    /** What differs between two phones, one line for each value; 10 and 10.00 are the same. */
-    private fun compare(step: String, one: Map<String, Map<String, String>>, other: Map<String, Map<String, String>>, except: Set<String> = emptySet()) = (one.keys - except).forEach { table ->
-        val a = one.getValue(table); val b = other.getValue(table)
-        fun number(value: String?) = value?.toBigDecimalOrNull()?.stripTrailingZeros()
-        fun same(x: String?, y: String?) = x == y || (number(x) != null && number(x) == number(y))
-        (a.keys + b.keys).filter { it.substringAfterLast('.') !in except && !same(a[it], b[it]) }.forEach { found += "$step | $table ${it.takeLast(45)}: ${a[it]} / ${b[it]}" }
-    }
-
-    /** What the phone did alone is what the server answers, and it all reaches the other phone. */
-    private suspend fun mirrored(step: String) {
-        val alone = ana.holds()
-        ana.sync()
-        val answered = ana.holds()
-        // The server dates what it receives, values it in the local currency and says who owns what can be shared.
-        compare("$step (server)", alone, answered, except = setOf("updatedAt", "localRate", "membership"))
-        tablet.sync()
-        compare("$step (other phone)", answered, tablet.holds())
-    }
-
-    private suspend fun open(name: String, balance: Long, type: AccountType = AccountType.SAVINGS): String =
-        ok(ana.accounts.create(AccountInput(name = name, description = name, type = type, currency = "COP", color = "#2E7D32", initialBalanceMinor = balance)))
-
-    private suspend fun card(owed: Long = 0): String = ok(ana.accounts.create(AccountInput(
-        name = "Gold", description = "Gold", type = AccountType.CREDIT_CARD, currency = "COP", color = "#1A2B3C", initialBalanceMinor = -owed, creditLimitMinor = 5_000_000_00,
-        interestRate = BigDecimal("2.1594"), rateType = RateType.MV, cashAdvanceRate = BigDecimal("2.2001"), cutoffDay = 15, paymentDay = 2)))
-
-    private suspend fun movement(type: TransactionType, account: String, amount: Long, method: PaymentMethod = PaymentMethod.CASH, change: (TransactionInput) -> TransactionInput = { it }) =
-        TransactionInput(type = type, amountMinor = amount, accountId = account, categoryId = ana.category(type), paymentMethod = method).let(change)
-
-    private suspend fun pending(plan: String) = ana.db.plans().occurrencesOf(plan).filter { it.state == "pending" }
-
+class EveryFlowTest : MirroredTest() {
     @Test
     fun `accounts, their cards and the handling fee`(): Unit = runBlocking {
         val nequi = open("Nequi", 500_000_00); val payroll = open("Payroll", 300_000_00, AccountType.CHECKING)

@@ -47,6 +47,7 @@ class TwoPhonesTest {
     private lateinit var ana: Device
     private lateinit var luis: Device
     private val due = LocalDate.now().plusDays(30)
+    private var category = ""
 
     @Before
     fun friends() = runBlocking {
@@ -96,6 +97,48 @@ class TwoPhonesTest {
         assertTrue(ana.db.ledger().account(house)!!.disabled)
         luis.sync()
         assertTrue(luis.db.ledger().account(house)!!.disabled)
+    }
+
+    @Test
+    fun `an expense corrected out of the joint account is no longer seen by the other person`(): Unit = runBlocking {
+        val house = ana.account("House", 100_000_00); val wallet = ana.account("Wallet", 50_000_00)
+        share("account", house)
+        val gift = ok(ana.expense(house, 20_000_00)); luis.sync()
+        assertEquals(20_000_00L, luis.db.ledger().transaction(gift)!!.amountMinor)
+        fun paidFrom(account: String) = TransactionInput(id = gift, type = TransactionType.EXPENSE, amountMinor = 20_000_00, accountId = account, categoryId = category, paymentMethod = PaymentMethod.CASH)
+        category = ana.category(TransactionType.EXPENSE)
+        ok(ana.transactions.edit(paidFrom(wallet))); ana.sync(); luis.sync()
+        assertNull(luis.db.ledger().transaction(gift))
+        assertEquals(100_000_00L, luis.balance(house)); assertEquals(30_000_00L, ana.balance(wallet))
+        // And it comes back if it returns to the joint account.
+        ok(ana.transactions.edit(paidFrom(house))); ana.sync(); luis.sync()
+        assertEquals(house, luis.db.ledger().transaction(gift)!!.accountId)
+        assertEquals(80_000_00L, luis.balance(house))
+    }
+
+    @Test
+    fun `whoever leaves a joint account comes back when the one who stayed invites them, the owner too`(): Unit = runBlocking {
+        val house = ana.account("House", 100_000_00)
+        share("account", house)
+        suspend fun leaves(phone: Device, stays: Device) {
+            done(phone.sharing.leave("account", house))
+            assertNull(phone.db.ledger().account(house))
+            stays.sync()
+            // DEC-107: it is now of the one who stayed.
+            assertNull(stays.db.ledger().account(house)!!.ownerId)
+            ok(stays.expense(house, 1_000_00)); stays.sync()
+            // BR-ACC-025: an ordinary account again, that works without connection and takes pockets.
+            assertEquals(emptyList(), stays.db.sharing().members("account", house))
+            stays.connected = false; ok(stays.transactions.delete(ok(stays.expense(house, 1_00)))); stays.connected = true; stays.sync()
+            done(stays.sharing.invite("account", house, listOf(phone.userId)))
+            phone.sync()
+            done(phone.sharing.accept(phone.sharing.received().first().single().id))
+            stays.sync()
+            assertEquals(stays.balance(house), phone.balance(house))
+        }
+        leaves(luis, stays = ana)
+        leaves(ana, stays = luis)
+        leaves(luis, stays = ana)
     }
 
     @Test
@@ -318,5 +361,86 @@ class TwoPhonesTest {
         val link = luis.links.observeLinks().first().single()
         done(luis.links.confirmRepayment(luis.links.observeEvents(link.id).first().single { it.state == "pending" }.id, wallet))
         assertEquals(100_000_00L, luis.balance(wallet))
+    }
+
+    @Test
+    fun `friends compete to save, and one leaves`(): Unit = runBlocking {
+        suspend fun goal(phone: Device, saved: Long): String {
+            val fund = phone.account("Fund", saved, AccountType.SAVINGS)
+            return ok(phone.goals.create(GoalInput("Trip", null, 100_000_00, "COP", 0, due, "#2E7D32", "cat_finance_savings", accountIds = listOf(fund)))).also { phone.sync() }
+        }
+        val mine = goal(ana, 10_000_00); val theirs = goal(luis, 40_000_00)
+        val race = done(ana.challenges.create("Race", due, mine, listOf(luis.userId)))
+        luis.sync()
+        done(luis.challenges.join(luis.challenges.observeInvitations().first().single(), theirs))
+        ana.sync()
+        assertEquals(2, ana.challenges.observe().first().single().standings.size)
+        // BR-GOL-008: what each one saves since they joined, of what they were missing: 45 of 90 and nothing of 60.
+        val salary = TransactionInput(type = TransactionType.INCOME, amountMinor = 45_000_00, accountId = ana.db.ledger().observeAccountsOnce().single().id, categoryId = ana.category(TransactionType.INCOME), paymentMethod = PaymentMethod.CASH)
+        ok(ana.transactions.record(salary)); ana.sync(); luis.sync(); ana.sync()
+        for (phone in listOf(ana, luis)) assertEquals(listOf("Ana" to 50, "Luis" to 0), phone.challenges.observe().first().single().standings.map { it.row.firstName to it.row.percent })
+        done(ana.challenges.rename(race, "Big race")); luis.sync()
+        assertEquals("Big race", luis.challenges.observe().first().single().challenge.name)
+        done(luis.challenges.leave(race))
+        assertTrue(luis.challenges.observe().first().isEmpty())
+        ana.sync()
+        done(ana.challenges.cancel(race)); ana.sync()
+        assertTrue(ana.challenges.observe().first().none { !it.closed })
+    }
+
+    @Test
+    fun `a group has a budget that both follow`(): Unit = runBlocking {
+        val cash = ana.account("Cash", 100_000_00)
+        val home = done(ana.groups.create("Home", "#2E7D32")); share("group", home)
+        done(ana.groups.shareAccount(home, cash))
+        val food = com.yourfinanceapp.app.groups.domain.GroupBudgetInput("Food", null, com.yourfinanceapp.rules.budget.BudgetPeriod.MONTHLY, amountMinor = 50_000_00, currency = "COP")
+        val budget = done(ana.groups.saveBudget(home, food))
+        val lunch = ok(ana.expense(cash, 20_000_00)); ana.sync()
+        done(ana.groups.attachExpense(lunch, home)); luis.sync(); ana.sync()
+        assertEquals(20_000_00L, ana.groups.budgetProgress(budget)!!.spentMinor)
+        assertEquals(ana.groups.budgetProgress(budget), luis.groups.budgetProgress(budget))
+        done(ana.groups.saveBudget(home, food.copy(amountMinor = 10_000_00), budget)); luis.sync()
+        assertEquals(10_000_00L, luis.groups.budgetProgress(budget)!!.amountMinor)
+        done(ana.groups.deleteBudget(budget)); luis.sync()
+        assertTrue(luis.groups.observeBudgets(home).first().isEmpty())
+        done(luis.sharing.leave("group", home)); ana.sync()
+        assertTrue(luis.groups.observeGroups().first().isEmpty())
+        done(ana.groups.delete(home))
+    }
+
+    @Test
+    fun `whoever joins last receives everything that was there`(): Unit = runBlocking {
+        val eva = Device(url, "Eva").also { it.register() }
+        try {
+            done(ana.social.sendRequest(eva.userId)); eva.sync(); done(eva.social.accept(eva.social.received().first().single().id)); ana.sync()
+            // A joint account with a shared fixed expense that Luis already paid his part of.
+            val house = ana.account("House", 100_000_00); share("account", house); ok(ana.expense(house, 5_000_00))
+            val rent = done(ana.plans.create(PlannedPaymentInput(
+                type = TransactionType.EXPENSE, name = "Rent", categoryId = ana.category(TransactionType.EXPENSE), accountId = house, amountMinor = 60_000_00, currency = "COP",
+                paymentMethod = PaymentMethod.CASH, paymentDate = LocalDate.now().plusDays(2), recurrence = RecurrenceSpec("month", end = "never"), split = PlanSplit.EQUAL,
+            )))
+            luis.sync(); done(luis.plans.acceptShare(rent, luis.account("Wallet", 50_000_00)))
+            val first = luis.db.plans().observeOccurrences().first().filter { it.plannedPaymentId == rent }.minBy { it.dueDate }
+            done(luis.plans.confirmShare(first.id)); ana.sync()
+            // A group with an account, its movements, a budget and a lunch already split.
+            val home = done(ana.groups.create("Home", "#2E7D32")); share("group", home)
+            val cash = ana.account("Cash", 100_000_00); ok(ana.expense(cash, 7_000_00)); ana.sync()
+            done(ana.groups.shareAccount(home, cash))
+            done(ana.groups.saveBudget(home, com.yourfinanceapp.app.groups.domain.GroupBudgetInput("Food", null, com.yourfinanceapp.rules.budget.BudgetPeriod.MONTHLY, amountMinor = 50_000_00, currency = "COP")))
+            val purse = ana.account("Purse", 40_000_00); val lunch = ok(ana.expense(purse, 20_000_00)); ana.sync()
+            done(ana.groups.attachExpense(lunch, home))
+
+            for ((kind, id) in listOf("account" to house, "group" to home)) {
+                done(ana.sharing.invite(kind, id, listOf(eva.userId))); eva.sync()
+                done(eva.sharing.accept(eva.sharing.received().first().single().id)); eva.sync()
+            }
+            assertEquals(setOf(luis.userId), eva.plans.whoPaid(first.id).filter { it.paid }.map { it.userId }.toSet())
+            assertEquals(20_000_00L, eva.db.ledger().transaction(lunch)?.amountMinor ?: eva.groups.budgetProgress(eva.groups.observeBudgets(home).first().single().id)!!.spentMinor)
+            val fresh = eva.anotherPhone(rates = false)
+            try {
+                val (had, whole) = eva.holds() to fresh.holds()
+                for (table in had.keys - setOf("invitation")) assertEquals(whole[table]!!.keys, had[table]!!.keys, table)
+            } finally { fresh.db.close() }
+        } finally { eva.db.close() }
     }
 }
