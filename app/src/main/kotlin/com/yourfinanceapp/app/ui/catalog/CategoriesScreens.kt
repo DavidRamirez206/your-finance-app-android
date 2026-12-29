@@ -312,9 +312,10 @@ fun CategoryDetailRoute(categoryId: String, model: CategoriesViewModel = viewMod
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     val category = items?.firstOrNull { it.id == categoryId }
-    var deleting by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     // A deleted category (here or on another device) leaves its detail.
-    LaunchedEffect(items, category) { if (items != null && category == null) navigator.back() }
+    val gone = items != null && category == null
+    LaunchedEffect(gone) { if (gone) navigator.back() }
     CategoryDetailScreen(category, items.orEmpty().filter { it.parentId == categoryId }, CategoryDetailActions(
         onEdit = { navigator.open(Route.EditCategory(categoryId)) },
         onVisible = { on -> model.setVisible(categoryId, on) { notice.show(it.text, it.error) } },
@@ -339,7 +340,7 @@ fun EditCategoryRoute(categoryId: String?, parentId: String?, type: String?, mod
         loaded.firstOrNull { it.id == categoryId }?.let(CategoryForm::of) ?: CategoryForm(parentId = parentId, type = parent?.type ?: type ?: "expense", both = parent?.both == true)
     }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
-    var confirming by remember { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
     EditCategoryScreen(form, parent?.name, onSave = { model.check(form) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = true } })
     if (confirming) {
         ConfirmDialog(stringResource(if (form.id == null) R.string.cat_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.cat_confirm_body),
