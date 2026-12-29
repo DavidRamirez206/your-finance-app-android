@@ -282,46 +282,49 @@ fun LinkedDebtsRoute(debtId: String? = null, model: LinkedDebtsViewModel = viewM
     // The sheet stays under the question: declining it, or a refusal, loses nothing chosen or typed.
     fun closing(close: () -> Unit): (Int, Boolean) -> Unit = { text, error -> shown(text, error); if (!error) close() }
     var ask by remember { mutableStateOf<Ask?>(null) }
-    var accepting by remember { mutableStateOf<LinkedDebt?>(null) }
-    var receiving by remember { mutableStateOf<Pair<LinkedDebt, DebtLinkEventEntity>?>(null) }
-    var adjusting by remember { mutableStateOf<LinkedDebt?>(null) }
-    var moving by remember { mutableStateOf<LinkedDebt?>(null) }
+    // By id: what is open is still there when Android recreates the screen, while its debt is.
+    var acceptingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var receivingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var adjustingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var movingId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun linked(id: String?) = state.debts.firstOrNull { it.link.id == id }
+    val receiving = state.debts.firstNotNullOfOrNull { d -> d.events.firstOrNull { it.id == receivingId }?.let { d to it } }
     val actions = LinkedActions(
-        onAccept = { if (state.accounts.isEmpty()) notice.show(R.string.spl_source_empty, true) else accepting = it },
+        onAccept = { if (state.accounts.isEmpty()) notice.show(R.string.spl_source_empty, true) else acceptingId = it.link.id },
         onDecline = { d -> ask = Ask(R.string.lnk_decline_confirm, R.string.lnk_decline_body, R.string.lnk_decline, true) { model.decline(d.link.id, shown) } },
-        onReceive = { d, e -> if (state.accounts.isEmpty()) notice.show(R.string.spl_source_empty, true) else receiving = d to e },
+        onReceive = { d, e -> if (state.accounts.isEmpty()) notice.show(R.string.spl_source_empty, true) else receivingId = e.id },
         onReject = { e -> ask = Ask(R.string.lnk_reject_confirm, R.string.lnk_reject_body, R.string.lnk_not_received, true) { model.reject(e.id, shown) } },
         onChange = { e, yes ->
             ask = if (yes) Ask(R.string.lnk_change_accept, R.string.lnk_change_accept_body, R.string.lnk_accept, false) { model.answer(e.id, true, shown) }
             else Ask(R.string.lnk_change_decline, R.string.lnk_change_decline_body, R.string.lnk_decline, true) { model.answer(e.id, false, shown) }
         },
-        onAdjust = { adjusting = it }, onDue = { moving = it },
+        onAdjust = { adjustingId = it.link.id }, onDue = { movingId = it.link.id },
     )
     if (debtId == null) LinkedInbox(state.debts, busy, actions)
     else state.debts.firstOrNull { it.debt?.id == debtId }?.let { LinkedDebtCard(it, busy, actions) }
-    accepting?.let { d ->
+    linked(acceptingId)?.let { d ->
         MoneyInSheet(context.getString(R.string.lnk_accept_title), d.link.amountMinor, d.link.currency, state.accounts, onSave = { account, minor ->
-            ask = Ask(R.string.lnk_accept_confirm, R.string.lnk_accept_confirm_body, R.string.lnk_accept, false) { model.accept(d.link.id, account, minor, closing { accepting = null }) }
-        }, onDismiss = { accepting = null })
+            ask = Ask(R.string.lnk_accept_confirm, R.string.lnk_accept_confirm_body, R.string.lnk_accept, false) { model.accept(d.link.id, account, minor, closing { acceptingId = null }) }
+        }, onDismiss = { acceptingId = null })
     }
     receiving?.let { (d, e) ->
         MoneyInSheet(context.getString(if (d.lender) R.string.lnk_receive_title else R.string.lnk_pay_title), e.amountMinor ?: 0, d.link.currency, state.accounts, onSave = { account, minor ->
             ask = Ask(R.string.lnk_receive_confirm, if (d.lender) R.string.lnk_receive_confirm_body else R.string.lnk_pay_confirm_body, if (d.lender) R.string.lnk_received else R.string.lnk_paid, false) {
-                model.receive(e.id, account, minor, closing { receiving = null })
+                model.receive(e.id, account, minor, closing { receivingId = null })
             }
-        }, onDismiss = { receiving = null }, leaves = !d.lender)
+        }, onDismiss = { receivingId = null }, leaves = !d.lender)
     }
-    adjusting?.let { d ->
+    linked(adjustingId)?.let { d ->
         AdjustSheet(d.link.currency, onSave = { delta ->
-            ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.adjust(d.link.id, delta, closing { adjusting = null }) }
-        }, onDismiss = { adjusting = null })
+            ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.adjust(d.link.id, delta, closing { adjustingId = null }) }
+        }, onDismiss = { adjustingId = null })
     }
-    moving?.let { d ->
+    linked(movingId)?.let { d ->
         // BR-DBT-005: later than the one it has.
         val earliest = LocalDate.parse(d.debt?.dueDate ?: d.link.dueDate).plusDays(1)
         DayDialog(earliest, from = earliest, onPick = { date ->
-            moving = null; ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.moveDue(d.link.id, date, shown) }
-        }, onDismiss = { moving = null })
+            movingId = null; ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.moveDue(d.link.id, date, shown) }
+        }, onDismiss = { movingId = null })
     }
     ask?.let { a ->
         ConfirmDialog(stringResource(a.title), stringResource(a.body), stringResource(a.button), stringResource(R.string.action_cancel), onConfirm = { ask = null; a.run() }, onDismiss = { ask = null }, destructive = a.destructive)

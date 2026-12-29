@@ -114,29 +114,32 @@ fun PendingShares(model: SplitSharesViewModel = viewModel()) {
     val accounts by model.accounts.collectAsState()
     val options by model.options.collectAsState()
     val notice = LocalNotice.current
-    var accepting by remember { mutableStateOf<PendingShareRow?>(null) }
-    var declining by remember { mutableStateOf<PendingShareRow?>(null) }
+    // By id: the sheet and the question are still there when Android recreates the screen, while the share waits.
+    var acceptingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var decliningId by rememberSaveable { mutableStateOf<String?>(null) }
+    val accepting = pending.firstOrNull { it.shareId == acceptingId }
+    val declining = pending.firstOrNull { it.shareId == decliningId }
     // Asked before it is accepted (BR-XCT-010); the sheet stays under the question.
     var answer by remember { mutableStateOf<Triple<String, LocalDate, String>?>(null) }
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val busy by model.busy.collectAsState()
     // DEC-209: the debt of a share is paid from one of the user's accounts; without one, creating it is offered.
-    PendingSharesCard(pending, onAccept = { accepting = it }, onDecline = { declining = it }, enabled = !busy)
+    PendingSharesCard(pending, onAccept = { acceptingId = it.shareId }, onDecline = { decliningId = it.shareId }, enabled = !busy)
     // Touched before the accounts were read, it waits for them instead of saying that there are none.
     val own = accounts
     if (own != null) accepting?.let { share ->
-        if (own.isEmpty()) NeedAccountDialog(onCreate = { accepting = null; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) }, onDismiss = { accepting = null })
+        if (own.isEmpty()) NeedAccountDialog(onCreate = { acceptingId = null; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) }, onDismiss = { acceptingId = null })
         else AcceptShareSheet(share, own, options, onAccept = { account, due, category ->
             answer = Triple(account, due, category)
-        }, onDismiss = { accepting = null })
+        }, onDismiss = { acceptingId = null })
         answer?.let { (account, due, category) ->
             ConfirmDialog(stringResource(R.string.share_accept_confirm), stringResource(R.string.share_accept_body), stringResource(R.string.share_accept), stringResource(R.string.action_cancel),
-                onConfirm = { answer = null; model.accept(share.shareId, account, due, category) { text, error -> notice.show(text, error); if (!error) accepting = null } }, onDismiss = { answer = null })
+                onConfirm = { answer = null; model.accept(share.shareId, account, due, category) { text, error -> notice.show(text, error); if (!error) acceptingId = null } }, onDismiss = { answer = null })
         }
     }
     declining?.let { share ->
         ConfirmDialog(stringResource(R.string.share_decline_confirm), stringResource(R.string.share_decline_body), stringResource(R.string.share_decline), stringResource(R.string.action_cancel),
-            onConfirm = { declining = null; model.decline(share.shareId) { text, error -> notice.show(text, error) } }, onDismiss = { declining = null }, destructive = true)
+            onConfirm = { decliningId = null; model.decline(share.shareId) { text, error -> notice.show(text, error) } }, onDismiss = { decliningId = null }, destructive = true)
     }
 }
 

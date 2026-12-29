@@ -278,7 +278,8 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
     var choosing by rememberSaveable { mutableStateOf(false) }
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
     var share by remember { mutableStateOf<Pair<SharedDate, Long>?>(null) }
-    var paying by remember { mutableStateOf<SharedDate?>(null) }
+    // By id: the sheet is still open when Android recreates the screen.
+    var paying by rememberSaveable { mutableStateOf<String?>(null) }
     // What leaves the joint account, asked before it is paid (BR-XCT-010); the sheet stays under the question.
     var payment by remember { mutableStateOf<Pair<String?, Long>?>(null) }
     val s = state ?: return
@@ -289,7 +290,7 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
         SharedPlanCards(s, LocalDate.now(), busy, SharedPlanActions(
             onSource = { choose() },
             onShare = { date, mine -> if (s.source == null) choose() else share = date to mine.amountMinor },
-            onPay = { paying = it }, onSkip = onSkip,
+            onPay = { paying = it.occurrence.id }, onSkip = onSkip,
         ))
     }
     if (choosing) com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.spl_source_choose), s.sources, s.source?.id,
@@ -316,7 +317,7 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
             onConfirm = { share = null; model.confirmShare(date.occurrence.id, leaves, shown) }, onDismiss = { share = null },
         )
     }
-    paying?.let { date ->
+    s.dates.firstOrNull { it.occurrence.id == paying }?.let { date ->
         PaySharedSheet(s, options, onPay = { category, minor -> payment = category to minor }, onDismiss = { paying = null })
         payment?.let { (category, minor) ->
             ConfirmDialog(stringResource(R.string.spl_pay_confirm, display.shown(minor, s.plan.currency)), stringResource(R.string.spl_pay_body, s.account), stringResource(R.string.spl_pay), stringResource(R.string.action_cancel),

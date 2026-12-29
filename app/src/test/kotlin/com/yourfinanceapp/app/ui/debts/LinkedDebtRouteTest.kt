@@ -164,7 +164,7 @@ class LinkedDebtRouteTest : RouteTest() {
         event("e-1", "adjustment", "u-luis")
         event("e-2", "due_date", "u-luis", amount = null, due = "2026-06-30")
         download()
-        show { LinkedDebtsRoute("d-1") }
+        val restore = showRestorable { LinkedDebtsRoute("d-1") }
         tap("linked-yes-e-1")
         confirm(R.string.lnk_done_change)
         tap("linked-no-e-2")
@@ -172,6 +172,8 @@ class LinkedDebtRouteTest : RouteTest() {
         tap("linked-adjust")
         tap("adjust-less")
         amount("adjust-amount", "100")
+        // Android closes the app in the background: the sheet is still open with what was typed.
+        restore()
         declined("adjust-save", "adjust-sheet")
         tap("adjust-save")
         confirm(R.string.lnk_done_propose)
@@ -293,10 +295,11 @@ class LinkedDebtRouteTest : RouteTest() {
         val bank = ready(account("Bank"))
         val cash = ready(account("Cash"))
         share()
-        show { PendingShares() }
+        val restore = showRestorable { PendingShares() }
         tap("share-accept-sh-1")
         tap("share-account")
         tap("share-accounts-$cash")
+        restore()
         tap("share-due")
         compose.onNodeWithText("Save").performClick()
         tap("share-category")

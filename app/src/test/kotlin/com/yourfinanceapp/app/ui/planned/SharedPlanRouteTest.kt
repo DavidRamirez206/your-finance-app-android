@@ -82,9 +82,11 @@ class SharedPlanRouteTest : RouteTest() {
         me()
         ready(account("Wallet"))
         rent()
-        start()
+        val restore = showRestorable { SharedPlanRoute("p-rent", onSkip = { }) }
         tap("shared-pay-o-1")
         amount("pay-shared-amount", "110000")
+        // Android closes the app in the background: what was typed is still there.
+        restore()
         tap("pay-shared-category")
         tap("pick-$groceries")
         // BR-XCT-010: it asks first, and saying no keeps what was typed.
