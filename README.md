@@ -312,10 +312,9 @@ as it is written.
 
 On 2026-12-29, with every screen built, the unit tests run 93.1 % of the lines and 77.8 % of the branches of the
 whole app: 94.4 % and 76.2 % of the screens, 90.9 % and 82.1 % of the rest. The end-to-end tests against a local
-server are not in these figures. The branches left are mostly those the Compose compiler adds to every composable
-(what to skip when it draws again) and to its default values, the null checks of suspending code, and
-`FirebaseIdentity`. The figure to follow is therefore the coverage of acceptance criteria (1020 of 1020) and the
-lines of each new feature.
+server are not in these figures. The branches are below the 95 % asked for: part of them are the ones the Compose
+compiler adds to every composable and the null checks of suspending code, and `FirebaseIdentity` has no tests; the
+rest have not been sorted one by one.
 
 ### Instrumented tests
 
