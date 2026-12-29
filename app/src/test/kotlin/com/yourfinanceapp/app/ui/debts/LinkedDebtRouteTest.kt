@@ -421,4 +421,27 @@ class LinkedDebtRouteTest : RouteTest() {
         assertEquals("ShareWithPerson", outbox().single().type)
         assertEquals(500_000L, runBlocking { db.debts().partsOf(spent).single().sharedMinor })
     }
+
+    @Test
+    fun `AC-GRP-008-01 the detail of a split expense says who owes the rest, and each part opens its debt`() {
+        me()
+        contact()
+        val wallet = account("Wallet", balance = 10_000_000)
+        later()
+        val spent = runBlocking { ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000_000, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH))) }
+        val splitting = androidx.compose.runtime.mutableStateOf(true)
+        show {
+            if (splitting.value) SplitWithFriends(spent, 1_000_000, "COP", onDone = { splitting.value = false })
+            else com.yourfinanceapp.app.ui.transactions.TransactionDetail(spent, androidx.lifecycle.viewmodel.compose.viewModel()) { }
+        }
+        tap("split-person-add")
+        tap("split-people-cp-luis")
+        tap("split-save")
+        confirm(R.string.split_done)
+        val debt = runBlocking { db.debts().partsOf(spent).single().id }
+        waitFor("the parts") { exists("transaction-parts") }
+        tap("transaction-part-$debt")
+        waitFor("the debt") { opened.isNotEmpty() }
+        assertEquals(com.yourfinanceapp.app.ui.shell.Route.DebtDetail(debt), opened.last())
+    }
 }

@@ -3,11 +3,17 @@ package com.yourfinanceapp.app.joined
 import com.yourfinanceapp.app.budgets.domain.BudgetInput
 import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
-import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.db.CurrencyEntity
+import com.yourfinanceapp.app.core.db.ExchangeRateEntity
 import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.core.db.upsert
 import com.yourfinanceapp.app.core.sync.Outbox
+import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
+import com.yourfinanceapp.app.currencies.data.CurrencyApi
+import com.yourfinanceapp.app.currencies.domain.CurrencyChange
+import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.debts.domain.DebtInput
 import com.yourfinanceapp.app.debts.domain.DebtRecordInput
@@ -21,6 +27,7 @@ import com.yourfinanceapp.app.pockets.domain.PocketInput
 import com.yourfinanceapp.app.pockets.domain.PocketUseCases
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
+import com.yourfinanceapp.app.support.FakeCommandApi
 import com.yourfinanceapp.app.support.SharedThingsTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.warranties.domain.WarrantyUseCases
@@ -231,5 +238,48 @@ class JoinedFlowsTest : SharedThingsTest() {
         assertEquals(0L, statistics.cashFlow(month).expensesMinor)
         ok(accounts.update(changed(false)))
         assertEquals(before, everything())
+    }
+
+    @Test
+    fun `BR-ACC-004 what the account cannot pay changes nothing anywhere`() = runBlocking {
+        prepared()
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 600_000_00, accountId = card, categoryId = groceries, paymentMethod = PaymentMethod.CREDIT_CARD)))
+        later()
+        val before = everything()
+        val payments = listOf(
+            TransactionInput(type = TransactionType.TRANSFER, amountMinor = 500_000_00, sourceAccountId = wallet, destinationAccountId = card),
+            TransactionInput(type = TransactionType.EXPENSE, amountMinor = 500_000_00, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH, warrantyMonths = 6, tagIds = listOf(weekly)),
+        )
+        payments.forEach { assertEquals("BR-ACC-004", rule(transactions.record(it)), it.type.code) }
+        assertEquals(before, everything())
+    }
+
+    @Test
+    fun `BR-DBT-018 the interest of a month is an income and the debt still owes the same`() = runBlocking {
+        prepared()
+        val loan = DebtInput(kind = DebtKind.LENT, counterpartyId = "cp-ana", accountId = wallet, amountMinor = 60_000_00, dueDate = null, monthlyRate = BigDecimal("2.5"))
+        ok(debts.create(loan))
+        val owed = everything()["debts"]
+        thereAndBack("the interest of a month", "balances", "overall", "net worth", "cash flow", "latest") {
+            ok(transactions.record(TransactionInput(type = TransactionType.INCOME, amountMinor = 1_500_00, accountId = wallet, categoryId = salary, paymentMethod = PaymentMethod.CASH, note = "Interest")))
+                .also { assertEquals(owed, everything()["debts"]) }
+        }
+    }
+
+    @Test
+    fun `AC-CUR-007-01 AC-CUR-007-02 with another local currency every total is worth the same in it, and nothing recorded changes`() = runBlocking {
+        prepared()
+        ok(debts.create(DebtInput(kind = DebtKind.LENT, counterpartyId = "cp-ana", accountId = wallet, amountMinor = 60_000_00, dueDate = null)))
+        db.currencies().upsertCurrencies(listOf(CurrencyEntity("USD", "$", "US dollar", "Dólar", hasRates = true, owned = true, isLocal = false)))
+        db.currencies().upsertRates(listOf(ExchangeRateEntity("2026-03-01", "COP", "4000", "test")))
+        val before = everything()
+        val flow = statistics.cashFlow(month)
+        val worth = statistics.netWorth()
+        assertEquals(CurrencyChange.Done, CurrencyUseCases(db, FakeCommandApi(), CurrencyRefresher(db, CurrencyApi { null }), clock).makeLocal("USD"))
+        val after = everything()
+        listOf("balances", "pockets", "debts", "budgets", "goals", "latest", "warranties").forEach { assertEquals(before[it], after[it], it) }
+        assertEquals((before["overall"] as Long) / 4000, after["overall"])
+        assertEquals(flow.incomeMinor / 4000 to flow.expensesMinor / 4000, statistics.cashFlow(month).let { it.incomeMinor to it.expensesMinor })
+        assertEquals(worth.assetsMinor / 4000 to worth.liabilitiesMinor / 4000, statistics.netWorth().let { it.assetsMinor to it.liabilitiesMinor })
     }
 }
