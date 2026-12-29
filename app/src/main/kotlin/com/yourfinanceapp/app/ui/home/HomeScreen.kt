@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -473,14 +474,19 @@ private fun AddAccountChip(onClick: () -> Unit, modifier: Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountChooser(state: HomeState, actions: HomeActions, onDismiss: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val types = AccountType.entries.associate { it.code to stringResource(Labels.accountType(it)) }
+    val found = remember(state.ownAccounts, query, types) { com.yourfinanceapp.rules.text.Search.filter(state.ownAccounts, query) { listOf(it.name, types[it.type].orEmpty()) } }
     val keep = keepLanguage()
     FormSheet(onDismiss) {
         keep {
-            Column(Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Column(Modifier.padding(horizontal = Spacing.l).imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(stringResource(R.string.home_choose_accounts), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.home_choose_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val shown = state.accounts.map { it.id }.toSet()
-                state.ownAccounts.forEach { account ->
+                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("choose-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
+                if (found.isEmpty()) EmptyLine(R.string.search_none)
+                LazyColumn(Modifier.fillMaxWidth().testTag("account-choices"), contentPadding = PaddingValues(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.s)) { items(found, key = { it.id }) { account ->
                     val on = account.id in shown
                     // DEC-195: a disabled account cannot be chosen for the home.
                     Row(
@@ -500,7 +506,7 @@ private fun AccountChooser(state: HomeState, actions: HomeActions, onDismiss: ()
                         Spacer(Modifier.width(Spacing.l))
                         Checkbox(on && !account.disabled, null, enabled = !account.disabled)
                     }
-                }
+                } }
             }
         }
     }
@@ -561,12 +567,14 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
 private fun SpendingContent(card: HomeCard.Spending) {
     if (card.slices.isEmpty()) return EmptyLine(R.string.home_spending_empty)
     val display = LocalDisplay.current
-    val total = card.slices.sumOf { it.amountMinor }.coerceAtLeast(1)
+    // BR-TRX-031: what came back of an expense may leave its category at zero, or below: it takes no room in the bar.
+    val parts = card.slices.map { it.amountMinor.coerceAtLeast(0) }
+    val total = parts.sum().coerceAtLeast(1)
     val palette = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.outline)
     // A single bar split by category, then the top five with their amounts.
     Row(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape)) {
-        card.slices.take(5).forEachIndexed { i, slice -> Box(Modifier.weight(slice.amountMinor.toFloat() / total).fillMaxSize().background(palette[i % palette.size])) }
-        val rest = card.slices.drop(5).sumOf { it.amountMinor }
+        parts.take(5).forEachIndexed { i, part -> if (part > 0) Box(Modifier.weight(part.toFloat() / total).fillMaxSize().background(palette[i % palette.size])) }
+        val rest = parts.drop(5).sum()
         if (rest > 0) Box(Modifier.weight(rest.toFloat() / total).fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
     }
     card.slices.take(5).forEachIndexed { i, slice ->
