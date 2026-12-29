@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -80,5 +84,16 @@ class ColorPickerTest {
         // Chosen in another way, the code follows it.
         compose.runOnIdle { color = "#00943e" }
         compose.onNodeWithTag("color-hex").assertTextContains("00943E")
+    }
+
+    @Test
+    fun `NFR-A11Y-001 each color of the theme is named for a screen reader and says whether it is the chosen one`() {
+        var color by mutableStateOf("#123456")
+        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { ColorPicker(color, { color = it }, "Sample") } }
+        val third = com.yourfinanceapp.app.ui.theme.Palettes.of(false)[2].hex
+        compose.onNodeWithContentDescription("Color 3").assertIsNotSelected().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        assertEquals(third, color)
+        compose.onNodeWithContentDescription("Color 3").assertIsSelected()
+        compose.onNodeWithText("Aa").assertDoesNotExist()
     }
 }

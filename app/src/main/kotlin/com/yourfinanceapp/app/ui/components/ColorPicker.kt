@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.yourfinanceapp.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,12 +74,14 @@ fun ColorPicker(selected: String, onSelect: (String) -> Unit, sampleText: String
         }
         EvenGrid(Palettes.of(theme.feminine), cell = 40.dp, gap = 8.dp) { color ->
             val chosen = color.hex.equals(selected, ignoreCase = true)
+            // NFR-A11Y-001: told apart by its place, not by the sample letters.
+            val named = stringResource(R.string.color_named, Palettes.of(theme.feminine).indexOf(color) + 1)
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(hex(color.hex))
                     .border(if (chosen) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                    .clickable { onSelect(color.hex) },
+                    .clickable { onSelect(color.hex) }.semantics { contentDescription = named; this.selected = chosen }.testTag("color-${color.key}"),
                 contentAlignment = Alignment.Center,
-            ) { Text("Aa", style = MaterialTheme.typography.labelMedium.merge(inkOn(color.hex))) }
+            ) { Text("Aa", Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.labelMedium.merge(inkOn(color.hex))) }
         }
         // The colors of the theme come first; any other is one touch away.
         var free by rememberSaveable { mutableStateOf(false) }

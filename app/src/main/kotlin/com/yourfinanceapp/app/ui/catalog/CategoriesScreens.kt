@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.ui.catalog
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -273,10 +277,12 @@ fun IconPickerSheet(selected: String, onPick: (String) -> Unit, onDismiss: () ->
                         item(key = "theme-$theme", span = { GridItemSpan(maxLineSpan) }) {
                             Text(stringResource(iconTheme(theme)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.s))
                         }
-                        items(keys, key = { it }) { key ->
+                        itemsIndexed(keys, key = { _, key -> key }) { i, key ->
                             val on = key == selected
+                            // NFR-A11Y-001: an icon has no text, so it is told apart by its theme and its place in it.
+                            val named = stringResource(R.string.icon_named, stringResource(iconTheme(theme)), i + 1)
                             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                                IconButton({ onPick(key) }, Modifier.size(52.dp).testTag("icon-$key")) {
+                                IconButton({ onPick(key) }, Modifier.size(52.dp).semantics { contentDescription = named; this.selected = on }.testTag("icon-$key")) {
                                     IconBadge(key, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                         if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
