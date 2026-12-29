@@ -2,7 +2,9 @@ package com.yourfinanceapp.app.ui.shell
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -127,5 +130,37 @@ class AppShellTest {
         compose.onAllNodesWithText("Inicio").onFirst().assertExists()
         compose.onNodeWithTag("open-menu").performClick()
         compose.onNodeWithText("Ocultar cantidades").assertExists()
+    }
+
+    @Test
+    fun `UI-XCT-003 a touch outside the open menu closes it and touches nothing behind`() {
+        show()
+        compose.onNodeWithTag("open-menu").performClick()
+        compose.onNodeWithText("Ana Pérez").assertIsDisplayed()
+        compose.onRoot().performTouchInput { click(Offset(width - 4f, height / 2f)) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Ana Pérez").assertIsNotDisplayed()
+        assertEquals(listOf(Route.Home), stack.toList())
+    }
+
+    @Test
+    fun `UI-XCT-003 touching statistics again folds its sections`() {
+        show()
+        compose.onNodeWithTag("open-menu").performClick()
+        compose.onNodeWithTag("menu-nav_statistics").tapInMenu()
+        compose.onNodeWithTag("menu-nav_cash_flow").assertExists()
+        // The first of its sections shares its icon.
+        compose.onAllNodesWithTag("menu-nav_statistics").onFirst().tapInMenu()
+        compose.onNodeWithTag("menu-nav_cash_flow").assertDoesNotExist()
+        assertEquals(listOf(Route.Home), stack.toList())
+    }
+
+    @Test
+    fun `UI-XCT-002 the bell has no dot when everything was read, and opens all the same`() {
+        show(unread = 0)
+        compose.onNodeWithTag("unread-dot", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("bell").performClick()
+        compose.waitForIdle()
+        assertEquals(Route.Notifications, stack.last())
     }
 }
