@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.common.Notice
 import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.AppTheme
@@ -266,5 +268,38 @@ class OtherSettingsTest {
         opens = false
         tap("about-link-0")
         assertEquals(listOf("unopened"), calls)
+    }
+
+    @Test
+    fun `FR-SET-007 each document opens in the language of the app, also when it changes while reading`() {
+        val language = androidx.compose.runtime.mutableStateOf("es")
+        val document = androidx.compose.runtime.mutableStateOf("terms")
+        compose.setContent { Localized(language.value) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { LegalRoute(document.value) } } }
+        compose.onNodeWithText("Términos de uso de YourFinanceApp").assertExists()
+        language.value = "en"
+        compose.onNodeWithText("YourFinanceApp terms of use").assertExists()
+        document.value = "privacy"
+        compose.onNodeWithText("YourFinanceApp personal data processing policy").assertExists()
+        language.value = "es"
+        compose.onNodeWithText("Política de tratamiento de datos personales de YourFinanceApp").assertExists()
+    }
+
+    @Test
+    fun `AC-SET-011-01 touching the contact copies its address and says so`() {
+        content { androidx.compose.runtime.CompositionLocalProvider(LocalNotice provides Notice { text, error, _ -> calls += "$text $error" }) { AboutRoute() } }
+        tap("about-contact")
+        val clipboard = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals("baradails2627@gmail.com", clipboard.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals(listOf("${com.yourfinanceapp.app.R.string.legal_contact_copied} false"), calls)
+    }
+
+    @Test
+    fun `FR-SET-011 the credits show and hide with the same button`() {
+        content { AboutScreen("1.0", "Icons by Tabler") }
+        compose.onNodeWithText("Icons by Tabler").assertDoesNotExist()
+        tap("about-credits")
+        compose.onNodeWithText("Icons by Tabler").assertExists()
+        tap("about-credits")
+        compose.onNodeWithText("Icons by Tabler").assertDoesNotExist()
     }
 }
