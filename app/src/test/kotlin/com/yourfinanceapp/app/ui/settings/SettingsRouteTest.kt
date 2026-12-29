@@ -55,4 +55,15 @@ class SettingsRouteTest : RouteTest() {
         assertEquals("dot_comma", preferences().numberFormat)
         assertEquals(listOf("""{"numberFormat":"dot_comma"}"""), sent())
     }
+
+    @Test
+    fun `BR-SET-001 the question of the month start day is still there when Android restores the app`() {
+        me()
+        val restore = showRestorable { AdvancedSettingsRoute(model) }
+        tap("set-day-25")
+        node("confirm-yes")
+        restore()
+        confirm(R.string.msg_done_set_saved)
+        assertEquals(25, preferences().monthStartDay)
+    }
 }
