@@ -53,7 +53,7 @@ class ClosedAccountTest : SharedThingsTest() {
     private fun closed(result: RuleResult<*>) = assertEquals("BR-ACC-026" to "closed", (result as RuleResult.Rejected).violation.let { it.ruleId to it.detail })
 
     @Test
-    fun `DEC-195 a disabled account is not chosen for anything new, and nothing is queued`() = runBlocking {
+    fun `AC-ACC-032-03 a disabled account is not chosen for anything new, and nothing is queued`() = runBlocking {
         me()
         val wallet = account("Wallet", AccountType.CHECKING, 900_000); val old = account("Old", AccountType.SAVINGS)
         db.counterparties().upsert(CounterpartyEntity("cp-luis", "Luis", "Mora"))
@@ -75,7 +75,7 @@ class ClosedAccountTest : SharedThingsTest() {
     }
 
     @Test
-    fun `DEC-195 a budget and a goal keep the account they had when it is disabled, and are still changed`() = runBlocking<Unit> {
+    fun `AC-ACC-032-05 a budget and a goal keep the account they had when it is disabled, and are still changed`() = runBlocking<Unit> {
         me()
         val old = account("Old", AccountType.SAVINGS); val other = account("Other", AccountType.SAVINGS)
         val food = ok(budgets.create(budget("Food", old))); val trip = ok(goals.create(goal("Trip", old)))

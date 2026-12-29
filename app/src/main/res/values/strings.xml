@@ -634,6 +634,7 @@
     <string name="acc_confirm_new">Create this account?</string>
     <string name="acc_confirm_edit">Save the changes?</string>
     <string name="acc_confirm_body">You can edit it later</string>
+    <string name="acc_used_by_debt">A debt with %1$s uses it</string>
     <string name="acc_confirm_delete">Delete this account?</string>
     <string name="acc_confirm_delete_body">Only an account without transactions can be deleted</string>
     <string name="history_empty_title">No transactions</string>

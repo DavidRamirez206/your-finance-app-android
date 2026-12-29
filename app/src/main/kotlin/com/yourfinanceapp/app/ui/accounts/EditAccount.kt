@@ -232,7 +232,7 @@ private fun CardDays(form: AccountForm) {
 /** The cards an account is saved with: a new [debit] one by its name, the account a credit card is [paidFrom], and the [fee] of the new card. */
 data class AccountCards(val debit: String? = null, val paidFrom: String? = null, val fee: com.yourfinanceapp.app.cards.domain.FeeInput? = null)
 
-data class AccountSaved(val text: Int, val error: Boolean, val done: Boolean)
+data class AccountSaved(val text: Int, val error: Boolean, val done: Boolean, val values: List<String> = emptyList())
 
 @HiltViewModel
 class EditAccountViewModel @Inject constructor(private val db: AppDatabase, private val accounts: AccountUseCases, private val cards: com.yourfinanceapp.app.cards.domain.CardUseCases) : ViewModel() {
@@ -273,9 +273,21 @@ class EditAccountViewModel @Inject constructor(private val db: AppDatabase, priv
         onResult(AccountSaved(ActionMessages.of(action(editing), r), r is RuleResult.Rejected, r is RuleResult.Ok))
     }
 
+    /** BR-ACC-009: an account in use is refused before asking, naming what uses it; null when it can be deleted. */
+    fun checkDelete(id: String, onResult: (AccountSaved?) -> Unit) = viewModelScope.launch {
+        val refused = if (db.ledger().entryCount(id) > 0) R.string.msg_c_account_has_transactions to emptyList() else db.ledger().accountUser(id)?.let { USED_BY.getValue(it.kind) to listOf(it.name) }
+        onResult(refused?.let { (text, values) -> AccountSaved(text, true, false, values) })
+    }
+
     fun delete(id: String, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
         val r = accounts.delete(id)
         onResult(AccountSaved(ActionMessages.of(Action.ACCOUNT_DELETED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
+    }
+
+    private companion object {
+        val USED_BY = mapOf(
+            "goal" to R.string.cur_used_by_goal, "budget" to R.string.cur_used_by_budget, "planned_payment" to R.string.cur_used_by_planned, "debt" to R.string.acc_used_by_debt,
+        )
     }
 
     /** DEC-177, DEC-194: disables or enables the account. */
@@ -412,8 +424,8 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
     var confirming by remember { mutableStateOf<Pair<AccountInput, AccountCards>?>(null) }
     val forCards by model.forCards.collectAsState()
     val feeName = stringResource(R.string.card_fee_name, if (form.newDebitCard) form.debitCard.trim() else form.name.trim())
-    var deleting by remember { mutableStateOf(false) }
-    var toggling by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var toggling by rememberSaveable { mutableStateOf(false) }
     var debitCard by rememberSaveable { mutableStateOf(false) }
     val editing = accountId != null
     EditAccountScreen(
@@ -427,7 +439,7 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
                 }
             }
         },
-        onDelete = if (editing) ({ deleting = true }) else null,
+        onDelete = accountId?.let { id -> { model.checkDelete(id) { refused -> if (refused != null) notice.show(refused.text, true, refused.values) else deleting = true } } },
         onToggleDisabled = if (editing) ({ toggling = true }) else null,
         onAddCurrency = { code, done ->
             val job = picker.add(code) { change ->

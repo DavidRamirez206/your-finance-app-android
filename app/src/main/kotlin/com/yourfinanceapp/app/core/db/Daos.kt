@@ -9,6 +9,9 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/** What uses an account: its [kind] and its [name]. */
+data class AccountUser(val kind: String, val name: String)
+
 @Dao
 interface LedgerDao {
     // ---- accounts ----
@@ -41,6 +44,17 @@ interface LedgerDao {
         + (select count(*) from debt where accountId = :accountId)""",
     )
     suspend fun accountUses(accountId: String): Int
+
+    /** AC-ACC-010-03: one of the records that use the account, by its kind and its name (a debt, by its person). */
+    @Query(
+        """select 'goal' as kind, goal.name as name from goal_account join goal on goal.id = goal_account.goalId where goal_account.accountId = :accountId
+        union all select 'goal', goal.name from goal_pocket join pocket on pocket.id = goal_pocket.pocketId join goal on goal.id = goal_pocket.goalId where pocket.accountId = :accountId
+        union all select 'budget', budget.name from budget_scope join budget on budget.id = budget_scope.budgetId where budget_scope.kind = 'account' and budget_scope.refId = :accountId
+        union all select 'planned_payment', name from planned_payment where :accountId in (accountId, destinationAccountId) and installmentPlanId is null
+        union all select 'debt', trim(counterparty.firstName || ' ' || coalesce(counterparty.lastName, '')) from debt join counterparty on counterparty.id = debt.counterpartyId where debt.accountId = :accountId
+        limit 1""",
+    )
+    suspend fun accountUser(accountId: String): AccountUser?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAccount(account: AccountEntity)
     @Query("select max(sequence) from account_entry where accountId = :accountId") suspend fun maxSequence(accountId: String): Long?

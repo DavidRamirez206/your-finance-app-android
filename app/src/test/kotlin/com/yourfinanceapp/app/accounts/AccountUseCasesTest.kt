@@ -110,7 +110,7 @@ class AccountUseCasesTest : DatabaseTest() {
     }
 
     @Test
-    fun `DEC-177 DEC-194 an account is disabled only at zero balance, and enabled again`() = runBlocking {
+    fun `AC-ACC-032-01 AC-ACC-032-04 an account is disabled only at zero balance, and enabled again`() = runBlocking {
         val full = ok(accounts.create(input()))
         income(full)
         assertEquals("BR-ACC-026", rule(accounts.disable(full)))
@@ -123,7 +123,8 @@ class AccountUseCasesTest : DatabaseTest() {
         ok(accounts.update(input(empty, name = "Closed bank")))
         ok(accounts.enable(empty))
         assertEquals(false, db.ledger().account(empty)!!.disabled)
-        Unit
+        ok(accounts.update(input(empty, name = "Closed bank").copy(color = "#000000")))
+        assertEquals("#000000", db.ledger().account(empty)!!.color)
     }
 
     @Test

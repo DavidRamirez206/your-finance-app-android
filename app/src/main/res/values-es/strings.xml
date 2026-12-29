@@ -633,6 +633,7 @@
     <string name="acc_confirm_new">¿Crear esta cuenta?</string>
     <string name="acc_confirm_edit">¿Guardar los cambios?</string>
     <string name="acc_confirm_body">Puedes editarla después</string>
+    <string name="acc_used_by_debt">La usa una deuda con %1$s</string>
     <string name="acc_confirm_delete">¿Borrar esta cuenta?</string>
     <string name="acc_confirm_delete_body">Solo se borra una cuenta sin movimientos</string>
     <string name="history_empty_title">Sin movimientos</string>
