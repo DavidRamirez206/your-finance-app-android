@@ -189,6 +189,7 @@ class AccountUseCases(
             db.cards().forgetInPlans()
             db.cards().unlink(id)
             db.pockets().removeOf(id)
+            db.creditLimits().deleteOf(id)
             outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)
             RuleResult.ok(id)
         }
