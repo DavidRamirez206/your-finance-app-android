@@ -340,7 +340,7 @@ fun PayInstallmentSheet(
     val keep = keepLanguage()
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(accountId)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().testTag("pay-installment"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("pay-installment"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_pay_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Money(total, currency, Modifier.testTag("installment-total"), style = MaterialTheme.typography.headlineSmall)
                 Fact(R.string.pln_principal, display.shown(principalMinor, currency))

@@ -146,6 +146,13 @@ class AccountScreensTest {
         compose.onNodeWithTag("acc-initial").assertIsNotEnabled()
         assertEquals(AccountType.CREDIT_CARD, form.type)
         compose.onNodeWithTag("acc-delete").assertDoesNotExist()
+        // The term of a loan that already exists is a whole number of months.
+        form.type = AccountType.LOAN
+        compose.waitForIdle()
+        compose.onNodeWithTag("acc-term").performScrollTo().performTextReplacement("3a6")
+        assertEquals("36", form.term)
+        form.type = AccountType.CREDIT_CARD
+        compose.waitForIdle()
         tap("acc-save")
         assertEquals(listOf("save"), calls)
     }

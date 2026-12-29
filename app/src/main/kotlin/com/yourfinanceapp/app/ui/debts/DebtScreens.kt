@@ -228,7 +228,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
     val exchange = rememberExchange(draft.debt.currency, account?.currency)
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(action, accountId, amount)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("debt-record-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("debt-record-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.dbt_add_record), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     AppChip(stringResource(R.string.dbt_repay), action == DebtAction.REPAY, { action = DebtAction.REPAY }, Modifier.testTag("record-repay"))
@@ -538,7 +538,7 @@ private fun BankNameSheet(initial: String, onSave: (String) -> Unit, onDismiss: 
     var name by rememberSaveable { mutableStateOf(initial) }
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(name)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("bank-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("bank-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.dbt_new_bank), style = MaterialTheme.typography.titleLarge)
                 AppTextField(name, { name = it }, stringResource(R.string.dbt_bank_name), Modifier.fillMaxWidth().testTag("bank-name"), hint = stringResource(R.string.dbt_bank_name_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
                 PrimaryButton(stringResource(R.string.action_save), { onSave(name) }, Modifier.fillMaxWidth().testTag("bank-save"), enabled = name.isNotBlank())

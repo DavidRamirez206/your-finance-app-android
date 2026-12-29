@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -344,7 +346,7 @@ fun WarrantyRemindersSheet(initial: List<Int>, onSave: (List<Int>) -> Unit, onDi
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(days)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(Spacing.l).testTag("war-reminders"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.l).testTag("war-reminders"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.war_reminders_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.war_reminders_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 days.forEachIndexed { i, d ->

@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.ui.statistics
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.runtime.remember
@@ -798,7 +799,7 @@ private fun cardFilter(names: List<String>): Set<String> {
         val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
         com.yourfinanceapp.app.ui.components.FormSheet({ open = false }) {
             keep {
-                Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).testTag("card-filter-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).testTag("card-filter-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(stringResource(R.string.sta_filter), style = MaterialTheme.typography.titleLarge)
                     Row(Modifier.fillMaxWidth().clickable { hidden = emptyList() }.padding(vertical = Spacing.xs).testTag("card-filter-all"), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.Checkbox(hidden.isEmpty(), null)

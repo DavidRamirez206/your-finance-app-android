@@ -205,7 +205,7 @@ fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Un
     var fingerprint by rememberSaveable { mutableStateOf(false) }
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(pin.length, again.length, fingerprint)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_pin_title), style = MaterialTheme.typography.titleLarge)
                 AppTextField(pin, { if (it.length <= AppLock.PIN_LENGTH && it.all(Char::isDigit)) pin = it }, stringResource(R.string.set_pin), Modifier.testTag("pin"), password = true, keyboard = KeyboardType.NumberPassword)
                 AppTextField(again, { if (it.length <= AppLock.PIN_LENGTH && it.all(Char::isDigit)) again = it }, stringResource(R.string.set_pin_again), Modifier.testTag("pin-again"), error = error?.let { stringResource(it) }, password = true, keyboard = KeyboardType.NumberPassword)

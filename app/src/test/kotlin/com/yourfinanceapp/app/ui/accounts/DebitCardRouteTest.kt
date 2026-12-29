@@ -80,6 +80,8 @@ class DebitCardRouteTest : RouteTest() {
         val checking = account("Payroll", AccountType.CHECKING)
         val visa = setCard(savings, "Visa debit")
         show { CardRoute(visa) }
+        tap("card-account")
+        assertEquals(com.yourfinanceapp.app.ui.shell.Route.AccountDetail(savings), opened.last())
         tap("card-edit")
         type("debit-card-name", "Mastercard debit")
         tap("debit-account-$checking")
@@ -123,6 +125,8 @@ class DebitCardRouteTest : RouteTest() {
         told(R.string.msg_c_amount_positive)
         amount("fee-amount", "15000")
         tap("fee-quarterly")
+        tap("fee-date")
+        tap("day-save")
         tap("debit-card-save")
         confirm(R.string.acc_debit_added)
         val fee = runBlocking { db.cards().fee(db.cards().of(savings).single().id)!! }
@@ -139,6 +143,8 @@ class DebitCardRouteTest : RouteTest() {
         amount("acc-limit", "1000000")
         tap("acc-rate-namv")
         type("acc-rate", "2")
+        tap("acc-paid-$savings")
+        tap("acc-paid-none")
         tap("acc-paid-$savings")
         tap("fee-has")
         amount("fee-amount", "20000")
@@ -237,6 +243,8 @@ class DebitCardRouteTest : RouteTest() {
         node("fee-owed")
         waitFor("three fees") { shown("3 fees to pay") }
         assertEquals(true, shown("The money covers 2 of 3", substring = true))
+        tap("fee-payments")
+        assertEquals(com.yourfinanceapp.app.ui.shell.Route.PlannedDetail(runBlocking { db.cards().fee(visa)!!.id }), opened.last())
         tap("fee-pay")
         confirm(R.string.card_fee_paid_part)
         assertEquals(2_000_00L, balance(savings))

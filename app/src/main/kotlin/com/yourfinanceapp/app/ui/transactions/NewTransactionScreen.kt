@@ -670,7 +670,7 @@ private fun OperatingCostSheet(currency: String, onAdd: (com.yourfinanceapp.rule
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = concept.isNotBlank() || amount.isNotBlank()) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("cost-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("cost-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.trx_cost_add), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 com.yourfinanceapp.app.ui.components.AppTextField(concept, { concept = it }, stringResource(R.string.trx_cost_concept), Modifier.fillMaxWidth().testTag("cost-concept"),
                     hint = stringResource(R.string.trx_cost_concept_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.person())

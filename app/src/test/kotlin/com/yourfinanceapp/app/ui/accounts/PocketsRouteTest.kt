@@ -9,6 +9,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
@@ -40,9 +41,13 @@ class PocketsRouteTest : RouteTest() {
         tap("pocket-save")
         told(R.string.msg_c_name_missing)
         type("pocket-name", "Trip")
+        tap("pocket-icon")
+        reach("icon-grid", "icon-cat_travel_beach")
+        tap("icon-cat_travel_beach")
+        closed("icon-picker")
         tap("pocket-save")
         confirm(R.string.pck_created)
-        val trip = runBlocking { db.pockets().all().single().id }
+        val trip = runBlocking { db.pockets().all().single().also { assertEquals("cat_travel_beach", it.icon) }.id }
         tap("pocket-$trip")
         // Empty, it is only filled.
         assertFalse(exists("pocket-take"))
@@ -84,6 +89,21 @@ class PocketsRouteTest : RouteTest() {
         show { AccountDetailRoute(fund) }
         node("account-detail"); compose.waitForIdle()
         assertFalse(exists("account-pockets"))
+    }
+
+    @Test
+    fun `AC-ACC-027-01 the history of a pocket goes 10 at a time`() {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 500_000_00)
+        val trip = runBlocking { ok(pockets.create(com.yourfinanceapp.app.pockets.domain.PocketInput(accountId = nequi, name = "Trip", icon = "cat_travel_beach", color = "#2e7d32"))) }
+        repeat(12) { runBlocking { later(); ok(pockets.put(trip, 1_000_00)) } }
+        val moves = runBlocking { pockets.moves(trip).first() }
+        show { AccountDetailRoute(nequi) }
+        tap("pocket-$trip")
+        waitFor("the latest ones") { moves.count { exists("pocket-move-${it.id}") } == 10 }
+        tap("pocket-more")
+        waitFor("every one") { moves.all { exists("pocket-move-${it.id}") } }
+        assertFalse(exists("pocket-more"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import com.yourfinanceapp.app.core.Action
@@ -59,6 +60,28 @@ class HistoryRouteTest : RouteTest() {
     }
 
     @Test
+    fun `FR-TRX-018 the calendar goes back and forward by day, week, month or year, and never past today`() {
+        me()
+        show { HistoryRoute() }
+        tap("filter-handle")
+        waitFor("the current month") { shown("This month") }
+        tap("calendar-unit")
+        tap("unit-year")
+        waitFor("the current year") { shown("This year") }
+        tap("calendar-previous")
+        tap("calendar-previous")
+        waitFor("two years before") { shown("${LocalDate.now().year - 2}") }
+        tap("calendar-next")
+        waitFor("the year before") { shown("${LocalDate.now().year - 1}") }
+        tap("calendar-next")
+        waitFor("the current year again") { shown("This year") }
+        node("calendar-next").assertIsNotEnabled()
+        tap("calendar-unit")
+        tap("unit-week")
+        waitFor("the current week") { shown("This week") }
+    }
+
+    @Test
     fun `BR-TRX-019 a range between two dates lists that day, from the calendar`() {
         me()
         val wallet = account("Wallet", AccountType.CASH, 10_000_00)
@@ -70,6 +93,9 @@ class HistoryRouteTest : RouteTest() {
         // Today by the calendar of the computer, months after the movement.
         tap("day-save")
         waitFor("nothing that day") { !exists("history-$lunch") && shown("Nothing in this period") }
+        tap("custom-end")
+        tap("day-save")
+        assertTrue(notices.isEmpty())
     }
 
     @Test

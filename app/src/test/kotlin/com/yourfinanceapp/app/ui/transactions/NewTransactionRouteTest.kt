@@ -81,6 +81,36 @@ class NewTransactionRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-TRX-012-01 DEC-190 an income is written by its gross amount and its costs, which can be taken away`() {
+        me()
+        val wallet = account("Wallet", AccountType.CASH, 0)
+        show { NewTransactionRoute(wallet, type = "income") }
+        waitFor("the account") { shown("Wallet") }
+        tap("choose-category")
+        tap("pick-$salary")
+        tap("gross")
+        digits("1200")
+        fun cost(concept: String, minor: String) {
+            tap("cost-add")
+            type("cost-concept", concept)
+            amount("cost-amount", minor)
+            tap("cost-save")
+            closed("cost-sheet")
+        }
+        cost("Fuel", "1500")
+        // The costs take more than what came in: it is said, and it is not recorded.
+        waitFor("what is wrong") { exists("costs-exceed") }
+        tap("cost-remove-0")
+        cost("Fuel", "150")
+        cost("Fees", "50")
+        waitFor("what enters") { shown("Total operating costs: 200", substring = true) }
+        tap("key-save")
+        saved()
+        assertEquals(1_000_00L, balance(wallet))
+        assertEquals(1_000_00L, history().single().amountMinor)
+    }
+
+    @Test
     fun `FR-TRX-030 a movement is repeated as a new one of today, with everything it had`() {
         me()
         val wallet = account("Wallet", AccountType.CASH, 10_000_00)
