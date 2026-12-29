@@ -143,7 +143,14 @@ class HistoryViewModel @Inject constructor(
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
 
+    /** BR-SET-004: the day the user's months start, for the name of an earlier one. */
+    val monthStartDay: StateFlow<Int> = db.preferences().observe().map { it?.monthStartDay ?: 1 }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1)
+
     init {
+        // An account that is gone, as a joint one the user left, no longer filters: it could not be seen nor taken off.
+        viewModelScope.launch {
+            _options.collect { o -> if (o.loaded) state.update { f -> f.copy(accountIds = f.accountIds intersect o.accounts.map { it.id }.toSet()) } }
+        }
         viewModelScope.launch { _options.value = runCatching { options() }.getOrDefault(_options.value) }
         // A tag created while a transaction is reclassified, or a category added elsewhere, is offered at once.
         viewModelScope.keepOptionsFresh(db, _options) { options() }

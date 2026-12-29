@@ -637,6 +637,8 @@
     <string name="acc_confirm_delete">¿Borrar esta cuenta?</string>
     <string name="acc_confirm_delete_body">Solo se borra una cuenta sin movimientos</string>
     <string name="history_empty_title">Sin movimientos</string>
+    <string name="history_empty_period">Nada en este período</string>
+    <string name="history_empty_none">Registra el primero con +</string>
     <string name="history_empty_body">Nada coincide con estos filtros</string>
     <string name="history_options">Opciones</string>
     <string name="history_running_balance">Mostrar cómo quedó el saldo en cada movimiento</string>

@@ -84,10 +84,12 @@ import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.transactions.domain.HistoryFilters
+import com.yourfinanceapp.rules.ledger.History
 import com.yourfinanceapp.rules.ledger.HistoryPeriod
 import com.yourfinanceapp.rules.ledger.KindFilter
 import com.yourfinanceapp.rules.ledger.RollingPreset
 import com.yourfinanceapp.rules.time.CalendarUnit
+import com.yourfinanceapp.rules.time.PeriodCalculator
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -105,7 +107,7 @@ class HistoryActions(
 
 /** UI-TRX-001 to UI-TRX-003: search and options, the list, and the filter panel at the bottom. */
 @Composable
-fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: TransactionOptions, actions: HistoryActions) {
+fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: TransactionOptions, actions: HistoryActions, monthStartDay: Int = 1) {
     var searching by rememberSaveable { mutableStateOf(filters.query.isNotEmpty()) }
     Box(Modifier.fillMaxSize().testTag("history")) {
         Column(Modifier.fillMaxSize()) {
@@ -119,7 +121,7 @@ fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: T
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("history-list"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = Spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 if (lines != null && lines.isEmpty()) {
-                    item(key = "empty") { EmptyState("nav_records", stringResource(R.string.history_empty_title), stringResource(R.string.history_empty_body)) }
+                    item(key = "empty") { EmptyState("nav_records", stringResource(R.string.history_empty_title), stringResource(emptyBody(filters))) }
                 }
                 items(lines.orEmpty(), key = { when (it) { is HistoryLine.Recorded -> "t-" + it.row.id; is HistoryLine.Planned -> "p-" + it.id; is HistoryLine.Day -> "d-" + it.first } }) { line ->
                     when (line) {
@@ -129,7 +131,7 @@ fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: T
                     }
                 }
             }
-            FilterPanel(filters, options, actions.onFilters)
+            FilterPanel(filters, options, actions.onFilters, monthStartDay)
         }
         FloatingActionButton(actions.onNewTransaction, Modifier.align(Alignment.BottomEnd).padding(end = Spacing.l, bottom = 132.dp).testTag("history-new"),
             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
@@ -229,7 +231,7 @@ private fun PlannedItem(line: HistoryLine.Planned, modifier: Modifier) {
  * (or tapped on its handle): the account filter and the other filter. Each change applies at once.
  */
 @Composable
-private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit) {
+private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit, monthStartDay: Int) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var choosingAccounts by rememberSaveable { mutableStateOf(false) }
     val drag = rememberDraggableState { delta -> if (delta < -8) expanded = true else if (delta > 8) expanded = false }
@@ -245,7 +247,7 @@ private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, on
             HorizontalPager(pager, Modifier.fillMaxWidth().height(56.dp).testTag("filter-bars"), contentPadding = PaddingValues(horizontal = Spacing.l), pageSpacing = Spacing.m) { page ->
                 when (page) {
                     0 -> RollingBar(filters.period, onFilters)
-                    1 -> CalendarBar(filters.period, onFilters)
+                    1 -> CalendarBar(filters.period, onFilters, monthStartDay)
                     else -> CustomBar(filters.period, onFilters)
                 }
             }
@@ -268,7 +270,7 @@ private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, on
                     listOf(KindFilter.NONE to R.string.history_kind_none, KindFilter.NO_TRANSFERS to R.string.history_kind_no_transfers, KindFilter.FROM_PLANNED_PAYMENTS to R.string.history_kind_planned)
                         .forEach { (kind, label) -> AppChip(stringResource(label), filters.kind == kind, { onFilters { it.copy(kind = kind) } }, Modifier.testTag("kind-${kind.name.lowercase()}")) }
                 }
-                CalendarBar(filters.period, onFilters)
+                CalendarBar(filters.period, onFilters, monthStartDay)
             }
         }
     }
@@ -290,7 +292,7 @@ private fun RollingBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> Hi
 }
 
 @Composable
-private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit) {
+private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit, monthStartDay: Int) {
     val current = period as? HistoryPeriod.Calendar
     val unit = current?.unit ?: CalendarUnit.MONTH
     val units = listOf(CalendarUnit.DAY to R.string.period_today, CalendarUnit.WEEK to R.string.period_this_week, CalendarUnit.MONTH to R.string.period_this_month, CalendarUnit.YEAR to R.string.period_this_year)
@@ -301,7 +303,7 @@ private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> H
         var menu by remember { mutableStateOf(false) }
         val keep = keepLanguage()
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            val label = calendarLabel(unit, current?.offset)
+            val label = calendarLabel(unit, current?.offset, monthStartDay)
             QuietButton(label, { menu = true }, Modifier.testTag("calendar-unit"))
             DropdownMenu(menu, { menu = false }) {
                 keep {
@@ -319,24 +321,31 @@ private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> H
 
 /**
  * DEC-196: the current period by its name ("This month"); an earlier one by its dates: "11 DEC - 2026",
- * "7 - 13 DEC 2026", "NOV - 2026", "2025". Without a calendar period it names the current month.
+ * "7 - 13 DEC 2026", "NOV - 2026", "2025". A month that starts another day than the 1st (BR-SET-004) goes by its first
+ * and last day, as the weeks do. Without a calendar period it names the current month.
  */
 @Composable
-private fun calendarLabel(unit: CalendarUnit, offset: Int?): String {
+private fun calendarLabel(unit: CalendarUnit, offset: Int?, monthStartDay: Int): String {
     val base = stringResource(when (unit) { CalendarUnit.DAY -> R.string.period_today; CalendarUnit.WEEK -> R.string.period_this_week; CalendarUnit.MONTH -> R.string.period_this_month; CalendarUnit.YEAR -> R.string.period_this_year })
     if (offset == null || offset == 0) return base
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    fun month(date: java.time.LocalDate) = java.time.format.DateTimeFormatter.ofPattern("MMM", locale).format(date).replace(".", "").uppercase(locale)
-    val today = java.time.LocalDate.now()
-    return when (unit) {
-        CalendarUnit.DAY -> today.plusDays(offset.toLong()).let { "${it.dayOfMonth} ${month(it)} - ${it.year}" }
-        CalendarUnit.WEEK -> today.plusWeeks(offset.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).let { start ->
-            val end = start.plusDays(6)
-            if (start.month == end.month) "${start.dayOfMonth} - ${end.dayOfMonth} ${month(end)} ${end.year}" else "${start.dayOfMonth} ${month(start)} - ${end.dayOfMonth} ${month(end)} ${end.year}"
-        }
-        CalendarUnit.MONTH -> today.plusMonths(offset.toLong()).let { "${month(it)} - ${it.year}" }
-        CalendarUnit.YEAR -> "${today.year + offset}"
+    fun month(date: LocalDate) = java.time.format.DateTimeFormatter.ofPattern("MMM", locale).format(date).replace(".", "").uppercase(locale)
+    // The same dates the list is filtered by.
+    val (start, end) = History.period(HistoryPeriod.Calendar(unit, offset), LocalDate.now(), PeriodCalculator(monthStartDay)) ?: return base
+    return when {
+        unit == CalendarUnit.DAY -> "${start.dayOfMonth} ${month(start)} - ${start.year}"
+        unit == CalendarUnit.YEAR -> "${start.year}"
+        unit == CalendarUnit.MONTH && start.dayOfMonth == 1 -> "${month(start)} - ${start.year}"
+        start.month == end.month -> "${start.dayOfMonth} - ${end.dayOfMonth} ${month(end)} ${end.year}"
+        else -> "${start.dayOfMonth} ${month(start)} - ${end.dayOfMonth} ${month(end)} ${end.year}"
     }
+}
+
+/** Why the list is empty: nothing recorded, nothing in the period, or nothing under the other filters. */
+private fun emptyBody(filters: HistoryFilters): Int = when {
+    filters.accountIds.isNotEmpty() || filters.kind != KindFilter.NONE || filters.query.isNotBlank() -> R.string.history_empty_body
+    filters.period != HistoryPeriod.All -> R.string.history_empty_period
+    else -> R.string.history_empty_none
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -568,14 +577,14 @@ fun HistoryRoute(fromAccount: String? = null, model: HistoryViewModel = viewMode
     val lines by model.lines.collectAsState()
     val filters by model.filters.collectAsState()
     val options by model.options.collectAsState()
+    val monthStartDay by model.monthStartDay.collectAsState()
     val navigator = LocalNavigator.current
-    val notice = LocalNotice.current
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     HistoryScreen(lines, filters, options, HistoryActions(
         onFilters = model::update,
         onOpen = { opened = it },
         onNewTransaction = { navigator.open(Route.NewTransaction(fromAccount)) },
-    ))
+    ), monthStartDay)
     TransactionDetail(opened, model) { opened = null }
 }
 

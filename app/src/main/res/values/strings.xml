@@ -638,6 +638,8 @@
     <string name="acc_confirm_delete">Delete this account?</string>
     <string name="acc_confirm_delete_body">Only an account without transactions can be deleted</string>
     <string name="history_empty_title">No transactions</string>
+    <string name="history_empty_period">Nothing in this period</string>
+    <string name="history_empty_none">Record the first one with +</string>
     <string name="history_empty_body">Nothing matches these filters</string>
     <string name="history_options">Options</string>
     <string name="history_running_balance">Show the balance after each transaction</string>

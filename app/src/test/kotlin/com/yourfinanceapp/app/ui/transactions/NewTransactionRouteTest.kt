@@ -93,4 +93,22 @@ class NewTransactionRouteTest : RouteTest() {
         assertEquals(8_000_00L, balance(wallet))
         assertEquals(1, history().count { it.id == id })
     }
+
+    @Test
+    fun `BR-XCT-010 a second touch on save records nothing more`() {
+        me()
+        val wallet = account("Wallet", AccountType.CASH, 10_000_00)
+        show { NewTransactionRoute(wallet) }
+        waitFor("the account") { shown("Wallet") }
+        digits("500")
+        tap("choose-category")
+        tap("pick-$groceries")
+        tap("save-transaction")
+        tap("save-transaction")
+        waitFor("it is recorded") { notices.isNotEmpty() }
+        tap("save-transaction")
+        assertEquals(1, history().size)
+        assertEquals(1, backs)
+        assertEquals(9_500_00L, balance(wallet))
+    }
 }
