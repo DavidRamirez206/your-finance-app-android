@@ -290,6 +290,8 @@ object UserMessages {
         "FR-PLN-005.the occurrence is not pending" to R.string.msg_c_not_pending,
         "FR-PLN-008.not_pending" to R.string.msg_c_not_pending,
         "BR-ACC-033.same_balance" to R.string.msg_c_same_balance,
+        "BR-DBT-009.credit_card" to R.string.msg_c_lend_from_card,
+        "BR-ACC-033.loan_owes_less" to R.string.msg_c_loan_owes_less,
         "BR-ACC-033.card_owes_less" to R.string.msg_c_card_owes_less,
         "FR-ACC-002.choose_type" to R.string.msg_c_choose_type,
         "BR-TRX-030.the date is in the future" to R.string.msg_c_date_future,

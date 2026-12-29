@@ -16,7 +16,7 @@ import com.yourfinanceapp.app.ui.components.inkOn
 import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 
 /*
- * UI-XCT-011: what a movement, a planned payment and a debt ask for is chosen in the same way in the three: the same
+ * UI-XCT-012: what a movement, a planned payment and a debt ask for is chosen in the same way in the three: the same
  * lists, said in the same way, and what is missing is created from the list itself.
  */
 

@@ -91,6 +91,7 @@ import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.AccountOption
 import com.yourfinanceapp.app.ui.transactions.AccountPicker
 import com.yourfinanceapp.app.ui.transactions.ContactPicker
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
@@ -202,9 +203,12 @@ private fun DebtCard(e: DebtListEntry, today: LocalDate, modifier: Modifier, onO
 }
 
 /** FR-DBT-004: repay or increase, from or into an account, the amount in the debt's currency; in an account of another one, what it is there (BR-DBT-003). */
+/** Money lent never leaves a credit card: that is a cash advance, recorded as such and lent from where it arrives (BR-DBT-009). */
+private fun List<AccountOption>.lending(lends: Boolean): List<AccountOption> = if (lends) filter { it.type != AccountType.CREDIT_CARD } else this
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (DebtRecordInput) -> Unit, onDismiss: () -> Unit) {
+fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (DebtRecordInput) -> Unit, onDismiss: () -> Unit, onNewAccount: (() -> Unit)? = null, created: String? = null) {
     val display = LocalDisplay.current
     val notice = LocalNotice.current
     var action by rememberSaveable { mutableStateOf(draft.action) }
@@ -214,6 +218,8 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
     val keep = keepLanguage()
     // Opened before the accounts were read: the debt's own is chosen as soon as they are.
     LaunchedEffect(options.accounts) { if (accountId == null) accountId = draft.debt.accountId.takeIf { id -> options.accounts.any { it.id == id } } }
+    // The account created from here is the chosen one.
+    LaunchedEffect(created) { if (created != null) accountId = created }
     val account = options.accounts.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(draft.debt.currency, account?.currency)
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount.isNotBlank()) {
@@ -253,7 +259,8 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
             }
         }
     }
-    if (choosing) AccountPicker(stringResource(R.string.trx_account), options.accounts, accountId, onPick = { accountId = it; choosing = false }, onNew = null, onDismiss = { choosing = false }, tag = "record-accounts")
+    if (choosing) AccountPicker(stringResource(R.string.trx_account), options.accounts.lending(draft.debt.kind == DebtKind.LENT.code && action == DebtAction.INCREASE), accountId,
+        onPick = { accountId = it; choosing = false }, onNew = onNewAccount?.let { { choosing = false; it() } }, onDismiss = { choosing = false }, tag = "record-accounts")
 }
 
 // ---------------------------------------------------------------- detail
@@ -442,7 +449,7 @@ fun NewDebtScreen(
         "person" -> ContactPicker(stringResource(R.string.dbt_choose_person), options.people.filter { it.kind != CounterpartyKind.BANK }, form.personId, options.names[form.personId],
             onPick = { form.personId = it; choosing = null }, onNew = { choosing = "new-person" }, onDismiss = { choosing = null }, tag = "debt-people", newTag = "debt-person-new", newText = R.string.cpt_new_debt)
         "new-person" -> NewPerson(people, banks = false, onCreated = { form.personId = it }, onClose = { choosing = null })
-        "account" -> AccountPicker(stringResource(R.string.trx_account), options.accounts, form.accountId, onPick = { form.accountId = it; choosing = null }, onNew = { choosing = null; onNewAccount() }, onDismiss = { choosing = null }, tag = "debt-accounts")
+        "account" -> AccountPicker(stringResource(R.string.trx_account), options.accounts.lending(form.kind == DebtKind.LENT), form.accountId, onPick = { form.accountId = it; choosing = null }, onNew = { choosing = null; onNewAccount() }, onDismiss = { choosing = null }, tag = "debt-accounts")
         "date" -> DueDateDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null })
     }
 }
@@ -573,10 +580,12 @@ fun DebtsRoute(model: DebtsViewModel = viewModel()) {
             }
         },
     ))
+    var createdAccount by rememberSaveable { mutableStateOf<String?>(null) }
+    val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, options.loaded) { createdAccount = it }
     recording?.let { draft ->
         // The sheet stays under the question: declining it, or a refusal, loses nothing typed.
         DebtRecordSheet(draft, options, onSave = { input -> model.checkRecord(input) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input } },
-            onDismiss = { recordingId = null })
+            onDismiss = { recordingId = null; createdAccount = null }, onNewAccount = { newAccount(null) }, created = createdAccount)
     }
     confirming?.let { input ->
         ConfirmDialog(stringResource(R.string.dbt_confirm_record), stringResource(R.string.dbt_confirm_record_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),

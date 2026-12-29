@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** UI-XCT-011: a movement, a planned payment and a debt offer the same contacts and accounts, and create them the same way. */
+/** UI-XCT-012: a movement, a planned payment and a debt offer the same contacts and accounts, and create them the same way. */
 @RunWith(RobolectricTestRunner::class)
 class SameChoicesTest : RouteTest() {
     private lateinit var shop: String
@@ -43,21 +43,21 @@ class SameChoicesTest : RouteTest() {
     }
 
     @Test
-    fun `AC-CPT-002-05 a movement is paid to a person, a company or a bank`() {
+    fun `AC-CPT-002-03 a movement is paid to a person, a company or a bank`() {
         me(); account("Cash", AccountType.CASH); contacts()
         show { NewTransactionRoute(null) }
         choosesACompany("choose-person", "person", "person-new", banks = true)
     }
 
     @Test
-    fun `AC-CPT-002-05 a planned payment is paid to a person, a company or a bank`() {
+    fun `AC-CPT-002-03 a planned payment is paid to a person, a company or a bank`() {
         me(); account("Cash", AccountType.CASH); contacts()
         show { EditPlannedRoute(null) }
         choosesACompany("pln-person", "pln-people", "pln-person-new", banks = true)
     }
 
     @Test
-    fun `AC-CPT-002-05 a debt is with a person or a company, and a bank has its own loan`() {
+    fun `AC-CPT-002-03 a debt is with a person or a company, and a bank has its own loan`() {
         me(); account("Cash", AccountType.CASH); contacts()
         show { NewDebtRoute("borrowed") }
         choosesACompany("debt-person", "debt-people", "debt-person-new", banks = false)
@@ -75,24 +75,44 @@ class SameChoicesTest : RouteTest() {
     }
 
     @Test
-    fun `UI-XCT-011 a planned payment creates the account it needs`() {
+    fun `UI-XCT-012 a planned payment creates the account it needs`() {
         me(); val cash = account("Cash", AccountType.CASH)
         show { EditPlannedRoute(null) }
         createsTheAccount(cash, "pln-account", "pln-accounts")
     }
 
     @Test
-    fun `UI-XCT-011 a debt creates the account it needs`() {
+    fun `UI-XCT-012 a debt creates the account it needs`() {
         me(); val cash = account("Cash", AccountType.CASH)
         show { NewDebtRoute("lent") }
         createsTheAccount(cash, "debt-account", "debt-accounts")
     }
 
     @Test
-    fun `UI-XCT-011 a bank loan creates the account it needs`() {
+    fun `UI-XCT-012 a bank loan creates the account it needs`() {
         me(); val cash = account("Cash", AccountType.CASH)
         show { NewBankLoanRoute() }
         createsTheAccount(cash, "loan-account", "loan-accounts")
+    }
+
+    @Test
+    fun `UI-XCT-012 a repayment creates the account it needs, and lending never offers a credit card`() {
+        me(); val cash = account("Cash", AccountType.CASH, 100_000_00); val gold = visa()
+        val luis = runBlocking { ok(people.create("Luis", "Prueba")) }
+        val debt = runBlocking { ok(debts.create(com.yourfinanceapp.app.debts.domain.DebtInput(kind = com.yourfinanceapp.rules.debt.DebtKind.LENT, counterpartyId = luis, accountId = cash, amountMinor = 50_000_00, dueDate = null))) }
+        show { com.yourfinanceapp.app.ui.debts.DebtsRoute() }
+        tap("debt-record-$debt")
+        tap("record-account")
+        node("record-accounts-$gold")
+        tap("record-accounts-$cash")
+        tap("record-increase")
+        tap("record-account")
+        node("record-accounts-$cash")
+        assertEquals(false, exists("record-accounts-$gold"))
+        tap("account-new")
+        assertEquals(listOf<Route>(Route.EditAccount()), opened.toList())
+        account("New one", AccountType.SAVINGS)
+        waitFor("the new account in the sheet") { shown("New one", substring = true) }
     }
 
     private fun debit(account: String, name: String): String = runBlocking { ok(cards.createDebit(name, account)) }

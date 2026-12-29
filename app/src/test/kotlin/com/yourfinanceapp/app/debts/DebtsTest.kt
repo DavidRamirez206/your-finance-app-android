@@ -69,6 +69,17 @@ class DebtsTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-DBT-004-08 no more is lent from a credit card, as when the debt is created, and what comes back can pay it`() = runBlocking {
+        val wallet = account("Wallet", balance = 30_000_000); val card = visa(balance = -5_000_000)
+        val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
+        fun refusal(answer: RuleResult<String>) = (answer as RuleResult.Rejected).violation.let { it.ruleId to it.detail }
+        assertEquals("BR-DBT-009" to "credit_card", refusal(record(debt, DebtAction.INCREASE, card, 1_000_000).second))
+        assertEquals(10_000_000L to -5_000_000L, outstanding(debt) to balance(card))
+        ok(record(debt, DebtAction.REPAY, card, 1_000_000).second)
+        assertEquals(9_000_000L to -4_000_000L, outstanding(debt) to balance(card))
+    }
+
+    @Test
     fun `DEC-175 a debt's movement is the latest of its account, and can be deleted like any latest movement`() = runBlocking {
         val wallet = account("Wallet", balance = 50_000_000)
         val id = lend(wallet, 10_000_000, person("Luis", "Mora"))

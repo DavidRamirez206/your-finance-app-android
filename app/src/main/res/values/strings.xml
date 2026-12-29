@@ -2252,10 +2252,12 @@
     <string name="trx_other_day">Another day</string>
     <string name="trx_recorded_on">Recorded on</string>
     <string name="msg_c_same_balance">That is the balance already</string>
+    <string name="msg_c_lend_from_card">Lending from a card is a cash advance: record it and lend from the account it goes to</string>
+    <string name="msg_c_loan_owes_less">If you owe less, record the installment or a payment ahead</string>
     <string name="msg_c_card_owes_less">A card owes less when it is paid or gives cashback: record that</string>
     <string name="msg_c_choose_type">Choose the type of account</string>
     <string name="acc_type_choose">Choose what the account is</string>
-    <string name="acc_adjust">Adjust balance</string>
+    <string name="acc_adjust">The balance is off</string>
     <string name="acc_adjust_note">Balance adjustment</string>
     <string name="acc_adjust_real">How much is there really?</string>
     <string name="acc_adjust_owed">How much do you really owe?</string>

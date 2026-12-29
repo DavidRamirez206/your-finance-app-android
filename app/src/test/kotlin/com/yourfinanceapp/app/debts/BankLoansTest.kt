@@ -35,8 +35,8 @@ class BankLoansTest : DatabaseTest() {
         db.ledger().upsertCategory(com.yourfinanceapp.app.core.db.CategoryEntity("cat-interest", null, "expense", null, "financial_expenses_loans_interest", icon = "cat_finance_loans"))
         val checking = account("Checking", AccountType.CHECKING)
         val bank = ok(people.createBank("Banco Uno"))
-        // A bank is not one of the people.
-        assertEquals(emptyList<String>(), people.observe().first().map { it.id })
+        // DEC-277: a bank is one of the contacts, and the only kind that lends.
+        assertEquals(listOf(bank), people.observe().first().map { it.id })
         assertEquals(listOf(bank), people.observeBanks().first().map { it.id })
         later()
         val input = DebtInput(kind = DebtKind.BORROWED, counterpartyId = bank, accountId = checking, amountMinor = 1_200_000_00, dueDate = null,

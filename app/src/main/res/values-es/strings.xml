@@ -2256,10 +2256,12 @@
     <string name="trx_other_day">Otro día</string>
     <string name="trx_recorded_on">Registrado</string>
     <string name="msg_c_same_balance">Ese ya es el saldo</string>
+    <string name="msg_c_lend_from_card">Prestar desde una tarjeta es un avance: regístralo y presta desde la cuenta donde llega</string>
+    <string name="msg_c_loan_owes_less">Si debes menos, registra el pago de la cuota o un abono</string>
     <string name="msg_c_card_owes_less">La tarjeta debe menos cuando la pagas o te da cashback: registra eso</string>
     <string name="msg_c_choose_type">Elige el tipo de cuenta</string>
     <string name="acc_type_choose">Elige qué es la cuenta</string>
-    <string name="acc_adjust">Ajustar saldo</string>
+    <string name="acc_adjust">El saldo no coincide</string>
     <string name="acc_adjust_note">Ajuste de saldo</string>
     <string name="acc_adjust_real">¿Cuánto hay en realidad?</string>
     <string name="acc_adjust_owed">¿Cuánto debes en realidad?</string>

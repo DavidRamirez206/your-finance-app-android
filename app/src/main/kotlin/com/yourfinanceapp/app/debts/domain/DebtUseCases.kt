@@ -255,8 +255,10 @@ class DebtUseCases(
                 }
         }
         val account = account(input.accountId)
-        val accountAmount = accountAmount(debt.currency, account, input.amountMinor, input.accountAmountMinor)
         val kind = DebtKind.fromCode(debt.kind)
+        // Lending more from a credit card is a cash advance too, as when the debt is created.
+        if (kind == DebtKind.LENT && input.action == DebtAction.INCREASE && account.type == AccountType.CREDIT_CARD.code) throw RuleStop("BR-DBT-009", "credit_card")
+        val accountAmount = accountAmount(debt.currency, account, input.amountMinor, input.accountAmountMinor)
         val movement = if (input.action == DebtAction.REPAY) DebtMovement.REPAY else DebtMovement.INCREASE
         val time = movement(input.transactionId, debt.id, account, Debts.accountDelta(kind, movement, accountAmount), debt.counterpartyId, input.note, input.tagIds, now,
             OriginalAmount.of(input.amountMinor, debt.currency))
