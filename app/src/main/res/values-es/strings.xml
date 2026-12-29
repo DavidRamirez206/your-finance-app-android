@@ -400,6 +400,7 @@
     <string name="msg_c_due_before_creation">El vencimiento no puede ser anterior a la creación</string>
     <string name="msg_c_due_not_later">Elige una fecha posterior al vencimiento actual</string>
     <string name="msg_c_person_missing">Elige la persona o empresa</string>
+    <string name="msg_c_loan_bank_missing">Elige el banco</string>
     <string name="msg_c_account_missing">Elige una cuenta</string>
     <string name="msg_c_due_missing">Elige el vencimiento</string>
     <string name="msg_c_lent_to_person">El dinero se presta a una persona, no a una cuenta</string>

@@ -219,7 +219,7 @@ class DebtForm(val kind: DebtKind) {
     /** A debt in another currency than its account moves in the account what [exchange] says, never typed (BR-DBT-003). */
     fun input(format: NumberFormat, options: TransactionOptions, exchange: Exchange? = null): RuleResult<DebtInput> {
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
-        val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
+        val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "amount")
         val percent = monthlyRate(format)
         if (interest && percent == null) return RuleResult.rejected(com.yourfinanceapp.rules.debt.DebtInterest.RULE, "rate")
         val inDebt = currency ?: account.currency
@@ -294,11 +294,11 @@ class BankLoanForm {
 
     fun input(format: NumberFormat, options: TransactionOptions): RuleResult<DebtInput> {
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
-        if (bankId == null) return RuleResult.rejected("BR-DBT-007", "counterparty required")
-        val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
-        val percent = com.yourfinanceapp.app.ui.components.RateInput.value(rate, format) ?: return RuleResult.rejected("BR-DBT-015", "rate")
-        val months = term.trim().toIntOrNull() ?: return RuleResult.rejected("BR-DBT-015", "term")
-        val monthly = if (insurance.isBlank()) 0 else parseMinor(format, insurance) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
+        if (bankId == null) return RuleResult.rejected("BR-DBT-007", "bank required")
+        val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "amount")
+        val percent = com.yourfinanceapp.app.ui.components.RateInput.value(rate, format) ?: return RuleResult.rejected("BR-DBT-015", if (rate.isBlank()) "rate required" else "rate")
+        val months = term.trim().toIntOrNull() ?: return RuleResult.rejected("BR-DBT-015", "term required")
+        val monthly = if (insurance.isBlank()) 0 else parseMinor(format, insurance) ?: return RuleResult.rejected("BR-XCT-001", "amount")
         return RuleResult.ok(DebtInput(kind = DebtKind.BORROWED, counterpartyId = bankId, accountId = account.id, amountMinor = minor, currency = account.currency,
             dueDate = null, note = note.trim().ifEmpty { null }.takeIf { !existed }, existed = existed, source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN, interestRate = percent, rateType = rateType, termMonths = months, insuranceMinor = monthly))
     }

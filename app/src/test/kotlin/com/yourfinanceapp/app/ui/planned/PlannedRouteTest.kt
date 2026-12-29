@@ -291,11 +291,10 @@ class PlannedRouteTest : RouteTest() {
         me()
         show { EditPlannedRoute(null) }
         tap("pln-save")
-        waitFor("the amount asked") { notices.size == 1 }
+        told(com.yourfinanceapp.app.R.string.msg_c_amount_malformed)
         amount("pln-amount", "500")
         tap("pln-save")
-        waitFor("the account asked") { notices.size == 2 }
-        assertEquals(listOf(true, true), notices.map { it.second })
+        told(com.yourfinanceapp.app.R.string.msg_c_account_missing, before = 1)
         assertEquals(0, runBlocking { db.plans().payments().size })
     }
 }

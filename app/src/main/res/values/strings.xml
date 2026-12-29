@@ -401,6 +401,7 @@
     <string name="msg_c_due_before_creation">The due date cannot be before the creation date</string>
     <string name="msg_c_due_not_later">Choose a date after the current due date</string>
     <string name="msg_c_person_missing">Choose the person or company</string>
+    <string name="msg_c_loan_bank_missing">Choose the bank</string>
     <string name="msg_c_account_missing">Choose an account</string>
     <string name="msg_c_due_missing">Choose the due date</string>
     <string name="msg_c_lent_to_person">Money is lent to a person, not to an account</string>

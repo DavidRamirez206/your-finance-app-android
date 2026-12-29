@@ -176,7 +176,7 @@ class HistoryRouteTest : RouteTest() {
     }
 
     @Test
-    fun `FR-CAT-006 a movement still names its category once it is hidden, and keeps it when its note changes`() {
+    fun `FR-CAT-005 a movement still names its category once it is hidden, and keeps it when its note changes`() {
         me()
         val wallet = account("Wallet", AccountType.CASH, 10_000_00)
         val lunch = spent(wallet, 1_000_00, "Lunch")

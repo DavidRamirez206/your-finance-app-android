@@ -181,11 +181,11 @@ class PlannedForm(private val format: NumberFormat) {
     /** The input, or the first thing that is missing or malformed; every rule is checked by the use case. */
     fun input(options: TransactionOptions): RuleResult<PlannedPaymentInput> {
         val value = format.parse(amount)
-        if (value == null || value.scale() > Money.DECIMALS) return RuleResult.rejected("BR-XCT-001", "malformed")
+        if (value == null || value.scale() > Money.DECIMALS) return RuleResult.rejected("BR-XCT-001", "amount")
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
         val shared = split?.takeIf { canSplit(options) }
         val each = if (shared != PlanSplit.PER_PERSON) null else perPerson.filterValues { it.isNotBlank() }.mapValues { (_, typed) ->
-            format.parse(typed)?.takeIf { it.scale() <= Money.DECIMALS }?.let(Money::toMinor) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
+            format.parse(typed)?.takeIf { it.scale() <= Money.DECIMALS }?.let(Money::toMinor) ?: return RuleResult.rejected("BR-XCT-001", "amount")
         }
         val category = if (transfer) null else categoryId ?: return RuleResult.rejected("BR-TRX-002", "the category is required")
         val destination = if (transfer) destinationId ?: return RuleResult.rejected("BR-TRX-002", "source and destination accounts are required") else null
