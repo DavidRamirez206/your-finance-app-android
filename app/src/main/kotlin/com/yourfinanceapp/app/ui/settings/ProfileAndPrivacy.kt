@@ -94,6 +94,9 @@ class ProfileViewModel @Inject constructor(
     val profile: StateFlow<ProfileEntity?> = editor.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val preferences = settings.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** AC-AUT-014-04. */
+    fun photoChangesAvailable(): Boolean = editor.photoChangesAvailable()
+
     /** ADR-0025: a password account signs in again with its password; a Google-only one with Google. */
     val hasPassword: Boolean get() = identity.hasPassword()
 
@@ -169,8 +172,13 @@ data class ProfileActions(
     val onGallery: () -> Unit = {},
     val onFile: () -> Unit = {},
     val onRemovePhoto: () -> Unit = {},
+    /** AC-AUT-014-04: without a connection the photo is not offered, and it says so. */
+    val photoAvailable: () -> Boolean = { true },
     val api: com.yourfinanceapp.app.core.net.ApiClient? = null,
 )
+
+/** What the profile asks before changing (DEC-166). */
+private enum class ProfileChange(val question: Int) { NAMES(R.string.set_names_confirm), USERNAME(R.string.set_username_confirm), ICON(R.string.set_icon_confirm) }
 
 /** UI-SET-001, "General": name, last name, username, email, profile icon and language (FR-AUT-008 to FR-AUT-011). */
 @Composable
@@ -183,7 +191,8 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
     var viewing by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     // DEC-166: only the language applies at once; names, username and icon ask first (the email asks in its route).
-    var asking by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
+    var asking by rememberSaveable { mutableStateOf<ProfileChange?>(null) }
+    var pickedIcon by rememberSaveable { mutableStateOf(profile.profileIcon) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("profile"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 6.1: the circle opens the photo large; its pencil offers how to change it.
@@ -201,11 +210,11 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
         AppCard(Modifier.fillMaxWidth()) {
             AppTextField(first, { first = it }, stringResource(R.string.set_first_name), Modifier.testTag("profile-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
             AppTextField(last, { last = it }, stringResource(R.string.set_last_name), Modifier.testTag("profile-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = false))
-            SecondaryButton(stringResource(R.string.action_save), { asking = R.string.set_names_confirm to { actions.onNames(first, last) } }, Modifier.fillMaxWidth().testTag("profile-save-names"), enabled = first != profile.firstName || last != profile.lastName)
+            SecondaryButton(stringResource(R.string.action_save), { asking = ProfileChange.NAMES }, Modifier.fillMaxWidth().testTag("profile-save-names"), enabled = first != profile.firstName || last != profile.lastName)
         }
         AppCard(Modifier.fillMaxWidth()) {
             AppTextField(username, { username = it.trim() }, stringResource(R.string.set_username), Modifier.testTag("profile-username"), hint = stringResource(R.string.set_online_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.name())
-            SecondaryButton(stringResource(R.string.set_change_username), { asking = R.string.set_username_confirm to { actions.onUsername(username) } }, Modifier.fillMaxWidth().testTag("profile-save-username"), enabled = username != profile.username)
+            SecondaryButton(stringResource(R.string.set_change_username), { asking = ProfileChange.USERNAME }, Modifier.fillMaxWidth().testTag("profile-save-username"), enabled = username != profile.username)
             AppTextField(email, { email = it.trim() }, stringResource(R.string.set_email), Modifier.testTag("profile-email"), keyboard = KeyboardType.Email, text = com.yourfinanceapp.app.ui.components.TextSpec.email())
             SecondaryButton(stringResource(R.string.set_change_email), { actions.onEmail(email) }, Modifier.fillMaxWidth().testTag("profile-save-email"), enabled = email != profile.email)
         }
@@ -217,12 +226,19 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
         }
         Spacer(Modifier.navigationBarsPadding())
     }
-    asking?.let { (title, action) ->
-        ConfirmDialog(stringResource(title), stringResource(R.string.set_profile_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { asking = null; action() }, onDismiss = { asking = null })
+    asking?.let { change ->
+        ConfirmDialog(stringResource(change.question), stringResource(R.string.set_profile_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+            onConfirm = {
+                asking = null
+                when (change) {
+                    ProfileChange.NAMES -> actions.onNames(first, last)
+                    ProfileChange.USERNAME -> actions.onUsername(username)
+                    ProfileChange.ICON -> actions.onIcon(pickedIcon)
+                }
+            }, onDismiss = { asking = null })
     }
     if (viewing) PhotoViewer(profile, actions.api, onEdit = { editing = true }, onClose = { viewing = false })
-    if (editing) PhotoOptionsSheet(hasPhoto = profile.photoVersion != null, onDismiss = { editing = false }, onPick = { option ->
+    if (editing) PhotoOptionsSheet(hasPhoto = profile.photoVersion != null, available = remember { actions.photoAvailable() }, onDismiss = { editing = false }, onPick = { option ->
         editing = false; viewing = false
         when (option) {
             PhotoOption.CAMERA -> actions.onCamera()
@@ -232,7 +248,7 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
             PhotoOption.REMOVE -> actions.onRemovePhoto()
         }
     })
-    if (choosingIcon) AvatarSheet(profile.profileIcon, onPick = { key -> choosingIcon = false; if (key != profile.profileIcon) asking = R.string.set_icon_confirm to { actions.onIcon(key) } }, onDismiss = { choosingIcon = false })
+    if (choosingIcon) AvatarSheet(profile.profileIcon, onPick = { key -> choosingIcon = false; if (key != profile.profileIcon) { pickedIcon = key; asking = ProfileChange.ICON } }, onDismiss = { choosingIcon = false })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -308,10 +324,11 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
     val profile by model.profile.collectAsState()
     val prefs by model.preferences.collectAsState()
     val notice = LocalNotice.current
-    var emailAsked by remember { mutableStateOf<String?>(null) }
+    var emailAsked by rememberSaveable { mutableStateOf<String?>(null) }
     var photoAsked by remember { mutableStateOf<PhotoFrom?>(null) }
-    var removing by remember { mutableStateOf(false) }
-    var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    // Android may close the app while the camera or the gallery is open: what was chosen is read again when it comes back.
+    var chosen by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
     var placing by remember { mutableStateOf<PreparedPhoto?>(null) }
     val p = profile ?: return
     fun online(action: Action, change: OnlineChange) = notice.show(ActionMessages.of(action, change), change !is OnlineChange.Done)
@@ -325,31 +342,32 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
         onGallery = { photoAsked = PhotoFrom.GALLERY },
         onFile = { photoAsked = PhotoFrom.FILE },
         onRemovePhoto = { removing = true },
+        photoAvailable = model::photoChangesAvailable,
         api = model.api,
     ))
     val context = androidx.compose.ui.platform.LocalContext.current
-    val use: (android.net.Uri?) -> Unit = { uri -> if (uri != null) model.preparePhoto(context.contentResolver, uri, ready = { placing = it }, refused = { notice.show(it, true) }) }
-    val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok -> if (ok) use(cameraUri) }
+    val use: (android.net.Uri?) -> Unit = { uri -> if (uri != null) chosen = uri }
+    androidx.compose.runtime.LaunchedEffect(chosen) {
+        chosen?.let { uri -> model.preparePhoto(context.contentResolver, uri, ready = { placing = it }, refused = { chosen = null; notice.show(it, true) }) }
+    }
+    val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok -> if (ok) use(cameraPicture(context)) }
     val gallery = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(), use)
     val file = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent(), use)
     androidx.compose.runtime.LaunchedEffect(photoAsked) {
         when (photoAsked) {
             PhotoFrom.CAMERA -> {
-                // The camera writes into the app's shared cache folder, lent to it for this one picture.
-                val dir = java.io.File(context.cacheDir, "shared").apply { mkdirs() }
-                val target = java.io.File(dir, "camera.jpg")
-                val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", target)
-                cameraUri = uri
-                runCatching { camera.launch(uri) }.onFailure { notice.show(R.string.set_photo_no_camera, true) }
+                runCatching { camera.launch(cameraPicture(context)) }.onFailure { notice.show(R.string.set_photo_no_camera, true) }
             }
-            PhotoFrom.GALLERY -> gallery.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-            PhotoFrom.FILE -> file.launch("image/*")
+            PhotoFrom.GALLERY -> runCatching {
+                gallery.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }.onFailure { notice.show(R.string.set_photo_no_picker, true) }
+            PhotoFrom.FILE -> runCatching { file.launch("image/*") }.onFailure { notice.show(R.string.set_photo_no_picker, true) }
             null -> Unit
         }
         photoAsked = null
     }
     placing?.let { photo ->
-        PhotoPlacer(photo, onConfirm = { left, top -> placing = null; model.uploadPhoto(photo, left, top, notice::show) }, onDismiss = { placing = null })
+        PhotoPlacer(photo, onConfirm = { left, top -> placing = null; chosen = null; model.uploadPhoto(photo, left, top, notice::show) }, onDismiss = { placing = null; chosen = null })
     }
     if (removing) {
         ConfirmDialog(stringResource(R.string.set_photo_remove_confirm), stringResource(R.string.set_photo_remove_body), stringResource(R.string.set_photo_remove), stringResource(R.string.action_cancel),
@@ -438,6 +456,12 @@ private fun SigningOutDialog() {
             }
         }
     }
+}
+
+/** Where the camera leaves its picture: the app's shared cache folder, lent to it for this one picture. */
+private fun cameraPicture(context: android.content.Context): android.net.Uri {
+    val dir = java.io.File(context.cacheDir, "shared").apply { mkdirs() }
+    return androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", java.io.File(dir, "camera.jpg"))
 }
 
 private enum class PhotoFrom { CAMERA, GALLERY, FILE }
@@ -538,18 +562,19 @@ private fun PhotoViewer(profile: ProfileEntity, api: com.yourfinanceapp.app.core
 /** 6.1: how to change the photo; removing it is offered only when there is one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PhotoOptionsSheet(hasPhoto: Boolean, onDismiss: () -> Unit, onPick: (PhotoOption) -> Unit) {
+private fun PhotoOptionsSheet(hasPhoto: Boolean, available: Boolean, onDismiss: () -> Unit, onPick: (PhotoOption) -> Unit) {
     val keep = keepLanguage()
     FormSheet(onDismiss) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().padding(bottom = Spacing.l).testTag("photo-options"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(stringResource(R.string.set_photo_edit), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = Spacing.s))
+                if (!available) Text(stringResource(R.string.set_photo_offline), Modifier.padding(Spacing.m).testTag("photo-offline"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 listOfNotNull(
-                    Triple(PhotoOption.CAMERA, R.string.set_photo_camera, "act_camera"),
-                    Triple(PhotoOption.GALLERY, R.string.set_photo_gallery, "act_gallery"),
-                    Triple(PhotoOption.FILE, R.string.set_photo_file, "act_note"),
+                    Triple(PhotoOption.CAMERA, R.string.set_photo_camera, "act_camera").takeIf { available },
+                    Triple(PhotoOption.GALLERY, R.string.set_photo_gallery, "act_gallery").takeIf { available },
+                    Triple(PhotoOption.FILE, R.string.set_photo_file, "act_note").takeIf { available },
                     Triple(PhotoOption.ICON, R.string.set_choose_avatar, "act_icon_choice"),
-                    Triple(PhotoOption.REMOVE, R.string.set_photo_remove, "act_delete").takeIf { hasPhoto },
+                    Triple(PhotoOption.REMOVE, R.string.set_photo_remove, "act_delete").takeIf { hasPhoto && available },
                 ).forEach { (option, label, icon) ->
                     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onPick(option) }.padding(Spacing.m).testTag("photo-option-${option.name.lowercase()}"), verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(icon, null, size = 24.dp)

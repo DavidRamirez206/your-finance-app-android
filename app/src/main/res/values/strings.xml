@@ -1273,6 +1273,8 @@
     <string name="set_photo_remove_confirm">Remove your photo?</string>
     <string name="set_photo_remove_body">Your profile icon will show instead</string>
     <string name="set_photo_no_camera">No camera app is available on this phone</string>
+    <string name="set_photo_no_picker">No app to choose photos is available on this phone</string>
+    <string name="set_photo_offline">The photo can be changed only with a connection</string>
     <string name="set_photo_place">Place your photo</string>
     <string name="set_photo_place_hint">Drag the photo so the circle shows what you want</string>
     <string name="set_photo_edit">Change profile photo</string>

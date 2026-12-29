@@ -1275,6 +1275,8 @@
     <string name="set_photo_remove_confirm">¿Quitar tu foto?</string>
     <string name="set_photo_remove_body">Se mostrará tu ícono de perfil en su lugar</string>
     <string name="set_photo_no_camera">No hay una aplicación de cámara disponible en este celular</string>
+    <string name="set_photo_no_picker">No hay una aplicación para elegir fotos en este celular</string>
+    <string name="set_photo_offline">La foto solo se puede cambiar con conexión</string>
     <string name="set_photo_place">Ubica tu foto</string>
     <string name="set_photo_place_hint">Arrastra la foto para que el círculo muestre lo que quieres</string>
     <string name="set_photo_edit">Cambiar foto de perfil</string>
