@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.shell
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.onRoot
@@ -19,6 +21,7 @@ import androidx.navigation3.runtime.NavKey
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +35,7 @@ class AppShellTest {
     val compose = createComposeRule()
 
     private val changes = mutableListOf<String>()
+    private lateinit var back: OnBackPressedDispatcher
     private val stack = NavBackStack<NavKey>(Route.Home)
 
     /** Options of the side menu are clicked through their semantics: the drawer takes injected touches in Robolectric. */
@@ -41,6 +45,7 @@ class AppShellTest {
     }
 
     private fun show(unread: Int = 0, language: String = "en") = compose.setContent {
+        back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         Localized(language) {
             AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
                 AppShell(
@@ -73,6 +78,18 @@ class AppShellTest {
         compose.onNodeWithText("Ana Pérez").assertIsNotDisplayed()
         compose.onNodeWithTag("open-menu").performClick()
         compose.onNodeWithText("Ana Pérez").assertIsDisplayed()
+    }
+
+    @Test
+    fun `UI-XCT-003 the phone's back closes the open menu and stays in the app`() {
+        show()
+        compose.onNodeWithTag("open-menu").performClick()
+        compose.onNodeWithText("Ana Pérez").assertIsDisplayed()
+        assertTrue(back.hasEnabledCallbacks())
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Ana Pérez").assertIsNotDisplayed()
+        assertEquals(listOf(Route.Home), stack.toList())
     }
 
     @Test

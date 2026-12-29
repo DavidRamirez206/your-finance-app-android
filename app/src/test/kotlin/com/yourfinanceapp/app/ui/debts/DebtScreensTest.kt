@@ -269,7 +269,7 @@ class DebtScreensTest {
 
     @Test
     fun `DEC-172 borrowing is from a person, a bank, or a credit card that the user has`() {
-        content { BorrowChoiceScreen(options, onPerson = { calls += "person" }, onBank = { calls += "bank" }, onCard = { calls += "card $it" }, onNewCard = { calls += "new" }) }
+        content { BorrowChoiceScreen(options.copy(loaded = true), onPerson = { calls += "person" }, onBank = { calls += "bank" }, onCard = { calls += "card $it" }, onNewCard = { calls += "new" }) }
         tap("borrow-person")
         tap("borrow-bank")
         tap("borrow-card")
@@ -284,9 +284,22 @@ class DebtScreensTest {
     }
 
     @Test
+    fun `DEC-230 a card asked for before the accounts were read waits for them, it does not say there are none`() {
+        val card = AccountOption("v", "Visa", AccountType.CREDIT_CARD, "COP", "#000000", 0, creditLimitMinor = 2_000_000_00)
+        val read = androidx.compose.runtime.mutableStateOf(TransactionOptions())
+        content { BorrowChoiceScreen(read.value, onPerson = {}, onBank = {}, onCard = { calls += "card $it" }, onNewCard = {}) }
+        tap("borrow-card")
+        compose.onNodeWithTag("borrow-cards-empty").assertDoesNotExist()
+        read.value = options.copy(accounts = listOf(card), loaded = true)
+        compose.waitForIdle()
+        tap("borrow-cards-v")
+        assertEquals(listOf("card v"), calls)
+    }
+
+    @Test
     fun `DEC-230 every card is offered with the credit still available on it`() {
         val card = AccountOption("v", "Visa", AccountType.CREDIT_CARD, "COP", "#000000", -300_000_00, creditLimitMinor = 2_000_000_00)
-        content { BorrowChoiceScreen(options.copy(accounts = options.accounts + card), onPerson = {}, onBank = {}, onCard = { calls += "card $it" }, onNewCard = {}) }
+        content { BorrowChoiceScreen(options.copy(accounts = options.accounts + card, loaded = true), onPerson = {}, onBank = {}, onCard = { calls += "card $it" }, onNewCard = {}) }
         tap("borrow-card")
         compose.onNodeWithTag("borrow-cards-empty").assertDoesNotExist()
         compose.onNodeWithText("Available credit: 1.700.000 COP", useUnmergedTree = true).assertExists()

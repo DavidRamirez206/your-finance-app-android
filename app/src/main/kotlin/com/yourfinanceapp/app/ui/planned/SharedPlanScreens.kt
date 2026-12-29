@@ -279,6 +279,8 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
     var share by remember { mutableStateOf<Pair<SharedDate, Long>?>(null) }
     var paying by remember { mutableStateOf<SharedDate?>(null) }
+    // What leaves the joint account, asked before it is paid (BR-XCT-010); the sheet stays under the question.
+    var payment by remember { mutableStateOf<Pair<String?, Long>?>(null) }
     val s = state ?: return
     // BR-PLN-010: from an account in another currency, what leaves it at the rate of the day is said before asking.
     val exchange = rememberExchange(s.plan.currency, s.source?.currency)
@@ -315,6 +317,10 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
         )
     }
     paying?.let { date ->
-        PaySharedSheet(s, options, onPay = { category, minor -> paying = null; model.pay(date.occurrence.id, category, minor.takeIf { it != s.plan.amountMinor }, shown) }, onDismiss = { paying = null })
+        PaySharedSheet(s, options, onPay = { category, minor -> payment = category to minor }, onDismiss = { paying = null })
+        payment?.let { (category, minor) ->
+            ConfirmDialog(stringResource(R.string.spl_pay_confirm, display.shown(minor, s.plan.currency)), stringResource(R.string.spl_pay_body, s.account), stringResource(R.string.spl_pay), stringResource(R.string.action_cancel),
+                onConfirm = { payment = null; model.pay(date.occurrence.id, category, minor.takeIf { it != s.plan.amountMinor }) { text, error -> shown(text, error); if (!error) paying = null } }, onDismiss = { payment = null })
+        }
     }
 }

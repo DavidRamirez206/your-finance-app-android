@@ -168,7 +168,7 @@ fun SplitWithFriendsSheet(
     var due by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(DAYS_TO_PAY)) }
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     val count = chosen.value.size + persons.size
-    FormSheet(onDismiss, dirty = count > 0) {
+    FormSheet(onDismiss, holds = listOf(chosen.value, mode, values, persons, due)) {
         keep {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("split-friends")) {
                 Text(stringResource(R.string.split_with_friends), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

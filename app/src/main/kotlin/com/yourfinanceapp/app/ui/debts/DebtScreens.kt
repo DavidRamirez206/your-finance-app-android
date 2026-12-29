@@ -222,7 +222,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
     LaunchedEffect(created) { if (created != null) accountId = created }
     val account = options.accounts.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(draft.debt.currency, account?.currency)
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount.isNotBlank()) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(action, accountId, amount)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("debt-record-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.dbt_add_record), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -469,7 +469,8 @@ fun BorrowChoiceScreen(options: TransactionOptions, onPerson: () -> Unit, onBank
         ChoiceCard("acc_type_checking", R.string.dbt_from_bank_loan, R.string.dbt_from_bank_loan_hint, "borrow-bank", onBank)
         ChoiceCard("acc_type_credit_card", R.string.dbt_from_card, R.string.dbt_from_card_hint, "borrow-card") { choosing = true }
     }
-    if (choosing) {
+    // Asked before the accounts were read, it waits for them instead of saying that there are no cards.
+    if (choosing && options.loaded) {
         // DEC-173: only the credit cards the user configured.
         SearchSheet(stringResource(R.string.dbt_from_card),
             options.accounts.filter { it.type == AccountType.CREDIT_CARD }.map { SheetRow(it.id, it.name, it.nowText(), Labels.accountIcon(it.type.code)) },
@@ -534,7 +535,7 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
 private fun BankNameSheet(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
     var name by rememberSaveable { mutableStateOf(initial) }
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = name != initial) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(name)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("bank-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.dbt_new_bank), style = MaterialTheme.typography.titleLarge)

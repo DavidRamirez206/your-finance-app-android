@@ -58,6 +58,12 @@ class OtherSettingsTest {
     }
 
     @Test
+    fun `UI-SET-001 every option of the settings has an icon of its own`() {
+        val icons = (GENERAL + OTHER).map { it.icon }
+        assertEquals(icons.distinct(), icons)
+    }
+
+    @Test
     fun `FR-SET-004 FR-SET-005 UI-SET-002 AC-XCT-002-03 the number format applies at once, the month start day is offered`() {
         content { AdvancedSettingsScreen(NumberFormat.COMMA_DOT, 1, onFormat = { calls += it.code }, onDay = { calls += "day:$it" }) }
         compose.onNodeWithText("123.456,78").assertExists()
@@ -81,12 +87,11 @@ class OtherSettingsTest {
         tap("pin-save")
         tap("confirm-no")
         assertEquals(listOf("invalid"), calls)
-        tap("set-lock")
-        compose.onNodeWithTag("pin").performTextInput("5678")
-        compose.onNodeWithTag("pin-again").performTextInput("5678")
+        // Saying no keeps the PIN typed.
         tap("pin-save")
         tap("confirm-yes")
-        assertEquals(listOf("invalid", "on:5678:5678:false"), calls)
+        assertEquals(listOf("invalid", "on:1234:1234:false"), calls)
+        compose.onNodeWithTag("pin-sheet").assertDoesNotExist()
     }
 
     @Test
@@ -243,5 +248,23 @@ class OtherSettingsTest {
         // They are still seen, but the phone is the one that adds them.
         compose.onNode(androidx.compose.ui.test.hasTestTag("widget-summary") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
         compose.onNodeWithTag("widget-by-hand").assertExists()
+    }
+
+    @Test
+    fun `BR-XCT-017 a link of About opens, and when no app of the phone can, the user is told`() {
+        val links = mutableListOf<String>()
+        var opens = true
+        val handler = object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) { if (opens) links += uri else throw IllegalArgumentException("no app") }
+        }
+        content {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides handler) { AboutScreen("1.0", "", onUnopened = { calls += "unopened" }) }
+        }
+        ABOUT_LINKS.indices.forEach { tap("about-link-$it") }
+        assertEquals(ABOUT_LINKS.map { it.second }, links)
+        assertEquals(emptyList<String>(), calls)
+        opens = false
+        tap("about-link-0")
+        assertEquals(listOf("unopened"), calls)
     }
 }

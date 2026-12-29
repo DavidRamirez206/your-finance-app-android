@@ -55,7 +55,7 @@ fun RefundSheet(target: RefundTarget, onConfirm: (Long, Boolean) -> Unit, onDism
     var cashback by rememberSaveable { mutableStateOf(false) }
     val typed = parseMinor(display.format, amount)
     val checked = typed?.let { Refunds.check(RefundableExpense(TransactionType.EXPENSE, TransactionOrigin.MANUAL, true, target.leftMinor), it) }
-    FormSheet(onDismiss, dirty = amount.isNotBlank()) {
+    FormSheet(onDismiss, holds = listOf(amount, cashback)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("refund"),
@@ -93,7 +93,7 @@ fun CardCashbackSheet(card: String, currency: String, onConfirm: (Long) -> Unit,
     val keep = keepLanguage()
     var amount by rememberSaveable { mutableStateOf("") }
     val typed = parseMinor(display.format, amount)
-    FormSheet(onDismiss, dirty = amount.isNotBlank()) {
+    FormSheet(onDismiss, holds = listOf(amount)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("cashback-sheet"),

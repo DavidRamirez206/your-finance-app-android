@@ -202,7 +202,7 @@ fun typeLabel(type: NotificationType): Int = when (type) {
 fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit, onDays: (List<Int>) -> Unit = {}) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingDays by rememberSaveable { mutableStateOf(false) }
-    var timing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var timing by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize().testTag("notification-settings"), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         items(rows, key = { it.type.code }) { row ->
             AppCard(Modifier.fillMaxWidth()) {

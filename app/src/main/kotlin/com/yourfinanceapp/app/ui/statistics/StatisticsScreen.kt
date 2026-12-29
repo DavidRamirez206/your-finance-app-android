@@ -712,7 +712,7 @@ private fun cardFilter(names: List<String>): Set<String> {
     AppChip("${stringResource(R.string.sta_filter)}: $label", hidden.isNotEmpty(), { open = true }, Modifier.testTag("card-filter"))
     if (open) {
         val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
-        androidx.compose.material3.ModalBottomSheet({ open = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        com.yourfinanceapp.app.ui.components.FormSheet({ open = false }) {
             keep {
                 Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).testTag("card-filter-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(stringResource(R.string.sta_filter), style = MaterialTheme.typography.titleLarge)

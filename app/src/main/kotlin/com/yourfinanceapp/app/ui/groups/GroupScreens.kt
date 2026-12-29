@@ -17,9 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -110,7 +108,7 @@ fun GroupSheet(initial: GroupEntity?, onSave: (String, String) -> Unit, onDismis
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var color by rememberSaveable { mutableStateOf(initial?.color ?: FIRST_COLOR) }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = name != initial?.name.orEmpty() || color != (initial?.color ?: FIRST_COLOR)) {
+    FormSheet(onDismiss, holds = listOf(name, color)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("group-sheet"),
@@ -137,11 +135,11 @@ fun GroupsSectionRoute(model: GroupsViewModel = viewModel()) {
     var confirming by remember { mutableStateOf<Pair<String, String>?>(null) }
     GroupsSection(groups, onOpen = { navigator.open(Route.GroupDetail(it)) }, onNew = { creating = true }, busy = busy)
     if (creating) GroupSheet(null, onSave = { name, color ->
-        model.check(name, color) { refused -> if (refused != null) notice.show(refused, true) else { creating = false; confirming = name to color } }
+        model.check(name, color) { refused -> if (refused != null) notice.show(refused, true) else confirming = name to color }
     }, onDismiss = { creating = false })
     confirming?.let { (name, color) ->
         ConfirmDialog(stringResource(R.string.grp_confirm_new), stringResource(R.string.grp_confirm_new_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.create(name, color) { text, id -> notice.show(text, id == null); if (id != null) navigator.open(Route.GroupDetail(id)) } },
+            onConfirm = { confirming = null; model.create(name, color) { text, id -> notice.show(text, id == null); if (id != null) { creating = false; navigator.open(Route.GroupDetail(id)) } } },
             onDismiss = { confirming = null })
     }
 }
@@ -311,7 +309,7 @@ fun groupEventText(entry: GroupActivityEntity, state: GroupState): String {
 fun SharedAccountSheet(account: SharedAccountEntity, owner: String, movements: List<GroupExpense>, onDismiss: () -> Unit) {
     val display = LocalDisplay.current
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().testTag("shared-account-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(account.name, style = MaterialTheme.typography.titleLarge)
@@ -381,7 +379,7 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
     if (editing) GroupSheet(s.group, onSave = { name, color ->
         model.checkUpdate(name, color) { refused ->
             if (refused != null) notice.show(refused, true)
-            else { editing = false; asked = Asked(text(R.string.grp_confirm_edit), text(R.string.grp_confirm_edit_body), text(R.string.action_save), false) { model.update(name, color, shown) } }
+            else asked = Asked(text(R.string.grp_confirm_edit), text(R.string.grp_confirm_edit_body), text(R.string.action_save), false) { model.update(name, color) { t, error -> shown(t, error); if (!error) editing = false } }
         }
     }, onDismiss = { editing = false })
     if (sharing) SearchSheet(stringResource(R.string.grp_share_account), s.shareable.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type)) }, onPick = { id ->

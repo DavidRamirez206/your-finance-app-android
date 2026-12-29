@@ -27,9 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
@@ -263,7 +262,7 @@ fun CategoryFields(form: CategoryForm, parentName: String?, nature: Boolean = tr
 @Composable
 fun IconPickerSheet(selected: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("icon-picker")) {
                 Text(stringResource(R.string.cat_choose_icon), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

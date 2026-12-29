@@ -203,8 +203,8 @@ private fun Sheet(tag: String, dirty: Boolean, onDismiss: () -> Unit, content: @
 private fun PocketFormSheet(state: AccountPockets, pocket: PocketEntity?, model: PocketsViewModel, onClose: () -> Unit) {
     val notice = LocalNotice.current
     var name by rememberSaveable { mutableStateOf(pocket?.name.orEmpty()) }
-    var color by rememberSaveable { mutableStateOf(pocket?.color ?: "#2e7d32") }
-    var icon by rememberSaveable { mutableStateOf(pocket?.icon ?: "cat_finance_savings") }
+    var color by rememberSaveable { mutableStateOf(pocket?.color ?: NEW_COLOR) }
+    var icon by rememberSaveable { mutableStateOf(pocket?.icon ?: NEW_ICON) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var asking by remember { mutableStateOf<PocketInput?>(null) }
     val format = LocalDisplay.current.format
@@ -216,7 +216,7 @@ private fun PocketFormSheet(state: AccountPockets, pocket: PocketEntity?, model:
     val typed = RateInput.value(percent, format)
     val refused = if (percent.isEmpty()) null else typed?.let { Pockets.checkIncomePercent(it, taken) as? RuleResult.Rejected }
     val changedShare = (if (shares) percent else "") != before.orEmpty()
-    val dirty = changedShare || if (pocket == null) name.isNotBlank() else name != pocket.name || color != pocket.color || icon != pocket.icon
+    val dirty = changedShare || name != pocket?.name.orEmpty() || color != (pocket?.color ?: NEW_COLOR) || icon != (pocket?.icon ?: NEW_ICON)
     Sheet("pocket-form", dirty, onClose) {
         Text(stringResource(if (pocket == null) R.string.pck_new else R.string.pck_edit), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.pck_what), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -352,6 +352,8 @@ private fun PocketDetailSheet(pocket: PocketEntity, state: AccountPockets, model
 }
 
 private const val PAGE = 10
+private const val NEW_COLOR = "#2e7d32"
+private const val NEW_ICON = "cat_finance_savings"
 
 /** The parts of an income offered to choose, in percent. */
 private val USUAL_PARTS = listOf(5, 10, 20, 30, 50)

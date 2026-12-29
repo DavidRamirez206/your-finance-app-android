@@ -271,7 +271,7 @@ fun ShoppingListSheet(initial: ShoppingListEntity?, currencies: List<String>, lo
     var description by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
     var currency by rememberSaveable { mutableStateOf(initial?.currency ?: local) }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = name != initial?.name.orEmpty() || description != initial?.description.orEmpty() || currency != (initial?.currency ?: local) || icon != initial?.icon) {
+    FormSheet(onDismiss, holds = listOf(name, description, currency, icon)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("shopping-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(if (initial == null) R.string.shp_new else R.string.shp_edit_title), style = MaterialTheme.typography.titleLarge)
@@ -307,7 +307,7 @@ fun ShoppingItemSheet(item: ShoppingItemEntity, currency: String, onSave: (Strin
     var price by rememberSaveable { mutableStateOf(if (item.priceMinor > 0) format.format(item.priceMinor).replace(format.thousands.toString(), "") else "") }
     var quantity by rememberSaveable { mutableStateOf("${item.quantity}") }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = name != item.name || (parseMinor(format, price) ?: 0) != item.priceMinor || (quantity.toIntOrNull() ?: 1) != item.quantity) {
+    FormSheet(onDismiss, holds = listOf(name, price, quantity)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("shopping-item-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.shp_item_edit), style = MaterialTheme.typography.titleLarge)
@@ -332,11 +332,11 @@ fun ShoppingListsRoute(model: ShoppingViewModel = viewModel()) {
     var confirm by remember { mutableStateOf<List<String?>?>(null) }
     ShoppingListsScreen(lists ?: return, onOpen = { navigator.open(Route.ShoppingListDetail(it)) }, onNew = { creating = true })
     if (creating) ShoppingListSheet(null, currencies.ifEmpty { listOf(local) }, local, onSave = { n, d, c, i ->
-        model.checkSave(null, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else { creating = false; confirm = listOf(n, d, c, i) } }
+        model.checkSave(null, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else confirm = listOf(n, d, c, i) }
     }, onDismiss = { creating = false })
     confirm?.let { (n, d, c, i) ->
         ConfirmDialog(stringResource(R.string.shp_confirm_new), stringResource(R.string.shp_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirm = null; model.save(null, n!!, d, c, i, notice::show) { id -> id?.let { navigator.open(Route.ShoppingListDetail(it)) } } }, onDismiss = { confirm = null })
+            onConfirm = { confirm = null; model.save(null, n!!, d, c, i, notice::show) { id -> id?.let { creating = false; navigator.open(Route.ShoppingListDetail(it)) } } }, onDismiss = { confirm = null })
     }
 }
 
@@ -353,6 +353,7 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
     var editingList by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ShoppingItemEntity?>(null) }
+    var savingItem by remember { mutableStateOf<Triple<String, Long, Int>?>(null) }
     var removing by remember { mutableStateOf<ShoppingItemEntity?>(null) }
     var savingList by remember { mutableStateOf<List<String?>?>(null) }
     // Deleted, or the user left it from its people: there is nothing to show.
@@ -371,19 +372,26 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
         },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.LIST, listId) })
     if (editingList) ShoppingListSheet(l, currencies.ifEmpty { listOf(l.currency) }, l.currency, onSave = { n, d, c, i ->
-        model.checkSave(l.id, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else { editingList = false; savingList = listOf(n, d, c, i) } }
+        model.checkSave(l.id, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else savingList = listOf(n, d, c, i) }
     }, onDismiss = { editingList = false })
     savingList?.let { (n, d, c, i) ->
         ConfirmDialog(stringResource(R.string.acc_confirm_edit), stringResource(R.string.shp_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { savingList = null; model.save(l.id, n!!, d, c, i, notice::show) }, onDismiss = { savingList = null })
+            onConfirm = { savingList = null; model.save(l.id, n!!, d, c, i, notice::show) { id -> if (id != null) editingList = false } }, onDismiss = { savingList = null })
     }
     editingItem?.let { item ->
-        ShoppingItemSheet(item, l.currency, onSave = { n, p, q -> editingItem = null; model.updateItem(item.id, n, p, q, notice::show) },
-            onRemove = { editingItem = null; removing = item }, onDismiss = { editingItem = null })
+        ShoppingItemSheet(item, l.currency, onSave = { n, p, q -> savingItem = Triple(n, p, q) },
+            onRemove = { removing = item }, onDismiss = { editingItem = null })
+    }
+    // The sheet stays under the question, as in every form.
+    editingItem?.let { item ->
+        savingItem?.let { (n, p, q) ->
+            ConfirmDialog(stringResource(R.string.acc_confirm_edit), n.trim(), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+                onConfirm = { savingItem = null; model.updateItem(item.id, n, p, q) { text, error -> notice.show(text, error); if (!error) editingItem = null } }, onDismiss = { savingItem = null })
+        }
     }
     removing?.let { item ->
         ConfirmDialog(stringResource(R.string.shp_item_remove_confirm), item.name, stringResource(R.string.shp_item_remove), stringResource(R.string.action_cancel),
-            onConfirm = { removing = null; model.removeItem(item.id, notice::show) }, onDismiss = { removing = null }, destructive = true)
+            onConfirm = { removing = null; model.removeItem(item.id) { text, error -> notice.show(text, error); if (!error) editingItem = null } }, onDismiss = { removing = null }, destructive = true)
     }
     if (deleting) ConfirmDialog(stringResource(R.string.shp_confirm_delete), stringResource(R.string.shp_confirm_delete_body), stringResource(R.string.shp_delete), stringResource(R.string.action_cancel),
         onConfirm = { deleting = false; model.delete(l.id, notice::show) { } }, onDismiss = { deleting = false }, destructive = true)

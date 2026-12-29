@@ -22,9 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -167,13 +165,13 @@ fun TagsRoute(model: TagsViewModel = viewModel()) {
     editing?.let { d ->
         TagEditor(d,
             check = { changed, ok -> model.check(changed.id, changed.name, changed.color) { refused -> if (refused != null) notice.show(refused.text, true) else ok() } },
-            save = { changed -> editing = null; model.save(changed.id, changed.name, changed.color) { notice.show(it.text, it.error) } },
-            onDelete = d.id?.let { id -> { model.checkDelete(id) { refused -> if (refused != null) notice.show(refused.text, true) else { editing = null; deleting = id } } } },
+            save = { changed -> model.save(changed.id, changed.name, changed.color) { notice.show(it.text, it.error); if (!it.error) editing = null } },
+            onDelete = d.id?.let { id -> { model.checkDelete(id) { refused -> if (refused != null) notice.show(refused.text, true) else deleting = id } } },
             onClose = { editing = null })
     }
     deleting?.let { id ->
         ConfirmDialog(stringResource(R.string.tag_confirm_delete), stringResource(R.string.tag_confirm_delete_body), stringResource(R.string.action_delete), stringResource(R.string.action_cancel),
-            onConfirm = { deleting = null; model.delete(id) { notice.show(it.text, it.error) } }, onDismiss = { deleting = null }, destructive = true)
+            onConfirm = { deleting = null; model.delete(id) { notice.show(it.text, it.error); if (!it.error) editing = null } }, onDismiss = { deleting = null }, destructive = true)
     }
 }
 
@@ -235,16 +233,16 @@ fun PeopleRoute(model: PeopleViewModel = viewModel()) {
     var deleting by remember { mutableStateOf<String?>(null) }
     PeopleScreen(people, query, { model.query.value = it }, onEdit = { editing = it })
     editing?.let { d ->
-        PersonSheet(d, onSave = { changed -> val refused = model.check(changed); if (refused != null) notice.show(refused.text, true) else { editing = null; confirming = changed } },
-            onDelete = d.id?.let { id -> { editing = null; deleting = id } }, onDismiss = { editing = null },
+        PersonSheet(d, onSave = { changed -> val refused = model.check(changed); if (refused != null) notice.show(refused.text, true) else confirming = changed },
+            onDelete = d.id?.let { id -> { deleting = id } }, onDismiss = { editing = null },
             link = { if (com.yourfinanceapp.app.core.Features.social) d.id?.let { ContactLink(it) } })
     }
     confirming?.let { d ->
         ConfirmDialog(stringResource(if (d.id == null) R.string.cpt_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.cpt_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.save(d) { notice.show(it.text, it.error) } }, onDismiss = { confirming = null })
+            onConfirm = { confirming = null; model.save(d) { notice.show(it.text, it.error); if (!it.error) editing = null } }, onDismiss = { confirming = null })
     }
     deleting?.let { id ->
         ConfirmDialog(stringResource(R.string.cpt_confirm_delete), stringResource(R.string.cpt_confirm_delete_body), stringResource(R.string.action_delete), stringResource(R.string.action_cancel),
-            onConfirm = { deleting = null; model.delete(id) { notice.show(it.text, it.error) } }, onDismiss = { deleting = null }, destructive = true)
+            onConfirm = { deleting = null; model.delete(id) { notice.show(it.text, it.error); if (!it.error) editing = null } }, onDismiss = { deleting = null }, destructive = true)
     }
 }

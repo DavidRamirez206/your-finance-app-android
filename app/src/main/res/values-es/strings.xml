@@ -1388,6 +1388,7 @@
     <string name="legal_contact">Contacto · toca para copiar</string>
     <string name="legal_contact_pending">baradails2627@gmail.com</string>
     <string name="legal_contact_copied">Correo copiado</string>
+    <string name="about_link_failed">Ninguna app de este teléfono puede abrir el enlace</string>
     <string name="legal_copy_failed">No se pudo copiar el correo</string>
     <string name="pln_reminders_hint">Hasta 3 recordatorios</string>
     <string name="entry_number_format_hint">Cómo se escriben y digitan los montos. Puedes cambiarlo en Ajustes</string>
@@ -1422,6 +1423,9 @@
     <string name="share_decline_body">No se crea ninguna deuda</string>
     <string name="share_accepted">Parte aceptada</string>
     <string name="share_declined">Parte rechazada</string>
+    <string name="share_accept_confirm">¿Aceptar esta parte?</string>
+    <string name="share_accept_body">Se agrega a tus deudas y por ahora no se mueve dinero</string>
+    <string name="spl_pay_confirm">¿Pagar %1$s?</string>
     <string name="share_accept_title">Aceptar parte</string>
     <string name="share_accept_hint">Crea una deuda con el amigo que pagó, con vencimiento en la fecha elegida. La cuenta es desde la que pagarás; ahora no se mueve dinero</string>
     <string name="share_due">Vencimiento</string>

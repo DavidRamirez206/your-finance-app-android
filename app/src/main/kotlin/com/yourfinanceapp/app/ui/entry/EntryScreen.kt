@@ -41,9 +41,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +63,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.auth.GoogleSignInResult
 import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
@@ -326,12 +326,12 @@ private fun Place(model: EntryModel, language: String) {
         }
     }
     when (picking) {
-        "country" -> Picker(
-            stringResource(R.string.entry_country), countries.map { Triple(it.code, it.name, it.code) },
+        "country" -> SearchSheet(
+            stringResource(R.string.entry_country), countries.map { SheetRow(it.code, it.name, it.code, selected = it.code == model.country) }, tag = "pick",
             onPick = { model.chooseCountry(it); picking = null }, onDismiss = { picking = null },
         )
-        "currency" -> Picker(
-            stringResource(R.string.entry_local_currency), OfferedCurrencies.all.map { Triple(it.code, it.name(language), "${it.code} ${it.symbol}") },
+        "currency" -> SearchSheet(
+            stringResource(R.string.entry_local_currency), OfferedCurrencies.all.map { SheetRow(it.code, it.name(language), "${it.code} ${it.symbol}", selected = it.code == model.currency) }, tag = "pick",
             onPick = { model.currency = it; model.clear(EntryField.CURRENCY); picking = null }, onDismiss = { picking = null },
         )
     }
@@ -356,36 +356,6 @@ private fun PickerField(label: String, value: String, tag: String, error: String
         }
         error?.let { Text(it, Modifier.padding(start = Spacing.l, top = Spacing.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     }
-}
-
-/** A searchable list in a sheet: rows of (code, name, detail); the search follows FR-XCT search (DEC-092). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Picker(title: String, rows: List<Triple<String, String, String>>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(rows, query) { Search.filter(rows, query) { listOf(it.first, it.second, it.third) } }
-    val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { keep {
-        Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.testTag("picker-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
-            if (shown.isEmpty()) {
-                Text(stringResource(R.string.search_none), Modifier.padding(vertical = Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            LazyColumn(Modifier.fillMaxWidth().testTag("picker-list")) {
-                items(shown, key = { it.first }) { (code, name, detail) ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onPick(code) }
-                            .padding(horizontal = Spacing.s, vertical = Spacing.m).testTag("pick-$code"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    } }
 }
 
 /** UI-AUT-002: verify the email, check spam, resend. */

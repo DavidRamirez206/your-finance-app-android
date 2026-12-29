@@ -47,9 +47,11 @@ class PeopleRouteTest : RouteTest() {
         show { PeopleRoute("account", house) }
         tap("people-invite")
         tap("pick-friend-u-luis")
+        declined("friend-picker-send", "friend-picker")
         tap("friend-picker-send")
         assertTrue(sharingApi.calls.isEmpty())
         confirm(R.string.msg_shr_invited)
+        closed("friend-picker")
         assertEquals(listOf("invite account $house [u-luis]"), sharingApi.calls)
     }
 
@@ -103,8 +105,10 @@ class PeopleRouteTest : RouteTest() {
         tap("people-alerts")
         tap("alert-min")
         amount("alert-min-amount", "500")
+        declined("alerts-save", "alerts-sheet")
         tap("alerts-save")
         confirm(R.string.ppl_alerts_saved)
+        closed("alerts-sheet")
         assertEquals(listOf("a-house" to MemberAlerts(true, 50_000, false, null)), alertsSent)
     }
 

@@ -67,9 +67,11 @@ class LinkedDebtRouteTest : RouteTest() {
         tap("money-in-account")
         tap("money-in-accounts-$dollars")
         waitFor("the converted amount") { exists("money-in-converted-amount") }
+        declined("money-in-save", "money-in-converted-amount")
         tap("money-in-save")
         confirm(R.string.lnk_done_accept)
         assertEquals("5000", sent("accountAmountMinor"))
+        closed("money-in")
     }
 
     @Test
@@ -170,8 +172,10 @@ class LinkedDebtRouteTest : RouteTest() {
         tap("linked-adjust")
         tap("adjust-less")
         amount("adjust-amount", "100")
+        declined("adjust-save", "adjust-sheet")
         tap("adjust-save")
         confirm(R.string.lnk_done_propose)
+        closed("adjust-sheet")
         assertEquals("-10000", sent("amountMinor"))
         tap("linked-due")
         compose.onNodeWithText("Save").performClick()
@@ -296,8 +300,11 @@ class LinkedDebtRouteTest : RouteTest() {
         tap("share-category")
         waitFor("the categories") { exists("category-picker") }
         val chosen = category()
+        declined("share-accept-save", "share-accept-save")
+        assertTrue(api.types().isEmpty())
         tap("share-accept-save")
-        told(R.string.share_accepted, error = false)
+        confirm(R.string.share_accepted)
+        closed("share-accept-save")
         assertEquals(listOf("AnswerSplitShare", cash, chosen), listOf(api.types().single(), sent("accountId"), sent("categoryId")))
         assertTrue(cash != bank)
         tap("share-decline-sh-1")

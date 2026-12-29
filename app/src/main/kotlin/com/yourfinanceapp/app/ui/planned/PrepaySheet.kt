@@ -88,7 +88,7 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
     val short = account != null && leaves is RuleResult.Ok && leaves.value > account.payableMinor
     val notice = LocalNotice.current
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = amount.isNotBlank()) {
+    FormSheet(onDismiss, holds = listOf(amount, mode, picked)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("prepay"),

@@ -31,11 +31,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.ui.catalog.Outcome
@@ -264,7 +263,7 @@ fun ConfirmOccurrenceSheet(
     val moved = if (exchange == null) typed else typed?.takeIf { it > 0 }?.let { (exchange.record(it) as? RuleResult.Ok)?.value }
     val notice = LocalNotice.current
     val keep = keepLanguage()
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = amount != initial) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(amount, accountId, chosen, card)) {
         keep {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("confirm-occurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_confirm_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -337,7 +336,7 @@ fun PayInstallmentSheet(
     val short = account != null && leaves is RuleResult.Ok && leaves.value > account.payableMinor
     val notice = LocalNotice.current
     val keep = keepLanguage()
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = false) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(accountId)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().testTag("pay-installment"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_pay_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -495,7 +494,7 @@ private fun Pick(label: Int, value: String?, icon: String, tag: String, onClick:
 fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
     var pickingUntil by remember { mutableStateOf(false) }
     val keep = keepLanguage()
-    ModalBottomSheet(onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDone) {
         keep {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("recurrence"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_repeats), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

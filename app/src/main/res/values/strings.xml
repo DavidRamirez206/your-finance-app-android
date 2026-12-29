@@ -1386,6 +1386,7 @@
     <string name="legal_contact">Contact · touch to copy</string>
     <string name="legal_contact_pending">baradails2627@gmail.com</string>
     <string name="legal_contact_copied">Email copied</string>
+    <string name="about_link_failed">No app on this phone can open the link</string>
     <string name="legal_copy_failed">The email could not be copied</string>
     <string name="pln_reminders_hint">Up to 3 reminders</string>
     <string name="entry_number_format_hint">How amounts are written and typed. You can change it in Settings</string>
@@ -1420,6 +1421,9 @@
     <string name="share_decline_body">No debt is created</string>
     <string name="share_accepted">Share accepted</string>
     <string name="share_declined">Share declined</string>
+    <string name="share_accept_confirm">Accept this share?</string>
+    <string name="share_accept_body">It is added to your debts and no money moves now</string>
+    <string name="spl_pay_confirm">Pay %1$s?</string>
     <string name="share_accept_title">Accept share</string>
     <string name="share_accept_hint">Creates a debt with the friend who paid, due on the chosen date. The account is the one you will pay from; no money moves now</string>
     <string name="share_due">Due date</string>

@@ -25,9 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +46,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.auth.FirebaseIdentity
 import com.yourfinanceapp.app.auth.OnlineChange
 import com.yourfinanceapp.app.auth.ProfileEditor
@@ -240,7 +239,7 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
 @Composable
 private fun AvatarSheet(selected: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("avatars"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_choose_avatar), style = MaterialTheme.typography.titleLarge)
@@ -289,7 +288,7 @@ fun PrivacyScreen(emailOptOut: Boolean, onOptOut: (Boolean) -> Unit, onDelete: (
 fun PasswordSheet(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
     var password by rememberSaveable { mutableStateOf("") }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss, holds = listOf(password.length)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("password-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_sign_in_again), style = MaterialTheme.typography.titleLarge)
@@ -540,7 +539,7 @@ private fun PhotoViewer(profile: ProfileEntity, api: com.yourfinanceapp.app.core
 @Composable
 private fun PhotoOptionsSheet(hasPhoto: Boolean, onDismiss: () -> Unit, onPick: (PhotoOption) -> Unit) {
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().padding(bottom = Spacing.l).testTag("photo-options"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(stringResource(R.string.set_photo_edit), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = Spacing.s))

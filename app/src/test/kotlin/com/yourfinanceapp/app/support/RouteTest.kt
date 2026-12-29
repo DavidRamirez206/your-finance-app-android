@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertTrue
 import com.yourfinanceapp.app.accounts.data.JointAccountApi
 import com.yourfinanceapp.app.accounts.data.MemberAlerts
 import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
@@ -343,6 +344,15 @@ abstract class RouteTest : SharedThingsTest() {
         node(list)
         waitFor("'$tag' in '$list'") { runCatching { compose.onNodeWithTag(list).performScrollToNode(hasTestTag(tag)) }.isSuccess }
     }
+
+    /** Saves and says no to the question: the [sheet] is still there with what it had, ready to save again. */
+    protected fun declined(save: String, sheet: String) {
+        tap(save)
+        tap("confirm-no")
+        assertTrue(exists(sheet), "'$sheet' closed")
+    }
+
+    protected fun closed(sheet: String) = waitFor("'$sheet' to close") { !exists(sheet) }
 
     /** Answers the question that is open and waits for what the user is told. */
     protected fun confirm(text: Int, error: Boolean = false) {

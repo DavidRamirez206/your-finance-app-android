@@ -52,11 +52,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalDisplay
@@ -474,7 +473,7 @@ private fun AddAccountChip(onClick: () -> Unit, modifier: Modifier) {
 @Composable
 private fun AccountChooser(state: HomeState, actions: HomeActions, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(stringResource(R.string.home_choose_accounts), style = MaterialTheme.typography.titleLarge)
@@ -705,7 +704,7 @@ private fun CardSettingsSheet(card: HomeCard, onSave: (PeriodOption) -> Unit, on
     var chosen by rememberSaveable { mutableStateOf(card.period ?: card.kind.defaultPeriod) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss, holds = listOf(chosen)) {
         keep {
             Column(Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.home_card_settings), style = MaterialTheme.typography.titleLarge)
@@ -746,7 +745,7 @@ private fun CatalogSheet(addable: List<CardKind>, onPick: (CardKind) -> Unit, on
     val explanations = addable.associateWith { stringResource(com.yourfinanceapp.app.ui.statistics.explanation(it)) }
     val samples = sampleLabels()
     val shown = remember(addable, query, titles) { com.yourfinanceapp.rules.text.Search.filter(addable, query) { listOf(titles.getValue(it), explanations.getValue(it)) } }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(stringResource(R.string.home_add_cards), style = MaterialTheme.typography.titleLarge)

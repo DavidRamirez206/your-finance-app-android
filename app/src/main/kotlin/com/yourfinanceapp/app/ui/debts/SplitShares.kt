@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,6 +115,8 @@ fun PendingShares(model: SplitSharesViewModel = viewModel()) {
     val notice = LocalNotice.current
     var accepting by remember { mutableStateOf<PendingShareRow?>(null) }
     var declining by remember { mutableStateOf<PendingShareRow?>(null) }
+    // Asked before it is accepted (BR-XCT-010); the sheet stays under the question.
+    var answer by remember { mutableStateOf<Triple<String, LocalDate, String>?>(null) }
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val busy by model.busy.collectAsState()
     // DEC-209: the debt of a share is paid from one of the user's accounts; without one, creating it is offered.
@@ -123,9 +126,12 @@ fun PendingShares(model: SplitSharesViewModel = viewModel()) {
     if (own != null) accepting?.let { share ->
         if (own.isEmpty()) NeedAccountDialog(onCreate = { accepting = null; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) }, onDismiss = { accepting = null })
         else AcceptShareSheet(share, own, options, onAccept = { account, due, category ->
-            accepting = null
-            model.accept(share.shareId, account, due, category) { text, error -> notice.show(text, error) }
+            answer = Triple(account, due, category)
         }, onDismiss = { accepting = null })
+        answer?.let { (account, due, category) ->
+            ConfirmDialog(stringResource(R.string.share_accept_confirm), stringResource(R.string.share_accept_body), stringResource(R.string.share_accept), stringResource(R.string.action_cancel),
+                onConfirm = { answer = null; model.accept(share.shareId, account, due, category) { text, error -> notice.show(text, error); if (!error) accepting = null } }, onDismiss = { answer = null })
+        }
     }
     declining?.let { share ->
         ConfirmDialog(stringResource(R.string.share_decline_confirm), stringResource(R.string.share_decline_body), stringResource(R.string.share_decline), stringResource(R.string.action_cancel),
@@ -156,11 +162,11 @@ fun PendingSharesCard(shares: List<PendingShareRow>, onAccept: (PendingShareRow)
 @Composable
 fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountOption>, options: TransactionOptions, onAccept: (String, LocalDate, String) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    var account by remember { mutableStateOf(accounts.firstOrNull()?.id) }
-    var due by remember { mutableStateOf(LocalDate.now().plusDays(30)) }
-    var category by remember { mutableStateOf<String?>(null) }
-    var choosing by remember { mutableStateOf<String?>(null) }
-    FormSheet(onDismiss, dirty = false) {
+    var account by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id) }
+    var due by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(30)) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    FormSheet(onDismiss, holds = listOf(account, due, category)) {
         keep {
             Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.share_accept_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

@@ -76,7 +76,7 @@ fun DebitCardSheet(
     val notice = LocalNotice.current
     val keep = keepLanguage()
     val feeName = stringResource(R.string.card_fee_name, name.trim())
-    FormSheet(onDismiss, dirty = if (editing == null) name.isNotBlank() || picked != null || fee.has else name != editing.name || picked != editing.card.accountId) {
+    FormSheet(onDismiss, holds = listOf(name, picked, fee.has, fee.amount, fee.date, fee.frequency)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("debit-card-sheet"),

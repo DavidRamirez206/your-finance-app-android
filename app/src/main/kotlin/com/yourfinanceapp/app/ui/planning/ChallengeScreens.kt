@@ -200,7 +200,7 @@ fun NewChallengeSheet(goals: List<GoalChoice>, friends: List<FriendEntity>, toda
     var goal by rememberSaveable { mutableStateOf(goals.firstOrNull()?.id) }
     var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
-    FormSheet(onDismiss, dirty = name.isNotEmpty() || chosen.isNotEmpty()) {
+    FormSheet(onDismiss, holds = listOf(name, endsOn, goal, chosen)) {
         keep {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("new-challenge")) {
                 Text(stringResource(R.string.chl_new), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -282,7 +282,7 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
     }
     views.orEmpty().firstOrNull { it.challenge.id == renaming }?.let { v ->
         var name by rememberSaveable(v.challenge.id) { mutableStateOf(v.challenge.name) }
-        FormSheet({ renaming = null }, dirty = name != v.challenge.name) {
+        FormSheet({ renaming = null }, holds = listOf(name)) {
             keepLanguage()({
                 Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     AppTextField(name, { name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("challenge-rename-name"),

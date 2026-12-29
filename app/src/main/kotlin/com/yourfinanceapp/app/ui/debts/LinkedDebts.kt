@@ -227,7 +227,7 @@ fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: L
     val exchange = rememberExchange(currency, account?.currency)
     val enters = exchange?.record(amountMinor)
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = false) {
+    FormSheet(onDismiss, holds = listOf(accountId)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("money-in"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
@@ -252,7 +252,7 @@ fun AdjustSheet(currency: String, onSave: (Long) -> Unit, onDismiss: () -> Unit)
     var more by rememberSaveable { mutableStateOf(true) }
     val typed = parseMinor(format, amount)?.takeIf { it > 0 }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = amount.isNotBlank()) {
+    FormSheet(onDismiss, holds = listOf(amount, more)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("adjust-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.lnk_propose_amount), style = MaterialTheme.typography.titleLarge)
@@ -278,6 +278,8 @@ fun LinkedDebtsRoute(debtId: String? = null, model: LinkedDebtsViewModel = viewM
     val notice = LocalNotice.current
     val context = LocalContext.current
     val shown: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
+    // The sheet stays under the question: declining it, or a refusal, loses nothing chosen or typed.
+    fun closing(close: () -> Unit): (Int, Boolean) -> Unit = { text, error -> shown(text, error); if (!error) close() }
     var ask by remember { mutableStateOf<Ask?>(null) }
     var accepting by remember { mutableStateOf<LinkedDebt?>(null) }
     var receiving by remember { mutableStateOf<Pair<LinkedDebt, DebtLinkEventEntity>?>(null) }
@@ -298,20 +300,19 @@ fun LinkedDebtsRoute(debtId: String? = null, model: LinkedDebtsViewModel = viewM
     else state.debts.firstOrNull { it.debt?.id == debtId }?.let { LinkedDebtCard(it, busy, actions) }
     accepting?.let { d ->
         MoneyInSheet(context.getString(R.string.lnk_accept_title), d.link.amountMinor, d.link.currency, state.accounts, onSave = { account, minor ->
-            accepting = null; ask = Ask(R.string.lnk_accept_confirm, R.string.lnk_accept_confirm_body, R.string.lnk_accept, false) { model.accept(d.link.id, account, minor, shown) }
+            ask = Ask(R.string.lnk_accept_confirm, R.string.lnk_accept_confirm_body, R.string.lnk_accept, false) { model.accept(d.link.id, account, minor, closing { accepting = null }) }
         }, onDismiss = { accepting = null })
     }
     receiving?.let { (d, e) ->
         MoneyInSheet(context.getString(if (d.lender) R.string.lnk_receive_title else R.string.lnk_pay_title), e.amountMinor ?: 0, d.link.currency, state.accounts, onSave = { account, minor ->
-            receiving = null
             ask = Ask(R.string.lnk_receive_confirm, if (d.lender) R.string.lnk_receive_confirm_body else R.string.lnk_pay_confirm_body, if (d.lender) R.string.lnk_received else R.string.lnk_paid, false) {
-                model.receive(e.id, account, minor, shown)
+                model.receive(e.id, account, minor, closing { receiving = null })
             }
         }, onDismiss = { receiving = null }, leaves = !d.lender)
     }
     adjusting?.let { d ->
         AdjustSheet(d.link.currency, onSave = { delta ->
-            adjusting = null; ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.adjust(d.link.id, delta, shown) }
+            ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.adjust(d.link.id, delta, closing { adjusting = null }) }
         }, onDismiss = { adjusting = null })
     }
     moving?.let { d ->
