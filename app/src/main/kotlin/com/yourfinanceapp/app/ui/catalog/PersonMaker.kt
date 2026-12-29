@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
@@ -35,7 +36,7 @@ interface PersonMaker {
  */
 @Composable
 fun NewPerson(maker: PersonMaker, /** A debt with a bank has its own form. */ banks: Boolean = true, /** Only people split an expense. */ onlyPeople: Boolean = false, onCreated: (String) -> Unit, onClose: () -> Unit) {
-    var asking by remember { mutableStateOf<PersonDraft?>(null) }
+    var asking by rememberSaveable(stateSaver = PersonDraft.saver) { mutableStateOf<PersonDraft?>(null) }
     PersonSheet(PersonDraft(null, "", ""), onSave = { d -> maker.check(d) { asking = d } }, onDelete = null, onDismiss = onClose,
         kinds = if (onlyPeople) listOf(CounterpartyKind.PERSON) else CounterpartyKind.entries.filter { banks || it != CounterpartyKind.BANK })
     asking?.let { d ->

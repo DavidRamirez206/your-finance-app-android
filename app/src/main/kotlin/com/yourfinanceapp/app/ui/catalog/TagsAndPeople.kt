@@ -184,7 +184,15 @@ fun TagsRoute(model: TagsViewModel = viewModel()) {
 // ---------------------------------------------------------------- people
 
 /** A counterparty being registered ([id] null) or renamed (FR-CPT-001, FR-CPT-003). */
-data class PersonDraft(val id: String?, val first: String, val last: String, /** BR-CPT-001: a company has only a name. */ val kind: CounterpartyKind = CounterpartyKind.PERSON, /** A friend of the user, who is a person. */ val linked: Boolean = false)
+data class PersonDraft(val id: String?, val first: String, val last: String, /** BR-CPT-001: a company has only a name. */ val kind: CounterpartyKind = CounterpartyKind.PERSON, /** A friend of the user, who is a person. */ val linked: Boolean = false) {
+    companion object {
+        /** Kept as plain texts, so the contact being written is still there when Android restores the app. */
+        val saver = listSaver<PersonDraft?, String?>(
+            { d -> if (d == null) emptyList() else listOf(d.id, d.first, d.last, d.kind.code, d.linked.toString()) },
+            { PersonDraft(it[0], it[1].orEmpty(), it[2].orEmpty(), CounterpartyKind.ofOrNull(it[3]) ?: CounterpartyKind.PERSON, it[4].toBoolean()) },
+        )
+    }
+}
 
 fun fullName(p: CounterpartyEntity): String = listOf(p.firstName, p.lastName).filter(String::isNotBlank).joinToString(" ")
 
@@ -224,7 +232,7 @@ fun PersonSheet(draft: PersonDraft, onSave: (PersonDraft) -> Unit, onDelete: (()
         }
         AppTextField(first, { first = it }, stringResource(when (kind) { CounterpartyKind.PERSON -> R.string.cpt_first_name; CounterpartyKind.COMPANY -> R.string.cpt_company_name; CounterpartyKind.BANK -> R.string.cpt_bank_name }),
             Modifier.fillMaxWidth().testTag("person-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
-        if (person) AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
+        if (person) AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = false))
         if (person) link()
     }
 }
@@ -234,13 +242,13 @@ fun PeopleRoute(model: PeopleViewModel = viewModel()) {
     val people by model.items.collectAsState()
     val query by model.query.collectAsState()
     val notice = LocalNotice.current
-    var editing by remember { mutableStateOf<PersonDraft?>(null) }
-    var confirming by remember { mutableStateOf<PersonDraft?>(null) }
-    var deleting by remember { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable(stateSaver = PersonDraft.saver) { mutableStateOf<PersonDraft?>(null) }
+    var confirming by rememberSaveable(stateSaver = PersonDraft.saver) { mutableStateOf<PersonDraft?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     PeopleScreen(people, query, { model.query.value = it }, onEdit = { editing = it })
     editing?.let { d ->
         PersonSheet(d, onSave = { changed -> val refused = model.check(changed); if (refused != null) notice.show(refused.text, true) else confirming = changed },
-            onDelete = d.id?.let { id -> { deleting = id } }, onDismiss = { editing = null },
+            onDelete = d.id?.let { id -> { model.checkDelete(id) { refused -> if (refused != null) notice.show(refused.text, true) else deleting = id } } }, onDismiss = { editing = null },
             link = { if (com.yourfinanceapp.app.core.Features.social) d.id?.let { ContactLink(it) } })
     }
     confirming?.let { d ->

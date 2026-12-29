@@ -96,7 +96,7 @@
     <string name="msg_rule_cat_007">Las predeterminadas conservan su nombre y su importancia</string>
     <string name="msg_rule_cat_008">Esta categoría es de otro tipo</string>
     <string name="msg_rule_cat_010">Elige un ícono</string>
-    <string name="msg_rule_cpt_001">Revisa los nombres: obligatorios, máximo 50 caracteres</string>
+    <string name="msg_rule_cpt_001">Revisa el nombre: obligatorio, máximo 50 caracteres</string>
     <string name="msg_rule_cpt_004">Está en uso. No se puede borrar</string>
     <string name="msg_rule_cur_004">Está en uso. No se puede quitar</string>
     <string name="msg_rule_dbt_001">Borra primero sus registros, del más reciente al más antiguo</string>
@@ -718,7 +718,7 @@
     <string name="cpt_empty_title">Sin contactos</string>
     <string name="cpt_empty_body">Personas, empresas y bancos a los que pagas o que te pagan</string>
     <string name="cpt_first_name">Nombre</string>
-    <string name="cpt_last_name">Apellido</string>
+    <string name="cpt_last_name">Apellido (opcional)</string>
     <string name="cpt_confirm_new">¿Registrar este contacto?</string>
     <string name="cpt_confirm_body">Puedes editarlo después</string>
     <string name="cpt_confirm_delete">¿Borrar este contacto?</string>

@@ -6,6 +6,7 @@ import com.yourfinanceapp.app.core.db.SearchSql
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.time.ServerClock
@@ -136,6 +137,9 @@ class CounterpartyUseCases(
             RuleResult.ok(id)
         }
     }
+
+    /** What [delete] would answer, before asking to confirm; writes nothing. */
+    suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { delete(id) }
 
     /**
      * FR-CPT-005: one of the user's friends, chosen from the friends list (BR-CPT-003, DEC-108). Nothing is

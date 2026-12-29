@@ -152,7 +152,6 @@ object UserMessages {
         "BR-CPT-003.not_person" to R.string.msg_c_link_only_person,
         "BR-CPT-001.first_name:required" to R.string.msg_c_first_name_missing,
         "BR-AUT-002.firstName" to R.string.msg_c_first_name_missing,
-        "BR-CPT-001.last_name:required" to R.string.msg_c_last_name_missing,
         "BR-AUT-002.lastName" to R.string.msg_c_last_name_missing,
         "BR-ACC-001.another account has this name" to R.string.msg_c_account_name_taken,
         "BR-ACC-003.initial balance must be between 0 and 999,999,999.99" to R.string.msg_c_initial_balance_range,

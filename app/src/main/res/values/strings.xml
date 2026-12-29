@@ -97,7 +97,7 @@
     <string name="msg_rule_cat_007">Default categories keep their name and importance</string>
     <string name="msg_rule_cat_008">This category is of another type</string>
     <string name="msg_rule_cat_010">Choose an icon</string>
-    <string name="msg_rule_cpt_001">Check the names: required, 50 characters at most</string>
+    <string name="msg_rule_cpt_001">Check the name: required, 50 characters at most</string>
     <string name="msg_rule_cpt_004">In use. It cannot be deleted</string>
     <string name="msg_rule_cur_004">In use. It cannot be removed</string>
     <string name="msg_rule_dbt_001">Delete its records first, newest first</string>
@@ -719,7 +719,7 @@
     <string name="cpt_empty_title">No contacts</string>
     <string name="cpt_empty_body">People, companies and banks you pay or that pay you</string>
     <string name="cpt_first_name">First name</string>
-    <string name="cpt_last_name">Last name</string>
+    <string name="cpt_last_name">Last name (optional)</string>
     <string name="cpt_confirm_new">Register this contact?</string>
     <string name="cpt_confirm_body">You can edit it later</string>
     <string name="cpt_confirm_delete">Delete this contact?</string>

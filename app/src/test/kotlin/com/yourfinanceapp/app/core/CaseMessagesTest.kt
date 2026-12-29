@@ -92,7 +92,6 @@ class CaseMessagesTest {
             "BR-CPT-001" to "first_name at most 50 characters",
             "BR-CPT-001" to "first_name required",
             "BR-CPT-001" to "last_name at most 50 characters",
-            "BR-CPT-001" to "last_name required",
             "BR-CPT-001" to "company_name required",
             "BR-CPT-001" to "company_name at most 50 characters",
             "BR-CPT-001" to "bank_name required",
