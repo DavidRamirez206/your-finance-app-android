@@ -1,7 +1,10 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
@@ -103,5 +106,35 @@ class StatisticsRouteTest : RouteTest() {
         waitFor("the payer") { shown("Acme") }
         tap("sta-income-tag")
         waitFor("income without a tag") { shown("Untagged") }
+    }
+
+    @Test
+    fun `FR-STA-001 the section being looked at and the view of its cards are still there when Android recreates the screen`() {
+        money()
+        val restore = showRestorable { StatisticsRoute(StatisticsSection.BALANCE) }
+        node("sta-card-balance_trend")
+        tap("sta-section-cash_flow")
+        waitFor("only the cards of the section") { exists("sta-card-cash_flow") && !exists("sta-card-balance_trend") }
+        reach("sta-content", "sta-income-total")
+        tap("sta-income-payer")
+        waitFor("the payer") { shown("Acme") }
+        restore()
+        node("sta-section-cash_flow").assertIsSelected()
+        waitFor("the same section and view") { !exists("sta-card-balance_trend") && shown("Acme") }
+    }
+
+    @Test
+    fun `FR-STA-001 every section opens with its cards computed`() {
+        money()
+        show { StatisticsRoute(StatisticsSection.BALANCE) }
+        StatisticsSection.entries.forEach { section ->
+            tap("sta-section-${section.name.lowercase()}")
+            SECTION_CARDS.getValue(section).forEach { kind ->
+                reach("sta-content", "sta-card-${kind.code}")
+                // A card without its content is a bar that goes on and on.
+                waitFor("'${kind.code}' computed") { compose.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate), useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+            }
+        }
+        assertTrue(notices.isEmpty())
     }
 }

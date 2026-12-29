@@ -673,9 +673,19 @@ private fun LedgerBlock(title: Int, total: Long, rows: List<Named>, color: Color
 
 @androidx.compose.runtime.Composable
 fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
-    androidx.compose.runtime.LaunchedEffect(section) { model.open(section) }
-    val current by model.section.collectAsState()
-    val cards by model.cards.collectAsState()
+    // What is being looked at is kept: coming back from a card, or the phone changing its language, does not go back to the first section.
+    var current by rememberSaveable(section) { mutableStateOf(section) }
+    var comparison by rememberSaveable { mutableStateOf(com.yourfinanceapp.rules.statistics.ComparisonView.CASH_FLOW) }
+    var byTag by rememberSaveable { mutableStateOf(false) }
+    var income by rememberSaveable { mutableStateOf(com.yourfinanceapp.rules.statistics.IncomeView.CATEGORY) }
+    LaunchedEffect(current) { model.open(current) }
+    LaunchedEffect(comparison) { model.comparison(comparison) }
+    LaunchedEffect(byTag) { model.byTag(byTag) }
+    LaunchedEffect(income) { model.income(income) }
+    val computed by model.cards.collectAsState()
+    // While the cards of a section are computed they show as loading, never those of the section before.
+    val kinds = SECTION_CARDS.getValue(current)
+    val cards = computed?.takeIf { all -> all.map { it.kind } == kinds } ?: kinds.map { StatCard(it, null, null) }
     val gauges by model.gauges.collectAsState()
     val advice by model.advice.collectAsState()
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
@@ -684,9 +694,9 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val share = stringResource(R.string.sta_share)
     StatisticsScreen(current, cards, StatisticsActions(
-        onSection = model::open, onPeriod = model::period, onComparison = model::comparison, onByTag = model::byTag, onIncomeView = model::income, onDetailed = model::detailed,
+        onSection = { current = it }, onPeriod = model::period, onComparison = { comparison = it }, onByTag = { byTag = it }, onIncomeView = { income = it }, onDetailed = model::detailed,
         onSmallLimit = { model.smallLimit(it, notice::show) },
-        onAdvice = { route -> if (route is com.yourfinanceapp.app.ui.shell.Route.Statistics) model.open(route.section) else navigator.open(route) },
+        onAdvice = { route -> if (route is com.yourfinanceapp.app.ui.shell.Route.Statistics) current = route.section else navigator.open(route) },
         onHideAdvice = { model.hideAdvice(it, notice::show) }, onHiddenAdvice = model::showHiddenAdvice,
         onShare = { _, layer ->
             scope.launch {
