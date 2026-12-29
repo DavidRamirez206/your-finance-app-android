@@ -40,6 +40,8 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val incomeShares: List<Pair<String, java.math.BigDecimal>> = emptyList(),
     /** BR-ACC-034: when what is bought with a credit card is paid. */
     val cycle: com.yourfinanceapp.rules.account.CardCycle? = null,
+    /** DEC-177: closed by the user, so nothing new is recorded in it. */
+    val closed: Boolean = false,
 ) {
     /** BR-ACC-027: whether a debit card can be registered here to pay with: a savings or checking account without one of the user. */
     val takesDebitCard: Boolean get() = type.acceptsDebitCard && debitCards.isEmpty()
@@ -91,7 +93,18 @@ data class TransactionOptions(
     val last: Map<TransactionType, LastUse> = emptyMap(),
     /** False until they are read from the device: an empty list does not mean there are none yet. */
     val loaded: Boolean = false,
+    /** What is no longer offered, the categories the user hid and the accounts closed, to name what already has them. */
+    val hidden: List<CategoryOption> = emptyList(),
+    val closed: List<AccountOption> = emptyList(),
 ) {
+    /** The category [id] by its name, hidden or not. */
+    fun category(id: String?): CategoryOption? = categories.firstOrNull { it.id == id } ?: hidden.firstOrNull { it.id == id }
+
+    /** These choices with those of [ids] that are no longer offered to anything else (DEC-195). */
+    fun keeping(ids: Collection<String>): TransactionOptions = copy(
+        categories = (categories + hidden.filter { it.id in ids }).sortedBy { it.path.lowercase() }, accounts = accounts + closed.filter { it.id in ids },
+    )
+
     /** The account a new record of [type] starts with: the last one used for it, while it is still offered. */
     fun usualAccount(type: TransactionType): String? = last[type]?.accountId?.takeIf { id -> accounts.any { it.id == id } }
 

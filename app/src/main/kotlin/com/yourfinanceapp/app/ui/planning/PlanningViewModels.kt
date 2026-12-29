@@ -71,6 +71,10 @@ class BudgetForm(private val format: NumberFormat) {
     val categoryIds = mutableStateListOf<String>()
     val accountIds = mutableStateListOf<String>()
     val tagIds = mutableStateListOf<String>()
+
+    /** What it counted when it was opened: offered here even if the category is hidden or the account closed since (DEC-195). */
+    var counted by mutableStateOf<List<String>>(emptyList())
+        private set
     var tendency by mutableStateOf(false)
     var exceeded by mutableStateOf(false)
 
@@ -84,7 +88,7 @@ class BudgetForm(private val format: NumberFormat) {
     fun fill(b: com.yourfinanceapp.app.core.db.BudgetEntity, categories: List<String>, accounts: List<String>, tags: List<String>) {
         id = b.id; name = b.name; description = b.description.orEmpty(); period = BudgetPeriod.fromCode(b.period)
         start = b.startDate?.let(LocalDate::parse); end = b.endDate?.let(LocalDate::parse); amount = text(format, b.amountMinor); currency = b.currency
-        categoryIds.clear(); categoryIds.addAll(categories); accountIds.clear(); accountIds.addAll(accounts); tagIds.clear(); tagIds.addAll(tags)
+        categoryIds.clear(); categoryIds.addAll(categories); accountIds.clear(); accountIds.addAll(accounts); tagIds.clear(); tagIds.addAll(tags); counted = ArrayList(categories + accounts)
         tendency = b.tendencyAlert; exceeded = b.exceededAlert
     }
 

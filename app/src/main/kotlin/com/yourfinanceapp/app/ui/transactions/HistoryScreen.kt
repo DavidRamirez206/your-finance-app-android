@@ -547,7 +547,7 @@ private fun ReclassifyDialog(opened: OpenedTransaction, options: TransactionOpti
                 Text(stringResource(R.string.history_edit_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 AppTextField(note, { note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("reclassify-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
                 if (opened.categoryId != null) {
-                    SecondaryButton(options.categories.firstOrNull { it.id == category }?.path ?: stringResource(R.string.trx_category), { choosing = true }, Modifier.fillMaxWidth().testTag("reclassify-category"))
+                    SecondaryButton(options.category(category)?.path ?: stringResource(R.string.trx_category), { choosing = true }, Modifier.fillMaxWidth().testTag("reclassify-category"))
                 }
                 com.yourfinanceapp.app.ui.catalog.TagsField(stringResource(R.string.trx_tags), options.tags, chosen, { chosen = it }, tags)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {

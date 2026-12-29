@@ -104,11 +104,12 @@ class BudgetUseCases(
         }
         val spent = Budgets.spentMinor(scope, period, counted)
         // DEC-211: the period just ended (the previous one, or a one-time budget already finished), when it was kept;
-        // a period without any spending in the scope is not an achievement.
+        // a period without any spending in the scope, or that ended before the budget existed, is not an achievement.
+        val created = budget.createdAt?.let { source.dayOf(it) }
         val ended = if (period.end.isBefore(today)) period
             else if (BudgetPeriod.fromCode(budget.period) == BudgetPeriod.ONE_TIME) null
             else Budgets.currentPeriod(BudgetPeriod.fromCode(budget.period), period.start.minusDays(1), source.monthStartDay())
-        val kept = ended?.let { p -> Budgets.spentMinor(scope, p, counted).takeIf { it in 1..budget.amountMinor }?.let { KeptPeriod(p.start, p.end, it) } }
+        val kept = ended?.takeIf { created == null || !created.isAfter(it.end) }?.let { p -> Budgets.spentMinor(scope, p, counted).takeIf { it in 1..budget.amountMinor }?.let { KeptPeriod(p.start, p.end, it) } }
         BudgetStatus(budget, Budgets.progress(budget.amountMinor, spent), Budgets.projection(budget.amountMinor, spent, period, today), kept)
     }
 
@@ -141,7 +142,8 @@ class BudgetUseCases(
     private suspend fun save(type: String, id: String, input: BudgetInput, exists: Boolean): RuleResult<String> = safely("budgets.save") {
         val time = clock.now()
         db.withTransaction {
-            if (exists && db.planning().budget(id) == null) return@withTransaction GONE
+            val before = db.planning().budget(id)
+            if (exists && before == null) return@withTransaction GONE
             (Budgets.checkDefinition(input.name, input.amountMinor, input.period, input.startDate, input.endDate, input.description) as? RuleResult.Rejected)
                 ?.let { return@withTransaction it }
             val currency = input.currency.trim().uppercase()
@@ -157,7 +159,8 @@ class BudgetUseCases(
             val description = input.description.orEmpty().trim().ifEmpty { null }
             val start = input.startDate?.toString().takeIf { dates }
             val end = input.endDate?.toString().takeIf { dates }
-            db.planning().upsertBudget(BudgetEntity(id, input.name.trim(), description, input.period.code, start, end, input.amountMinor, currency, input.tendencyAlert, input.exceededAlert))
+            db.planning().upsertBudget(BudgetEntity(id, input.name.trim(), description, input.period.code, start, end, input.amountMinor, currency, input.tendencyAlert, input.exceededAlert,
+                createdAt = if (before == null) time.instant.toEpochMilli() else before.createdAt))
             db.planning().clearScope(id)
             db.planning().addScope(
                 categories.map { BudgetScopeEntity(id, CATEGORY, it) } + accounts.map { BudgetScopeEntity(id, ACCOUNT, it) } + tags.map { BudgetScopeEntity(id, TAG, it) },

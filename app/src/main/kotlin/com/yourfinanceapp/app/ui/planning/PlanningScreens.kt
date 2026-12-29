@@ -152,6 +152,7 @@ private enum class BudgetChoosing { CURRENCY, CATEGORIES, ACCOUNTS, START, END }
 @Composable
 fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: List<String>, onSave: () -> Unit, onDelete: (() -> Unit)?, tags: com.yourfinanceapp.app.ui.catalog.TagMaker?) {
     var choosing by rememberSaveable { mutableStateOf<BudgetChoosing?>(null) }
+    val scope = options.keeping(form.counted)
     val all = stringResource(R.string.bud_all)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("edit-budget"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         Section(R.string.bud_section_main) {
@@ -172,9 +173,9 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
                 Modifier.fillMaxWidth().testTag("bud-currency"), icon = "act_currency")
         }
         if (tags != null) Section(R.string.bud_section_scope) {
-            SecondaryButton("${stringResource(R.string.bud_categories)}: ${options.categories.filter { it.id in form.categoryIds }.joinToString { it.path }.ifEmpty { all }}",
+            SecondaryButton("${stringResource(R.string.bud_categories)}: ${scope.categories.filter { it.id in form.categoryIds }.joinToString { it.path }.ifEmpty { all }}",
                 { choosing = BudgetChoosing.CATEGORIES }, Modifier.fillMaxWidth().testTag("bud-categories"), icon = "cat_other_box")
-            SecondaryButton("${stringResource(R.string.bud_accounts)}: ${options.accounts.filter { it.id in form.accountIds }.joinToString { it.name }.ifEmpty { all }}",
+            SecondaryButton("${stringResource(R.string.bud_accounts)}: ${scope.accounts.filter { it.id in form.accountIds }.joinToString { it.name }.ifEmpty { all }}",
                 { choosing = BudgetChoosing.ACCOUNTS }, Modifier.fillMaxWidth().testTag("bud-accounts"), icon = "nav_accounts")
             com.yourfinanceapp.app.ui.catalog.TagsField(stringResource(R.string.bud_tags), options.tags, form.tagIds, { form.tagIds.clear(); form.tagIds.addAll(it) }, tags,
                 max = null, empty = all)
@@ -191,9 +192,9 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
     when (choosing) {
         BudgetChoosing.CURRENCY -> com.yourfinanceapp.app.ui.components.CurrencyPickerSheet(form.currency, onPick = { form.currency = it; choosing = null }, onDismiss = { choosing = null }, tag = "bud-currencies")
         // The same picker as transactions, choosing several expense categories (UI-BUD-001).
-        BudgetChoosing.CATEGORIES -> com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet(options, TransactionType.EXPENSE, null,
+        BudgetChoosing.CATEGORIES -> com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet(scope, TransactionType.EXPENSE, null,
             onPick = { toggle(form.categoryIds, it) }, onDismiss = { choosing = null }, chosen = form.categoryIds)
-        BudgetChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.bud_accounts), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id in form.accountIds) },
+        BudgetChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.bud_accounts), scope.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id in form.accountIds) },
             onPick = { toggle(form.accountIds, it) }, onDismiss = { choosing = null }, tag = "bud-account-list")
         BudgetChoosing.START -> DueDateDialog(form.start ?: LocalDate.now(), onPick = { form.start = it; choosing = null }, onDismiss = { choosing = null })
         BudgetChoosing.END -> DueDateDialog(form.end ?: form.start ?: LocalDate.now(), onPick = { form.end = it; choosing = null }, onDismiss = { choosing = null })
@@ -354,7 +355,7 @@ fun EditBudgetRoute(budgetId: String?, model: EditBudgetViewModel = viewModel())
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<BudgetInput?>(null) }
-    var deleting by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     EditBudgetScreen(form, options, currencies, onSave = {
         when (val input = form.input()) {
             is RuleResult.Rejected -> notice.show(R.string.msg_c_amount_malformed, true)
@@ -399,7 +400,7 @@ fun EditGoalRoute(goalId: String?, model: EditGoalViewModel = viewModel()) {
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     var confirming by remember { mutableStateOf<GoalInput?>(null) }
-    var deleting by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     EditGoalScreen(form, linkable, currencies, readOnly, onSave = {
         when (val input = form.input()) {
             is RuleResult.Rejected -> notice.show(R.string.msg_c_amount_malformed, true)

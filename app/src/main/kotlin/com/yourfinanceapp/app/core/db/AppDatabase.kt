@@ -53,6 +53,6 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 55
+        const val VERSION = 56
     }
 }

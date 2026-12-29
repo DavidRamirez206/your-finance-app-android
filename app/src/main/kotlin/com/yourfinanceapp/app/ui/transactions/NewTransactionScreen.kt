@@ -322,7 +322,7 @@ private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose
         fun list(kind: PaySource) = onChoose(if (kind == PaySource.CREDIT_CARD) Choosing.CARD else Choosing.ACCOUNT)
         if (form.type == TransactionType.EXPENSE) PayWith(options.accounts, source, onPick = { form.accountId = it }, onChoose = ::list, tag = "pay-with")
         ChoiceRow(stringResource(if (form.type == TransactionType.EXPENSE) R.string.trx_pay_from else R.string.trx_account), form.account(options)?.name, form.account(options)?.let { Labels.accountIcon(it.type.code) } ?: "nav_accounts", "choose-account", form.account(options)?.nowText()) { list(source) }
-        val category = options.categories.firstOrNull { it.id == form.categoryId }
+        val category = options.category(form.categoryId)
         ChoiceRow(stringResource(R.string.trx_category), category?.path, category?.icon ?: "nav_spending", "choose-category") { onChoose(Choosing.CATEGORY) }
         if (category?.interest == true) Explanation(R.string.trx_only_interest, "only-interest")
     }

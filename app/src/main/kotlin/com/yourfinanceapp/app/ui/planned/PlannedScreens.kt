@@ -420,7 +420,7 @@ fun EditPlannedScreen(
             if (form.type == TransactionType.EXPENSE && !form.wasShared) PayWith(options.accounts, source, onPick = { form.accountId = it }, onChoose = ::list, tag = "pln-pay-with")
             Pick(if (form.transfer) R.string.trx_from_account else if (form.type == TransactionType.EXPENSE) R.string.trx_pay_from else R.string.trx_account, account?.name, "nav_accounts", "pln-account") { if (!form.wasShared) list(source) }
             if (form.transfer) Pick(R.string.trx_to_account, options.accounts.firstOrNull { it.id == form.destinationId }?.name, "nav_accounts", "pln-destination") { choosing = PlanChoosing.DESTINATION }
-            else Pick(R.string.trx_category, options.categories.firstOrNull { it.id == form.categoryId }?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
+            else Pick(R.string.trx_category, options.category(form.categoryId)?.path, "cat_other_box", "pln-category") { choosing = PlanChoosing.CATEGORY }
         }
         val splits = form.canSplit(options)
         if (splits) SplitPlanCard(form, members, options.accounts.firstOrNull { it.id == form.accountId }?.currency.orEmpty())

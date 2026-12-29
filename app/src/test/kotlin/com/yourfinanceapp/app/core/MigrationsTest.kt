@@ -426,6 +426,17 @@ class MigrationsTest {
     }
 
     @Test
+    fun `DEC-211 55 to 56 when a budget was created stays unknown until it is downloaded again`() {
+        helper.createDatabase(55).apply {
+            execSQL("INSERT INTO `budget` (id, name, period, amountMinor, currency, tendencyAlert, exceededAlert, version) VALUES ('b-1', 'Food', 'monthly', 100, 'COP', 0, 0, 7)")
+            close()
+        }
+        val v56 = helper.runMigrationsAndValidate(56, Migrations.ALL.toList())
+        v56.prepare("select createdAt is null, amountMinor from budget").use { it.step(); assertEquals(1L to 100L, it.getLong(0) to it.getLong(1)) }
+        v56.close()
+    }
+
+    @Test
     fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
         helper.createDatabase(36).apply {
             execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")

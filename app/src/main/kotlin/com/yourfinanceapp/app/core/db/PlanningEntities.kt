@@ -45,6 +45,8 @@ data class BudgetEntity(
     val tendencyAlert: Boolean,
     val exceededAlert: Boolean,
     val version: Long = 0,
+    /** When it was created: a period that ended before is no achievement of it (DEC-211); null when it is not known. */
+    val createdAt: Long? = null,
 )
 
 /** One entry of a budget's scope (BR-BUD-003): [kind] is category, account or tag. */

@@ -173,6 +173,7 @@ abstract class RouteTest : SharedThingsTest() {
     protected val pockets by lazy { PocketUseCases(db, Outbox(db.outbox()), clock) }
     protected val shopping by lazy { ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline } }
     protected val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
+    protected val challenges by lazy { com.yourfinanceapp.app.goals.domain.ChallengeUseCases(db, online, com.yourfinanceapp.app.sharing.domain.SharingUseCases(db, sharingApi, { isOnline }) { }, clock) }
     protected val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), source) }
     private val plans by lazy { SharedPlanUseCases(db, online, planned) }
 
@@ -238,6 +239,9 @@ abstract class RouteTest : SharedThingsTest() {
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
         NewCategoryViewModel::class.java -> NewCategoryViewModel(categories)
         NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories, shopping)
+        com.yourfinanceapp.app.ui.planning.BudgetsViewModel::class.java -> com.yourfinanceapp.app.ui.planning.BudgetsViewModel(db, budgets)
+        com.yourfinanceapp.app.ui.planning.ChallengesViewModel::class.java -> com.yourfinanceapp.app.ui.planning.ChallengesViewModel(db, challenges, goals, http)
+        com.yourfinanceapp.app.ui.planning.GoalsViewModel::class.java -> com.yourfinanceapp.app.ui.planning.GoalsViewModel(db, goals)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
         HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories, shared)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories, NetDebtUseCases(db, debts, linkedDebts))

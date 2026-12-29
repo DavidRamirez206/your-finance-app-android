@@ -197,6 +197,8 @@ object Migrations {
             // What was given up could leave rows behind and balances of its own: everything is downloaded again.
             "UPDATE `sync_state` SET `resyncNeeded` = 1",
         ),
+        // DEC-211: when a budget was created.
+        migration(55, 56, "ALTER TABLE `budget` ADD COLUMN `createdAt` INTEGER"),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

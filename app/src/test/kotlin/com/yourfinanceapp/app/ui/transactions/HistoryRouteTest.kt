@@ -158,4 +158,22 @@ class HistoryRouteTest : RouteTest() {
         assertEquals(Route.EditTransaction(lunch), opened.last())
         assertTrue(!exists("transaction-dialog"))
     }
+
+    @Test
+    fun `FR-CAT-006 a movement still names its category once it is hidden, and keeps it when its note changes`() {
+        me()
+        val wallet = account("Wallet", AccountType.CASH, 10_000_00)
+        val lunch = spent(wallet, 1_000_00, "Lunch")
+        spent(wallet, 500_00, "Bus")
+        runBlocking { ok(categories.setVisibility(groceries, false)) }
+        show { HistoryRoute() }
+        tap("history-$lunch")
+        tap("transaction-edit")
+        node("reclassify-category")
+        assertEquals(false, shown("Category"))
+        type("reclassify-note", "Dinner")
+        tap("reclassify-save")
+        confirm(Action.TRANSACTION_RECLASSIFIED.done)
+        assertEquals("Dinner" to groceries, stored(lunch).let { it.note to it.categoryId })
+    }
 }

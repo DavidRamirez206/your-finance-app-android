@@ -147,6 +147,7 @@ class SharedChanges(private val db: AppDatabase) {
                     BudgetEntity(
                         id, row.text("name")!!, row.text("description"), row.text("period")!!, row.text("start_date"), row.text("end_date"),
                         row.number("amount_minor")!!, row.text("currency")!!.trim(), row.flag("tendency_alert"), row.flag("exceeded_alert"), version,
+                        row.text("created_at")?.let { row.instant("created_at") },
                     ),
                 )
                 db.planning().clearScope(id)
