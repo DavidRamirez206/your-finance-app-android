@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.planned
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import com.yourfinanceapp.app.ui.components.AmountField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -513,7 +515,7 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
                         WEEK.forEach { d ->
                             val on = d in r.weekdays
                             Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { if (on) { if (r.weekdays.size > 1) r.weekdays.remove(d) } else r.weekdays.add(d) }.testTag("rec-day-${d.name.lowercase()}"),
+                                .toggleable(on, role = Role.Checkbox) { if (on) { if (r.weekdays.size > 1) r.weekdays.remove(d) } else r.weekdays.add(d) }.testTag("rec-day-${d.name.lowercase()}"),
                                 contentAlignment = Alignment.Center) {
                                 Text(dayName(d, TextStyle.SHORT).uppercase().take(3), style = MaterialTheme.typography.labelSmall,
                                     color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -524,7 +526,7 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.monthlyMode = "by_day" }.testTag("rec-mode-day")) {
                             RadioButton(r.monthlyMode == "by_day", { r.monthlyMode = "by_day" })
                             Text(stringResource(R.string.rec_every_day_of_month))
-                            Stepper(r.monthDay, 1..31, "rec-month-day") { r.monthDay = it }
+                            Stepper(r.monthDay, 1..31, "rec-month-day") { r.monthDay = it; r.monthlyMode = "by_day" }
                         }
                         if (r.warnsShortMonths) Text(stringResource(R.string.rec_short_months), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("rec-warning"))
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.monthlyMode = "by_ordinal_weekday" }.testTag("rec-mode-weekday")) {
@@ -543,18 +545,19 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
                         }
                     }
                 }
+                // Changing the number of an option chooses it, and "until" is chosen with its day: what is shown is what is saved.
                 Text(stringResource(R.string.rec_ends), style = MaterialTheme.typography.labelLarge)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "never" }.testTag("rec-end-never")) {
                     RadioButton(r.end == "never", { r.end = "never" }); Text(stringResource(R.string.rec_never))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "until_date"; pickingUntil = true }.testTag("rec-end-until")) {
-                    RadioButton(r.end == "until_date", { r.end = "until_date"; pickingUntil = true })
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { pickingUntil = true }.testTag("rec-end-until")) {
+                    RadioButton(r.end == "until_date", { pickingUntil = true })
                     Text(stringResource(R.string.rec_until) + (r.untilDate?.let { " " + longDate(it.toString()) } ?: ""))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { r.end = "after_count" }.testTag("rec-end-count")) {
                     RadioButton(r.end == "after_count", { r.end = "after_count" })
                     Text(stringResource(R.string.rec_after))
-                    Stepper(r.count, 1..99, "rec-count") { r.count = it }
+                    Stepper(r.count, 1..99, "rec-count") { r.count = it; r.end = "after_count" }
                     Text(pluralStringResource(R.plurals.rec_events, r.count))
                 }
                 PrimaryButton(stringResource(R.string.action_save), onDone, Modifier.fillMaxWidth().testTag("rec-done"))
@@ -562,7 +565,7 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
             }
         }
     }
-    if (pickingUntil) com.yourfinanceapp.app.ui.components.DayDialog(r.untilDate ?: LocalDate.now().plusMonths(12), onPick = { r.untilDate = it; pickingUntil = false }, onDismiss = { pickingUntil = false }, from = LocalDate.now().plusDays(1))
+    if (pickingUntil) com.yourfinanceapp.app.ui.components.DayDialog(r.untilDate ?: LocalDate.now().plusMonths(12), onPick = { r.untilDate = it; r.end = "until_date"; pickingUntil = false }, onDismiss = { pickingUntil = false }, from = LocalDate.now().plusDays(1))
 }
 
 private val WEEK = listOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY)

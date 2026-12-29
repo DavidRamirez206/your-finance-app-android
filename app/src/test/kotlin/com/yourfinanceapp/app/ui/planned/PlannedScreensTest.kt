@@ -4,6 +4,11 @@ import com.yourfinanceapp.app.ui.currencies.LocalRates
 import com.yourfinanceapp.app.ui.common.Notice
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.support.PlayedRates
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
@@ -349,6 +354,35 @@ class PlannedScreensTest {
         assertEquals(2, spec.ordinal)
         assertNull(spec.monthDay)
         assertFalse(r.warnsShortMonths)
+    }
+
+    @Test
+    fun `FR-PLN-007 changing the number of an option chooses it, and until is chosen with its day`() {
+        val r = RecurrenceDraft().apply { startOn(LocalDate.of(2026, 12, 14)) }
+        content { RecurrenceSheet(r) {} }
+        tap("rec-count-less")
+        assertEquals("after_count" to 11, r.end to r.count)
+        tap("rec-end-never")
+        assertEquals("never", r.end)
+        // Closed without a day, nothing changes.
+        tap("rec-end-until")
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals("never" to null, r.end to r.untilDate)
+        tap("rec-end-until")
+        compose.onAllNodesWithText("Save").onLast().performClick()
+        assertEquals("until_date" to LocalDate.now().plusMonths(12), r.end to r.untilDate)
+        tap("rec-mode-weekday")
+        tap("rec-weekday-friday")
+        assertEquals("by_ordinal_weekday" to DayOfWeek.FRIDAY, r.spec().let { it.monthlyMode to r.weekday })
+        tap("rec-mode-day")
+        assertEquals("by_day", r.monthlyMode)
+        tap("rec-mode-weekday")
+        tap("rec-month-day-more")
+        assertEquals("by_day" to 15, r.monthlyMode to r.monthDay)
+        // A screen reader tells which days are chosen (NFR-A11Y-001).
+        tap("rec-weekly")
+        compose.onNodeWithTag("rec-day-monday").assertIsOn()
+        compose.onNodeWithTag("rec-day-friday").assertIsOff()
     }
 
     @Test
