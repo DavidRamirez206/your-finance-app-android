@@ -244,6 +244,46 @@ open class EveryFlowTest : MirroredTest() {
     }
 
     @Test
+    fun `the handling fees nobody paid add up and are paid as far as the money goes`(): Unit = runBlocking {
+        // The card was registered three months and a half ago.
+        ana.behind = java.time.Duration.ofDays(105)
+        val nequi = open("Nequi", 32_000_00); val gold = card()
+        val visa = ok(ana.cards.createDebit("Visa", nequi, FeeInput("Fee", 15_000_00, today.minusDays(105), FeeFrequency.MONTHLY)))
+        ok(ana.cards.setFee(gold, FeeInput("Gold fee", 20_000_00, today.minusDays(35), FeeFrequency.MONTHLY)))
+        mirrored("two cards with their fees")
+        ana.behind = java.time.Duration.ZERO
+        val paid = ok(ana.cards.payOwed(visa))
+        mirrored("paid until the money ends")
+        assertEquals(2_000_00L, tablet.balance(nequi), "$paid")
+        ok(ana.transactions.record(movement(TransactionType.INCOME, nequi, 50_000_00)))
+        ok(ana.cards.payOwed(visa))
+        mirrored("and the rest")
+        assertEquals(52_000_00L - 2 * 15_000_00L, tablet.balance(nequi))
+        ok(ana.cards.payOwed(gold))
+        mirrored("the credit card pays its own")
+        assertEquals(-40_000_00L, tablet.balance(gold))
+        ok(ana.cards.setFee(visa, FeeInput("Fee", 9_000_00, today.plusDays(3), FeeFrequency.YEARLY)))
+        mirrored("the next ones cost something else")
+        assertEquals(52_000_00L - 2 * 15_000_00L, tablet.balance(nequi))
+    }
+
+    @Test
+    fun `a bank loan is paid to the end and its debt closes`(): Unit = runBlocking {
+        val nequi = open("Nequi", 900_000_00); val bank = ok(ana.people.createBank("First bank"))
+        val loan = ok(ana.debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = bank, accountId = nequi, amountMinor = 600_000_00, currency = "COP", dueDate = null, source = DebtSource.BANK_LOAN,
+            interestRate = BigDecimal("1.5"), rateType = RateType.MV, termMonths = 3, insuranceMinor = 2_000_00)))
+        mirrored("a loan of three installments")
+        suspend fun left() = ana.db.plans().pending().filter { it.principalMinor != null }.sortedBy { it.dueDate }
+        ok(ana.planned.payInstallment(left().first().id, nequi))
+        mirrored("the first")
+        ok(ana.planned.prepay(left().first().plannedPaymentId, nequi, 100_000_00, PrepayMode.LOWER))
+        mirrored("money ahead")
+        left().forEach { ok(ana.planned.payInstallment(it.id, nequi)); mirrored("another") }
+        assertEquals(emptyList(), left())
+        assertEquals(0L to "closed", tablet.db.debts().debt(loan)!!.let { it.outstandingMinor to it.status })
+    }
+
+    @Test
     fun `money in another currency`(): Unit = runBlocking {
         val nequi = open("Nequi", 900_000_00)
         assertEquals("Done", ana.currencies.add("USD")::class.simpleName)

@@ -108,6 +108,21 @@ class RefusedFlowTest : MirroredTest() {
     }
 
     @Test
+    fun `a bank loan is paid in its order, with money and never beyond what is left`(): Unit = runBlocking {
+        val nequi = open("Nequi", 100_000_00); val poor = open("Poor", 1_000_00); val bank = ok(ana.people.createBank("First bank"))
+        fun loan(amount: Long) = DebtInput(kind = DebtKind.BORROWED, counterpartyId = bank, accountId = nequi, amountMinor = amount, currency = "COP", dueDate = null, source = com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN,
+            interestRate = BigDecimal("1.5"), rateType = com.yourfinanceapp.rules.interest.RateType.MV, termMonths = 6)
+        val id = ok(ana.debts.create(loan(600_000_00))); val origin = ana.db.debts().debt(id)!!.originTransactionId!!
+        mirrored("a loan")
+        val plan = ana.db.plans().occurrence(first())!!.plannedPaymentId
+        refused("BR-ACC-004", "an installment from an account without money", { ana.planned.payInstallment(first(), poor) }, { ana.planned.payInstallment(first(), nequi) }, "payingAccountId" to poor)
+        refused("BR-ACC-029", "more ahead than what is owed", { ana.planned.prepay(plan, nequi, 600_000_01, PrepayMode.FEWER) }, { ana.planned.prepay(plan, nequi, 1_000_00, PrepayMode.FEWER) }, "amountMinor" to 600_000_01)
+        refused("BR-DBT-015", "a loan without term", { ana.debts.create(loan(1_00).copy(termMonths = null)) }, { ana.debts.create(loan(1_000_00)) }, "termMonths" to null)
+        ok(ana.planned.payInstallment(first(), nequi)); mirrored("the first installment")
+        refused("BR-TRX-010", "the loan is deleted before its installment", { ana.debts.deleteMovement(origin) }, { val new = ok(ana.debts.create(loan(1_000_00))); ana.debts.deleteMovement(ana.db.debts().debt(new)!!.originTransactionId!!) }, "transactionId" to origin)
+    }
+
+    @Test
     fun `the pockets do not hold more than the account, nor share more than the income`(): Unit = runBlocking {
         val nequi = open("Nequi", 100_000_00)
         fun pocket(name: String, percent: String?) = PocketInput(nequi, name, "#2E7D32", "cat_finance_savings", incomePercent = percent?.let(::BigDecimal))
