@@ -31,7 +31,9 @@ class FakeEntryBackend : EntryBackend {
     override suspend fun register(input: Registration, numberFormat: String) = registerAnswer.also { registered = input; format = numberFormat; calls += "register" }
     override fun resendCheck() = ResendCheck(retryAt == null, retryAt)
     override suspend fun resend() = resendAnswer.also { calls += "resend" }
-    override suspend fun verified() = verifiedAnswer.also { calls += "verified" }
+    /** While it is there, the answer to "verified" is on its way. */
+    var onItsWay: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun verified(): PasswordAuthState { onItsWay?.await(); return verifiedAnswer.also { calls += "verified" } }
     override suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String, numberFormat: String) =
         completeAnswer.also { format = numberFormat; calls += "complete $firstName $lastName $country $localCurrency" }
     override suspend fun google(chooseAccount: suspend () -> GoogleSignInResult) = googleAnswer.also { chooseAccount(); calls += "google" }

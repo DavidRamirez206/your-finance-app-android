@@ -209,7 +209,7 @@ fun ProfileScreen(profile: ProfileEntity, language: String, actions: ProfileActi
         }
         AppCard(Modifier.fillMaxWidth()) {
             AppTextField(first, { first = it }, stringResource(R.string.set_first_name), Modifier.testTag("profile-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
-            AppTextField(last, { last = it }, stringResource(R.string.set_last_name), Modifier.testTag("profile-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = false))
+            AppTextField(last, { last = it }, stringResource(R.string.set_last_name), Modifier.testTag("profile-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
             SecondaryButton(stringResource(R.string.action_save), { asking = ProfileChange.NAMES }, Modifier.fillMaxWidth().testTag("profile-save-names"), enabled = first != profile.firstName || last != profile.lastName)
         }
         AppCard(Modifier.fillMaxWidth()) {

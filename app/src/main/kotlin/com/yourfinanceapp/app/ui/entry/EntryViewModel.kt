@@ -1,8 +1,10 @@
 package com.yourfinanceapp.app.ui.entry
 
 import android.content.Context
+import android.os.Bundle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.auth.FirebaseIdentity
@@ -33,6 +35,7 @@ class EntryViewModel @Inject constructor(
     settings: SettingsUseCases,
     session: SessionKeeper,
     socket: LiveSocket,
+    saved: SavedStateHandle,
 ) : ViewModel() {
     val model = EntryModel(
         object : EntryBackend {
@@ -62,5 +65,14 @@ class EntryViewModel @Inject constructor(
         },
         viewModelScope,
         context.resources.configuration.locales[0].country,
+        saved.get<Bundle>(KEPT)?.getStringArrayList(KEPT),
     )
+
+    init {
+        saved.setSavedStateProvider(KEPT) { Bundle().apply { putStringArrayList(KEPT, ArrayList(model.keep())) } }
+    }
+
+    private companion object {
+        const val KEPT = "entry"
+    }
 }

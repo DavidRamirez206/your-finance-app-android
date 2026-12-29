@@ -178,7 +178,8 @@ class MainActivity : FragmentActivity() {
             }
             else if (hadProfile) {
                 hadProfile = false
-                entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn)
+                // An ended session waits for its own user, whose email is already written.
+                if (ended) entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn) else entry.model.forget()
                 // DEC-222: a deletion ends the session, so the sign-in is where it is told.
                 deletion.takeDeleted()?.let { entry.model.tell(if (it == DeletionScope.DATA) R.string.msg_done_set_data_deleted else R.string.msg_done_set_profile_deleted) }
             }
