@@ -159,6 +159,28 @@ abstract class RouteTest : SharedThingsTest() {
         override suspend fun remove(kind: String, thingId: String, userId: String) = answer("remove $kind $thingId $userId", Unit)
     }
 
+    /** The friends area of the server: who is found and how the user stands with them; [problem] answers every call while there is one. */
+    protected class PlayedSocial : com.yourfinanceapp.app.social.data.SocialApi {
+        val calls = mutableListOf<String>()
+        var problem: SocialAnswer<Nothing>? = null
+        var pages: List<List<com.yourfinanceapp.app.social.data.PublicProfile>> = emptyList()
+        var relation = "none"
+        fun person(id: String, first: String) = com.yourfinanceapp.app.social.data.PublicProfile(id, "${first.lowercase()}.x", first, "Gómez", "avatar_fox", null)
+        private fun <T> answer(call: String, value: T): SocialAnswer<T> { calls += call; return problem ?: SocialAnswer.Done(value) }
+        override suspend fun search(query: String, page: Int) = answer("search $query $page", com.yourfinanceapp.app.social.data.UserPage(pages.getOrElse(page) { emptyList() }, page < pages.size - 1))
+        override suspend fun profile(userId: String) = answer("profile $userId", com.yourfinanceapp.app.social.data.ProfileView(person(userId, "Luis"), relation, "req-1"))
+        override suspend fun sendRequest(userId: String) = answer("send $userId", "req-1").also { if (problem == null) relation = "request_sent" }
+        override suspend fun answer(requestId: String, accept: Boolean) = answer("answer $requestId $accept", Unit)
+        override suspend fun cancel(requestId: String) = answer("cancel $requestId", Unit)
+        override suspend fun unfriend(userId: String) = answer("unfriend $userId", Unit)
+        override suspend fun block(userId: String) = answer("block $userId", Unit)
+        override suspend fun unblock(userId: String) = answer("unblock $userId", Unit)
+        override suspend fun report(userId: String, reason: String, text: String?) = answer("report $userId $reason", Unit)
+    }
+
+    protected val socialApi = PlayedSocial()
+    private val friends by lazy { com.yourfinanceapp.app.social.domain.SocialUseCases(db, socialApi, { isOnline }) { } }
+
     protected val sharingApi = PlayedSharing()
     protected val alertsSent = mutableListOf<Pair<String, MemberAlerts>>()
     protected var contactAnswer: LinkAnswer = LinkAnswer.Linked("luis.x")
@@ -258,6 +280,9 @@ abstract class RouteTest : SharedThingsTest() {
         )
         StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice(),
             SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), names), advisor)
+        com.yourfinanceapp.app.ui.social.FriendsViewModel::class.java ->
+            com.yourfinanceapp.app.ui.social.FriendsViewModel(friends, com.yourfinanceapp.app.sharing.domain.SharingUseCases(db, sharingApi, { isOnline }) { }, http)
+        com.yourfinanceapp.app.ui.social.UserProfileViewModel::class.java -> com.yourfinanceapp.app.ui.social.UserProfileViewModel(friends, db, http)
         SharedPlanViewModel::class.java -> SharedPlanViewModel(db, plans, names, categories)
         else -> error("no model for ${type.name}")
     }
