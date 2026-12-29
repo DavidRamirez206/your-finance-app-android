@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -294,6 +295,18 @@ class DebtScreensTest {
         compose.waitForIdle()
         tap("borrow-cards-v")
         assertEquals(listOf("card v"), calls)
+    }
+
+    @Test
+    fun `FR-DBT-003 closing the cards without choosing goes back to the three options`() {
+        content { BorrowChoiceScreen(options.copy(loaded = true), onPerson = { calls += "person" }, onBank = {}, onCard = { calls += "card $it" }, onNewCard = { calls += "new" }) }
+        tap("borrow-card")
+        compose.onNodeWithTag("borrow-cards-empty").assertExists()
+        compose.onNodeWithContentDescription("Close sheet").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("borrow-cards-empty").assertDoesNotExist()
+        tap("borrow-person")
+        assertEquals(listOf("person"), calls)
     }
 
     @Test

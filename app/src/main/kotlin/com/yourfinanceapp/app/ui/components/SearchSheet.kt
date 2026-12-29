@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,7 +67,7 @@ fun SearchSheet(
     val keep = keepLanguage()
     FormSheet(onDismiss) {
         keep {
-            Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.padding(horizontal = Spacing.l).imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 if (rows.isEmpty() && empty != null) Text(empty, Modifier.testTag("$tag-empty"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("$tag-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
@@ -77,7 +78,8 @@ fun SearchSheet(
                         if (query.isNotBlank()) Text(stringResource(R.string.search_none_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                LazyColumn(Modifier.fillMaxWidth().testTag("$tag-list"), contentPadding = PaddingValues(bottom = if (footer == null) Spacing.xl else 0.dp)) {
+                // A long list leaves room for the footer, which would be out of the sheet.
+                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().testTag("$tag-list"), contentPadding = PaddingValues(bottom = if (footer == null) Spacing.xl else 0.dp)) {
                     items(shown, key = { it.key }) { row ->
                         Row(
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onPick(row.key) }
