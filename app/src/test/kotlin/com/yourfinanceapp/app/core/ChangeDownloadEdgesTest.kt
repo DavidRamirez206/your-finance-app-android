@@ -166,4 +166,68 @@ class ChangeDownloadEdgesTest : DatabaseTest() {
         assertNull(http.changes(0))
         server.shutdown()
     }
+
+    private fun account(id: String, version: Long) = feed.row(
+        "account", version,
+        """{"id":"$id","user_id":"u-luis","name":"$id","description":null,"type":"savings","currency":"COP","color":"#2E7D32","initial_balance_minor":0,"balance_minor":0,"last_sequence":1}""",
+    )
+
+    private fun movement(id: String, version: Long, json: String) = feed.row(
+        "transaction", version,
+        """{"id":"$id","amount_minor":1000,"currency":"COP","payment_method":"bank_transfer","origin":"manual","recorded_at":"2026-03-10T15:01:00+00:00",
+            "recorded_zone":"America/Bogota","deleted":false,"tag_ids":[],$json}""",
+    )
+
+    private fun entry(transaction: String, account: String, delta: Long, version: Long) = feed.row(
+        "account_entry", version,
+        """{"account_id":"$account","sequence":1,"transaction_id":"$transaction","delta_minor":$delta,"balance_after_minor":0,"recorded_at":"2026-03-10T15:01:00+00:00","deleted":false}""",
+    )
+
+    @Test
+    fun `DEC-190 the operating costs of an income arrive in order, are replaced when it is corrected and leave with it`() = runBlocking {
+        fun income(version: Long, costs: String) = movement("t-1", version, """"type":"income","account_id":"acc-1","category_id":"cat-1","gross_amount_minor":1500,"operating_costs":$costs""")
+        suspend fun costs() = db.ledger().operatingCosts("t-1").map { Triple(it.position, it.concept, it.amountMinor) }
+        income(1, """[{"concept":"Fuel","amount_minor":300},{"concept":"Tolls","amount_minor":200}]""")
+        assertTrue(downloader.download())
+        assertEquals(listOf(Triple(1, "Fuel", 300L), Triple(2, "Tolls", 200L)), costs())
+        feed.rows.clear()
+        // One the app cannot read is left out, and the rest arrives.
+        income(2, """["Parking",{"concept":"Food"},{"amount_minor":5},{"concept":"Tolls","amount_minor":500}]""")
+        assertTrue(downloader.download())
+        assertEquals(listOf("Tolls" to 500L), costs().map { it.second to it.third })
+        feed.gone += RemoteTombstone("transaction", "t-1", 3)
+        assertTrue(downloader.download())
+        assertNull(db.ledger().transaction("t-1"))
+        assertEquals(emptyList(), costs())
+    }
+
+    @Test
+    fun `BR-ACC-025 leaving a joint account takes what the others recorded in it, but not what also touches another they still share`() = runBlocking {
+        account("house", 1); account("trip", 2)
+        movement("t-both", 3, """"type":"transfer","source_account_id":"house","destination_account_id":"trip","destination_amount_minor":1000,"user_id":"u-luis","access":"joint","author_name":"Luis"""")
+        movement("t-house", 4, """"type":"income","account_id":"house","category_id":"cat-1","user_id":"u-luis","access":"joint","author_name":"Luis","operating_costs":[{"concept":"Fuel","amount_minor":300}]""")
+        entry("t-both", "house", -1000, 5); entry("t-both", "trip", 1000, 6); entry("t-house", "house", 1000, 7)
+        assertTrue(downloader.download())
+        assertNotNull(db.ledger().transaction("t-house"))
+        feed.gone += RemoteTombstone("account", "house", 8)
+        assertTrue(downloader.download())
+        assertNull(db.ledger().transaction("t-house"))
+        assertEquals(emptyList(), db.ledger().operatingCosts("t-house"))
+        assertNotNull(db.ledger().transaction("t-both"))
+        feed.gone += RemoteTombstone("account", "trip", 9)
+        assertTrue(downloader.download())
+        assertNull(db.ledger().transaction("t-both"))
+    }
+
+    @Test
+    fun `ADR-0002 a card and a category deleted on another device leave this one`() = runBlocking {
+        feed.row("category", 1, """{"id":"cat-pets","type":"expense","name":"Pets","icon":"cat_other_box","visible":true}""")
+        feed.row("card", 2, """{"id":"card-1","kind":"debit","name":"Visa","account_id":"acc-1","created_at":"2026-03-10T15:00:00Z"}""")
+        assertTrue(downloader.download())
+        assertNotNull(db.ledger().category("cat-pets")); assertNotNull(db.cards().card("card-1"))
+        feed.gone += RemoteTombstone("category", "cat-pets", 3)
+        feed.gone += RemoteTombstone("card", "card-1", 4)
+        assertTrue(downloader.download())
+        assertNull(db.ledger().category("cat-pets")); assertNull(db.cards().card("card-1"))
+    }
 }

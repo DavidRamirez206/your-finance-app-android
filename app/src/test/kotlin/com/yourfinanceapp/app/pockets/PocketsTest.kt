@@ -333,4 +333,28 @@ class PocketsTest : SharedThingsTest() {
         uploader.upload()
         assertEquals(false, uploader.discard(outbox().first().position))
     }
+
+    @Test
+    fun `AC-ACC-031-03 BR-XCT-005 an income the server refused and is corrected leaves its part once, or none`() = runBlocking<Unit> {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 0)
+        val trip = saver(nequi, "10")
+        uploader.upload(); later()
+        suspend fun refused(id: String) {
+            ok(transactions.record(income(nequi, 100_000, id)))
+            api.willAnswer(CommandResult.Rejected("BR-TRX-007", "error.br_trx_007"))
+            uploader.upload()
+        }
+        refused("t-1")
+        ok(transactions.edit(income(nequi, 300_000, "t-1")))
+        // The server sees it once, already corrected: so does the history of the pocket.
+        val move = pockets.moves(trip).first().single()
+        assertEquals(listOf(30_000L, 30_000L, com.yourfinanceapp.rules.account.Pockets.moveId("t-1", trip, 0)), listOf(move.deltaMinor, move.amountAfterMinor, move.id))
+        assertEquals(30_000L, held(trip))
+        uploader.retry(outbox().single().position); uploader.upload(); later()
+        refused("t-2")
+        ok(transactions.edit(spend(nequi, 50_000, id = "t-2")))
+        assertEquals(30_000L, held(trip))
+        assertEquals(listOf("t-1"), pockets.moves(trip).first().map { it.transactionId })
+    }
 }

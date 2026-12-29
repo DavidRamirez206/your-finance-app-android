@@ -155,4 +155,22 @@ class HttpAdaptersTest : DatabaseTest() {
         val broken = ApiClient(OkHttpClient(), ApiEndpoint("http://"), { "t" }, clock)
         assertEquals(ApiAnswer.NETWORK, broken.get("/v1/x").code)
     }
+
+    @Test
+    fun `DEC-200 asking for the latest rates says whether they came`() = runBlocking {
+        val http = HttpCurrencyApi(api)
+        answer(200, """{"refreshed":true}"""); answer(200, """{"refreshed":false}"""); answer(200, "<html>"); answer(503)
+        assertEquals(listOf(true, false, false, false), List(4) { http.refreshRates() })
+        assertEquals("POST /v1/currencies/rates/refresh {}", request())
+    }
+
+    @Test
+    fun `FR-SET-009 deleting asks the server for exactly what was chosen`() = runBlocking {
+        val http = com.yourfinanceapp.app.settings.domain.HttpDeletionApi(api)
+        for (scope in com.yourfinanceapp.app.settings.domain.DeletionScope.entries) {
+            answer(403)
+            assertEquals(403, http.delete(scope))
+            assertEquals("""POST /v1/account-deletion {"scope":"${scope.code}"}""", request())
+        }
+    }
 }

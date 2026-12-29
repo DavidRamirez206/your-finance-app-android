@@ -466,6 +466,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.pockets().removeOf(gone.id)
                 // A joint account the user left: what the others recorded in it goes too (BR-ACC-025).
                 ledger.deleteOthersTransactionsOf(gone.id)
+                db.reload().deleteTransactionTags()
+                db.reload().deleteOperatingCosts()
                 leftThing("account", gone.id)
             }
             "card" -> db.cards().delete(gone.id)
@@ -474,6 +476,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             // Only after the user deleted all data (FR-SET-009).
             "transaction" -> {
                 ledger.deleteTags(gone.id)
+                ledger.deleteOperatingCosts(gone.id)
                 ledger.deleteEntriesOfTransaction(gone.id)
                 ledger.deleteTransactionRow(gone.id)
             }

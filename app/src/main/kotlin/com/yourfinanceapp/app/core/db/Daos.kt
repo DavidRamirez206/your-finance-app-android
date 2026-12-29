@@ -20,8 +20,14 @@ interface LedgerDao {
 
     @Query("delete from account where id = :id") suspend fun deleteAccount(id: String)
 
-    /** Other members' transactions of a joint account the user left. */
-    @Query("delete from `transaction` where recordedBy is not null and :accountId in (accountId, sourceAccountId, destinationAccountId)")
+    /**
+     * Other members' transactions of a joint account the user left, once its entries are gone. One that also moved an
+     * account the user still has, as a transfer between two joint accounts, stays with it.
+     */
+    @Query(
+        "delete from `transaction` where recordedBy is not null and :accountId in (accountId, sourceAccountId, destinationAccountId) " +
+            "and id not in (select transactionId from account_entry)",
+    )
     suspend fun deleteOthersTransactionsOf(accountId: String)
     @Query("select * from account where id = :id") suspend fun account(id: String): AccountEntity?
     @Query("select * from account order by nameKey") fun observeAccounts(): Flow<List<AccountEntity>>

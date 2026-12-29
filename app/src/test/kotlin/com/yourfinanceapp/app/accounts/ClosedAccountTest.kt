@@ -108,4 +108,17 @@ class ClosedAccountTest : SharedThingsTest() {
         ok(budgets.delete(id))
         ok(tags.delete(trip)); ok(categories.delete(pets))
     }
+
+    @Test
+    fun `AC-ACC-032-02 disabling an account takes its plans that were never paid, and leaves the others with only what was paid`() = runBlocking<Unit> {
+        me()
+        val old = account("Old", AccountType.SAVINGS, 1_000)
+        val rent = ok(planned.create(plan(old))); val gym = ok(planned.create(plan(old).copy(name = "Gym")))
+        ok(planned.confirm(db.plans().occurrencesOf(rent).first().id))
+        ok(accounts.disable(old))
+        assertEquals(null, db.plans().payment(gym))
+        assertEquals(emptyList(), db.plans().occurrencesOf(gym))
+        assertEquals("Rent", db.plans().payment(rent)!!.name)
+        assertEquals(listOf("confirmed"), db.plans().occurrencesOf(rent).map { it.state })
+    }
 }
