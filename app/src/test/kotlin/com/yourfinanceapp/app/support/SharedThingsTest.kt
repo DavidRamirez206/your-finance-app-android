@@ -43,6 +43,9 @@ class PathCommandApi : CommandApi {
     val sent = mutableListOf<Pair<String, OutboxEntity>>()
     private val script = ArrayDeque<CommandResult>()
 
+    /** The server got the change and its answer does not come. */
+    var neverAnswers = false
+
     fun willAnswer(vararg results: CommandResult) {
         script.addAll(results)
     }
@@ -51,6 +54,7 @@ class PathCommandApi : CommandApi {
 
     override suspend fun send(command: OutboxEntity, path: String): CommandResult {
         sent += path to command
+        if (neverAnswers) kotlinx.coroutines.awaitCancellation()
         return script.removeFirstOrNull() ?: CommandResult.Accepted
     }
 
