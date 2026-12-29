@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -39,6 +40,23 @@ import kotlinx.coroutines.tasks.await
 object NotifyPermission {
     fun needed(context: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+}
+
+/** FR-NOT-008: whether the phone lets the app show its notifications, and where the user changes it. */
+object PhoneNotifications {
+    /** The whole app is blocked (denied permission included), or the only channel it uses. */
+    fun blocked(context: Context): Boolean = guarded("phone notifications", false) {
+        val manager = NotificationManagerCompat.from(context)
+        !manager.areNotificationsEnabled() || manager.getNotificationChannelCompat(PushChannel.ID)?.importance == NotificationManagerCompat.IMPORTANCE_NONE
+    }
+
+    /** Opens the phone's settings of this app's notifications; false when the phone has no such screen. */
+    fun openSettings(context: Context): Boolean = guarded("notification settings", false) {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }
 }
 
 /** The channel every push uses; the server names it in each message (ADR-0012). */

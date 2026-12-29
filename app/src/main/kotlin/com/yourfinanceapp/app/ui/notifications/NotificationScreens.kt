@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
@@ -43,6 +44,7 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.notifications.push.PhoneNotifications
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AppCard
@@ -200,13 +202,28 @@ fun typeLabel(type: NotificationType): Int = when (type) {
     NotificationType.WARRANTIES -> R.string.nt_warranties
 }
 
-/** FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen among the 24 hours. */
+/**
+ * FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen among the 24 hours.
+ * [blocked]: the phone does not show the app's notifications, whatever the switches say (FR-NOT-008).
+ */
 @Composable
-fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit, onDays: (List<Int>) -> Unit = {}) {
+fun NotificationSettingsScreen(
+    rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit, onDays: (List<Int>) -> Unit = {},
+    blocked: Boolean = false, onPhoneSettings: () -> Unit = {},
+) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingDays by rememberSaveable { mutableStateOf(false) }
     var timing by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize().testTag("notification-settings"), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        if (blocked) item(key = "blocked") {
+            AppCard(Modifier.fillMaxWidth().testTag("nt-blocked")) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon("act_info", null, tint = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.not_blocked), Modifier.weight(1f).padding(start = Spacing.s), style = MaterialTheme.typography.bodyMedium)
+                }
+                QuietButton(stringResource(R.string.not_blocked_open), onPhoneSettings, Modifier.testTag("nt-phone-settings"))
+            }
+        }
         items(rows, key = { it.type.code }) { row ->
             AppCard(Modifier.fillMaxWidth()) {
                 SwitchRow(stringResource(typeLabel(row.type)), row.enabled, { onToggle(row.type, it) }, Modifier.testTag("nt-${row.type.code}"))
@@ -262,8 +279,16 @@ fun NotificationSettingsRoute(model: NotificationsViewModel = viewModel()) {
     val rows by model.preferences.collectAsState()
     val notice = LocalNotice.current
     fun report(r: RuleResult<Unit>) = notice.show(ActionMessages.of(com.yourfinanceapp.app.core.Action.NOTIFICATION_SETTINGS_SAVED, r), r is RuleResult.Rejected)
+    // Read again when the user comes back from the phone's settings.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var blocked by remember { mutableStateOf(PhoneNotifications.blocked(context)) }
+    LifecycleResumeEffect(Unit) {
+        blocked = PhoneNotifications.blocked(context)
+        onPauseOrDispose { }
+    }
     NotificationSettingsScreen(rows, onToggle = { t, on -> model.setEnabled(t, on, ::report) }, onTime = { t, time -> model.setTime(t, time, ::report) },
-        onDays = { model.setWarrantyDays(it, ::report) })
+        onDays = { model.setWarrantyDays(it, ::report) },
+        blocked = blocked, onPhoneSettings = { if (!PhoneNotifications.openSettings(context)) notice.show(R.string.not_blocked_unopened, true) })
 }
 
 /**

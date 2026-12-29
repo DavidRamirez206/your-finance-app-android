@@ -1,5 +1,13 @@
 package com.yourfinanceapp.app.ui.notifications
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.provider.Settings
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.yourfinanceapp.app.R
@@ -8,6 +16,7 @@ import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.notifications.push.PushChannel
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.shell.Route
@@ -18,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 
 /** The bell: what each entry opens and what stays afterwards. */
 class NotificationsRouteTest : RouteTest() {
@@ -92,5 +102,59 @@ class NotificationsRouteTest : RouteTest() {
         confirm(R.string.pending_discarded)
         waitFor("the window to close") { !exists("stuck-dialog") }
         assertTrue(outbox().none { it.type == "RecordTransaction" } && opened.isEmpty())
+    }
+
+    private val phone = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val manager = phone.getSystemService(NotificationManager::class.java)
+
+    /** The settings screen under a lifecycle of its own, to leave it and come back as the user does. */
+    private fun showSettings(): LifecycleRegistry {
+        me()
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+        show { CompositionLocalProvider(LocalLifecycleOwner provides owner) { NotificationSettingsRoute(model) } }
+        node("nt-budgets")
+        return owner.registry
+    }
+
+    @Test
+    fun `AC-NOT-008-01 AC-NOT-008-02 blocked by the phone it is said with a way to its settings, and no longer once allowed there`() {
+        shadowOf(manager).setNotificationsEnabled(false)
+        val screen = showSettings()
+        node("nt-blocked")
+        tap("nt-phone-settings")
+        val asked = shadowOf(phone).nextStartedActivity
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS to phone.packageName, asked.action to asked.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        compose.runOnUiThread { screen.currentState = Lifecycle.State.STARTED }
+        shadowOf(manager).setNotificationsEnabled(true)
+        compose.runOnUiThread { screen.currentState = Lifecycle.State.RESUMED }
+        waitFor("the notice to leave") { !exists("nt-blocked") }
+        assertTrue(notices.isEmpty() && outbox().isEmpty())
+    }
+
+    @Test
+    fun `AC-NOT-008-01 the app allowed but its only channel silenced is also blocked`() {
+        manager.createNotificationChannel(NotificationChannel(PushChannel.ID, "Notifications", NotificationManager.IMPORTANCE_NONE))
+        showSettings()
+        node("nt-blocked")
+    }
+
+    @Test
+    fun `AC-NOT-008-03 allowed by the phone nothing is said`() {
+        PushChannel.create(phone)
+        showSettings()
+        assertTrue(!exists("nt-blocked"))
+    }
+
+    @Test
+    fun `FR-NOT-008 a phone without that screen says it could not be opened`() {
+        shadowOf(manager).setNotificationsEnabled(false)
+        shadowOf(phone).checkActivities(true)
+        showSettings()
+        tap("nt-phone-settings")
+        told(R.string.not_blocked_unopened)
     }
 }

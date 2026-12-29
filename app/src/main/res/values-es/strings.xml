@@ -1546,6 +1546,9 @@
     <string name="not_clear_confirm">¿Vaciar el historial de notificaciones?</string>
     <string name="not_clear_body">Se quitan todas las notificaciones recibidas hasta ahora en todos tus dispositivos</string>
     <string name="not_cleared">Historial vaciado</string>
+    <string name="not_blocked">Este celular bloquea las notificaciones de la app: solo las ves dentro de ella</string>
+    <string name="not_blocked_open">Abrir los ajustes del celular</string>
+    <string name="not_blocked_unopened">No se pudieron abrir los ajustes del celular</string>
     <string name="chl_need_goal_title">Necesitas una meta</string>
     <string name="chl_need_goal_body">Únete con una meta tuya que aún no hayas alcanzado. Créala y vuelve al reto</string>
     <string name="soc_together">Lo que comparten</string>
