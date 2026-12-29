@@ -1148,6 +1148,8 @@
         <item quantity="other">¿Descartar este cambio y %d más?</item>
     </plurals>
     <string name="pending_discard_with_body">Estos cambios dependen de él y también se quitan de este celular. Los demás continúan</string>
+    <string name="pending_discarded">Cambio descartado</string>
+    <string name="pending_discarded_all">Cambios descartados</string>
     <string name="pending_discard_all">Descartar todos</string>
     <string name="pending_kind_pocket">Bolsillo</string>
     <string name="pending_kind_transaction">Movimiento</string>

@@ -1,12 +1,19 @@
 package com.yourfinanceapp.app.ui.notifications
 
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
 import com.yourfinanceapp.app.support.RouteTest
+import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.sync.GiveUpQuestion
+import com.yourfinanceapp.rules.ledger.PaymentMethod
+import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -66,5 +73,24 @@ class NotificationsRouteTest : RouteTest() {
         waitFor("the empty bell") { !exists("not-n-1") && !exists("not-clear") }
         tap("not-settings")
         assertEquals(listOf<Route>(Route.NotificationSettings), opened)
+    }
+
+    @Test
+    fun `FR-XCT-007 an entry about a stopped change says which one it is, and giving it up there is told`() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(ApplicationProvider.getApplicationContext())
+        me()
+        val wallet = ready(account("Wallet", balance = 50_00))
+        runBlocking {
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 10_00, accountId = wallet, categoryId = groceries, note = "Shoes", paymentMethod = PaymentMethod.CASH)))
+            db.outbox().update(outbox().single().copy(state = OutboxState.FAILED, failureRuleId = "BR-ACC-004"))
+        }
+        arrived("n-1", UnsyncedNotifier.TARGET, outbox().single().commandId)
+        show { NotificationsRoute(model) }
+        tap("not-n-1")
+        waitFor("the name of the change") { shown("Shoes", substring = true) }
+        tap("stuck-discard")
+        confirm(R.string.pending_discarded)
+        waitFor("the window to close") { !exists("stuck-dialog") }
+        assertTrue(outbox().none { it.type == "RecordTransaction" } && opened.isEmpty())
     }
 }

@@ -1148,6 +1148,8 @@
         <item quantity="other">Give up this change and %d more?</item>
     </plurals>
     <string name="pending_discard_with_body">These changes depend on it and are removed from this phone too. The rest continue</string>
+    <string name="pending_discarded">Change given up</string>
+    <string name="pending_discarded_all">Changes given up</string>
     <string name="pending_discard_all">Give up all of them</string>
     <string name="pending_kind_pocket">Pocket</string>
     <string name="pending_kind_transaction">Transaction</string>

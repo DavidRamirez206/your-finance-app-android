@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,23 +27,30 @@ import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.sync.OutboxUploader
 import com.yourfinanceapp.app.core.sync.UploadWorker
+import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.home.shortDate
 import com.yourfinanceapp.app.ui.theme.Spacing
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class PendingChangesViewModel @Inject constructor(db: AppDatabase, private val uploader: OutboxUploader, private val giveUp: GiveUpQuestion) : ViewModel() {
     val changes: StateFlow<List<OutboxEntity>?> = db.outbox().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** What each change is, by its position. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val named: StateFlow<Map<Long, WaitingChange>> = db.outbox().observeAll().mapLatest { queue -> queue.associate { it.position to giveUp.describe(it) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     fun retry(position: Long, then: () -> Unit) = viewModelScope.launch { uploader.retry(position); then() }
     val asked: StateFlow<GiveUp?> = giveUp.asked
     fun askToDiscard(position: Long) = viewModelScope.launch { giveUp.ask(position) }
@@ -75,15 +81,14 @@ fun changeLabel(type: String): Int = when {
  * or given up, with the ones that depend on it (DEC-286), so the rest continue.
  */
 @Composable
-fun PendingChangesScreen(changes: List<OutboxEntity>?, zone: String, onRetry: (Long) -> Unit, onDiscard: (Long) -> Unit) {
+fun PendingChangesScreen(changes: List<OutboxEntity>?, zone: String, onRetry: (Long) -> Unit, onDiscard: (Long) -> Unit, named: Map<Long, WaitingChange> = emptyMap()) {
     LazyColumn(Modifier.fillMaxSize().testTag("pending-changes"), contentPadding = PaddingValues(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         item { Text(stringResource(R.string.pending_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (changes != null && changes.isEmpty()) item { EmptyState("act_sync", stringResource(R.string.pending_empty_title), stringResource(R.string.pending_empty_body)) {} }
         items(changes.orEmpty(), key = { it.position }) { change ->
             val stopped = change.state == OutboxState.FAILED
             AppCard(Modifier.fillMaxWidth().testTag("pending-${change.position}")) {
-                Text(stringResource(changeLabel(change.type)), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(shortDate(change.recordedAt, zone), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ChangeLines(named[change.position] ?: WaitingChange(change.position, change.type, change.recordedAt), zone)
                 if (stopped) {
                     val reason = UserMessages.uploadReason(change.failureRuleId, change.failureMessageKey, failed = true)
                     Text(stringResource(reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("pending-reason-${change.position}"))
@@ -105,6 +110,8 @@ fun PendingChangesRoute(model: PendingChangesViewModel = viewModel()) {
     val context = LocalContext.current
     val asked by model.asked.collectAsState()
     val zone = ZoneId.systemDefault().id
-    PendingChangesScreen(changes, zone, onRetry = { model.retry(it) { UploadWorker.schedule(context) } }, onDiscard = { model.askToDiscard(it) })
-    asked?.let { GiveUpDialog(it, zone, onConfirm = { model.discard { UploadWorker.schedule(context) } }, onDismiss = model::keep) }
+    val named by model.named.collectAsState()
+    val notice = LocalNotice.current
+    PendingChangesScreen(changes, zone, named = named, onRetry = { model.retry(it) { UploadWorker.schedule(context) } }, onDiscard = { model.askToDiscard(it) })
+    asked?.let { GiveUpDialog(it, zone, onConfirm = { model.discard { UploadWorker.schedule(context); notice.show(it.done, false) } }, onDismiss = model::keep) }
 }

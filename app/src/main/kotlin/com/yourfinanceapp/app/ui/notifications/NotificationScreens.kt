@@ -69,8 +69,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** One type of the notification settings with its state and, for a reminder, its time (FR-NOT-003). */
-/** [change] is null when it was already uploaded or given up; [blocking] is the stopped change holding the queue. */
-data class StuckUpload(val change: com.yourfinanceapp.app.core.db.OutboxEntity?, val blocking: com.yourfinanceapp.app.core.db.OutboxEntity?, val behind: Int)
+/** [change] is null when it was already uploaded or given up; [blocking] is the stopped change holding the queue. [named] says what each one is. */
+data class StuckUpload(val change: com.yourfinanceapp.app.core.db.OutboxEntity?, val blocking: com.yourfinanceapp.app.core.db.OutboxEntity?, val behind: Int,
+    val named: Map<Long, com.yourfinanceapp.app.ui.sync.WaitingChange> = emptyMap())
 
 data class PreferenceRow(val type: NotificationType, val enabled: Boolean, val time: LocalTime?, val days: List<Int>? = null)
 
@@ -120,7 +121,7 @@ class NotificationsViewModel @Inject constructor(
         val change = queue.firstOrNull { it.commandId == commandId }
         val blocking = queue.firstOrNull { it.state == com.yourfinanceapp.app.core.db.OutboxState.FAILED }
         val behind = if (blocking == null) 0 else queue.count { it.position > blocking.position }
-        return StuckUpload(change, blocking, behind)
+        return StuckUpload(change, blocking, behind, listOfNotNull(change, blocking).associate { it.position to giveUp.describe(it) })
     }
 
     fun retry(position: Long, then: () -> Unit) = viewModelScope.launch { uploader.retry(position); stuck.value = null; then() }
@@ -247,7 +248,11 @@ fun NotificationsRoute(model: NotificationsViewModel = viewModel()) {
             onClose = { model.stuck.value = null })
     }
     val asked by model.asked.collectAsState()
-    asked?.let { com.yourfinanceapp.app.ui.sync.GiveUpDialog(it, ZoneId.systemDefault().id, onConfirm = { model.discard { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context) } }, onDismiss = model::keep) }
+    asked?.let { question ->
+        com.yourfinanceapp.app.ui.sync.GiveUpDialog(question, ZoneId.systemDefault().id, onConfirm = {
+            model.discard { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context); notice.show(question.done, false) }
+        }, onDismiss = model::keep)
+    }
 }
 
 @Composable
@@ -276,14 +281,14 @@ fun StuckUploadDialog(stuck: StuckUpload, zone: String, onRetry: (Long) -> Unit,
                     val change = stuck.change
                     if (change == null) Text(stringResource(R.string.stuck_already_gone), modifier = Modifier.testTag("stuck-gone"))
                     else {
-                        StuckLine(R.string.stuck_what, "${stringResource(com.yourfinanceapp.app.ui.sync.changeLabel(change.type))} · ${com.yourfinanceapp.app.ui.home.shortDate(change.recordedAt, zone)}")
+                        StuckLine(R.string.stuck_what, stuck.named[change.position], change, zone)
                         val reason = com.yourfinanceapp.app.core.UserMessages.uploadReason(change.failureRuleId, change.failureMessageKey, change.state == com.yourfinanceapp.app.core.db.OutboxState.FAILED)
                         StuckLine(R.string.stuck_why, stringResource(reason))
                     }
                     if (blocking != null) {
                         val same = blocking.commandId == stuck.change?.commandId
-                        StuckLine(R.string.stuck_blocking, if (same) stringResource(R.string.stuck_blocking_this)
-                            else "${stringResource(com.yourfinanceapp.app.ui.sync.changeLabel(blocking.type))} · ${com.yourfinanceapp.app.ui.home.shortDate(blocking.recordedAt, zone)}")
+                        if (same) StuckLine(R.string.stuck_blocking, stringResource(R.string.stuck_blocking_this))
+                        else StuckLine(R.string.stuck_blocking, stuck.named[blocking.position], blocking, zone)
                         if (stuck.behind > 0) Text(androidx.compose.ui.res.pluralStringResource(R.plurals.stuck_behind, stuck.behind, stuck.behind), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("stuck-behind"))
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                             PrimaryButton(stringResource(R.string.pending_retry), { onRetry(blocking.position) }, Modifier.weight(1f).testTag("stuck-retry"), icon = "act_sync")
@@ -303,6 +308,15 @@ private fun StuckLine(label: Int, value: String) {
     Column {
         Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** BR-XCT-017: a change under its [label], as the user recognizes it. */
+@Composable
+private fun StuckLine(label: Int, named: com.yourfinanceapp.app.ui.sync.WaitingChange?, change: com.yourfinanceapp.app.core.db.OutboxEntity, zone: String) {
+    Column {
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.yourfinanceapp.app.ui.sync.ChangeLines(named ?: com.yourfinanceapp.app.ui.sync.WaitingChange(change.position, change.type, change.recordedAt), zone)
     }
 }
 

@@ -41,7 +41,10 @@ import kotlinx.serialization.json.jsonObject
 data class WaitingChange(val position: Long, val type: String, val recordedAt: Long, val name: String? = null, val amount: AmountIn? = null)
 
 /** DEC-286: the stopped change the user wants to give up, and the ones that would go with it. */
-data class GiveUp(val position: Long, val dependents: List<WaitingChange> = emptyList())
+data class GiveUp(val position: Long, val dependents: List<WaitingChange> = emptyList()) {
+    /** What the user is told once it is given up. */
+    val done: Int get() = if (dependents.isEmpty()) R.string.pending_discarded else R.string.pending_discarded_all
+}
 
 /** Asks before giving up a stopped change, with what goes with it, and gives up exactly what was shown (DEC-286). */
 class GiveUpQuestion @Inject constructor(private val db: AppDatabase, private val uploader: OutboxUploader, private val names: DefaultCategoryNames) {
@@ -62,7 +65,8 @@ class GiveUpQuestion @Inject constructor(private val db: AppDatabase, private va
         return false
     }
 
-    private suspend fun describe(change: OutboxEntity): WaitingChange {
+    /** [change] as the user recognizes it. */
+    suspend fun describe(change: OutboxEntity): WaitingChange {
         val payload = runCatching { Json.parseToJsonElement(change.payload).jsonObject }.getOrNull()
         fun text(key: String) = (payload?.get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         val shown = WaitingChange(change.position, change.type, change.recordedAt)
@@ -76,11 +80,20 @@ class GiveUpQuestion @Inject constructor(private val db: AppDatabase, private va
     }
 }
 
+/** BR-XCT-017: what a change is, in two lines: its name and amount, and its kind and day. */
+@Composable
+fun ChangeLines(change: WaitingChange, zone: String) {
+    val display = LocalDisplay.current
+    Text(listOfNotNull(change.name ?: stringResource(changeLabel(change.type)), change.amount?.let { display.shown(it.minor, it.currency) }).joinToString(" · "),
+        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+    Text(listOfNotNull(change.name?.let { stringResource(changeLabel(change.type)) }, shortDate(change.recordedAt, zone)).joinToString(" · "),
+        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** BR-XCT-005, DEC-286: asks to give up a stopped change; when others depend on it, says which ones go too. */
 @Composable
 fun GiveUpDialog(question: GiveUp, zone: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    val display = LocalDisplay.current
     val dependents = question.dependents
     AlertDialog(
         onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large, modifier = Modifier.testTag("give-up"),
@@ -91,12 +104,7 @@ fun GiveUpDialog(question: GiveUp, zone: String, onConfirm: () -> Unit, onDismis
                     Text(stringResource(if (dependents.isEmpty()) R.string.pending_discard_body else R.string.pending_discard_with_body), style = MaterialTheme.typography.bodyMedium)
                     if (dependents.isNotEmpty()) Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         dependents.forEach { change ->
-                            Column(Modifier.fillMaxWidth().testTag("give-up-${change.position}")) {
-                                Text(listOfNotNull(change.name ?: stringResource(changeLabel(change.type)), change.amount?.let { display.shown(it.minor, it.currency) }).joinToString(" · "),
-                                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                Text(listOfNotNull(change.name?.let { stringResource(changeLabel(change.type)) }, shortDate(change.recordedAt, zone)).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            Column(Modifier.fillMaxWidth().testTag("give-up-${change.position}")) { ChangeLines(change, zone) }
                         }
                     }
                 }
