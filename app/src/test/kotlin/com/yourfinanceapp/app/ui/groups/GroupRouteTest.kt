@@ -181,10 +181,15 @@ class GroupRouteTest : RouteTest() {
             db.groups().upsertShare(GroupSharedAccountEntity("s-1", "g-home", "u-luis", "a-luis"))
             db.groups().upsertSharedTransaction(SharedTransactionEntity("t-luis", "u-luis", "expense", 300_000, "COP", "a-luis", null, null, null, "Bread", null, 0, false))
         }
-        start()
+        val restore = showRestorable { GroupRoute("g-home") }
         reach("group", "group-account-a-luis")
         tap("group-account-a-luis")
         node("shared-movement-t-luis")
+        // Still open when Android recreates the screen, and closed once it is not shared any more.
+        restore()
+        node("shared-movement-t-luis")
+        runBlocking { db.groups().deleteSharedAccount("a-luis") }
+        closed("shared-account-sheet")
     }
 
     @Test

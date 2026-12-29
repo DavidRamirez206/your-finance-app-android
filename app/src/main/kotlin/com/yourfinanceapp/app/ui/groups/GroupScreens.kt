@@ -351,20 +351,20 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
     var editing by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     var attaching by rememberSaveable { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<Pair<SharedAccountEntity, List<GroupExpense>>?>(null) }
-    var openAccount by remember { mutableStateOf<SharedAccountEntity?>(null) }
+    var viewing by rememberSaveable { mutableStateOf<String?>(null) }
+    var movements by remember { mutableStateOf<List<GroupExpense>?>(null) }
     // Its id, amount and currency: what the split needs, kept when the phone turns.
     var splitting by rememberSaveable { mutableStateOf<Triple<String, Long, String>?>(null) }
     val shown: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
     fun text(id: Int, vararg args: Any) = context.getString(id, *args)
-    LaunchedEffect(openAccount) { viewing = openAccount?.let { it to model.movements(it.id) } }
+    LaunchedEffect(viewing, state) { movements = viewing?.let { model.movements(it) } }
     val s = state
     GroupScreen(s, busy, GroupActions(
         onEdit = { editing = true },
         onDelete = { asked = Asked(text(R.string.grp_confirm_delete), text(R.string.grp_confirm_delete_body), text(R.string.grp_delete), true) { model.delete(shown) } },
         onShare = { if (s?.shareable.isNullOrEmpty()) notice.show(R.string.grp_share_none, true) else sharing = true },
         onStopSharing = { a -> asked = Asked(text(R.string.grp_unshare_confirm, a.name), text(R.string.grp_unshare_body), text(R.string.grp_unshare), true) { model.stopSharing(a.id, shown) } },
-        onOpenAccount = { openAccount = it },
+        onOpenAccount = { viewing = it.id },
         onNewBudget = { navigator.open(Route.EditGroupBudget(groupId)) },
         onOpenBudget = { navigator.open(Route.EditGroupBudget(groupId, it.id)) },
         onAttach = { if (s?.attachable.isNullOrEmpty()) notice.show(R.string.grp_attach_none, true) else attaching = true },
@@ -393,7 +393,10 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
         attaching = false
         asked = Asked(text(R.string.grp_attach_confirm), text(R.string.grp_attach_body), text(R.string.grp_attach), false) { model.attach(id, shown) }
     }, onDismiss = { attaching = false }, tag = "group-attach-list")
-    viewing?.let { (account, movements) -> SharedAccountSheet(account, s.names[account.ownerId].orEmpty(), movements, onDismiss = { viewing = null; openAccount = null }) }
+    // While its owner shares it.
+    s.others.firstOrNull { it.id == viewing }?.let { account ->
+        movements?.let { SharedAccountSheet(account, s.names[account.ownerId].orEmpty(), it, onDismiss = { viewing = null }) }
+    }
     splitting?.let { (expense, amount, currency) -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(expense, amount, currency, onDone = { splitting = null }, groupId = groupId) }
     asked?.let { a ->
         ConfirmDialog(a.title, a.body, a.button, stringResource(R.string.action_cancel), onConfirm = { asked = null; a.run() }, onDismiss = { asked = null }, destructive = a.destructive)
