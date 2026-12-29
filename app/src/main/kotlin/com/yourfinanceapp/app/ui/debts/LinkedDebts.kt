@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -230,7 +232,7 @@ fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: L
     val keep = keepLanguage()
     FormSheet(onDismiss, holds = listOf(accountId)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("money-in"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("money-in"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 Text(display.shown(amountMinor, currency), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(if (leaves) R.string.lnk_pay_hint else R.string.lnk_accept_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -255,7 +257,7 @@ fun AdjustSheet(currency: String, onSave: (Long) -> Unit, onDismiss: () -> Unit)
     val keep = keepLanguage()
     FormSheet(onDismiss, holds = listOf(amount, more)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("adjust-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("adjust-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.lnk_propose_amount), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.lnk_propose_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {

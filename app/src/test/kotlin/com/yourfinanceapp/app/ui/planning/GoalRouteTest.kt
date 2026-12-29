@@ -50,6 +50,26 @@ class GoalRouteTest : RouteTest() {
     }
 
     @Test
+    fun `FR-GOL-001 a goal takes its description, its icon and the day it is wanted for`() {
+        me()
+        show { EditGoalRoute(null) }
+        type("gol-name", "Japan")
+        type("gol-description", "In spring")
+        amount("gol-target", "1000000")
+        tap("gol-icon")
+        reach("icon-grid", "icon-cat_travel_beach")
+        tap("icon-cat_travel_beach")
+        closed("icon-picker")
+        tap("gol-date")
+        tap("day-save")
+        tap("gol-save")
+        confirm(Action.GOAL_CREATED.done)
+        val saved = runBlocking { db.planning().goals().single() }
+        assertEquals(listOf<Any?>("In spring", "cat_travel_beach"), listOf(saved.description, saved.icon))
+        assertEquals(true, LocalDate.parse(saved.desiredDate).isAfter(LocalDate.now()))
+    }
+
+    @Test
     fun `DEC-195 a goal names the account closed since, and keeps it when it changes`() {
         me()
         val old = account("Old", AccountType.SAVINGS)

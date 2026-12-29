@@ -307,7 +307,7 @@ fun PasswordSheet(onConfirm: (String) -> Unit, onDismiss: () -> Unit, error: Int
     var password by remember { mutableStateOf("") }
     FormSheet(onDismiss, holds = listOf(password.length)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("password-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("password-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_sign_in_again), style = MaterialTheme.typography.titleLarge)
                 AppTextField(password, { password = it; onChange() }, stringResource(R.string.set_password), Modifier.testTag("password"), error = error?.let { stringResource(it) }, password = true, keyboard = KeyboardType.Password, text = com.yourfinanceapp.app.ui.components.TextSpec.secret())
                 PrimaryButton(stringResource(R.string.action_confirm), { onConfirm(password) }, Modifier.fillMaxWidth().testTag("password-confirm"), enabled = password.isNotEmpty() && !busy)
@@ -581,7 +581,7 @@ private fun PhotoOptionsSheet(hasPhoto: Boolean, available: Boolean, onDismiss: 
     val keep = keepLanguage()
     FormSheet(onDismiss) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().padding(bottom = Spacing.l).testTag("photo-options"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().padding(bottom = Spacing.l).testTag("photo-options"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(stringResource(R.string.set_photo_edit), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = Spacing.s))
                 if (!available) Text(stringResource(R.string.set_photo_offline), Modifier.padding(Spacing.m).testTag("photo-offline"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 listOfNotNull(

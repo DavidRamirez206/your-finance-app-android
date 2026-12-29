@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
@@ -278,7 +280,7 @@ fun ShoppingListSheet(initial: ShoppingListEntity?, currencies: List<String>, lo
     val keep = keepLanguage()
     FormSheet(onDismiss, holds = listOf(name, description, currency, icon)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("shopping-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("shopping-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(if (initial == null) R.string.shp_new else R.string.shp_edit_title), style = MaterialTheme.typography.titleLarge)
                 // DEC-203: an optional icon of the app's catalog.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
@@ -314,7 +316,7 @@ fun ShoppingItemSheet(item: ShoppingItemEntity, currency: String, onSave: (Strin
     val keep = keepLanguage()
     FormSheet(onDismiss, holds = listOf(name, price, quantity)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("shopping-item-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("shopping-item-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.shp_item_edit), style = MaterialTheme.typography.titleLarge)
                 AppTextField(name, { name = it }, stringResource(R.string.shp_item_name), Modifier.fillMaxWidth().testTag("shopping-item-edit-name"), text = TextSpec.name())
                 AmountField(price, { price = it }, "${stringResource(R.string.shp_item_price)} ($currency)", Modifier.fillMaxWidth().testTag("shopping-item-edit-price"))

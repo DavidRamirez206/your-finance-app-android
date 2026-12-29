@@ -2,6 +2,8 @@ package com.yourfinanceapp.app.ui.shopping
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performScrollTo
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.shopping.domain.ItemInput
 import com.yourfinanceapp.app.support.RouteTest
@@ -10,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** The shopping lists on the real database: creating, filling, recording and deleting one. */
 class ShoppingRouteTest : RouteTest() {
@@ -110,5 +113,53 @@ class ShoppingRouteTest : RouteTest() {
         confirm(R.string.shp_item_saved)
         closed("shopping-item-sheet")
         assertEquals("Brown rice" to 500_000L, items(list).single().let { it.name to it.priceMinor })
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h480dp")
+    fun `FR-SHP-001 DEC-203 on a small phone a list takes its icon, its description and its currency, and is saved`() {
+        me(); currencies("USD" to "1", "COP" to "4000")
+        show { ShoppingListsRoute() }
+        tap("shopping-empty-new")
+        type("shopping-name", "Trip")
+        type("shopping-description", "For the beach")
+        tap("shopping-icon")
+        reach("icon-grid", "icon-cat_travel_beach")
+        tap("icon-cat_travel_beach")
+        closed("icon-picker")
+        tap("shopping-icon-remove")
+        assertTrue(!exists("shopping-icon-remove"))
+        tap("shopping-icon")
+        reach("icon-grid", "icon-cat_travel_beach")
+        tap("icon-cat_travel_beach")
+        closed("icon-picker")
+        tap("shopping-currency-USD")
+        // What does not fit is reached by moving the sheet.
+        node("shopping-save").performScrollTo().assertIsDisplayed()
+        tap("shopping-save")
+        confirm(R.string.shp_created)
+        val list = runBlocking { db.shopping().list((opened.last() as Route.ShoppingListDetail).listId)!! }
+        assertEquals(listOf<Any?>("Trip", "For the beach", "USD", "cat_travel_beach"), listOf(list.name, list.description, list.currency, list.icon))
+    }
+
+    @Test
+    fun `FR-SHP-003 DEC-199 an item is added with its price, which can change, and every one is unmarked at once`() {
+        me(); val list = market()
+        show { ShoppingListRoute(list) }
+        type("shopping-item-name", "Rice")
+        amount("shopping-item-price", "5000")
+        tap("shopping-add")
+        waitFor("the item") { items(list).singleOrNull()?.priceMinor == 500_000L }
+        val item = items(list).single().id
+        waitFor("the sheet") { runCatching { reach("shopping-list", "shopping-item-$item"); tap("shopping-item-$item") }; exists("shopping-item-sheet") }
+        amount("shopping-item-edit-price", "6000")
+        tap("shopping-item-save")
+        confirm(R.string.shp_item_saved)
+        assertEquals(600_000L, items(list).single().priceMinor)
+        reach("shopping-list", "shopping-check-all")
+        tap("shopping-check-all")
+        waitFor("it bought") { items(list).single().bought }
+        tap("shopping-uncheck-all")
+        waitFor("it unmarked") { !items(list).single().bought }
     }
 }

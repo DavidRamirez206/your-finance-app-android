@@ -37,6 +37,8 @@ class ChallengesRouteTest : RouteTest() {
         tap("challenge-goal")
         tap("challenge-goals-$trip")
         tap("challenge-friend-u-luis")
+        tap("challenge-end")
+        tap("day-save")
         declined("challenge-save", "challenge-name")
         assertTrue(api.types().isEmpty())
         tap("challenge-save")

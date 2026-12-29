@@ -196,7 +196,7 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
             onPick = { toggle(form.categoryIds, it) }, onDismiss = { choosing = null }, chosen = form.categoryIds)
         BudgetChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.bud_accounts), scope.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id in form.accountIds) },
             onPick = { toggle(form.accountIds, it) }, onDismiss = { choosing = null }, tag = "bud-account-list")
-        BudgetChoosing.START -> DayDialog(form.start ?: LocalDate.now(), onPick = { form.start = it; choosing = null }, onDismiss = { choosing = null })
+        BudgetChoosing.START -> DayDialog(form.start ?: LocalDate.now(), onPick = { form.start = it; if (form.end?.isBefore(it) == true) form.end = null; choosing = null }, onDismiss = { choosing = null })
         BudgetChoosing.END -> DayDialog(form.end ?: form.start ?: LocalDate.now(), onPick = { form.end = it; choosing = null }, onDismiss = { choosing = null }, from = form.start)
         null -> Unit
     }

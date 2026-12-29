@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.gestures.scrollBy
@@ -715,7 +717,7 @@ private fun CardSettingsSheet(card: HomeCard, onSave: (PeriodOption) -> Unit, on
     val keep = keepLanguage()
     FormSheet(onDismiss, holds = listOf(chosen)) {
         keep {
-            Column(Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.home_card_settings), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.home_period), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 card.kind.periods.options.chunked(2).forEach { pair ->

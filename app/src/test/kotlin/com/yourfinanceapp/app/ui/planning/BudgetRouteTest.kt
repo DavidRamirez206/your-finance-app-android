@@ -75,6 +75,32 @@ class BudgetRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-BUD-001-03 a budget of one time takes its two days, its account and its alerts`() {
+        me()
+        val wallet = ready(account("Wallet"))
+        val today = java.time.LocalDate.now()
+        show { EditBudgetRoute(null) }
+        type("bud-name", "Trip")
+        type("bud-description", "Beach")
+        amount("bud-amount", "500")
+        tap("bud-period-one_time")
+        tap("bud-save")
+        waitFor("the days asked") { notices.singleOrNull()?.second == true }
+        tap("bud-start"); tap("day-save")
+        tap("bud-end"); tap("day-save")
+        tap("bud-accounts")
+        tap("bud-account-list-$wallet")
+        compose.runOnUiThread { org.robolectric.shadows.ShadowDialog.getShownDialogs().last { it.isShowing }.onBackPressed() }
+        closed("bud-account-list-$wallet")
+        tap("bud-tendency")
+        tap("bud-save")
+        confirm(Action.BUDGET_CREATED.done)
+        val saved = runBlocking { db.planning().budgets().single() }
+        assertEquals(listOf<Any?>("Beach", "one_time", "$today", "$today", true), listOf(saved.description, saved.period, saved.startDate, saved.endDate, saved.tendencyAlert))
+        assertEquals(listOf(wallet), runBlocking { db.planning().scope(saved.id, "account") })
+    }
+
+    @Test
     fun `BR-BUD-001 what is missing is told and nothing is created, and declining keeps the form`() {
         me()
         show { EditBudgetRoute(null) }

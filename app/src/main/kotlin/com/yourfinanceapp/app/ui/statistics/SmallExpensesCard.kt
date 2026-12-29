@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,7 +108,7 @@ private fun SmallLimitSheet(limitMinor: Long, suggestedMinor: Long?, chosen: Boo
     val keep = keepLanguage()
     FormSheet(onDismiss, dirty = text != start) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().testTag("small-limit"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().testTag("small-limit"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.sta_small_limit_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 AmountField(text, { text = it; problem = null }, stringResource(R.string.sta_small_limit_label), Modifier.testTag("small-limit-amount"),
                     hint = stringResource(R.string.sta_small_limit_hint), error = problem?.let { stringResource(it) }, currency = display.localCurrency)
