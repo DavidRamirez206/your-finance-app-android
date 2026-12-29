@@ -37,6 +37,7 @@ import com.yourfinanceapp.rules.debt.DebtKind
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.statistics.SmallSpending
 import com.yourfinanceapp.rules.time.PeriodOption
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -281,5 +282,23 @@ class JoinedFlowsTest : SharedThingsTest() {
         assertEquals((before["overall"] as Long) / 4000, after["overall"])
         assertEquals(flow.incomeMinor / 4000 to flow.expensesMinor / 4000, statistics.cashFlow(month).let { it.incomeMinor to it.expensesMinor })
         assertEquals(worth.assetsMinor / 4000 to worth.liabilitiesMinor / 4000, statistics.netWorth().let { it.assetsMinor to it.liabilitiesMinor })
+    }
+
+    @Test
+    fun `AC-CAT-004-01 a category changed is counted by its new nature, and what was recorded stays in it`() = runBlocking {
+        prepared()
+        val categories = CategoryUseCases(db, Outbox(db.outbox()), clock, com.yourfinanceapp.app.categories.domain.DefaultCategoryNames { it })
+        val pets = ok(categories.create("Pets", "cat_other_box", nature = "want", type = "expense"))
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 7_000_00, accountId = wallet, categoryId = pets, paymentMethod = PaymentMethod.CASH)))
+        val before = everything()
+        val natures = statistics.expensesByNature(month)
+        ok(categories.update(pets, "Dogs", "must", "cat_other_box", type = "expense"))
+        val moved = statistics.expensesByNature(month)
+        assertEquals(7_000_00L, natures.getValue(com.yourfinanceapp.rules.statistics.Nature.WANT) - (moved[com.yourfinanceapp.rules.statistics.Nature.WANT] ?: 0))
+        assertEquals(7_000_00L, moved.getValue(com.yourfinanceapp.rules.statistics.Nature.MUST) - (natures[com.yourfinanceapp.rules.statistics.Nature.MUST] ?: 0))
+        // The small expenses say how much of them was wanted, and so they follow too; nothing else changes.
+        val after = everything()
+        assertEquals(7_000_00L to 0L, (before["small"] as SmallSpending).wantMinor to (after["small"] as SmallSpending).wantMinor)
+        assertEquals(before - "small", after - "small")
     }
 }
