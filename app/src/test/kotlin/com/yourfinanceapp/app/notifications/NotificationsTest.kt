@@ -336,4 +336,27 @@ class NotificationsTest : DatabaseTest() {
         assertEquals("BR-NOT-001", (notifications.setReminderTime("weather", java.time.LocalTime.of(9, 0)) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
         assertEquals("BR-NOT-005", (notifications.setReminderTime("planned_payments", java.time.LocalTime.of(9, 30)) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
     }
+
+    @Test
+    fun `FR-NOT-004 a notification opens what it is about, and says it is gone when it was deleted`() = runBlocking {
+        val wallet = account("Wallet", AccountType.CASH)
+        db.planning().upsertBudget(com.yourfinanceapp.app.core.db.BudgetEntity("b-1", "Food", null, "monthly", null, null, 1_000, "COP", true, true))
+        db.shopping().upsertList(com.yourfinanceapp.app.core.db.ShoppingListEntity("l-1", "me", "Party", "party", null, "COP"))
+        val plans = com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions)
+        val rent = ok(plans.create(com.yourfinanceapp.app.planned.domain.PlannedPaymentInput(type = com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, name = "Rent", categoryId = restaurant, accountId = wallet,
+            amountMinor = 1_000, currency = "COP", paymentMethod = com.yourfinanceapp.rules.ledger.PaymentMethod.CASH, paymentDate = LocalDate.parse("2026-03-20"))))
+        val targets = com.yourfinanceapp.app.ui.notifications.NotificationTargets
+        val open = com.yourfinanceapp.app.ui.notifications.Target::Open
+        val expected = mapOf(
+            "account" to wallet to com.yourfinanceapp.app.ui.shell.Route.AccountDetail(wallet),
+            "planned_payment" to rent to com.yourfinanceapp.app.ui.shell.Route.PlannedDetail(rent),
+            "occurrence" to db.plans().occurrencesOf(rent).first().id to com.yourfinanceapp.app.ui.shell.Route.PlannedDetail(rent),
+            "budget" to "b-1" to com.yourfinanceapp.app.ui.shell.Route.EditBudget("b-1"),
+            "list" to "l-1" to com.yourfinanceapp.app.ui.shell.Route.ShoppingListDetail("l-1"),
+        )
+        for ((about, route) in expected) {
+            assertEquals(open(route), targets.of(db, about.first, about.second), about.first)
+            assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Gone, targets.of(db, about.first, "deleted"), about.first)
+        }
+    }
 }

@@ -76,4 +76,13 @@ class UserMessagesTest {
         assertEquals(null, SocialMessages.problem(SocialAnswer.Done(Unit)))
         assertEquals(SocialAction.entries.size, SocialAction.entries.map { it.done }.toSet().size)
     }
+
+    @Test
+    fun `BR-XCT-006 what waits to upload says its own cause, and nothing is blamed on the user`() {
+        fun why(key: String?, failed: Boolean = true) = UserMessages.uploadReason(null, key, failed)
+        assertEquals(R.string.upload_signed_out, why(com.yourfinanceapp.app.core.sync.OutboxUploader.SIGNED_OUT))
+        assertEquals(R.string.upload_unexpected_answer, why(com.yourfinanceapp.app.core.sync.OutboxUploader.UNEXPECTED_ANSWER))
+        assertEquals(R.string.upload_server_unreachable, why(null))
+        assertEquals(R.string.pending_waiting, why(null, failed = false))
+    }
 }

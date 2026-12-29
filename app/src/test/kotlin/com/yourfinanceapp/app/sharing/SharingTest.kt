@@ -214,4 +214,13 @@ class SharingTest : DatabaseTest() {
         assertEquals(SocialAnswer.NoConnection, http.leave("list", "l-party"))
         server.shutdown()
     }
+
+    @Test
+    fun `FR-SHR-001 the first person invited to a list of one's own, that nobody shares yet`() = runBlocking {
+        meOwningParty(); friend("u-luis")
+        for ((id, owner) in listOf("l-mine" to "me", "l-other" to "u-marta")) db.shopping().upsertList(com.yourfinanceapp.app.core.db.ShoppingListEntity(id, owner, id, id, null, "COP"))
+        assertEquals(SocialAnswer.Done(listOf("i-u-luis")), sharing.invite("list", "l-mine", listOf("u-luis", "u-luis")))
+        for (id in listOf("l-other", "l-gone")) assertEquals("BR-SHR-001", (sharing.invite("list", id, listOf("u-luis")) as SocialAnswer.Refused).ruleId)
+        assertEquals(listOf("invite list l-mine [u-luis]"), api.calls)
+    }
 }
