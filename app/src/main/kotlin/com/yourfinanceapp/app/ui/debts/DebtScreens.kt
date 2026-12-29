@@ -151,7 +151,8 @@ fun DebtsScreen(active: List<DebtListEntry>?, closed: List<DebtListEntry>?, filt
                     verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     if (page == 0) item(key = "header") { actions.header() }
                     if (list != null && list.isEmpty()) item(key = "empty") {
-                        EmptyState("nav_debts", stringResource(if (page == 0) R.string.dbt_empty_active else R.string.dbt_empty_closed), stringResource(R.string.dbt_empty_body))
+                        if (filters.query.isNotBlank()) EmptyState("act_search", stringResource(R.string.search_none), stringResource(R.string.search_none_hint))
+                        else EmptyState("nav_debts", stringResource(if (page == 0) R.string.dbt_empty_active else R.string.dbt_empty_closed), stringResource(R.string.dbt_empty_body))
                     }
                     items(list.orEmpty(), key = { it.debt.id }) { e -> DebtCard(e, today, Modifier.animateItem(), onOpen = { actions.onOpen(e.debt.id) }, onRecord = if (page == 0) ({ actions.onRecord(e.debt) }) else null) }
                     if (page == 0 && !filters.showAll && (list?.size ?: 0) >= 10) item(key = "all") {
@@ -215,13 +216,15 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
     var action by rememberSaveable { mutableStateOf(draft.action) }
     var accountId by rememberSaveable { mutableStateOf(draft.debt.accountId.takeIf { id -> options.accounts.any { it.id == id } }) }
     var amount by rememberSaveable { mutableStateOf("") }
-    var choosing by remember { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     val keep = keepLanguage()
     // Opened before the accounts were read: the debt's own is chosen as soon as they are.
     LaunchedEffect(options.accounts) { if (accountId == null) accountId = draft.debt.accountId.takeIf { id -> options.accounts.any { it.id == id } } }
     // The account created from here is the chosen one.
     LaunchedEffect(created) { if (created != null) accountId = created }
-    val account = options.accounts.firstOrNull { it.id == accountId }
+    val offered = options.accounts.ofDebt(draft.debt.kind == DebtKind.BORROWED.code && action == DebtAction.REPAY)
+    // A credit card that was going to pay does not receive what is borrowed (BR-DBT-009): another account is chosen.
+    val account = offered.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(draft.debt.currency, account?.currency)
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(action, accountId, amount)) {
         keep {
@@ -260,7 +263,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
             }
         }
     }
-    if (choosing) AccountPicker(stringResource(R.string.trx_account), options.accounts.ofDebt(draft.debt.kind == DebtKind.BORROWED.code && action == DebtAction.REPAY), accountId,
+    if (choosing) AccountPicker(stringResource(R.string.trx_account), offered, accountId,
         onPick = { accountId = it; choosing = false }, onNew = onNewAccount?.let { { choosing = false; it() } }, onDismiss = { choosing = false }, tag = "record-accounts")
 }
 
@@ -451,7 +454,7 @@ fun NewDebtScreen(
             onPick = { form.personId = it; choosing = null }, onNew = { choosing = "new-person" }, onDismiss = { choosing = null }, tag = "debt-people", newTag = "debt-person-new", newText = R.string.cpt_new_debt)
         "new-person" -> NewPerson(people, banks = false, onCreated = { form.personId = it }, onClose = { choosing = null })
         "account" -> AccountPicker(stringResource(R.string.trx_account), options.accounts.ofDebt(paysBack = false), form.accountId, onPick = { form.accountId = it; choosing = null }, onNew = { choosing = null; onNewAccount() }, onDismiss = { choosing = null }, tag = "debt-accounts")
-        "date" -> DayDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null })
+        "date" -> DayDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null }, from = LocalDate.now().takeIf { !form.existed })
     }
 }
 
@@ -497,7 +500,7 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
     val account = options.accounts.firstOrNull { it.id == form.accountId }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("new-bank-loan"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Text(stringResource(R.string.dbt_bank_loan_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SecondaryButton("${stringResource(R.string.dbt_bank)}: ${banks.firstOrNull { it.id == form.bankId }?.firstName ?: stringResource(R.string.entry_choose)}",
+        SecondaryButton("${stringResource(R.string.dbt_bank)}: ${options.names[form.bankId] ?: stringResource(R.string.entry_choose)}",
             { choosing = LoanChoosing.BANK }, Modifier.fillMaxWidth().testTag("loan-bank"), icon = "acc_type_checking")
         com.yourfinanceapp.app.ui.components.SwitchRow(stringResource(R.string.dbt_existed), form.existed, { form.existed = it }, Modifier.testTag("loan-existed"), description = stringResource(R.string.dbt_existed_loan_hint))
         SecondaryButton("${stringResource(if (form.existed) R.string.dbt_existed_account else R.string.dbt_arrives_at)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
@@ -600,15 +603,15 @@ fun DebtDetailRoute(debtId: String, model: DebtDetailViewModel = viewModel()) {
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     LaunchedEffect(gone) { if (gone) navigator.back() }
-    var picking by remember { mutableStateOf(false) }
-    var confirming by remember { mutableStateOf<LocalDate?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
-    var givingUp by remember { mutableStateOf(false) }
-    var classifying by remember { mutableStateOf(false) }
-    var category by remember { mutableStateOf<String?>(null) }
+    var givingUp by rememberSaveable { mutableStateOf(false) }
+    var classifying by rememberSaveable { mutableStateOf(false) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
     val options by model.options.collectAsState()
-    var forgiving by remember { mutableStateOf<Boolean?>(null) }
-    var deleting by remember { mutableStateOf(false) }
+    var forgiving by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     val interestNote = stringResource(R.string.dbt_interest_note_of, detail?.person.orEmpty())
     DebtDetailScreen(detail, onExtend = { picking = true }, onGiveUp = { givingUp = true }, onCategory = { classifying = true },
         onForgive = { undo -> model.checkForgive(debtId, undo) { refused -> if (refused != null) notice.show(refused.text, true) else forgiving = undo } },
@@ -630,10 +633,12 @@ fun DebtDetailRoute(debtId: String, model: DebtDetailViewModel = viewModel()) {
         ConfirmDialog(stringResource(R.string.part_category_confirm), options.categories.firstOrNull { it.id == chosen }?.path.orEmpty(), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { category = null; model.classify(debtId, chosen, show) }, onDismiss = { category = null })
     }
-    if (picking) DayDialog(detail?.debt?.dueDate?.let(LocalDate::parse) ?: LocalDate.now(), onPick = { date ->
+    // BR-DBT-005: later than the one it has, or from today without one.
+    val earliest = detail?.debt?.dueDate?.let { LocalDate.parse(it).plusDays(1) } ?: LocalDate.now()
+    if (picking) DayDialog(earliest, onPick = { date ->
         picking = false
         model.checkExtend(debtId, date) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = date }
-    }, onDismiss = { picking = false })
+    }, onDismiss = { picking = false }, from = earliest)
     confirming?.let { date ->
         ConfirmDialog(stringResource(R.string.dbt_confirm_extend), longDate(date.toString()), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { confirming = null; model.extend(debtId, date, show) }, onDismiss = { confirming = null })
@@ -742,7 +747,7 @@ fun NewBankLoanRoute(model: NewDebtViewModel = viewModel()) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> {
                 // DEC-174: "<bank> lent me <amount>" first, the user's note below.
-                val bank = banks.firstOrNull { it.id == form.bankId }?.firstName.orEmpty()
+                val bank = options.names[form.bankId].orEmpty()
                 val automatic = lentMe.format(bank, display.format.money(input.value.amountMinor, input.value.currency.orEmpty()))
                 val note = if (form.existed) null else com.yourfinanceapp.rules.debt.DebtNotes.combine(automatic, input.value.note) ?: input.value.note
                 val value = input.value.copy(note = note)

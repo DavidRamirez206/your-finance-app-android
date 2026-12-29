@@ -265,10 +265,11 @@ class LinkedDebtRouteTest : RouteTest() {
         feed.gone("debt_link", "l-1")
         download()
         tap("debt-extend")
-        compose.onNodeWithText("Save").performClick()
-        // The same date is not a later one.
-        waitFor("a refusal") { notices.isNotEmpty() }
-        assertTrue(notices.single().second)
+        // The calendar starts on the first date later than the one it had.
+        val before = java.time.LocalDate.parse(runBlocking { db.debts().debt("d-1")!!.dueDate!! })
+        tap("day-save")
+        confirm(com.yourfinanceapp.app.core.Action.DEBT_EXTENDED.done)
+        assertEquals(before.plusDays(1).toString(), runBlocking { db.debts().debt("d-1")!!.dueDate })
     }
 
     /** Picks an expense category in the open picker. */
