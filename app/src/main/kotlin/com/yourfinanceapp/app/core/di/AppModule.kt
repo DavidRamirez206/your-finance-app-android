@@ -96,6 +96,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import kotlinx.coroutines.CoroutineScope
@@ -125,9 +126,10 @@ object AppModule {
         }).open()
         if (opened.startedAgain) {
             // BR-XCT-021: the user is told, and everything is downloaded again.
+            val texts = context.inAppLanguage()
             val restart = DataRestart(
                 opened.database, SystemNotifications(context),
-                context.getString(R.string.notification_data_restart_title), context.getString(R.string.notification_data_restart_body),
+                texts.getString(R.string.notification_data_restart_title), texts.getString(R.string.notification_data_restart_body),
                 sync = { UploadWorker.schedule(context) },
             )
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { guardedSuspend("data restart", Unit) { restart.announce() } }
@@ -378,7 +380,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun appLanguage(): AppLanguage = AppLanguage()
+    fun appLanguage(@ApplicationContext context: Context): AppLanguage = AppLanguage { com.yourfinanceapp.app.core.LanguageMemo.keep(context, it) }
 
     @Provides
     @Singleton

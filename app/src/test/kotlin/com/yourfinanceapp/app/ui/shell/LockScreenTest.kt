@@ -38,7 +38,10 @@ class LockScreenTest {
     private val signOuts = mutableListOf<Boolean>()
     private val pins = mutableListOf<String>()
 
-    private fun show(state: LockState, hasPassword: Boolean = true, language: String = "en") = compose.setContent {
+    private fun show(state: LockState, hasPassword: Boolean = true, language: String = "en") = compose.setContent { Locked(state, hasPassword, language) }
+
+    @androidx.compose.runtime.Composable
+    private fun Locked(state: LockState, hasPassword: Boolean = true, language: String = "en") {
         Localized(language) {
             AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
                 LockScreen(state, onPin = { tried += it; it == "2468" }, onFingerprint = { fingerprints++ }, waitLeft = { wait }, exits = LockExits(
@@ -164,5 +167,19 @@ class LockScreenTest {
         tap("forgot-confirm")
         compose.onNodeWithTag("pin-sheet").assertExists()
         assertEquals(listOf<String?>("secret"), signIns)
+    }
+
+    @Test
+    fun `NFR-SEC-005 the new PIN offered after signing in again never comes back over the lock when Android restores the app`() {
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        tester.setContent { Locked(LockState(fingerprint = false, needsSignIn = false)) }
+        tap("lock-forgot")
+        compose.onNodeWithTag("forgot-password").performTextInput("secret")
+        tap("forgot-confirm")
+        compose.onNodeWithTag("pin-sheet").assertExists()
+        tester.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("lock").assertExists()
+        compose.onNodeWithTag("pin-sheet").assertDoesNotExist()
+        assertEquals(emptyList<String>(), pins)
     }
 }

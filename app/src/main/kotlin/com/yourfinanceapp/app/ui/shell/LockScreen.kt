@@ -96,7 +96,8 @@ fun LockScreen(state: LockState, onPin: (String) -> Boolean, onFingerprint: () -
     var showWrong by remember { mutableStateOf(false) }
     var left by remember { mutableStateOf(waitLeft()) }
     var forgot by rememberSaveable { mutableStateOf(false) }
-    var renewing by rememberSaveable { mutableStateOf(false) }
+    // Never kept by Android: brought back over another lock, it would let anyone set a new PIN.
+    var renewing by remember { mutableStateOf(false) }
     val length = state.pinLength ?: AppLock.PIN_LONGEST
     val shake = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()

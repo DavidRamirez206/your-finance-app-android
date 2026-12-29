@@ -23,6 +23,7 @@ import com.google.firebase.messaging.RemoteMessage
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.core.guarded
+import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.notifications.domain.DeviceMemo
 import com.yourfinanceapp.app.notifications.domain.IncomingPush
@@ -46,7 +47,7 @@ object PushChannel {
 
     fun create(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val channel = NotificationChannel(ID, context.getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
+        val channel = NotificationChannel(ID, context.inAppLanguage().getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 }
@@ -96,7 +97,8 @@ class SystemNotifications(private val context: Context) : LocalPush {
             .setAutoCancel(true)
         open(id, targetType, targetId)?.let(builder::setContentIntent)
         // BR-NOT-009: each answer opens the app on its question, behind the lock when there is one: nothing is recorded from here.
-        answers.forEach { answer -> open(id, targetType, targetId, answer)?.let { builder.addAction(0, context.getString(labelOf(answer)), it) } }
+        val texts = context.inAppLanguage()
+        answers.forEach { answer -> open(id, targetType, targetId, answer)?.let { builder.addAction(0, texts.getString(labelOf(answer)), it) } }
         guarded("show notification", Unit) { NotificationManagerCompat.from(context).notify(id, id.hashCode(), builder.build()) }
     }
 
@@ -141,11 +143,13 @@ class SystemNotifications(private val context: Context) : LocalPush {
 }
 
 class ResourceUnsyncedTexts(private val context: Context) : UnsyncedTexts {
-    override fun title(): String = context.getString(R.string.notification_unsynced_title)
-    override fun body(): String = context.getString(R.string.notification_unsynced_body)
+    private val texts get() = context.inAppLanguage()
+
+    override fun title(): String = texts.getString(R.string.notification_unsynced_title)
+    override fun body(): String = texts.getString(R.string.notification_unsynced_body)
 
     override fun refused(ruleId: String, reason: String?): String =
-        context.getString(R.string.notification_unsynced_refused, context.getString(UserMessages.refusal(ruleId, reason)))
+        texts.let { it.getString(R.string.notification_unsynced_refused, it.getString(UserMessages.refusal(ruleId, reason))) }
 }
 
 /** Firebase Cloud Messaging token and the signed-in Firebase account. */

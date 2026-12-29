@@ -37,6 +37,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.auth.SignOut
 import com.yourfinanceapp.app.settings.domain.AccountDeletion
@@ -306,9 +307,10 @@ class MainActivity : FragmentActivity() {
                 locked.value = lock.locked
             }
         })
+        val texts = inAppLanguage()
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(getString(R.string.lock_fingerprint_title))
-            .setNegativeButtonText(getString(R.string.lock_use_pin))
+            .setTitle(texts.getString(R.string.lock_fingerprint_title))
+            .setNegativeButtonText(texts.getString(R.string.lock_use_pin))
             .build()
         runCatching { prompt.authenticate(info) }
     }
