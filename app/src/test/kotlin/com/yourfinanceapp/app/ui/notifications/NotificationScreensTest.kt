@@ -98,6 +98,33 @@ class NotificationScreensTest {
     }
 
     @Test
+    fun `BR-NOT-005 the hour it already has is not asked nor saved again`() {
+        content { NotificationSettingsScreen(listOf(PreferenceRow(NotificationType.USAGE_REMINDER, true, LocalTime.of(2, 0))), onToggle = { _, _ -> }, onTime = { t, time -> calls += "${t.code}@$time" }) }
+        tap("nt-time-usage_reminder")
+        tap("nt-hours-02:00")
+        compose.onNodeWithTag("confirm-yes").assertDoesNotExist()
+        compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun `DEC-204 declining the question of the warranty reminders keeps them, and saving sends the ones chosen`() {
+        val saved = mutableListOf<List<Int>>()
+        content { NotificationSettingsScreen(listOf(PreferenceRow(NotificationType.WARRANTIES, true, LocalTime.of(9, 0), listOf(30))), onToggle = { _, _ -> }, onTime = { _, _ -> }, onDays = { saved += it }) }
+        tap("nt-days-warranties")
+        tap("war-reminder-0")
+        tap("war-reminder-days-15")
+        tap("war-reminders-save")
+        tap("confirm-no")
+        compose.onNodeWithTag("war-reminders").assertExists()
+        assertEquals(emptyList<List<Int>>(), saved)
+        tap("war-reminders-save")
+        tap("confirm-yes")
+        assertEquals(listOf(listOf(15)), saved)
+        compose.onNodeWithTag("war-reminders").assertDoesNotExist()
+    }
+
+    @Test
     fun `DEC-204 warranty reminders are chosen, added and removed, then confirmed`() {
         val rows = listOf(PreferenceRow(NotificationType.WARRANTIES, true, LocalTime.of(9, 0), listOf(30)))
         val saved = mutableListOf<List<Int>>()

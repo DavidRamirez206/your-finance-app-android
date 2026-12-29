@@ -218,7 +218,7 @@ fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (Notificatio
     if (type != null) {
         val current = rows.firstOrNull { it.type == type }?.time
         SearchSheet(stringResource(typeLabel(type)), (0..23).map { h -> LocalTime.of(h, 0).toString().let { SheetRow(it, it, selected = current?.hour == h) } },
-            onPick = { choosing = null; timing = type.code to it }, onDismiss = { choosing = null }, tag = "nt-hours")
+            onPick = { choosing = null; if (LocalTime.parse(it) != current) timing = type.code to it }, onDismiss = { choosing = null }, tag = "nt-hours")
     }
     if (choosingDays) WarrantyRemindersSheet(rows.firstOrNull { it.type == NotificationType.WARRANTIES }?.days.orEmpty(), onSave = { choosingDays = false; onDays(it) }, onDismiss = { choosingDays = false })
     // DEC-166: a switch applies at once; a reminder time is not in that list, so it asks first.
@@ -328,7 +328,7 @@ fun WarrantyRemindersSheet(initial: List<Int>, onSave: (List<Int>) -> Unit, onDi
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = days != initial) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(days)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(Spacing.l).testTag("war-reminders"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.war_reminders_title), style = MaterialTheme.typography.titleLarge)
