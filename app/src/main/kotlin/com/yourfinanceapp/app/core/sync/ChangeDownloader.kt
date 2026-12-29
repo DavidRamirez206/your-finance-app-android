@@ -200,9 +200,11 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                     "credit_limit_change" -> db.creditLimits().upsert(
                         CreditLimitChangeEntity(row.text("id")!!, row.text("account_id")!!, row.number("limit_minor")!!, row.instant("effective_at"), change.version),
                     )
-                    "debt_due_date_change" -> db.debts().upsertDueDateChange(
-                        DebtDueDateChangeEntity(row.text("id")!!, row.text("debt_id")!!, row.text("previous_due_date")!!, row.text("new_due_date")!!, change.version),
-                    )
+                    "debt_due_date_change" -> {
+                        val moved = DebtDueDateChangeEntity(row.text("id")!!, row.text("debt_id")!!, row.text("previous_due_date")!!, row.text("new_due_date")!!, change.version)
+                        db.debts().deleteUnsyncedDueDateChange(moved.debtId, moved.newDueDate)
+                        db.debts().upsertDueDateChange(moved)
+                    }
                     "tag" -> ledger.upsertTag(TagEntity(row.text("id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("color")!!, change.version))
                     "account" -> {
                         val id = row.text("id")!!

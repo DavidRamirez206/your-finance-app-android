@@ -325,6 +325,8 @@ interface DebtDao {
     @Query("delete from debt where id = :id") suspend fun delete(id: String)
     @Query("delete from debt_record where id = :id") suspend fun deleteRecord(id: String)
     @Query("delete from debt_record where debtId = :debtId") suspend fun deleteRecordsOf(debtId: String)
+    /** The change made here before the server answered with its own row: a debt has one change to each date. */
+    @Query("delete from debt_due_date_change where debtId = :debtId and newDueDate = :newDueDate and version = 0") suspend fun deleteUnsyncedDueDateChange(debtId: String, newDueDate: String)
     @Query("delete from debt_due_date_change where id = :id") suspend fun deleteDueDateChange(id: String)
     @Query("delete from debt_due_date_change where debtId = :debtId") suspend fun deleteDueDateChangesOf(debtId: String)
 

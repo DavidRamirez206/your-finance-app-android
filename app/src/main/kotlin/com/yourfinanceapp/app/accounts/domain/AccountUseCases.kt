@@ -185,6 +185,8 @@ class AccountUseCases(
             db.ledger().deleteAccount(id)
             db.cards().delete(id)
             db.cards().deleteDebitOf(id)
+            db.cards().forgetInMovements()
+            db.cards().forgetInPlans()
             db.cards().unlink(id)
             db.pockets().removeOf(id)
             outbox.enqueue("DeleteAccount", id, buildJsonObject { put("id", id) }, time)

@@ -45,6 +45,10 @@ interface CardDao {
 
     @Query("delete from card where id = :id") suspend fun delete(id: String)
 
+    /** DEC-280: what was paid, or is planned, with a card that goes stays without it, as on the server. */
+    @Query("update `transaction` set debitCardId = null where debitCardId is not null and debitCardId not in (select id from card)") suspend fun forgetInMovements()
+    @Query("update planned_payment set debitCardId = null where debitCardId is not null and debitCardId not in (select id from card)") suspend fun forgetInPlans()
+
     /** BR-ACC-027: the debit cards of an account that goes go with it; a credit card stays without it. */
     @Query("delete from card where accountId = :accountId and kind = 'debit'") suspend fun deleteDebitOf(accountId: String)
     @Query("update card set accountId = null where accountId = :accountId") suspend fun unlink(accountId: String)

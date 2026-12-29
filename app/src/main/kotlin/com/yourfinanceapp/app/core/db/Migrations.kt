@@ -192,6 +192,8 @@ object Migrations {
             "ALTER TABLE `pocket_move` ADD COLUMN `incomePercent` TEXT",
             // DEC-280: the debit card that pays.
             "ALTER TABLE `transaction` ADD COLUMN `debitCardId` TEXT", "ALTER TABLE `planned_payment` ADD COLUMN `debitCardId` TEXT",
+            // The changes of date that were kept twice: the one made here and the one the server answered.
+            "DELETE FROM `debt_due_date_change` WHERE version = 0 AND EXISTS (SELECT 1 FROM `debt_due_date_change` s WHERE s.debtId = `debt_due_date_change`.debtId AND s.newDueDate = `debt_due_date_change`.newDueDate AND s.version > 0)",
         ),
     )
 
