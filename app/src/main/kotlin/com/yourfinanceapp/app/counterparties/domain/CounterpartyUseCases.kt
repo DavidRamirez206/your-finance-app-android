@@ -56,7 +56,7 @@ class CounterpartyUseCases(
         db.counterparties().observeQuery(SearchSql.query("select * from counterparty", query, listOf(SearchSql.like("firstNameKey"), SearchSql.like("lastNameKey"))))
             .map { found ->
                 val byId = found.associateBy { it.id }
-                Counterparties.sorted(found.filter { it.kind != CounterpartyKind.BANK.code && it.saved }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
+                Counterparties.sorted(found.filter { it.saved }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
             }
 
     /** DEC-172: the banks the user borrowed from, by name. */

@@ -235,10 +235,10 @@ fun SplitWithFriendsSheet(
         }
     }
     when (choosing) {
-        "person" -> SearchSheet(stringResource(R.string.dbt_choose_person), people.filter { it.saved && it.id !in persons }.map { SheetRow(it.id, it.name, icon = "nav_profile") },
+        "person" -> SearchSheet(stringResource(R.string.split_add_person), people.filter { it.saved && it.id !in persons }.map { SheetRow(it.id, it.name, icon = "nav_profile") },
             onPick = { persons = persons + it; choosing = null }, onDismiss = { choosing = null }, tag = "split-people",
-            footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = "new" }, Modifier.fillMaxWidth().testTag("split-person-new"), icon = "act_add") })
-        "new" -> maker?.let { NewPerson(it, onCreated = { id -> persons = persons + id }, onClose = { choosing = null }) }
+            footer = { SecondaryButton(stringResource(R.string.cpt_new_split), { choosing = "new" }, Modifier.fillMaxWidth().testTag("split-person-new"), icon = "act_add") })
+        "new" -> maker?.let { NewPerson(it, onlyPeople = true, onCreated = { id -> persons = persons + id }, onClose = { choosing = null }) }
         "due" -> DueDateDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
     }
 }

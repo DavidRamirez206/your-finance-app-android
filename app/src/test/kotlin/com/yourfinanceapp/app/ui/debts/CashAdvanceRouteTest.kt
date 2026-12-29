@@ -44,11 +44,11 @@ class CashAdvanceRouteTest : RouteTest() {
         me()
         show { com.yourfinanceapp.app.ui.accounts.EditAccountRoute(null, "credit_card") }
         node("acc-limit")
-        node("acc-advance-rate")
         type("acc-name", "Visa")
         amount("acc-limit", "2000000")
-        type("acc-rate", "24")
         tap("acc-rate-namv")
+        type("acc-rate", "24")
+        node("acc-advance-other")
         tap("acc-save")
         confirm(Action.ACCOUNT_CREATED.done)
         val card = runBlocking { db.ledger().observeAccountsOnce().single() }

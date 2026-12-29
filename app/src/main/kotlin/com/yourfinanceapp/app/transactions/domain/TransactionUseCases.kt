@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import com.yourfinanceapp.app.pockets.domain.AccountIncome
+import com.yourfinanceapp.app.pockets.domain.PocketIncome
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.debt.DebtAction
 import com.yourfinanceapp.rules.debt.DebtStatus
@@ -94,6 +96,8 @@ data class TransactionInput(
     val interestFree: Boolean = false,
     /** BR-TRX-032: paid in one installment, with a month of interest. */
     val interestInOne: Boolean = false,
+    /** BR-TRX-028: the debit card it is paid with. */
+    val debitCardId: String? = null,
 )
 
 /**
@@ -111,6 +115,7 @@ class TransactionUseCases(
 ) {
     private val schedules = InstallmentSchedules(db, names)
     private val writer = LedgerWriter(db)
+    private val pocketIncome = PocketIncome(db)
     private val pendingInstallments = PendingInstallments(db)
 
 
@@ -272,6 +277,7 @@ class TransactionUseCases(
         put("occurredOn", t.occurredOn)
         put("interestFree", t.interestFree)
         put("interestInOne", t.interestInOne)
+        t.debitCardId?.let { put("debitCardId", it) }
         putJsonArray("operatingCosts") { costs.forEach { c -> add(buildJsonObject { put("concept", c.concept.trim()); put("amountMinor", c.amountMinor) }) } }
     }
 
@@ -333,8 +339,9 @@ class TransactionUseCases(
         // clock went back; the order of recording stays the order by time (BR-TRX-009).
         val time = writer.notBeforeLatest(now, prepared.deltas.keys)
         val recordedAt = time.instant.toEpochMilli()
-        val entity = entity(input, prepared, recordedAt, time.zone, version = 0)
+        val entity = entity(input, prepared, recordedAt, time.zone, version = 0).let { it.copy(debitCardId = db.cards().debitCard(input.debitCardId, it.accountId, it.paymentMethod)) }
         db.ledger().insertTransaction(entity)
+        pocketIncome.share(input.id, recordedAt, before = null, after = AccountIncome.of(entity))
         writer.replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
         replaceTags(input.id, prepared.draft.tagIds)
         replaceOperatingCosts(input.id, prepared.draft.operatingCosts)
@@ -358,19 +365,23 @@ class TransactionUseCases(
         for (accountId in prepared.deltas.keys - old.keys) {
             if (db.ledger().hasNewerEntry(accountId, current.recordedAt)) stop("BR-TRX-012", "the account has newer transactions")
         }
-        writer.replaceEffects(input.id, current.recordedAt, old, prepared.deltas)
         val entity = entity(input, prepared, current.recordedAt, current.recordedZone, current.version).let { edited ->
             // BR-CUR-002: the rate of its date stays while it is in the same currency; one that only gave back what was typed does not.
             val kept = current.localRate.takeIf { current.currency == edited.currency && current.originalCurrency == null && current.occurredOn == edited.occurredOn }
-            edited.copy(localRate = edited.localRate ?: kept, origin = current.origin, originRef = current.originRef)
+            edited.copy(
+                localRate = edited.localRate ?: kept, origin = current.origin, originRef = current.originRef,
+                debitCardId = db.cards().debitCard(input.debitCardId, edited.accountId, edited.paymentMethod, kept = current.debitCardId.takeIf { edited.accountId == current.accountId }),
+            )
         }
+        pocketIncome.share(input.id, now.instant.toEpochMilli(), before = AccountIncome.of(current), after = AccountIncome.of(entity))
+        writer.replaceEffects(input.id, current.recordedAt, old, prepared.deltas)
         db.ledger().updateTransaction(entity)
         replaceTags(input.id, prepared.draft.tagIds)
         replaceOperatingCosts(input.id, prepared.draft.operatingCosts)
         schedules.replaceForTransaction(entity)
         // BR-XCT-005: a recording the server rejected is corrected where it waits, ready to be retried.
         val payload = payload(entity, prepared.draft.tagIds, prepared.draft.operatingCosts)
-        if (!outbox.amendRejected("RecordTransaction", input.id, payload)) outbox.enqueue("EditTransaction", input.id, payload, now)
+        if (outbox.amendRejected("RecordTransaction", input.id, payload)) pocketIncome.asOne(input.id) else outbox.enqueue("EditTransaction", input.id, payload, now)
         input.id
     }
 
@@ -431,6 +442,7 @@ class TransactionUseCases(
         val old = db.ledger().activeEntries(id).associate { it.accountId to it.deltaMinor }
         writer.requireLatest(id, old.keys)
         SharedExpenses.checkRemove(db.debts().partsOf(id).sumOf { it.sharedMinor ?: 0 }).orStop()
+        pocketIncome.share(id, now.instant.toEpochMilli(), before = AccountIncome.of(current), after = null)
         writer.replaceEffects(id, current.recordedAt, old, emptyMap())
         db.ledger().updateTransaction(current.copy(deleted = true, syncState = SyncState.PENDING))
         // BR-PLN-011: the planned payment of its plan disappears with the purchase.
@@ -752,16 +764,16 @@ class TransactionUseCases(
      * occurrences is completed (ADR-0024).
      */
     suspend fun confirmPlanned(
-        occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null, from: String? = null, method: PaymentMethod? = null, arrivesMinor: Long? = null,
+        occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null, from: String? = null, method: PaymentMethod? = null, arrivesMinor: Long? = null, debitCardId: String? = null,
     ): RuleResult<String> = online.throughJoint(db, { listOf(from ?: plannedAccount(occurrenceId), plannedDestination(occurrenceId)) }) {
-        confirmPlannedHere(occurrenceId, amountMinor, plannedMinor, from, method, arrivesMinor)
+        confirmPlannedHere(occurrenceId, amountMinor, plannedMinor, from, method, arrivesMinor, debitCardId)
     }
 
     private suspend fun plannedDestination(occurrenceId: String): String? =
         db.plans().occurrence(occurrenceId)?.let { db.plans().payment(it.plannedPaymentId) }?.destinationAccountId
 
     private suspend fun confirmPlannedHere(
-        occurrenceId: String, amountMinor: Long?, plannedMinor: Long?, from: String?, method: PaymentMethod?, arrivesMinor: Long?,
+        occurrenceId: String, amountMinor: Long?, plannedMinor: Long?, from: String?, method: PaymentMethod?, arrivesMinor: Long?, debitCardId: String?,
     ): RuleResult<String> = change { now ->
         val occurrence = db.plans().occurrence(occurrenceId) ?: stop("BR-XCT-008", "the occurrence no longer exists")
         val payment = db.plans().payment(occurrence.plannedPaymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
@@ -794,10 +806,13 @@ class TransactionUseCases(
         val prepared = prepare(input)
         val time = writer.notBeforeLatest(now, prepared.deltas.keys)
         val recordedAt = time.instant.toEpochMilli()
-        val row = entity(input, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.PLANNED_PAYMENT.code, originRef = occurrenceId)
+        val row = entity(input, prepared, recordedAt, time.zone, version = 0).let {
+            it.copy(origin = TransactionOrigin.PLANNED_PAYMENT.code, originRef = occurrenceId, debitCardId = db.cards().debitCard(debitCardId ?: payment.debitCardId, it.accountId, it.paymentMethod))
+        }
         db.ledger().insertTransaction(row)
         // BR-ACC-013: a planned transfer out of a credit card is a cash advance too.
         schedules.replaceForTransaction(row)
+        pocketIncome.share(input.id, recordedAt, before = null, after = AccountIncome.of(row))
         writer.replaceEffects(input.id, recordedAt, emptyMap(), prepared.deltas)
         replaceTags(input.id, prepared.draft.tagIds)
         db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = input.id, effectiveRate = amount.effectiveRate?.toPlainString()))
@@ -814,6 +829,7 @@ class TransactionUseCases(
                     put("paymentMethod", prepared.draft.paymentMethod!!.code)
                 }
                 prepared.draft.destinationAmountMinor?.let { put("destinationAmountMinor", it) }
+                debitCardId?.let { put("debitCardId", it) }
             },
             time,
         )

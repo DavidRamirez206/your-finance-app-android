@@ -91,11 +91,14 @@ import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.AccountPicker
+import com.yourfinanceapp.app.ui.transactions.ContactPicker
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.nowText
 import com.yourfinanceapp.app.ui.transactions.overText
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.debt.DebtAction
+import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 import com.yourfinanceapp.rules.debt.DebtKind
 import com.yourfinanceapp.rules.ledger.AccountType
 import java.time.Instant
@@ -250,8 +253,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
             }
         }
     }
-    if (choosing) SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == accountId) },
-        onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "record-accounts")
+    if (choosing) AccountPicker(stringResource(R.string.trx_account), options.accounts, accountId, onPick = { accountId = it; choosing = false }, onNew = null, onDismiss = { choosing = false }, tag = "record-accounts")
 }
 
 // ---------------------------------------------------------------- detail
@@ -390,7 +392,7 @@ private fun <T> InTime(oldestFirst: List<T>, tag: String, row: @Composable (T) -
 fun NewDebtScreen(
     form: DebtForm, options: TransactionOptions, onSave: () -> Unit, people: PersonMaker, friend: String? = null,
     /** BR-DBT-003: between the debt's currency and the account's. */
-    exchange: Exchange? = null, link: @Composable (String) -> Unit = {},
+    exchange: Exchange? = null, onNewAccount: () -> Unit = {}, link: @Composable (String) -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     val account = options.accounts.firstOrNull { it.id == form.accountId }
@@ -436,12 +438,11 @@ fun NewDebtScreen(
         Spacer(Modifier.navigationBarsPadding())
     }
     when (choosing) {
-        "person" -> SearchSheet(stringResource(R.string.dbt_choose_person), options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
-            onPick = { form.personId = it; choosing = null }, onDismiss = { choosing = null }, tag = "debt-people",
-            footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = "new-person" }, Modifier.fillMaxWidth().testTag("debt-person-new"), icon = "act_add") })
-        "new-person" -> NewPerson(people, onCreated = { form.personId = it }, onClose = { choosing = null })
-        "account" -> SearchSheet(stringResource(R.string.trx_account), options.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
-            onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "debt-accounts")
+        // BR-DBT-007: what a bank lends has its own terms, so banks are in the bank loan.
+        "person" -> ContactPicker(stringResource(R.string.dbt_choose_person), options.people.filter { it.kind != CounterpartyKind.BANK }, form.personId, options.names[form.personId],
+            onPick = { form.personId = it; choosing = null }, onNew = { choosing = "new-person" }, onDismiss = { choosing = null }, tag = "debt-people", newTag = "debt-person-new", newText = R.string.cpt_new_debt)
+        "new-person" -> NewPerson(people, banks = false, onCreated = { form.personId = it }, onClose = { choosing = null })
+        "account" -> AccountPicker(stringResource(R.string.trx_account), options.accounts, form.accountId, onPick = { form.accountId = it; choosing = null }, onNew = { choosing = null; onNewAccount() }, onDismiss = { choosing = null }, tag = "debt-accounts")
         "date" -> DueDateDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null })
     }
 }
@@ -484,7 +485,7 @@ private enum class LoanChoosing { BANK, ACCOUNT }
 
 /** DEC-172, BR-DBT-015: a bank loan: the bank, where the money arrives, the amount, the rate and the term. */
 @Composable
-fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: List<com.yourfinanceapp.app.core.db.CounterpartyEntity>, onSave: () -> Unit, onCreateBank: (String, () -> Unit) -> Unit) {
+fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: List<com.yourfinanceapp.app.core.db.CounterpartyEntity>, onSave: () -> Unit, onCreateBank: (String, () -> Unit) -> Unit, onNewAccount: () -> Unit = {}) {
     var choosing by rememberSaveable { mutableStateOf<LoanChoosing?>(null) }
     var newBank by rememberSaveable { mutableStateOf<String?>(null) }
     val account = options.accounts.firstOrNull { it.id == form.accountId }
@@ -498,11 +499,9 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
         AccountBalance(account, "loan-balance")
         AmountField(form.amount, { form.amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("loan-amount"), currency = account?.currency,
             hint = stringResource(if (form.existed) R.string.dbt_existed_amount_hint else R.string.dbt_loan_amount_hint))
-        val format = LocalDisplay.current.format
-        AppTextField(form.rate, { form.rate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.dbt_rate),
-            Modifier.fillMaxWidth().testTag("loan-rate"), keyboard = KeyboardType.Decimal, suffix = "%", hint = com.yourfinanceapp.app.ui.components.monthlyRateHint(form.rate, form.rateType) ?: stringResource(R.string.dbt_rate_hint),
-            error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.rate, format)?.let { stringResource(it) })
-        com.yourfinanceapp.app.ui.components.RateTypes(form.rateType, { form.rateType = it }, "loan-rate-type")
+        com.yourfinanceapp.app.ui.components.RateFields(
+            form.rateType, { form.rateType = it }, form.rate, { form.rate = it }, stringResource(R.string.dbt_rate), stringResource(R.string.dbt_rate_hint), "loan-rate", "loan-rate-type",
+        )
         AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.dbt_term), Modifier.fillMaxWidth().testTag("loan-term"),
             keyboard = KeyboardType.Number, hint = stringResource(if (form.existed) R.string.dbt_existed_term_hint else R.string.dbt_term_hint), text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
         AmountField(form.insurance, { form.insurance = it }, stringResource(R.string.dbt_insurance), Modifier.fillMaxWidth().testTag("loan-insurance"), currency = account?.currency, hint = stringResource(R.string.dbt_insurance_hint))
@@ -514,9 +513,8 @@ fun NewBankLoanScreen(form: BankLoanForm, options: TransactionOptions, banks: Li
         LoanChoosing.BANK -> SearchSheet(stringResource(R.string.dbt_bank), banks.map { SheetRow(it.id, it.firstName, icon = "acc_type_checking", selected = it.id == form.bankId) },
             onPick = { form.bankId = it; choosing = null }, onDismiss = { choosing = null }, tag = "loan-banks",
             footer = { SecondaryButton(stringResource(R.string.dbt_new_bank), { choosing = null; newBank = "" }, Modifier.fillMaxWidth().testTag("loan-new-bank"), icon = "act_add") })
-        LoanChoosing.ACCOUNT -> SearchSheet(stringResource(R.string.dbt_arrives_at),
-            options.accounts.filter { it.type !in setOf(AccountType.CREDIT_CARD, AccountType.LOAN, AccountType.MORTGAGE) }.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id == form.accountId) },
-            onPick = { form.accountId = it; choosing = null }, onDismiss = { choosing = null }, tag = "loan-accounts")
+        LoanChoosing.ACCOUNT -> AccountPicker(stringResource(R.string.dbt_arrives_at), options.accounts.filter { it.type !in setOf(AccountType.CREDIT_CARD, AccountType.LOAN, AccountType.MORTGAGE) }, form.accountId,
+            onPick = { form.accountId = it; choosing = null }, onNew = { choosing = null; onNewAccount() }, onDismiss = { choosing = null }, tag = "loan-accounts")
         null -> Unit
     }
     newBank?.let { name ->
@@ -651,7 +649,8 @@ fun NewDebtRoute(kind: String, model: NewDebtViewModel = viewModel()) {
     val social = com.yourfinanceapp.app.core.Features.social
     val friend by remember(form.personId) { model.friendOf(form.personId.takeIf { social }) }.collectAsState(null)
     val exchange = rememberExchange(form.currency(options), options.accounts.firstOrNull { it.id == form.accountId }?.currency)
-    NewDebtScreen(form, options, friend = friend, exchange = exchange, link = { if (social) com.yourfinanceapp.app.ui.catalog.ContactLink(it, unlinkable = false) }, onSave = {
+    val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, options.loaded) { form.accountId = it }
+    NewDebtScreen(form, options, friend = friend, exchange = exchange, onNewAccount = { newAccount(null) }, link = { if (social) com.yourfinanceapp.app.ui.catalog.ContactLink(it, unlinkable = false) }, onSave = {
         when (val input = form.input(display.format, options, exchange)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> {
@@ -729,7 +728,8 @@ fun NewBankLoanRoute(model: NewDebtViewModel = viewModel()) {
     val lentMe = stringResource(R.string.dbt_note_borrowed)
     var confirming by remember { mutableStateOf<DebtInput?>(null) }
     var savingBank by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    NewBankLoanScreen(form, options, banks, onSave = {
+    val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, options.loaded) { form.accountId = it }
+    NewBankLoanScreen(form, options, banks, onNewAccount = { newAccount(null) }, onSave = {
         when (val input = form.input(display.format, options)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> {

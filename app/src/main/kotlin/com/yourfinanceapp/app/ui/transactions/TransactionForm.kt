@@ -30,12 +30,14 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val creditLimitMinor: Long? = null,
     /** BR-ACC-012: what a credit card charges each month for purchases and for cash advances. */
     val purchaseRate: java.math.BigDecimal? = null, val advanceRate: java.math.BigDecimal? = null,
-    /** DEC-247: the names of the user's debit cards that spend from it. */
-    val debitCards: List<String> = emptyList(),
+    /** DEC-247: the user's debit cards that spend from it. */
+    val debitCards: List<DebitCardOption> = emptyList(),
     /** BR-ACC-028: what of its debt is paid by installments still pending. */
     val inInstallmentsMinor: Long = 0,
     /** BR-ACC-032: what its pockets set aside. */
     val pocketedMinor: Long = 0,
+    /** BR-ACC-035: the pockets that take part of each new income, by name, with their percentage. */
+    val incomeShares: List<Pair<String, java.math.BigDecimal>> = emptyList(),
     /** BR-ACC-034: when what is bought with a credit card is paid. */
     val cycle: com.yourfinanceapp.rules.account.CardCycle? = null,
 ) {
@@ -66,10 +68,13 @@ data class CategoryOption(
     fun serves(wanted: TransactionType): Boolean = Categories.serves(wanted.code, type.code, both)
 }
 
-/** The account and the payment method of a record. */
-data class LastUse(val accountId: String, val method: PaymentMethod?)
+/** The account, the payment method and the debit card of a record. */
+data class LastUse(val accountId: String, val method: PaymentMethod?, val debitCardId: String? = null)
 
-data class NamedOption(val id: String, val name: String, val color: String? = null)
+/** A debit card of the user (DEC-280). */
+data class DebitCardOption(val id: String, val name: String)
+
+data class NamedOption(val id: String, val name: String, val color: String? = null, /** What a contact is; null for anything else. */ val kind: com.yourfinanceapp.rules.counterparty.CounterpartyKind? = null)
 
 /** What the user can choose from; loaded from the device. */
 data class TransactionOptions(
@@ -145,12 +150,18 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     /** BR-TRX-030: the day it happened; null while it is the day it is recorded. */
     var occurredOn by mutableStateOf<java.time.LocalDate?>(null)
 
+    /** What was already recorded is being corrected; it is not a new movement. */
+    val editing: Boolean get() = stored != null
+
     /** The day it counts in: the one chosen, or the one it is recorded. */
     fun day(today: java.time.LocalDate): java.time.LocalDate = occurredOn ?: recordedOn(today)
     fun recordedOn(today: java.time.LocalDate): java.time.LocalDate = stored?.recordedOn ?: today
     fun happenedOn(day: java.time.LocalDate, today: java.time.LocalDate) { occurredOn = day.takeIf { it != recordedOn(today) } }
 
     var accountId by mutableStateOf(initialAccount)
+
+    /** BR-TRX-028: an expense is paid from an account or with a credit card. */
+    fun paysFrom(options: TransactionOptions): PaySource = PaySource.of(account(options))
     var toAccountId by mutableStateOf<String?>(null)
     var categoryId by mutableStateOf<String?>(null)
     var note by mutableStateOf("")
@@ -241,6 +252,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         // BR-TRX-029: without a debit card, the method the user last paid with from this same account.
         val usual = options.last[type]?.takeIf { stored == null && it.accountId == from.id }?.method?.takeIf { it in methods(options) }
         payment.follow(methods(options), if (to == null) from.suggestedMethod(type) ?: usual else if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER)
+        payment.followCards(from.debitCards, options.last[type]?.takeIf { it.accountId == from.id }?.debitCardId)
     }
 
     /** The amount the form opens with, which the user can change. */
@@ -302,6 +314,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         personId = t.counterpartyId
         method = t.paymentMethod?.let { PaymentMethod.fromCode(it) }
         storedMethod = method
+        payment.cardId = t.debitCardId
         warrantyMonths = t.warrantyMonths?.toString().orEmpty()
         warrantyProduct = t.warrantyProduct.orEmpty()
         installments = t.installments
@@ -359,6 +372,8 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         } else null
         val months = warrantyMonths.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull() ?: return RuleResult.rejected("BR-WAR-001", "warranty is 1 to 120 months") }
         val transfer = type == TransactionType.TRANSFER
+        // BR-TRX-028: with several debit cards, which one; what was recorded before without saying it stays so.
+        if (!editing && payment.lacksCard(account(options))) return RuleResult.rejected("BR-TRX-028", "card")
         return RuleResult.ok(
             TransactionInput(
                 type = type,
@@ -372,6 +387,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
                 tagIds = tagIds.toList(),
                 counterpartyId = if (transfer) null else personId,
                 paymentMethod = method,
+                debitCardId = payment.card(),
                 warrantyMonths = months,
                 warrantyProduct = warrantyProduct.trim().ifEmpty { null }.takeIf { months != null },
                 grossAmountMinor = grossMinor,

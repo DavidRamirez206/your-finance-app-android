@@ -381,7 +381,7 @@ class PlannedScreensTest {
     @Test
     fun `AC-PLN-012-01 another account is chosen while confirming, with how it is paid there`() {
         val sent = mutableListOf<OccurrencePayment>()
-        val accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 1_000_00), AccountOption("a2", "Savings", AccountType.SAVINGS, "COP", "#2e7d32", 900_000_00, debitCards = listOf("Debit")))
+        val accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 1_000_00), AccountOption("a2", "Savings", AccountType.SAVINGS, "COP", "#2e7d32", 900_000_00, debitCards = listOf(com.yourfinanceapp.app.ui.transactions.DebitCardOption("d1", "Debit"))))
         content { ConfirmOccurrenceSheet("o1", 100_000_00, "COP", "COP", onConfirm = { sent += it }, onDismiss = {}, plannedAccountId = "a1", plannedMethod = PaymentMethod.CASH, accounts = accounts) }
         compose.onNodeWithTag("occurrence-short", useUnmergedTree = true).assertExists()
         tap("occurrence-account")
@@ -389,7 +389,7 @@ class PlannedScreensTest {
         compose.onNodeWithTag("occurrence-short", useUnmergedTree = true).assertDoesNotExist()
         tap("occurrence-method-debit_card")
         tap("occurrence-confirm")
-        assertEquals(listOf(OccurrencePayment("o1", from = "a2", method = PaymentMethod.DEBIT_CARD)), sent)
+        assertEquals(listOf(OccurrencePayment("o1", from = "a2", method = PaymentMethod.DEBIT_CARD, debitCardId = "d1")), sent)
     }
 
     @Test

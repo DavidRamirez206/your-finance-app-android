@@ -230,6 +230,8 @@ data class TransactionEntity(
     val interestFree: Boolean = false,
     /** BR-TRX-032: paid in one installment, with a month of interest and a plan of its own. */
     val interestInOne: Boolean = false,
+    /** BR-TRX-028: the debit card it was paid with, when it is known; it may no longer exist. */
+    val debitCardId: String? = null,
     /** When it happened, for the history, the statistics and the rates; kept by the DAO writes. [recordedAt] still says which one is the latest. */
     val happenedAt: Long = recordedAt,
 )
@@ -292,6 +294,8 @@ data class PlannedPaymentEntity(
     val cardId: String? = null,
     /** BR-PLN-019: where a planned transfer goes; [accountId] is where it leaves from. */
     val destinationAccountId: String? = null,
+    /** BR-TRX-028: the debit card it is paid with. */
+    val debitCardId: String? = null,
 )
 
 @Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.accounts
 
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.Action
@@ -136,8 +137,8 @@ class DebitCardRouteTest : RouteTest() {
         show { EditAccountRoute(null, "credit_card") }
         type("acc-name", "Gold")
         amount("acc-limit", "1000000")
-        type("acc-rate", "2")
         tap("acc-rate-namv")
+        type("acc-rate", "2")
         tap("acc-paid-$savings")
         tap("fee-has")
         amount("fee-amount", "20000")
@@ -146,6 +147,82 @@ class DebitCardRouteTest : RouteTest() {
         val credit = runBlocking { db.cards().all().single { it.kind == "credit" } }
         assertEquals(savings, credit.accountId)
         assertEquals(credit.id to "credit_card", runBlocking { db.cards().fee(credit.id)!!.let { it.accountId to it.paymentMethod } })
+    }
+
+    /** Touches the [day] of the month the calendar shows. */
+    private fun touch(day: Int) {
+        val shown = java.time.format.DateTimeFormatter.ofPattern("MMMM d, yyyy", java.util.Locale.ENGLISH).format(java.time.LocalDate.now().withDayOfMonth(day))
+        node("day-dialog")
+        compose.onNode(androidx.compose.ui.test.hasText(shown, substring = true) and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        tap("day-save")
+    }
+
+    @Test
+    fun `AC-ACC-030-05 AC-ACC-011-05 a card is created with the rate its bank publishes and its days touched on a calendar`() {
+        me()
+        show { EditAccountRoute(null, "credit_card") }
+        type("acc-name", "Gold")
+        amount("acc-limit", "1000000")
+        tap("acc-rate-ea")
+        // Amounts are written 1.000,00 here, and the bank writes its rate with a dot.
+        type("acc-rate", "29.2230")
+        tap("acc-cutoff-day")
+        touch(15)
+        // The payment day is asked right after.
+        touch(5)
+        assertEquals(true, !exists("day-dialog") && shown("Cut-off day: day 15 of each month") && shown("Last day to pay: day 5 of each month"))
+        tap("acc-save")
+        confirm(Action.ACCOUNT_CREATED.done)
+        val card = runBlocking { db.ledger().observeAccountsOnce().single() }
+        assertEquals(listOf<Any?>("29.2230", "ea", null, 15, 5), listOf(card.interestRate, card.rateType, card.cashAdvanceRate, card.cutoffDay, card.paymentDay))
+    }
+
+    @Test
+    fun `AC-ACC-001-09 AC-ACC-001-10 a card is created with what is already owed on it, and edited`() {
+        me()
+        val created = androidx.compose.runtime.mutableStateOf<String?>(null)
+        show { androidx.compose.runtime.key(created.value) { EditAccountRoute(created.value, "credit_card") } }
+        type("acc-name", "Gold")
+        amount("acc-initial", "1200000")
+        amount("acc-limit", "1000000")
+        tap("acc-rate-mv")
+        type("acc-rate", "2.1594")
+        waitFor("the debt over the limit") { shown("The debt cannot exceed the credit limit") }
+        tap("acc-save")
+        told(R.string.msg_c_initial_debt_limit)
+        amount("acc-limit", "3000000")
+        tap("acc-save")
+        confirm(Action.ACCOUNT_CREATED.done)
+        fun card() = runBlocking { db.ledger().observeAccountsOnce().single() }
+        assertEquals(-1_200_000_00L to -1_200_000_00L, card().initialBalanceMinor to card().balanceMinor)
+        created.value = card().id
+        waitFor("the stored debt") { shown("1.200.000,00", substring = true) || shown("1.200.000", substring = true) }
+        amount("acc-initial", "900000")
+        tap("acc-save")
+        confirm(Action.ACCOUNT_UPDATED.done)
+        assertEquals(-900_000_00L, card().balanceMinor)
+    }
+
+    @Test
+    fun `AC-ACC-030-04 both days are taken away together, and one alone is not saved`() {
+        me()
+        show { EditAccountRoute(null, "credit_card") }
+        type("acc-name", "Gold")
+        amount("acc-limit", "1000000")
+        tap("acc-rate-mv")
+        type("acc-rate", "2,1594")
+        assertEquals(false, exists("acc-days-none"))
+        tap("acc-cutoff-day")
+        touch(15)
+        tap("day-cancel")
+        tap("acc-save")
+        told(R.string.msg_c_card_days_both)
+        tap("acc-days-none")
+        tap("acc-save")
+        confirm(Action.ACCOUNT_CREATED.done)
+        val card = runBlocking { db.ledger().observeAccountsOnce().single() }
+        assertEquals(listOf<Any?>("2.1594", null, null), listOf(card.interestRate, card.cutoffDay, card.paymentDay))
     }
 
     @Test

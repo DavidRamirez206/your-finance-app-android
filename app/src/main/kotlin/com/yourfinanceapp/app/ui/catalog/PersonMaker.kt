@@ -16,6 +16,7 @@ import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.SaveContactDialog
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -33,9 +34,10 @@ interface PersonMaker {
  * question: declining it, or a refusal, loses nothing typed.
  */
 @Composable
-fun NewPerson(maker: PersonMaker, onCreated: (String) -> Unit, onClose: () -> Unit) {
+fun NewPerson(maker: PersonMaker, /** A debt with a bank has its own form. */ banks: Boolean = true, /** Only people split an expense. */ onlyPeople: Boolean = false, onCreated: (String) -> Unit, onClose: () -> Unit) {
     var asking by remember { mutableStateOf<PersonDraft?>(null) }
-    PersonSheet(PersonDraft(null, "", ""), onSave = { d -> maker.check(d) { asking = d } }, onDelete = null, onDismiss = onClose)
+    PersonSheet(PersonDraft(null, "", ""), onSave = { d -> maker.check(d) { asking = d } }, onDelete = null, onDismiss = onClose,
+        kinds = if (onlyPeople) listOf(CounterpartyKind.PERSON) else CounterpartyKind.entries.filter { banks || it != CounterpartyKind.BANK })
     asking?.let { d ->
         fun create(saved: Boolean) { asking = null; maker.create(d, saved) { id -> onClose(); onCreated(id) } }
         SaveContactDialog(stringResource(R.string.contact_save_title, "${d.first} ${d.last}".trim()), stringResource(R.string.contact_save_body),

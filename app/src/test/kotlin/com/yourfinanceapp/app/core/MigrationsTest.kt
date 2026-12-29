@@ -406,6 +406,18 @@ class MigrationsTest {
     }
 
     @Test
+    fun `DEC-278 54 to 55 the pockets there were take no part of the incomes`() {
+        helper.createDatabase(54).apply {
+            execSQL("INSERT INTO `pocket` (id, accountId, name, color, icon, amountMinor, version) VALUES ('p-1', 'a-1', 'Trip', '#2E7D32', 'goal_trip', 100, 7)")
+            execSQL("INSERT INTO `pocket_move` (id, pocketId, deltaMinor, amountAfterMinor, recordedAt, version) VALUES ('m-1', 'p-1', 100, 100, 5, 7)")
+            close()
+        }
+        val v55 = helper.runMigrationsAndValidate(55, Migrations.ALL.toList())
+        v55.prepare("select incomePercent is null, amountMinor, (select transactionId is null and incomePercent is null from pocket_move) from pocket").use { it.step(); assertEquals(listOf(1L, 100L, 1L), (0..2).map { i -> it.getLong(i) }) }
+        v55.close()
+    }
+
+    @Test
     fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
         helper.createDatabase(36).apply {
             execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")

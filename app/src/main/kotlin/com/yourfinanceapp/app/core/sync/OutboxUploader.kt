@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.core.sync
 
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
+import com.yourfinanceapp.app.pockets.domain.PocketIncome
 import com.yourfinanceapp.rules.interest.PrepaidPlan
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -122,6 +123,7 @@ class OutboxUploader(
                     db.ledger().deleteEntriesOfTransaction(command.entityId)
                     db.ledger().deleteTags(command.entityId)
                     db.ledger().deleteTransactionRow(command.entityId)
+                    PocketIncome(db).forget(command.entityId)
                 }
                 "PrepayOccurrences", "RefundExpense" -> {
                     val movement = db.ledger().transaction(command.entityId)
@@ -146,6 +148,7 @@ class OutboxUploader(
                         }
                         db.ledger().deleteEntriesOfTransaction(transaction.id)
                         db.ledger().deleteTransactionRow(transaction.id)
+                        PocketIncome(db).forget(transaction.id)
                         // The repayment of a bank loan: what it owes returns when the device reloads.
                         db.debts().recordOf(transaction.id)?.let { db.debts().deleteRecord(it.id) }
                     }

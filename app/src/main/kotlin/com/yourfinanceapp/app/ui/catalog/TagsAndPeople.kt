@@ -60,6 +60,8 @@ import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.inkOn
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.contactIcon
+import com.yourfinanceapp.app.ui.transactions.contactKind
 import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 
 /** A searchable list with a "+" to create: the shape of the tags and people screens (UI-TAG-001, UI-CPT-001). */
@@ -187,10 +189,11 @@ fun PeopleScreen(people: List<CounterpartyEntity>?, query: String, onQuery: (Str
     CatalogList("people", query, onQuery, people, { it.id }, R.string.cpt_empty_title to R.string.cpt_empty_body, R.string.cpt_new_title, { onEdit(PersonDraft(null, "", "")) }) { p, modifier ->
         AppCard(modifier.fillMaxWidth().testTag("person-${p.id}"), onClick = { onEdit(PersonDraft(p.id, p.firstName, p.lastName, CounterpartyKind.ofOrNull(p.kind) ?: CounterpartyKind.PERSON, linked = p.linkedUsername != null)) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(if (p.kind == CounterpartyKind.COMPANY.code) "acc_type_checking" else "nav_profile", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.size(40.dp))
+                IconBadge(contactIcon(CounterpartyKind.ofOrNull(p.kind)), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.size(40.dp))
                 Spacer(Modifier.width(Spacing.m))
                 Column(Modifier.weight(1f)) {
                     Text(fullName(p), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (p.linkedUsername == null) Text(stringResource(contactKind(CounterpartyKind.ofOrNull(p.kind) ?: CounterpartyKind.PERSON)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     p.linkedUsername?.let { Text("@$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
@@ -198,20 +201,27 @@ fun PeopleScreen(people: List<CounterpartyEntity>?, query: String, onQuery: (Str
     }
 }
 
+/** [kinds] are the ones offered for a new contact; a saved bank stays one, and a friend is a person (BR-CPT-001). */
 @Composable
-fun PersonSheet(draft: PersonDraft, onSave: (PersonDraft) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit, link: @Composable () -> Unit = {}) {
+fun PersonSheet(draft: PersonDraft, onSave: (PersonDraft) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit, kinds: List<CounterpartyKind> = CounterpartyKind.entries, link: @Composable () -> Unit = {}) {
     var first by rememberSaveable { mutableStateOf(draft.first) }
     var last by rememberSaveable { mutableStateOf(draft.last) }
-    var company by rememberSaveable { mutableStateOf(draft.kind == CounterpartyKind.COMPANY) }
-    fun filled() = draft.copy(first = first, last = if (company) "" else last, kind = if (company) CounterpartyKind.COMPANY else CounterpartyKind.PERSON)
-    EditSheet(if (draft.id == null) R.string.cpt_new_title else R.string.cpt_edit_title, "person-sheet", { onSave(filled()) }, onDelete, onDismiss, dirty = filled() != draft) {
-        if (!draft.linked) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            AppChip(stringResource(R.string.cpt_person), !company, { company = false }, Modifier.testTag("person-kind-person"))
-            AppChip(stringResource(R.string.cpt_company), company, { company = true }, Modifier.testTag("person-kind-company"))
+    var kind by rememberSaveable { mutableStateOf(draft.kind) }
+    val person = kind == CounterpartyKind.PERSON
+    fun filled() = draft.copy(first = first, last = if (person) last else "", kind = kind)
+    val offered = when {
+        draft.linked || draft.id != null && draft.kind == CounterpartyKind.BANK -> emptyList()
+        draft.id != null -> kinds - CounterpartyKind.BANK
+        else -> kinds
+    }
+    EditSheet(if (draft.id == null) R.string.cpt_new_sheet else R.string.cpt_edit_title, "person-sheet", { onSave(filled()) }, onDelete, onDismiss, dirty = filled() != draft) {
+        if (offered.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            offered.forEach { k -> AppChip(stringResource(contactKind(k)), kind == k, { kind = k }, Modifier.testTag("person-kind-${k.code}")) }
         }
-        AppTextField(first, { first = it }, stringResource(if (company) R.string.cpt_company_name else R.string.cpt_first_name), Modifier.fillMaxWidth().testTag("person-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
-        if (!company) AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
-        if (!company) link()
+        AppTextField(first, { first = it }, stringResource(when (kind) { CounterpartyKind.PERSON -> R.string.cpt_first_name; CounterpartyKind.COMPANY -> R.string.cpt_company_name; CounterpartyKind.BANK -> R.string.cpt_bank_name }),
+            Modifier.fillMaxWidth().testTag("person-first"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
+        if (person) AppTextField(last, { last = it }, stringResource(R.string.cpt_last_name), Modifier.fillMaxWidth().testTag("person-last"), text = com.yourfinanceapp.app.ui.components.TextSpec.person(required = true))
+        if (person) link()
     }
 }
 

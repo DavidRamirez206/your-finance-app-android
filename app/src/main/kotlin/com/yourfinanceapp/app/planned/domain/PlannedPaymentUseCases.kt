@@ -72,6 +72,8 @@ data class PlannedPaymentInput(
     val cardId: String? = null,
     /** BR-PLN-019: where a planned transfer goes; [accountId] is where it leaves from. */
     val destinationAccountId: String? = null,
+    /** BR-TRX-028: the debit card it is paid with. */
+    val debitCardId: String? = null,
 )
 
 /** A planned payment as the list shows it, with its next pending date (FR-PLN-002). */
@@ -170,7 +172,7 @@ class PlannedPaymentUseCases(
         Cards.checkFee(input.type, input.paymentDate, input.recurrence, input.currency, account.currency).orStop()
     }
 
-    private fun entity(input: PlannedPaymentInput, checked: CheckedPlanned, current: PlannedPaymentEntity?): PlannedPaymentEntity {
+    private suspend fun entity(input: PlannedPaymentInput, checked: CheckedPlanned, current: PlannedPaymentEntity?): PlannedPaymentEntity {
         val draft = checked.draft
         val r = draft.recurrence
         return PlannedPaymentEntity(
@@ -180,7 +182,8 @@ class PlannedPaymentUseCases(
             description = draft.description, counterpartyId = input.counterpartyId, reminder = earliest(input) ?: draft.reminder, reminders = stored(input),
             recUnit = r?.unit, recEvery = r?.every, recWeekdays = r?.weekdays, recMonthlyMode = r?.monthlyMode, recMonthDay = r?.monthDay,
             recOrdinal = r?.ordinal, recWeekday = r?.weekday, recEnd = r?.end, recUntil = r?.untilDate?.toString(), recCount = r?.count,
-            version = current?.version ?: 0, cardId = if (current == null) input.cardId else current.cardId, destinationAccountId = input.destinationAccountId, split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
+            version = current?.version ?: 0, cardId = if (current == null) input.cardId else current.cardId, destinationAccountId = input.destinationAccountId,
+            debitCardId = db.cards().debitCard(input.debitCardId, input.accountId, draft.paymentMethod!!.code, kept = current?.takeIf { it.accountId == input.accountId }?.debitCardId), split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
         )
     }
 
@@ -208,6 +211,7 @@ class PlannedPaymentUseCases(
         put("amountMinor", p.amountMinor)
         put("currency", p.currency)
         put("paymentMethod", p.paymentMethod)
+        p.debitCardId?.let { put("debitCardId", it) }
         put("counterpartyId", p.counterpartyId)
         putJsonArray("tagIds") { tagIds.forEach { add(JsonPrimitive(it)) } }
         put("paymentDate", p.paymentDate)
@@ -364,8 +368,8 @@ class PlannedPaymentUseCases(
      * account to charge it to, paid by [method] (BR-PLN-018); [arrivesMinor], what reaches the destination of a
      * transfer in another currency.
      */
-    suspend fun confirm(occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null, from: String? = null, method: PaymentMethod? = null, arrivesMinor: Long? = null): RuleResult<String> =
-        transactions.confirmPlanned(occurrenceId, amountMinor, plannedMinor, from, method, arrivesMinor)
+    suspend fun confirm(occurrenceId: String, amountMinor: Long? = null, plannedMinor: Long? = null, from: String? = null, method: PaymentMethod? = null, arrivesMinor: Long? = null, debitCardId: String? = null): RuleResult<String> =
+        transactions.confirmPlanned(occurrenceId, amountMinor, plannedMinor, from, method, arrivesMinor, debitCardId)
 
     /** BR-ACC-016: an installment is confirmed with the account that pays it; the amounts only when that is in another currency. */
     suspend fun payInstallment(occurrenceId: String, payingAccountId: String, principalMinor: Long? = null, interestMinor: Long? = null): RuleResult<String> =

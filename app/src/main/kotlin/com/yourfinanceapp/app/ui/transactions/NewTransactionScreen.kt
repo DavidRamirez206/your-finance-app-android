@@ -85,6 +85,7 @@ import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.theme.pressBounce
+import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.OccurredOn
@@ -94,7 +95,7 @@ import com.yourfinanceapp.rules.ledger.Transactions
 import java.time.LocalDate
 
 /** Which list is open: one sheet at a time. */
-private enum class Choosing { ACCOUNT, TO_ACCOUNT, CATEGORY, PERSON, NEW_PERSON }
+private enum class Choosing { ACCOUNT, CARD, TO_ACCOUNT, CATEGORY, PERSON, NEW_PERSON }
 
 /**
  * UI-TRX-004, UI-TRX-005, DEC-223: the whole movement in one form: type, amount, accounts and category, and
@@ -131,26 +132,22 @@ fun NewTransactionScreen(
         else PrimaryButton(stringResource(R.string.action_save), ::save, Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("save-transaction"), icon = "act_save")
     }
     when (choosing) {
-        Choosing.ACCOUNT, Choosing.TO_ACCOUNT -> {
+        Choosing.ACCOUNT, Choosing.CARD, Choosing.TO_ACCOUNT -> {
             val to = choosing == Choosing.TO_ACCOUNT
-            SearchSheet(
-                stringResource(if (to) R.string.trx_to_account else if (form.type == TransactionType.TRANSFER) R.string.trx_from_account else R.string.trx_account),
-                options.accounts.filter { !to || it.id != form.accountId }.map { a ->
-                    SheetRow(a.id, a.name, "${stringResource(Labels.accountType(a.type))} · ${a.currency}" + if (a.joint) " · ${stringResource(R.string.acc_joint)}" else "", Labels.accountIcon(a.type.code),
-                        colorOf(a.color, MaterialTheme.colorScheme.secondaryContainer), inkOn(a.color.takeIf { it.length == 7 } ?: "#888888").color,
-                        selected = a.id == (if (to) form.toAccountId else form.accountId))
-                },
+            // DEC-280: an expense chooses among accounts or among credit cards, each list apart.
+            val card = choosing == Choosing.CARD
+            val source = (if (card) PaySource.CREDIT_CARD else PaySource.ACCOUNT).takeIf { form.type == TransactionType.EXPENSE }
+            AccountPicker(
+                stringResource(if (to) R.string.trx_to_account else if (card) R.string.method_credit_card else if (form.type == TransactionType.TRANSFER) R.string.trx_from_account else R.string.trx_account),
+                options.accounts.filter { (!to || it.id != form.accountId) && source?.has(it) != false }, if (to) form.toAccountId else form.accountId,
                 onPick = { id -> if (to) form.toAccountId = id else { form.accountId = id; if (form.toAccountId == id) form.toAccountId = null }; choosing = null },
-                onDismiss = { choosing = null }, tag = if (to) "to-account" else "account", empty = stringResource(R.string.trx_no_other_account),
-                footer = { SecondaryButton(stringResource(R.string.acc_new_title), { choosing = null; onNewAccount(to) }, Modifier.fillMaxWidth().testTag("account-new"), icon = "act_add") },
+                onNew = { choosing = null; onNewAccount(to) }, onDismiss = { choosing = null }, tag = if (to) "to-account" else "account", empty = if (card) R.string.trx_no_credit_card else R.string.trx_no_other_account,
             )
         }
         Choosing.CATEGORY -> CategoryPickerSheet(options, form.type, form.categoryId, onPick = { form.categoryId = it; choosing = null }, onDismiss = { choosing = null })
-        Choosing.PERSON -> SearchSheet(
-            stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee),
-            options.people.map { SheetRow(it.id, it.name, selected = it.id == form.personId) },
-            onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onDismiss = { choosing = null }, tag = "person",
-            footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = Choosing.NEW_PERSON }, Modifier.fillMaxWidth().testTag("person-new"), icon = "act_add") },
+        Choosing.PERSON -> ContactPicker(
+            stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee), options.people, form.personId, options.names[form.personId],
+            onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onNew = { choosing = Choosing.NEW_PERSON }, onDismiss = { choosing = null }, tag = "person", newTag = "person-new",
         )
         Choosing.NEW_PERSON -> NewPerson(people, onCreated = { form.personId = it }, onClose = { choosing = null })
         null -> Unit
@@ -210,6 +207,10 @@ private fun AmountDisplay(form: TransactionForm, options: TransactionOptions, cu
         Text(over, Modifier.fillMaxWidth().testTag("amount-over-balance"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End)
     }
+    // BR-ACC-035: only a new income is shared among the pockets.
+    if (form.type == TransactionType.INCOME && !form.editing) from?.sharedText(leaves)?.let {
+        Text(it, Modifier.fillMaxWidth().testTag("income-to-pockets"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+    }
     // BR-XCT-001: an amount too large is said at once.
     val problem = form.amount.takeIf { it.isNotEmpty() }?.let { form.evaluate(it) as? com.yourfinanceapp.rules.RuleResult.Rejected }
     if (problem != null && problem.violation.detail == "result above the maximum") {
@@ -267,6 +268,15 @@ fun AccountOption.nowText(receives: Boolean = false): String {
     }
 }
 
+/** BR-ACC-035: what of a new income of [incomeMinor] goes to the pockets of the account; null when nothing does. */
+@Composable
+fun AccountOption.sharedText(incomeMinor: Long?): String? {
+    val parts = incomeShares.map { (name, percent) -> name to Pockets.incomePartMinor(maxOf(0, incomeMinor ?: 0), percent) }.filter { it.second > 0 }
+    if (parts.isEmpty()) return null
+    val figure = LocalDisplay.current.shown(parts.sumOf { it.second }, currency)
+    return parts.singleOrNull()?.let { stringResource(R.string.pck_income_to_one, figure, it.first) } ?: stringResource(R.string.pck_income_to_many, figure, parts.size)
+}
+
 /** BR-ACC-004, BR-ACC-032: why [leaves] cannot leave the account, whether there is not so much or it is in its pockets; null when it can. */
 @Composable
 fun AccountOption.overText(leaves: Long?): String? {
@@ -282,7 +292,8 @@ fun AccountOption.overText(leaves: Long?): String? {
 
 @Composable
 private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose: (Choosing) -> Unit, onNewAccount: () -> Unit) {
-    if (options.accounts.isEmpty()) {
+    // Only once they are read: until then, having none does not mean there are none.
+    if (options.accounts.isEmpty() && options.loaded) {
         ChoiceRow(stringResource(R.string.trx_account), stringResource(R.string.trx_create_account), "nav_accounts", "choose-account", onClick = onNewAccount)
         return
     }
@@ -307,7 +318,10 @@ private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose
             if (touches) Explanation(R.string.trx_pays_installments, "pays-installments") else Explanation(R.string.trx_pays_debt, "pays-debt")
         }
     } else {
-        ChoiceRow(stringResource(R.string.trx_account), form.account(options)?.name, form.account(options)?.let { Labels.accountIcon(it.type.code) } ?: "nav_accounts", "choose-account", form.account(options)?.nowText()) { onChoose(Choosing.ACCOUNT) }
+        val source = if (form.type == TransactionType.EXPENSE) form.paysFrom(options) else PaySource.ACCOUNT
+        fun list(kind: PaySource) = onChoose(if (kind == PaySource.CREDIT_CARD) Choosing.CARD else Choosing.ACCOUNT)
+        if (form.type == TransactionType.EXPENSE) PayWith(options.accounts, source, onPick = { form.accountId = it }, onChoose = ::list, tag = "pay-with")
+        ChoiceRow(stringResource(if (form.type == TransactionType.EXPENSE) R.string.trx_pay_from else R.string.trx_account), form.account(options)?.name, form.account(options)?.let { Labels.accountIcon(it.type.code) } ?: "nav_accounts", "choose-account", form.account(options)?.nowText()) { list(source) }
         val category = options.categories.firstOrNull { it.id == form.categoryId }
         ChoiceRow(stringResource(R.string.trx_category), category?.path, category?.icon ?: "nav_spending", "choose-category") { onChoose(Choosing.CATEGORY) }
         if (category?.interest == true) Explanation(R.string.trx_only_interest, "only-interest")
@@ -381,7 +395,7 @@ private fun Key(key: String, modifier: Modifier, onClick: () -> Unit) {
 @Composable
 private fun Method(form: TransactionForm, options: TransactionOptions, cards: DebitCardMaker) {
     val account = form.account(options)
-    LaunchedEffect(form.type, account?.id, account?.type, account?.debitCards, form.toAccount(options)?.type) { form.followAccounts(options) }
+    LaunchedEffect(form.type, account?.id, account?.type, account?.debitCards, options.last[form.type], form.toAccount(options)?.type) { form.followAccounts(options) }
     MethodField(form.type, account, form.methods(options), form.payment, cards, tag = "method")
 }
 

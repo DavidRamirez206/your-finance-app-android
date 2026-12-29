@@ -173,7 +173,7 @@ tap("warranty-quick-24")
 
     @Test
     fun `FR-TRX-001 without accounts the form offers to create one`() {
-        show(TransactionOptions())
+        show(TransactionOptions(loaded = true))
         tap("choose-account")
         assertEquals(listOf(false), newAccounts)
     }
@@ -358,7 +358,7 @@ tap("warranty-quick-24")
         tap("purchase-interest")
         compose.onNodeWithTag("installments-only").assertDoesNotExist()
         // Another account has no installments.
-        tap("choose-account")
+        tap("pay-with-account")
         tap("account-a1")
         compose.onNodeWithTag("installments-card").assertDoesNotExist()
     }

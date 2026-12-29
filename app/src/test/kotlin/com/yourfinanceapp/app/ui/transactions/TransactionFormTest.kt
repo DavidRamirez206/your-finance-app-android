@@ -259,8 +259,8 @@ class TransactionFormTest {
         assertNull(form.installmentPlan(some, 125_00, dollars, today))
     }
 
-    private val bank = AccountOption("b", "Bank", AccountType.SAVINGS, "COP", "#1565c0", 0, debitCards = listOf("Visa debit"))
-    private val withCards = TransactionOptions(accounts = listOf(bank, AccountOption("p", "Payroll", AccountType.CHECKING, "COP", "#1565c0", 0, debitCards = listOf("Payroll debit")),
+    private val bank = AccountOption("b", "Bank", AccountType.SAVINGS, "COP", "#1565c0", 0, debitCards = listOf(DebitCardOption("visa-debit", "Visa debit")))
+    private val withCards = TransactionOptions(accounts = listOf(bank, AccountOption("p", "Payroll", AccountType.CHECKING, "COP", "#1565c0", 0, debitCards = listOf(DebitCardOption("payroll-debit", "Payroll debit"))),
         AccountOption("s", "Savings", AccountType.SAVINGS, "COP", "#1565c0", 0), AccountOption("w", "Wallet", AccountType.CASH, "COP", "#1565c0", 0)))
 
     @Test

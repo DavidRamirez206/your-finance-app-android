@@ -65,10 +65,13 @@ class PocketsTest : SharedThingsTest() {
     @Test
     fun `AC-ACC-027-01 a pocket is created, renamed and deleted, and its money is available again`() = runBlocking<Unit> {
         val (nequi, trip) = nequi()
-        assertEquals("CreatePocket" to mapOf("id" to trip, "accountId" to nequi, "name" to "Trip", "color" to "#2E7D32", "icon" to "cat_finance_savings"), sent(outbox().lastIndex - 1))
+        assertEquals("CreatePocket" to mapOf("id" to trip, "accountId" to nequi, "name" to "Trip", "color" to "#2E7D32", "icon" to "cat_finance_savings", "incomePercent" to "0"), sent(outbox().lastIndex - 1))
         ok(pockets.update(input(nequi, " Beach ", trip, color = "#1565c0", icon = "goal_trip")))
         assertEquals(listOf("Beach", "#1565C0", "goal_trip", "20000000"), db.pockets().pocket(trip)!!.let { listOf(it.name, it.color, it.icon, it.amountMinor.toString()) })
-        assertEquals("UpdatePocket" to mapOf("id" to trip, "name" to "Beach", "color" to "#1565C0", "icon" to "goal_trip"), sent())
+        assertEquals("UpdatePocket" to mapOf("id" to trip, "name" to "Beach", "color" to "#1565C0", "icon" to "goal_trip", "incomePercent" to "0"), sent())
+        // AC-ACC-027-06: what it holds goes back to the account first.
+        assertEquals("BR-ACC-032" to "not_empty", why(pockets.delete(trip)))
+        ok(pockets.take(trip, 200_000_00))
         ok(pockets.delete(trip))
         assertEquals("DeletePocket" to mapOf("id" to trip), sent())
         assertEquals(500_000_00L to 0L, state(nequi).let { it.availableMinor to it.pocketedMinor })
@@ -210,7 +213,67 @@ class PocketsTest : SharedThingsTest() {
         ok(goals.update(japan, goal(listOf(nequi))))
         assertEquals(500_000_00L, goals.progress(japan)!!.savedMinor)
         ok(goals.delete(japan))
+        ok(pockets.take(trip, held(trip)))
         ok(pockets.delete(trip))
+    }
+
+    private suspend fun held(pocket: String) = db.pockets().pocket(pocket)!!.amountMinor
+    private suspend fun saver(account: String, percent: String, name: String = "Trip") = ok(pockets.create(input(account, name).copy(incomePercent = java.math.BigDecimal(percent))))
+    private fun income(account: String, minor: Long, id: String = "t-in") = spend(account, minor, TransactionType.INCOME, id)
+
+    @Test
+    fun `AC-ACC-031-01 a new income leaves its part in the pockets, also offline`() = runBlocking<Unit> {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 0)
+        val trip = saver(nequi, "10"); val rent = saver(nequi, "33.33", "Rent"); val still = ok(pockets.create(input(nequi, "Still")))
+        ok(transactions.record(income(nequi, 1_000_000_00)))
+        assertEquals(listOf(100_000_00L, 333_300_00L, 0L), listOf(held(trip), held(rent), held(still)))
+        assertEquals(1_000_000_00L to 566_700_00L, state(nequi).let { it.account.balanceMinor to it.availableMinor })
+        val move = pockets.moves(trip).first().single()
+        assertEquals(listOf("t-in", "10.00", com.yourfinanceapp.rules.account.Pockets.moveId("t-in", trip, 0)), listOf(move.transactionId, move.incomePercent, move.id))
+        // The form says so before recording.
+        assertEquals(listOf("Rent", "Trip"), loadAccountOptions(db).single { it.id == nequi }.incomeShares.map { it.first })
+        assertEquals("BR-ACC-032" to "in_pockets", why(transactions.record(spend(nequi, 600_000_00))))
+        ok(transactions.record(spend(nequi, 500_000_00)))
+        assertEquals(100_000_00L, held(trip))
+    }
+
+    @Test
+    fun `AC-ACC-031-02 the percentage is valid and the pockets of an account take 100 at most`() = runBlocking<Unit> {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 0)
+        val trip = saver(nequi, "60")
+        assertEquals("60.00", sent().second["incomePercent"])
+        assertEquals("BR-ACC-035" to "total", why(pockets.create(input(nequi, "Rent").copy(incomePercent = java.math.BigDecimal("40.01")))))
+        assertEquals("BR-ACC-035" to "percent", why(pockets.create(input(nequi, "Rent").copy(incomePercent = java.math.BigDecimal("101")))))
+        ok(pockets.update(input(nequi, id = trip)))
+        assertEquals("0" to null, sent().second["incomePercent"] to db.pockets().pocket(trip)!!.incomePercent)
+        ok(transactions.record(income(nequi, 1_000)))
+        assertEquals(0L, held(trip))
+    }
+
+    @Test
+    fun `AC-ACC-031-03 correcting or deleting the income corrects what it left in the pocket`() = runBlocking<Unit> {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 0); val cash = account("Cash", AccountType.CASH, 0)
+        ok(transactions.record(income(nequi, 100_000, "t-old")))
+        val trip = saver(nequi, "10")
+        ok(transactions.edit(income(nequi, 200_000, "t-old")))
+        assertEquals(0L, held(trip))
+        ok(transactions.record(income(nequi, 100_000)))
+        ok(pockets.update(input(nequi, id = trip).copy(incomePercent = java.math.BigDecimal("50"))))
+        ok(transactions.edit(income(nequi, 300_000)))
+        assertEquals(30_000L, held(trip))
+        ok(transactions.edit(income(cash, 300_000)))
+        assertEquals(0L, held(trip))
+        ok(transactions.edit(income(nequi, 50_000)))
+        assertEquals(5_000L, held(trip))
+        ok(transactions.edit(spend(nequi, 50_000, id = "t-in")))
+        assertEquals(0L, held(trip))
+        ok(transactions.edit(income(nequi, 50_000)))
+        ok(pockets.take(trip, 2_000))
+        ok(transactions.delete("t-in"))
+        assertEquals(0L to 200_000L, held(trip) to state(nequi).availableMinor)
     }
 
     private fun pocketRow(name: String = "Trip", amount: Long = 100) = feed.row("pocket", """{"id":"p-1","user_id":"me","account_id":"a-1","name":"$name","color":"#2E7D32","icon":"goal_trip","amount_minor":$amount}""")

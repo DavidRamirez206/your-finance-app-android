@@ -209,7 +209,7 @@ class DebtForm(val kind: DebtKind) {
 
     /** The rate typed, or null without interest or while it is not a valid one. */
     fun monthlyRate(format: NumberFormat): java.math.BigDecimal? =
-        if (!interest) null else format.parse(rate.trimEnd(format.decimal))?.takeIf { com.yourfinanceapp.rules.debt.DebtInterest.check(it) is RuleResult.Ok }
+        if (!interest) null else com.yourfinanceapp.app.ui.components.RateInput.value(rate, format)?.takeIf { com.yourfinanceapp.rules.debt.DebtInterest.check(it) is RuleResult.Ok }
 
     /** The currency of the debt: the chosen one or the account's; null until there is either. */
     fun currency(options: TransactionOptions): String? = currency ?: options.accounts.firstOrNull { it.id == accountId }?.currency
@@ -296,7 +296,7 @@ class BankLoanForm {
         val account = options.accounts.firstOrNull { it.id == accountId } ?: return RuleResult.rejected("BR-TRX-002", "the account is required")
         if (bankId == null) return RuleResult.rejected("BR-DBT-007", "counterparty required")
         val minor = parseMinor(format, amount) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
-        val percent = format.parse(rate) ?: return RuleResult.rejected("BR-DBT-015", "rate")
+        val percent = com.yourfinanceapp.app.ui.components.RateInput.value(rate, format) ?: return RuleResult.rejected("BR-DBT-015", "rate")
         val months = term.trim().toIntOrNull() ?: return RuleResult.rejected("BR-DBT-015", "term")
         val monthly = if (insurance.isBlank()) 0 else parseMinor(format, insurance) ?: return RuleResult.rejected("BR-XCT-001", "malformed")
         return RuleResult.ok(DebtInput(kind = DebtKind.BORROWED, counterpartyId = bankId, accountId = account.id, amountMinor = minor, currency = account.currency,

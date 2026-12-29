@@ -118,4 +118,47 @@ class PocketsRouteTest : RouteTest() {
         tap("pocket-delete")
         told(R.string.msg_pck_goal, before = before)
     }
+
+    @Test
+    fun `AC-ACC-031-01 a pocket is created taking part of each income, and the income says where it goes`() {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 0)
+        val body = androidx.compose.runtime.mutableStateOf(true)
+        show { if (body.value) AccountDetailRoute(nequi) else NewTransactionRoute(nequi, amountMinor = 1_000_000_00, type = "income") }
+        tap("pocket-new")
+        type("pocket-name", "Trip")
+        assertFalse(exists("pocket-percent"))
+        tap("pocket-share")
+        var before = notices.size
+        tap("pocket-save")
+        told(R.string.msg_pck_percent, before = before)
+        type("pocket-percent", "101")
+        waitFor("what is wrong") { shown("Type a percentage between 0.01 and 100") }
+        tap("pocket-share-10")
+        tap("pocket-save")
+        confirm(R.string.pck_created)
+        val trip = runBlocking { db.pockets().all().single() }
+        assertEquals("10.00", trip.incomePercent)
+        waitFor("its part") { shown("10 % of each income") }
+        compose.runOnIdle { body.value = false }
+        waitFor("where it goes") { shown("go to the pocket Trip", substring = true) }
+    }
+
+    @Test
+    fun `AC-ACC-027-06 a pocket with money is not deleted, and its money is ready to go back`() {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 500_000_00)
+        val trip = pocket(nequi, minor = 200_000_00)
+        show { AccountDetailRoute(nequi) }
+        tap("pocket-$trip")
+        val before = notices.size
+        tap("pocket-delete")
+        told(R.string.msg_pck_not_empty, before = before)
+        tap("pocket-move")
+        confirm(R.string.pck_take_done)
+        assertEquals(0L, held(trip))
+        tap("pocket-delete")
+        confirm(R.string.pck_deleted)
+        assertEquals(null, held(trip))
+    }
 }

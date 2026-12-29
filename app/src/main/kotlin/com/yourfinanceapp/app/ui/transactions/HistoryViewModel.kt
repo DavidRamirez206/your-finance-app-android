@@ -46,6 +46,8 @@ data class OpenedTransaction(val row: TransactionRow, val categoryId: String?, v
 data class TransactionFacts(
     val person: String? = null,
     val method: String? = null,
+    /** BR-TRX-028: the debit card it was paid with, while it exists. */
+    val debitCard: String? = null,
     val installments: Int = 1,
     val warrantyMonths: Int? = null,
     val warrantyProduct: String? = null,
@@ -168,6 +170,7 @@ class HistoryViewModel @Inject constructor(
         val facts = TransactionFacts(
             person = t.counterpartyId?.let { db.counterparties().counterparty(it)?.let { c -> "${c.firstName} ${c.lastName}".trim() } },
             method = t.paymentMethod,
+            debitCard = t.debitCardId?.let { db.cards().card(it) }?.name,
             installments = t.installments,
             warrantyMonths = t.warrantyMonths,
             warrantyProduct = t.warrantyProduct,

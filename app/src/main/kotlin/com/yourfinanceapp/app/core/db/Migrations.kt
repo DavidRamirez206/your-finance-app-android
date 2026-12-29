@@ -186,6 +186,13 @@ object Migrations {
             53, 54, "ALTER TABLE `occurrence` ADD COLUMN `insuranceMinor` INTEGER NOT NULL DEFAULT 0",
             "UPDATE `sync_state` SET `resyncNeeded` = 1",
         ),
+        // DEC-278: the part of each new income that goes to a pocket.
+        migration(
+            54, 55, "ALTER TABLE `pocket` ADD COLUMN `incomePercent` TEXT", "ALTER TABLE `pocket_move` ADD COLUMN `transactionId` TEXT",
+            "ALTER TABLE `pocket_move` ADD COLUMN `incomePercent` TEXT",
+            // DEC-280: the debit card that pays.
+            "ALTER TABLE `transaction` ADD COLUMN `debitCardId` TEXT", "ALTER TABLE `planned_payment` ADD COLUMN `debitCardId` TEXT",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */
