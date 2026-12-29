@@ -4,6 +4,7 @@ import androidx.compose.ui.draw.clip
 
 import androidx.compose.foundation.clickable
 
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AmountField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -450,12 +451,9 @@ fun NewDebtScreen(
             onPick = { form.personId = it; choosing = null }, onNew = { choosing = "new-person" }, onDismiss = { choosing = null }, tag = "debt-people", newTag = "debt-person-new", newText = R.string.cpt_new_debt)
         "new-person" -> NewPerson(people, banks = false, onCreated = { form.personId = it }, onClose = { choosing = null })
         "account" -> AccountPicker(stringResource(R.string.trx_account), options.accounts.ofDebt(paysBack = false), form.accountId, onPick = { form.accountId = it; choosing = null }, onNew = { choosing = null; onNewAccount() }, onDismiss = { choosing = null }, tag = "debt-accounts")
-        "date" -> DueDateDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null })
+        "date" -> DayDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null })
     }
 }
-
-@Composable
-fun DueDateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) = com.yourfinanceapp.app.ui.components.DayDialog(initial, onPick, onDismiss)
 
 /** "I borrowed from someone": a person, or a bank loan or credit card (FR-DBT-003). */
 /** DEC-172: what the user borrowed from: a person, a bank, or a credit card as a cash advance. */
@@ -632,7 +630,7 @@ fun DebtDetailRoute(debtId: String, model: DebtDetailViewModel = viewModel()) {
         ConfirmDialog(stringResource(R.string.part_category_confirm), options.categories.firstOrNull { it.id == chosen }?.path.orEmpty(), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { category = null; model.classify(debtId, chosen, show) }, onDismiss = { category = null })
     }
-    if (picking) DueDateDialog(detail?.debt?.dueDate?.let(LocalDate::parse) ?: LocalDate.now(), onPick = { date ->
+    if (picking) DayDialog(detail?.debt?.dueDate?.let(LocalDate::parse) ?: LocalDate.now(), onPick = { date ->
         picking = false
         model.checkExtend(debtId, date) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = date }
     }, onDismiss = { picking = false })

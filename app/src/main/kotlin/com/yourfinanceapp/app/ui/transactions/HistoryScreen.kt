@@ -29,15 +29,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -92,7 +89,6 @@ import com.yourfinanceapp.rules.time.CalendarUnit
 import com.yourfinanceapp.rules.time.PeriodCalculator
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.yourfinanceapp.app.ui.catalog.TagMaker
@@ -360,26 +356,13 @@ private fun CustomBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> His
         SecondaryButton(custom?.end?.let { longDate(it.toString()) } ?: stringResource(R.string.history_to), { picking = "end" }, Modifier.weight(1f).testTag("custom-end"), icon = "act_calendar")
     }
     picking?.let { which ->
-        val initial = (if (which == "start") custom?.start else custom?.end) ?: LocalDate.now()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        val keep = keepLanguage()
-        DatePickerDialog(
-            onDismissRequest = { picking = null },
-            confirmButton = {
-                QuietButton(stringResource(R.string.action_save), {
-                    val chosen = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                    picking = null
-                    if (chosen != null) {
-                        val start = if (which == "start") chosen else custom?.start ?: chosen
-                        val end = if (which == "end") chosen else custom?.end ?: chosen
-                        // BR-TRX-019: a range whose start is after its end is not applied.
-                        if (start.isAfter(end)) notice.show(R.string.msg_c_start_after_end, true)
-                        else onFilters { it.copy(period = HistoryPeriod.Custom(start, end)) }
-                    }
-                }, Modifier.testTag("date-save"))
-            },
-            dismissButton = { QuietButton(stringResource(R.string.action_cancel), { picking = null }) },
-        ) { keep { DatePicker(state) } }
+        com.yourfinanceapp.app.ui.components.DayDialog((if (which == "start") custom?.start else custom?.end) ?: LocalDate.now(), onPick = { chosen ->
+            picking = null
+            val start = if (which == "start") chosen else custom?.start ?: chosen
+            val end = if (which == "end") chosen else custom?.end ?: chosen
+            // BR-TRX-019: a range whose start is after its end is not applied.
+            if (start.isAfter(end)) notice.show(R.string.msg_c_start_after_end, true) else onFilters { it.copy(period = HistoryPeriod.Custom(start, end)) }
+        }, onDismiss = { picking = null })
     }
 }
 

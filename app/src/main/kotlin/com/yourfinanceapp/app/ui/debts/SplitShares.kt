@@ -40,6 +40,7 @@ import com.yourfinanceapp.app.groups.domain.GroupUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.FormSheet
@@ -185,7 +186,7 @@ fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountOption>, opti
         "category" -> CategoryPickerSheet(options, TransactionType.EXPENSE, category, onPick = { category = it; choosing = null }, onDismiss = { choosing = null })
         "account" -> com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.trx_account), accounts, account,
             onPick = { account = it; choosing = null }, onDismiss = { choosing = null }, tag = "share-accounts")
-        "due" -> DueDateDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
+        "due" -> DayDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
     }
 }
 

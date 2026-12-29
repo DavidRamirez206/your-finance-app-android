@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.debts
 
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.AppIcon
 import androidx.compose.ui.unit.dp
@@ -239,7 +240,7 @@ fun SplitWithFriendsSheet(
             onPick = { persons = persons + it; choosing = null }, onDismiss = { choosing = null }, tag = "split-people",
             footer = { SecondaryButton(stringResource(R.string.cpt_new_split), { choosing = "new" }, Modifier.fillMaxWidth().testTag("split-person-new"), icon = "act_add") })
         "new" -> maker?.let { NewPerson(it, onlyPeople = true, onCreated = { id -> persons = persons + id }, onClose = { choosing = null }) }
-        "due" -> DueDateDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
+        "due" -> DayDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
     }
 }
 

@@ -49,6 +49,7 @@ import com.yourfinanceapp.app.goals.domain.ChallengeView
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
@@ -61,7 +62,6 @@ import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
-import com.yourfinanceapp.app.ui.debts.DueDateDialog
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -234,7 +234,7 @@ fun NewChallengeSheet(goals: List<GoalChoice>, friends: List<FriendEntity>, toda
         }
     }
     when (choosing) {
-        "date" -> DueDateDialog(endsOn, onPick = { endsOn = it; choosing = null }, onDismiss = { choosing = null })
+        "date" -> DayDialog(endsOn, onPick = { endsOn = it; choosing = null }, onDismiss = { choosing = null })
         "goal" -> GoalPicker(goals, goal, onPick = { goal = it; choosing = null }, onDismiss = { choosing = null })
     }
 }

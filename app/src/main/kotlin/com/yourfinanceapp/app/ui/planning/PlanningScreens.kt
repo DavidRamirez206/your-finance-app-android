@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.planning
 
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AmountField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +70,6 @@ import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.components.inkOn
-import com.yourfinanceapp.app.ui.debts.DueDateDialog
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -196,8 +196,8 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
             onPick = { toggle(form.categoryIds, it) }, onDismiss = { choosing = null }, chosen = form.categoryIds)
         BudgetChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.bud_accounts), scope.accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type.code), selected = it.id in form.accountIds) },
             onPick = { toggle(form.accountIds, it) }, onDismiss = { choosing = null }, tag = "bud-account-list")
-        BudgetChoosing.START -> DueDateDialog(form.start ?: LocalDate.now(), onPick = { form.start = it; choosing = null }, onDismiss = { choosing = null })
-        BudgetChoosing.END -> DueDateDialog(form.end ?: form.start ?: LocalDate.now(), onPick = { form.end = it; choosing = null }, onDismiss = { choosing = null })
+        BudgetChoosing.START -> DayDialog(form.start ?: LocalDate.now(), onPick = { form.start = it; choosing = null }, onDismiss = { choosing = null })
+        BudgetChoosing.END -> DayDialog(form.end ?: form.start ?: LocalDate.now(), onPick = { form.end = it; choosing = null }, onDismiss = { choosing = null }, from = form.start)
         null -> Unit
     }
 }
@@ -285,7 +285,7 @@ fun EditGoalScreen(form: GoalForm, linkable: List<AccountEntity>, currencies: Li
     }
     when (choosing) {
         GoalChoosing.CURRENCY -> com.yourfinanceapp.app.ui.components.CurrencyPickerSheet(form.currency, onPick = { form.currency = it; choosing = null }, onDismiss = { choosing = null }, tag = "gol-currencies")
-        GoalChoosing.DATE -> DueDateDialog(form.date, onPick = { form.date = it; choosing = null }, onDismiss = { choosing = null })
+        GoalChoosing.DATE -> DayDialog(form.date, onPick = { form.date = it; choosing = null }, onDismiss = { choosing = null }, from = LocalDate.now().plusDays(1))
         GoalChoosing.ICON -> IconPickerSheet(form.icon, onPick = { form.icon = it; choosing = null }, onDismiss = { choosing = null })
         GoalChoosing.ACCOUNTS -> SearchSheet(stringResource(R.string.gol_accounts), linkable.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type), selected = it.id in form.accountIds) },
             onPick = { id -> if (id in form.accountIds) form.accountIds.remove(id) else form.accountIds.add(id) }, onDismiss = { choosing = null }, tag = "gol-account-list")

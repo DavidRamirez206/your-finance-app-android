@@ -231,6 +231,7 @@ abstract class RouteTest : SharedThingsTest() {
         ShoppingViewModel::class.java -> ShoppingViewModel(db, shopping)
         EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
         EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories)
+        com.yourfinanceapp.app.ui.planned.PlannedListViewModel::class.java -> com.yourfinanceapp.app.ui.planned.PlannedListViewModel(db, planned)
         EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts, cards)
         AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names, transactions)
         CardsViewModel::class.java -> CardsViewModel(db, cards)

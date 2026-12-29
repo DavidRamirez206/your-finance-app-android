@@ -38,6 +38,7 @@ import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AmountField
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
@@ -316,7 +317,7 @@ fun LinkedDebtsRoute(debtId: String? = null, model: LinkedDebtsViewModel = viewM
         }, onDismiss = { adjusting = null })
     }
     moving?.let { d ->
-        DueDateDialog(LocalDate.parse(d.debt?.dueDate ?: d.link.dueDate), onPick = { date ->
+        DayDialog(LocalDate.parse(d.debt?.dueDate ?: d.link.dueDate), onPick = { date ->
             moving = null; ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.moveDue(d.link.id, date, shown) }
         }, onDismiss = { moving = null })
     }

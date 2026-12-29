@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.support.RouteTest
@@ -54,6 +56,20 @@ class HistoryRouteTest : RouteTest() {
         tap("history-search-toggle")
         type("history-search", "rent")
         waitFor("nothing that fits") { shown("Nothing matches these filters") }
+    }
+
+    @Test
+    fun `BR-TRX-019 a range between two dates lists that day, from the calendar`() {
+        me()
+        val wallet = account("Wallet", AccountType.CASH, 10_000_00)
+        val lunch = spent(wallet, 1_000_00, "Lunch")
+        show { HistoryRoute() }
+        waitFor("it is listed") { exists("history-$lunch") }
+        compose.onNodeWithTag("filter-bars").performScrollToIndex(2)
+        tap("custom-start")
+        // Today by the calendar of the computer, months after the movement.
+        tap("day-save")
+        waitFor("nothing that day") { !exists("history-$lunch") && shown("Nothing in this period") }
     }
 
     @Test

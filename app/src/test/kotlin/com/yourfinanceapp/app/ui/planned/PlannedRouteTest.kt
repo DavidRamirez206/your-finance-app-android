@@ -209,8 +209,10 @@ class PlannedRouteTest : RouteTest() {
         val plan = hosting
         val first = hosting(account("Checking", AccountType.CHECKING, 100_000_000))
         assertEquals(Route.PlannedDetail(plan, first, skip = true), runBlocking { follow("n-1", first, PushAnswer.SKIP) })
-        show { PlannedDetailRoute(plan, first, skip = true) }
+        val restore = showRestorable { PlannedDetailRoute(plan, first, skip = true) }
         waitFor("the question") { exists("confirm-yes") }
+        // Android closes the app in the background: the question is still open.
+        restore()
         assertEquals("pending", runBlocking { db.plans().occurrence(first)!!.state })
         confirm(Action.PLANNED_SKIPPED.done)
         assertEquals("skipped", runBlocking { db.plans().occurrence(first)!!.state })
@@ -241,4 +243,59 @@ class PlannedRouteTest : RouteTest() {
 
     private suspend fun follow(id: String, occurrence: String, answer: PushAnswer?) =
         NotificationTargets.follow(db, null, PushTarget("occurrence", occurrence, answer)).also { assertEquals(null, db.notifications().notification(id)) }
+
+    @Test
+    fun `FR-PLN-002 the list finds a planned payment by a part of its name, opens it and offers a new one`() {
+        me()
+        hosting(account("Checking", AccountType.CHECKING, 100_000_000))
+        show { PlannedListRoute() }
+        node("planned-$hosting")
+        type("planned-search", "ost")
+        node("planned-$hosting")
+        type("planned-search", "rent")
+        waitFor("nothing found") { !exists("planned-$hosting") && shown("No results") }
+        type("planned-search", "")
+        tap("planned-$hosting")
+        assertEquals(Route.PlannedDetail(hosting), opened.last())
+        tap("planned-new")
+        assertEquals(Route.EditPlanned(), opened.last())
+    }
+
+    @Test
+    fun `FR-PLN-003 AC-PLN-004-02 a planned payment changes after confirming, and is deleted only when it is confirmed`() {
+        me()
+        currencies("USD" to "1", "COP" to "4000")
+        hosting(account("Checking", AccountType.CHECKING, 100_000_000))
+        val editing = androidx.compose.runtime.mutableStateOf(true)
+        val restore = showRestorable { if (editing.value) EditPlannedRoute(hosting) else PlannedDetailRoute(hosting) }
+        waitFor("its name") { shown("Hosting") }
+        type("pln-name", "Server")
+        restore()
+        declined("pln-save", "edit-planned")
+        assertEquals("Hosting", runBlocking { db.plans().payment(hosting)!!.name })
+        tap("pln-save")
+        confirm(Action.PLANNED_UPDATED.done)
+        assertEquals("Server", runBlocking { db.plans().payment(hosting)!!.name })
+        compose.runOnIdle { editing.value = false }
+        tap("planned-delete")
+        tap("confirm-no")
+        node("planned-detail")
+        tap("planned-delete")
+        restore()
+        confirm(Action.PLANNED_DELETED.done)
+        assertEquals(null, runBlocking { db.plans().payment(hosting) })
+    }
+
+    @Test
+    fun `BR-PLN-001 what is missing of a planned payment is told, and nothing is created`() {
+        me()
+        show { EditPlannedRoute(null) }
+        tap("pln-save")
+        waitFor("the amount asked") { notices.size == 1 }
+        amount("pln-amount", "500")
+        tap("pln-save")
+        waitFor("the account asked") { notices.size == 2 }
+        assertEquals(listOf(true, true), notices.map { it.second })
+        assertEquals(0, runBlocking { db.plans().payments().size })
+    }
 }

@@ -55,13 +55,31 @@ class RecurrenceDraft {
         monthlyMode = spec.monthlyMode ?: "by_day"; spec.monthDay?.let { monthDay = it }; spec.ordinal?.let { ordinal = it }
         spec.weekday?.let { weekday = RecurrenceSpec.day(it) }
         end = spec.end; untilDate = spec.untilDate; spec.count?.let { count = it }
+        started = true
     }
+
+    /** Whether it already has its days: from the payment date, from the user or from the payment being edited. */
+    var started by mutableStateOf(false)
+        private set
 
     /** A new monthly recurrence starts on the payment date's day, a weekly one on its weekday. */
     fun startOn(date: LocalDate) {
-        monthDay = date.dayOfMonth; weekday = date.dayOfWeek
+        if (started) return
+        started = true
+        monthDay = date.dayOfMonth; weekday = date.dayOfWeek; ordinal = nth(date)
         if (weekdays.isEmpty()) weekdays.add(date.dayOfWeek)
     }
+
+    /** BR-PLN-004: the days that were those of the payment date [old] go with it to [new]; the ones the user chose stay. */
+    fun follow(old: LocalDate, new: LocalDate) {
+        if (!started) return
+        if (monthDay == old.dayOfMonth) monthDay = new.dayOfMonth
+        if (weekday == old.dayOfWeek && ordinal == nth(old)) { weekday = new.dayOfWeek; ordinal = nth(new) }
+        if (weekdays.toList() == listOf(old.dayOfWeek)) { weekdays.clear(); weekdays.add(new.dayOfWeek) }
+    }
+
+    /** The first, second, third or fourth of its weekday in the month; the fifth goes with the fourth. */
+    private fun nth(date: LocalDate): Int = minOf(4, (date.dayOfMonth - 1) / 7 + 1)
 }
 
 private const val SAME_DAY = "same_day"
@@ -102,6 +120,9 @@ class PlannedForm(private val format: NumberFormat) {
     }
     var recurring by mutableStateOf(false)
     val recurrence = RecurrenceDraft()
+
+    /** The payment date, which the recurrence goes with. */
+    fun payOn(date: LocalDate) { recurrence.follow(paymentDate, date); paymentDate = date }
 
     /** FR-PLN-009: how the expense is split among the members of a joint account; null while it is only the user's. */
     var split by mutableStateOf<PlanSplit?>(null)

@@ -292,6 +292,29 @@ class PlannedScreensTest {
     }
 
     @Test
+    fun `BR-PLN-004 the recurrence goes with the payment date until the user chooses its days`() {
+        val form = PlannedForm(NumberFormat.DOT_COMMA).apply { paymentDate = LocalDate.of(2026, 12, 29) }
+        content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards()) }
+        tap("pln-recurring")
+        tap("rec-done")
+        // Tuesday the 29th, the last of the month; the date moves to Tuesday, January 5.
+        form.payOn(LocalDate.of(2027, 1, 5))
+        assertEquals(5, form.recurrence.monthDay)
+        assertEquals(DayOfWeek.TUESDAY to 1, form.recurrence.weekday to form.recurrence.ordinal)
+        form.payOn(LocalDate.of(2027, 1, 13))
+        assertEquals(listOf(DayOfWeek.WEDNESDAY), form.recurrence.weekdays.toList())
+        assertEquals(DayOfWeek.WEDNESDAY to 2, form.recurrence.weekday to form.recurrence.ordinal)
+        // Once the user says the day, neither the date nor opening the recurrence again changes it.
+        form.recurrence.monthDay = 15
+        form.payOn(LocalDate.of(2027, 1, 14))
+        tap("pln-one-time")
+        tap("pln-recurring")
+        tap("rec-done")
+        assertEquals(15, form.recurrence.monthDay)
+        assertTrue(form.recurring)
+    }
+
+    @Test
     fun `DEC-206 up to three reminders are chosen, a fourth is refused with the hint, and none clears them`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
         content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards()) }

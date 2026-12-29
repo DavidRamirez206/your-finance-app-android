@@ -467,7 +467,7 @@ fun EditPlannedScreen(
         PlanChoosing.PERSON -> ContactPicker(stringResource(if (form.type == TransactionType.INCOME) R.string.trx_payer else R.string.trx_payee), options.people, form.personId, options.names[form.personId],
             onPick = { form.personId = if (form.personId == it) null else it; choosing = null }, onNew = { choosing = PlanChoosing.NEW_PERSON }, onDismiss = { choosing = null }, tag = "pln-people", newTag = "pln-person-new")
         PlanChoosing.NEW_PERSON -> com.yourfinanceapp.app.ui.catalog.NewPerson(people, onCreated = { form.personId = it }, onClose = { choosing = null })
-        PlanChoosing.DATE -> com.yourfinanceapp.app.ui.components.DayDialog(form.paymentDate, onPick = { form.paymentDate = it; choosing = null }, onDismiss = { choosing = null })
+        PlanChoosing.DATE -> com.yourfinanceapp.app.ui.components.DayDialog(form.paymentDate, onPick = { form.payOn(it); choosing = null }, onDismiss = { choosing = null }, from = minOf(form.paymentDate, LocalDate.now()))
         PlanChoosing.RECURRENCE -> RecurrenceSheet(form.recurrence) { choosing = null }
         null -> Unit
     }
@@ -492,7 +492,7 @@ private fun Pick(label: Int, value: String?, icon: String, tag: String, onClick:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
-    var pickingUntil by remember { mutableStateOf(false) }
+    var pickingUntil by rememberSaveable { mutableStateOf(false) }
     val keep = keepLanguage()
     FormSheet(onDone) {
         keep {
@@ -562,7 +562,7 @@ fun RecurrenceSheet(r: RecurrenceDraft, onDone: () -> Unit) {
             }
         }
     }
-    if (pickingUntil) com.yourfinanceapp.app.ui.components.DayDialog(r.untilDate ?: LocalDate.now().plusMonths(12), onPick = { r.untilDate = it; pickingUntil = false }, onDismiss = { pickingUntil = false })
+    if (pickingUntil) com.yourfinanceapp.app.ui.components.DayDialog(r.untilDate ?: LocalDate.now().plusMonths(12), onPick = { r.untilDate = it; pickingUntil = false }, onDismiss = { pickingUntil = false }, from = LocalDate.now().plusDays(1))
 }
 
 private val WEEK = listOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY)
@@ -627,8 +627,8 @@ fun PlannedDetailRoute(planId: String, occurrenceId: String? = null, skip: Boole
     LaunchedEffect(gone) { if (gone) navigator.back() }
     var confirming by rememberSaveable { mutableStateOf<String?>(null) }
     var paying by remember { mutableStateOf<OccurrencePayment?>(null) }
-    var skipping by remember { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf(false) }
+    var skipping by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     var prepaying by rememberSaveable { mutableStateOf(false) }
     var ahead by remember { mutableStateOf<PrepayRequest?>(null) }
     val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
