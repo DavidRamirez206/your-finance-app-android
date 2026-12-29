@@ -12,6 +12,7 @@ import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.ResourceCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.OutboxEntity
+import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
@@ -57,6 +58,10 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 
 /**
@@ -149,6 +154,18 @@ class Device(private val url: String, private val firstName: String, private val
             check(uploader.discard(head.position, dependents.map { it.position })) { "$firstName could not give up ${head.type}" }
         }
         check(downloader.download()) { "download of $firstName" }
+    }
+
+    /**
+     * What the server answers to a change the app would never send: the command of [allowed], which is not done, with other
+     * data in it.
+     */
+    suspend fun forged(allowed: suspend () -> RuleResult<*>, changed: Map<String, JsonElement>): CommandResult {
+        lateinit var command: OutboxEntity
+        db.dryRun { allowed().also { ok(it); command = db.outbox().all().last() } }
+        val payload = Json.parseToJsonElement(command.payload).jsonObject
+        check(payload.keys.containsAll(changed.keys)) { "${command.type} has $payload" }
+        return HttpCommandApi(api).send(command.copy(commandId = UUID.randomUUID().toString(), payload = JsonObject(payload + changed).toString()))
     }
 
     /** What the server refuses now and what would go with it, without giving anything up. */
