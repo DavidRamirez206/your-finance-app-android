@@ -114,6 +114,10 @@ class HistoryRouteTest : RouteTest() {
         type("reclassify-note", "Lunch with Ana")
         // Android closes the app in the background: the sheet is still open with what was typed.
         restore()
+        node("reclassify-note")
+        // DEC-192: the phone's back asks before it is lost.
+        compose.runOnUiThread { @Suppress("DEPRECATION") org.robolectric.shadows.ShadowDialog.getShownDialogs().last { it.isShowing }.onBackPressed() }
+        tap("confirm-no")
         declined("reclassify-save", "reclassify-sheet")
         assertEquals("Lunch", stored(lunch).note)
         tap("reclassify-save")

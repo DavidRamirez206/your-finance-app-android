@@ -178,9 +178,10 @@ class LinkedDebtRouteTest : RouteTest() {
         closed("adjust-sheet")
         assertEquals("-10000", sent("amountMinor"))
         tap("linked-due")
-        compose.onNodeWithText("Save").performClick()
-        // The date it already has is not a later one (BR-DBT-005).
-        confirm(R.string.msg_c_due_not_later, error = true)
+        // The calendar starts on the first date later than the one it has (BR-DBT-005).
+        tap("day-save")
+        confirm(R.string.lnk_done_propose)
+        assertEquals("2026-05-01", sent("dueDate"))
     }
 
     @Test

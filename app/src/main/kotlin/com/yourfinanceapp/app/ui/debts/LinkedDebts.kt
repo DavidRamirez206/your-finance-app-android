@@ -317,7 +317,9 @@ fun LinkedDebtsRoute(debtId: String? = null, model: LinkedDebtsViewModel = viewM
         }, onDismiss = { adjusting = null })
     }
     moving?.let { d ->
-        DayDialog(LocalDate.parse(d.debt?.dueDate ?: d.link.dueDate), onPick = { date ->
+        // BR-DBT-005: later than the one it has.
+        val earliest = LocalDate.parse(d.debt?.dueDate ?: d.link.dueDate).plusDays(1)
+        DayDialog(earliest, from = earliest, onPick = { date ->
             moving = null; ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.moveDue(d.link.id, date, shown) }
         }, onDismiss = { moving = null })
     }

@@ -276,6 +276,18 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `DEC-192 the period of a card asks before what was chosen is lost`() {
+        show()
+        tap("menu-spending_breakdown")
+        tap("settings-spending_breakdown")
+        tap("period-last_30_days")
+        compose.runOnUiThread { @Suppress("DEPRECATION") org.robolectric.shadows.ShadowDialog.getShownDialogs().last { it.isShowing }.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Discard unsaved changes?").assertExists()
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
     fun `FR-HOM-006 a card moves up or down, the first has no "Move up"`() {
         show()
         tap("menu-spending_breakdown")
