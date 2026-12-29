@@ -117,9 +117,10 @@ class ShoppingViewModel @Inject constructor(private val db: AppDatabase, private
         val r = shopping.delete(id); report(R.string.shp_deleted, r, show); if (r is RuleResult.Ok) done()
     }
 
-    fun addItem(listId: String, name: String, priceMinor: Long, quantity: Int, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
+    fun addItem(listId: String, name: String, priceMinor: Long, quantity: Int, show: (Int, Boolean) -> Unit, done: (added: Boolean) -> Unit) = viewModelScope.launch {
         val r = shopping.addItem(listId, ItemInput(name.trim(), priceMinor, quantity = quantity))
         if (r is RuleResult.Rejected) report(0, r, show)
+        done(r is RuleResult.Ok)
     }
 
     fun check(itemId: String, bought: Boolean, show: (Int, Boolean) -> Unit) = viewModelScope.launch {
@@ -186,13 +187,15 @@ private fun Int.dpx() = androidx.compose.ui.unit.Dp(this.toFloat())
 @Composable
 fun ShoppingListScreen(
     list: ShoppingListEntity, items: List<ShoppingItemEntity>, totals: ListTotals, role: ListRole,
-    onAdd: (String, Long, Int) -> Unit, onCheck: (ShoppingItemEntity, Boolean) -> Unit, onEditItem: (ShoppingItemEntity) -> Unit,
+    onAdd: (String, Long, Int, done: (added: Boolean) -> Unit) -> Unit, onCheck: (ShoppingItemEntity, Boolean) -> Unit, onEditItem: (ShoppingItemEntity) -> Unit,
     onEditList: () -> Unit, onDeleteList: () -> Unit, onCheckAll: (Boolean) -> Unit = {}, onRecord: () -> Unit = {}, people: @Composable () -> Unit = {},
 ) {
     val display = LocalDisplay.current
     var name by rememberSaveable { mutableStateOf("") }
     var price by rememberSaveable { mutableStateOf("") }
     var quantity by rememberSaveable { mutableStateOf("1") }
+    // On a shared list the server answers first; meanwhile it cannot be added twice.
+    var adding by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().imePadding().testTag("shopping-list"), contentPadding = PaddingValues(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         item {
             AppCard(Modifier.fillMaxWidth()) {
@@ -227,8 +230,10 @@ fun ShoppingListScreen(
                 AmountField(price, { price = it }, "${stringResource(R.string.shp_item_price)} (${list.currency})", Modifier.fillMaxWidth().testTag("shopping-item-price"), hint = stringResource(R.string.shp_item_price_hint))
                 QuantityField(quantity, { quantity = it }, "shopping-item-quantity")
                 PrimaryButton(stringResource(R.string.shp_add_item), {
-                    if (name.isNotBlank()) { onAdd(name, parseMinor(display.format, price) ?: 0, quantity.toIntOrNull() ?: 1); name = ""; price = ""; quantity = "1" }
-                }, Modifier.fillMaxWidth().testTag("shopping-add"), icon = "act_add", enabled = name.isNotBlank())
+                    adding = true
+                    // What was typed leaves only when the item is on the list.
+                    onAdd(name, parseMinor(display.format, price) ?: 0, quantity.toIntOrNull() ?: 1) { added -> adding = false; if (added) { name = ""; price = ""; quantity = "1" } }
+                }, Modifier.fillMaxWidth().testTag("shopping-add"), icon = "act_add", enabled = name.isNotBlank() && !adding)
             }
         }
         if (items.isNotEmpty() && role != ListRole.NONE) item {
@@ -329,7 +334,7 @@ fun ShoppingListsRoute(model: ShoppingViewModel = viewModel()) {
     val notice = LocalNotice.current
     val local = LocalDisplay.current.localCurrency
     var creating by rememberSaveable { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf<List<String?>?>(null) }
+    var confirm by rememberSaveable { mutableStateOf<List<String?>?>(null) }
     ShoppingListsScreen(lists ?: return, onOpen = { navigator.open(Route.ShoppingListDetail(it)) }, onNew = { creating = true })
     if (creating) ShoppingListSheet(null, currencies.ifEmpty { listOf(local) }, local, onSave = { n, d, c, i ->
         model.checkSave(null, n, d, c, i) { refused -> if (refused != null) notice.show(refused, true) else confirm = listOf(n, d, c, i) }
@@ -352,18 +357,23 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
     val notice = LocalNotice.current
     var editingList by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
-    var editingItem by remember { mutableStateOf<ShoppingItemEntity?>(null) }
-    var savingItem by remember { mutableStateOf<Triple<String, Long, Int>?>(null) }
-    var removing by remember { mutableStateOf<ShoppingItemEntity?>(null) }
-    var savingList by remember { mutableStateOf<List<String?>?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Name, price and quantity being asked about. */
+    var savingItem by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    // Kept as it was when someone else removes it meanwhile: saving it is then refused with its reason.
+    val held = remember(editingId) { arrayOfNulls<ShoppingItemEntity>(1) }
+    items.firstOrNull { it.id == editingId }?.let { held[0] = it }
+    val editingItem = held[0]
+    var savingList by rememberSaveable { mutableStateOf<List<String?>?>(null) }
     // Deleted, or the user left it from its people: there is nothing to show.
     var opened by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(list == null) { if (list != null) opened = true else if (opened) navigator.back() }
     val l = list ?: return
     ShoppingListScreen(l, items, totals, role,
-        onAdd = { n, p, q -> model.addItem(l.id, n, p, q, notice::show) },
+        onAdd = { n, p, q, done -> model.addItem(l.id, n, p, q, notice::show, done) },
         onCheck = { item, on -> model.check(item.id, on, notice::show) },
-        onEditItem = { editingItem = it },
+        onEditItem = { editingId = it.id },
         onEditList = { editingList = true }, onDeleteList = { deleting = true },
         onCheckAll = { model.checkAll(l.id, it, notice::show) },
         onRecord = {
@@ -379,19 +389,19 @@ fun ShoppingListRoute(listId: String, model: ShoppingViewModel = viewModel()) {
             onConfirm = { savingList = null; model.save(l.id, n!!, d, c, i, notice::show) { id -> if (id != null) editingList = false } }, onDismiss = { savingList = null })
     }
     editingItem?.let { item ->
-        ShoppingItemSheet(item, l.currency, onSave = { n, p, q -> savingItem = Triple(n, p, q) },
-            onRemove = { removing = item }, onDismiss = { editingItem = null })
+        ShoppingItemSheet(item, l.currency, onSave = { n, p, q -> savingItem = listOf(n, "$p", "$q") },
+            onRemove = { removing = true }, onDismiss = { editingId = null })
     }
     // The sheet stays under the question, as in every form.
     editingItem?.let { item ->
         savingItem?.let { (n, p, q) ->
             ConfirmDialog(stringResource(R.string.acc_confirm_edit), n.trim(), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-                onConfirm = { savingItem = null; model.updateItem(item.id, n, p, q) { text, error -> notice.show(text, error); if (!error) editingItem = null } }, onDismiss = { savingItem = null })
+                onConfirm = { savingItem = null; model.updateItem(item.id, n, p.toLong(), q.toInt()) { text, error -> notice.show(text, error); if (!error) editingId = null } }, onDismiss = { savingItem = null })
         }
     }
-    removing?.let { item ->
+    if (removing) editingItem?.let { item ->
         ConfirmDialog(stringResource(R.string.shp_item_remove_confirm), item.name, stringResource(R.string.shp_item_remove), stringResource(R.string.action_cancel),
-            onConfirm = { removing = null; model.removeItem(item.id) { text, error -> notice.show(text, error); if (!error) editingItem = null } }, onDismiss = { removing = null }, destructive = true)
+            onConfirm = { removing = false; model.removeItem(item.id) { text, error -> notice.show(text, error); if (!error) editingId = null } }, onDismiss = { removing = false }, destructive = true)
     }
     if (deleting) ConfirmDialog(stringResource(R.string.shp_confirm_delete), stringResource(R.string.shp_confirm_delete_body), stringResource(R.string.shp_delete), stringResource(R.string.action_cancel),
         onConfirm = { deleting = false; model.delete(l.id, notice::show) { } }, onDismiss = { deleting = false }, destructive = true)
