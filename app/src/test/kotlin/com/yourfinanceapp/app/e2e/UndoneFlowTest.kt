@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 
 /** What is recorded can be taken back: after each deletion the phone, the server and the other phone are as before it. */
 @RunWith(RobolectricTestRunner::class)
-class UndoneFlowTest : MirroredTest() {
+open class UndoneFlowTest : MirroredTest() {
     /** Records with [change], deletes it with [undo], and nothing of it is left anywhere: neither money nor installments. */
     private suspend fun undone(step: String, change: suspend () -> String, undo: suspend (String) -> RuleResult<*>) {
         val before = totals()

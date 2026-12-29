@@ -22,17 +22,28 @@ abstract class MirroredTest {
     private val url = System.getenv("YFA_E2E_URL").orEmpty()
     protected lateinit var ana: Device
     protected lateinit var tablet: Device
+    /** True: the phone has no connection until everything is done, and only then does the other one know. */
+    protected open val offline = false
+    private var waiting: Device? = null
     protected val today = LocalDate.now(java.time.ZoneId.of("America/Bogota"))
 
     @Before
     fun phones(): Unit = runBlocking {
         assumeTrue("YFA_E2E_URL is not set", url.isNotBlank())
         ana = Device(url, "Ana").also { it.register() }
-        tablet = ana.anotherPhone()
+        val other = ana.anotherPhone()
+        // Meanwhile what the test looks at is the phone that worked.
+        if (offline) waiting = other
+        tablet = if (offline) ana else other
     }
 
     @After
-    fun close() {
+    fun close(): Unit = runBlocking {
+        waiting?.let {
+            tablet = it
+            waiting = null
+            reached("everything at once")
+        }
         phones.forEach { it.db.close() }
         assertEquals(emptyList(), found)
     }
@@ -53,6 +64,10 @@ abstract class MirroredTest {
 
     /** What the phone did alone is what the server answers, and it all reaches the other phone. */
     protected suspend fun mirrored(step: String, except: Set<String> = emptySet()) {
+        if (waiting == null) reached(step, except)
+    }
+
+    private suspend fun reached(step: String, except: Set<String> = emptySet()) {
         val alone = ana.holds()
         ana.sync()
         val answered = ana.holds()

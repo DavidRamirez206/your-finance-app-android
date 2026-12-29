@@ -35,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
  * Each flow of one person, from the phone to a real server and to another phone of theirs.
  */
 @RunWith(RobolectricTestRunner::class)
-class EveryFlowTest : MirroredTest() {
+open class EveryFlowTest : MirroredTest() {
     @Test
     fun `accounts, their cards and the handling fee`(): Unit = runBlocking {
         val nequi = open("Nequi", 500_000_00); val payroll = open("Payroll", 300_000_00, AccountType.CHECKING)
