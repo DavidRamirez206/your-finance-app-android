@@ -1143,6 +1143,13 @@
     <string name="pending_discard">Give up</string>
     <string name="pending_discard_confirm">Give up this change?</string>
     <string name="pending_discard_body">It is removed from this phone and the next ones continue</string>
+    <plurals name="pending_discard_with">
+        <item quantity="one">Give up this change and %d more?</item>
+        <item quantity="other">Give up this change and %d more?</item>
+    </plurals>
+    <string name="pending_discard_with_body">These changes depend on it and are removed from this phone too. The rest continue</string>
+    <string name="pending_discard_all">Give up all of them</string>
+    <string name="pending_kind_pocket">Pocket</string>
     <string name="pending_kind_transaction">Transaction</string>
     <string name="pending_kind_debt">Debt</string>
     <string name="pending_kind_account">Account</string>
@@ -1200,7 +1207,6 @@
         <item quantity="one">%d change waiting</item>
         <item quantity="other">%d changes waiting</item>
     </plurals>
-    <string name="pending_chained">It cannot be discarded because later movements depend on it. Correct it or retry sending it</string>
     <string name="trx_gross_hint">Total income before operating costs: net income plus operating costs. When it is filled in, the net income is calculated automatically</string>
     <string name="trx_net_computed">Net income calculated: gross income minus operating costs</string>
     <string name="trx_costs_title">Operating costs</string>

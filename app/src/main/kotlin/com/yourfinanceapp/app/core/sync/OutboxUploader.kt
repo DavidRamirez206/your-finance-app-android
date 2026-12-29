@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.core.sync
 
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
 import com.yourfinanceapp.app.pockets.domain.PocketIncome
+import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.interest.PrepaidPlan
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -11,6 +12,9 @@ import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.db.SyncState
 import com.yourfinanceapp.app.core.db.SyncStateEntity
 import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 /** How an upload pass ended. */
 enum class UploadOutcome {
@@ -90,82 +94,94 @@ class OutboxUploader(
         }
     }
 
+    /** DEC-286: the changes that would be given up with the stopped one at [position], in their order; null when it is not stopped. */
+    suspend fun givenUpWith(position: Long): List<OutboxEntity>? = db.withTransaction {
+        val command = db.outbox().byPosition(position)?.takeIf { it.state == OutboxState.FAILED } ?: return@withTransaction null
+        Dependents(db).of(command, db.outbox().all())
+    }
+
     /**
-     * The user gives up a stopped change (BR-XCT-005), so the queue continues. What only this device had
-     * is removed at once; anything else returns to what the server has when the device reloads its data,
-     * as soon as nothing is left waiting.
+     * The user gives up a stopped change (BR-XCT-005) and, with it, the ones that cannot be made without it: [shown], the
+     * positions the user saw before accepting. When they are no longer those, nothing is given up and it returns false
+     * (DEC-286). What only this device had is removed at once; anything else returns to what the server has when the
+     * device reloads its data, as soon as nothing is left waiting.
      */
-    suspend fun discard(position: Long): Boolean = db.withTransaction {
-        run {
-            val command = db.outbox().byPosition(position) ?: return@withTransaction false
-            if (command.state != OutboxState.FAILED) return@withTransaction false
-            // DEC-189: movements are chained; giving one up would break the ones recorded after it.
-            if (!discardable(command, db.outbox().all())) return@withTransaction false
-            db.outbox().delete(position)
-            when (command.type) {
-                // Debt movements: the movement goes like a transaction; the debt or record returns when the device reloads.
-                "CreateDebt", "AddDebtRecord" -> {
-                    for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
-                        val account = db.ledger().account(entry.accountId) ?: continue
-                        db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
-                    }
-                    db.ledger().deleteEntriesOfTransaction(command.entityId)
-                    db.ledger().deleteTags(command.entityId)
-                    db.ledger().deleteTransactionRow(command.entityId)
-                    db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
-                    (db.debts().debtCreatedBy(command.entityId) ?: db.debts().debt(command.entityId))?.let { db.debts().delete(it.id) }
-                }
-                "RecordTransaction", "RecordCardCashback" -> {
-                    for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
-                        val account = db.ledger().account(entry.accountId) ?: continue
-                        db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
-                    }
-                    db.ledger().deleteEntriesOfTransaction(command.entityId)
-                    db.ledger().deleteTags(command.entityId)
-                    db.ledger().deleteTransactionRow(command.entityId)
-                    PocketIncome(db).forget(command.entityId)
-                }
-                "PrepayOccurrences", "RefundExpense" -> {
-                    val movement = db.ledger().transaction(command.entityId)
-                    val prepaid = PrepaidPlan.decode(movement?.prepaidPlan)
-                    // BR-TRX-031: the expense counts whole again.
-                    if (command.type == "RefundExpense") movement?.originRef?.let { db.ledger().transaction(it) }?.let { db.ledger().updateTransactionRow(it.copy(refundedMinor = it.refundedMinor - movement.amountMinor)) }
-                    for (entry in db.ledger().entriesOf(command.entityId).filter { !it.deleted }) {
-                        val account = db.ledger().account(entry.accountId) ?: continue
-                        db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
-                    }
-                    db.ledger().deleteEntriesOfTransaction(command.entityId)
-                    db.ledger().deleteTransactionRow(command.entityId)
-                    db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
-                    prepaid?.let { PendingInstallments(db).restore(it) }
-                }
-                "ConfirmOccurrence" -> {
-                    // In reverse order: the insurance, the interest, then the principal.
-                    for (transaction in db.ledger().installmentTransactions(command.entityId).reversed()) {
-                        for (entry in db.ledger().entriesOf(transaction.id).filter { !it.deleted }) {
-                            val account = db.ledger().account(entry.accountId) ?: continue
-                            db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
-                        }
-                        db.ledger().deleteEntriesOfTransaction(transaction.id)
-                        db.ledger().deleteTransactionRow(transaction.id)
-                        PocketIncome(db).forget(transaction.id)
-                        // The repayment of a bank loan: what it owes returns when the device reloads.
-                        db.debts().recordOf(transaction.id)?.let { db.debts().deleteRecord(it.id) }
-                    }
-                    db.plans().occurrence(command.entityId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null)) }
-                }
-                "CreateAccount" -> {
-                    db.ledger().deleteEntriesOfAccount(command.entityId)
-                    db.ledger().deleteAccount(command.entityId)
-                }
-                "CreatePocket" -> db.pockets().remove(command.entityId)
-            }
-            val state = db.sync().get() ?: SyncStateEntity()
-            db.sync().save(state.copy(resyncNeeded = true))
+    suspend fun discard(position: Long, shown: Collection<Long> = emptyList()): Boolean = db.withTransaction {
+        val dependents = givenUpWith(position) ?: return@withTransaction false
+        if (dependents.map { it.position }.toSet() != shown.toSet()) return@withTransaction false
+        // The last one first: each finds what it had when it was made.
+        for (command in (listOf(db.outbox().byPosition(position)!!) + dependents).reversed()) {
+            db.outbox().delete(command.position)
+            undo(command)
         }
+        db.sync().save((db.sync().get() ?: SyncStateEntity()).copy(resyncNeeded = true))
         true
     }
 
+    private suspend fun undo(command: OutboxEntity) {
+        when (command.type) {
+            // Debt movements: the movement goes like a transaction; the debt or record returns when the device reloads.
+            "CreateDebt", "AddDebtRecord" -> {
+                takeBack(command.entityId)
+                db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
+                (db.debts().debtCreatedBy(command.entityId) ?: db.debts().debt(command.entityId))?.let { db.debts().delete(it.id) }
+                forgetPlan(command.entityId)
+            }
+            "RecordTransaction", "RecordCardCashback" -> {
+                takeBack(command.entityId)
+                PocketIncome(db).forget(command.entityId)
+                forgetPlan(command.entityId)
+            }
+            "PrepayOccurrences", "RefundExpense" -> {
+                val movement = db.ledger().transaction(command.entityId)
+                val prepaid = PrepaidPlan.decode(movement?.prepaidPlan)
+                // BR-TRX-031: the expense counts whole again.
+                if (command.type == "RefundExpense") movement?.originRef?.let { db.ledger().transaction(it) }?.let { db.ledger().updateTransactionRow(it.copy(refundedMinor = it.refundedMinor - movement.amountMinor)) }
+                takeBack(command.entityId)
+                db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
+                prepaid?.let { PendingInstallments(db).restore(it) }
+            }
+            "ConfirmOccurrence" -> {
+                // In reverse order: the insurance, the interest, then the principal.
+                for (transaction in db.ledger().installmentTransactions(command.entityId).reversed()) {
+                    takeBack(transaction.id)
+                    PocketIncome(db).forget(transaction.id)
+                    // The repayment of a bank loan: what it owes returns when the device reloads.
+                    db.debts().recordOf(transaction.id)?.let { db.debts().deleteRecord(it.id) }
+                }
+                db.plans().occurrence(command.entityId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null)) }
+            }
+            "MovePocketMoney" -> {
+                val move = (Json.parseToJsonElement(command.payload).jsonObject["id"] as? JsonPrimitive)?.let { db.pockets().move(it.content) } ?: return
+                db.pockets().pocket(move.pocketId)?.let { db.pockets().upsert(it.copy(amountMinor = maxOf(0, it.amountMinor - move.deltaMinor))) }
+                db.pockets().deleteMove(move.id)
+            }
+            "CreateAccount" -> {
+                db.ledger().deleteEntriesOfAccount(command.entityId)
+                db.ledger().deleteAccount(command.entityId)
+            }
+            "CreatePocket" -> db.pockets().remove(command.entityId)
+        }
+    }
+
+    /** The installments of what was given up go with it. */
+    private suspend fun forgetPlan(originId: String) {
+        val payment = PlanIds.payment(PlanIds.forTransaction(originId))
+        db.plans().deleteOccurrencesOf(payment)
+        db.plans().deletePayment(payment)
+    }
+
+    /** The movement leaves the device: its accounts, and what they held after each later movement, are as if it never was. */
+    private suspend fun takeBack(transactionId: String) {
+        for (entry in db.ledger().activeEntries(transactionId)) {
+            val account = db.ledger().account(entry.accountId) ?: continue
+            db.ledger().setBalance(account.id, account.balanceMinor - entry.deltaMinor, account.lastSequence)
+            db.ledger().shiftBalancesAfter(account.id, entry.sequence, -entry.deltaMinor)
+        }
+        db.ledger().deleteEntriesOfTransaction(transactionId)
+        db.ledger().deleteTags(transactionId)
+        db.ledger().deleteTransactionRow(transactionId)
+    }
 
     private suspend fun accepted(command: OutboxEntity) {
         db.withTransaction {
@@ -199,17 +215,6 @@ class OutboxUploader(
     }
 
     companion object {
-        private val MOVEMENT = Regex("Transaction|RefundExpense|RecordCardCashback|Debt|Occurrence|PocketMoney")
-
-        /** A movement or something created that waits ahead of a movement. */
-        private fun chains(type: String) = MOVEMENT.containsMatchIn(type) || type.startsWith("Create")
-
-        /**
-         * DEC-189: a stopped change can be given up only when no movement recorded after it waits behind it:
-         * movements are chained (balances, latest transaction), so the first one that does not upload holds the rest.
-         */
-        fun discardable(command: OutboxEntity, queue: List<OutboxEntity>): Boolean =
-            !chains(command.type) || queue.none { it.position > command.position && MOVEMENT.containsMatchIn(it.type) }
         /** BR-XCT-006. */
         const val MAX_ATTEMPTS = 5
         const val UPLOAD_FAILED = "error.upload_failed"

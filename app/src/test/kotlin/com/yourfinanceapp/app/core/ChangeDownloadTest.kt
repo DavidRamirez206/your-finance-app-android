@@ -270,12 +270,11 @@ class ChangeDownloadTest : DatabaseTest() {
         val stopped = outbox().first()
         assertEquals(OutboxState.FAILED, stopped.state)
 
-        // DEC-189: a movement with another movement behind it is never given up.
-        assertFalse(uploader.discard(stopped.position))
-        assertNotNull(db.ledger().transaction(rejected))
-        // Once the following one is gone (accepted on retry here), the stopped one alone can be given up.
-        db.outbox().delete(outbox().first { it.entityId == next }.position)
+        // DEC-286: the following one does not need it, so it stays and is uploaded.
         assertTrue(uploader.discard(stopped.position))
+        assertEquals(listOf(next), outbox().map { it.entityId })
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(950_000L, balance(wallet))
         assertNull(db.ledger().transaction(rejected))
         assertTrue(db.ledger().entriesOf(rejected).isEmpty())
         assertTrue(db.sync().get()!!.resyncNeeded)
@@ -302,7 +301,7 @@ class ChangeDownloadTest : DatabaseTest() {
         accountRow("acc-1", "Wallet", 600_000, 1, 12)
         expenseRows("trx-1", "acc-1", 400_000, 1, 600_000, 13)
         assertTrue(downloader.download())
-        // With nothing behind it, the rejected creation is given up (DEC-189), and the device must reload.
+        // With nothing behind it, the rejected creation is given up, and the device must reload.
         assertTrue(uploader.discard(outbox().first().position))
         assertNull(db.ledger().account(ghost))
         assertTrue(db.sync().get()!!.resyncNeeded)

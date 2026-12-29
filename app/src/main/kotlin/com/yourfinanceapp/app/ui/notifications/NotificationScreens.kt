@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 
 /** One type of the notification settings with its state and, for a reminder, its time (FR-NOT-003). */
 /** [change] is null when it was already uploaded or given up; [blocking] is the stopped change holding the queue. */
-data class StuckUpload(val change: com.yourfinanceapp.app.core.db.OutboxEntity?, val blocking: com.yourfinanceapp.app.core.db.OutboxEntity?, val behind: Int, val canDiscard: Boolean = true)
+data class StuckUpload(val change: com.yourfinanceapp.app.core.db.OutboxEntity?, val blocking: com.yourfinanceapp.app.core.db.OutboxEntity?, val behind: Int)
 
 data class PreferenceRow(val type: NotificationType, val enabled: Boolean, val time: LocalTime?, val days: List<Int>? = null)
 
@@ -83,6 +83,7 @@ class NotificationsViewModel @Inject constructor(
     private val db: AppDatabase,
     private val notifications: NotificationUseCases,
     private val uploader: com.yourfinanceapp.app.core.sync.OutboxUploader,
+    private val giveUp: com.yourfinanceapp.app.ui.sync.GiveUpQuestion,
 ) : ViewModel() {
     val inbox: StateFlow<List<NotificationEntity>?> = notifications.inbox().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -119,11 +120,14 @@ class NotificationsViewModel @Inject constructor(
         val change = queue.firstOrNull { it.commandId == commandId }
         val blocking = queue.firstOrNull { it.state == com.yourfinanceapp.app.core.db.OutboxState.FAILED }
         val behind = if (blocking == null) 0 else queue.count { it.position > blocking.position }
-        return StuckUpload(change, blocking, behind, blocking?.let { com.yourfinanceapp.app.core.sync.OutboxUploader.discardable(it, queue) } ?: false)
+        return StuckUpload(change, blocking, behind)
     }
 
     fun retry(position: Long, then: () -> Unit) = viewModelScope.launch { uploader.retry(position); stuck.value = null; then() }
-    fun discard(position: Long, then: () -> Unit) = viewModelScope.launch { uploader.discard(position); stuck.value = null; then() }
+    val asked: StateFlow<com.yourfinanceapp.app.ui.sync.GiveUp?> = giveUp.asked
+    fun askToDiscard(position: Long) = viewModelScope.launch { giveUp.ask(position) }
+    fun keep() = giveUp.dismiss()
+    fun discard(then: () -> Unit) = viewModelScope.launch { if (giveUp.accept()) { stuck.value = null; then() } }
 
     fun markAllRead() = viewModelScope.launch { notifications.markAllRead() }
 
@@ -238,10 +242,12 @@ fun NotificationsRoute(model: NotificationsViewModel = viewModel()) {
     stuck?.let { s ->
         StuckUploadDialog(s, ZoneId.systemDefault().id,
             onRetry = { p -> model.retry(p) { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context) } },
-            onDiscard = { p -> model.discard(p) { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context) } },
+            onDiscard = { p -> model.askToDiscard(p) },
             onAll = { model.stuck.value = null; navigator.open(Route.PendingChanges) },
             onClose = { model.stuck.value = null })
     }
+    val asked by model.asked.collectAsState()
+    asked?.let { com.yourfinanceapp.app.ui.sync.GiveUpDialog(it, ZoneId.systemDefault().id, onConfirm = { model.discard { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context) } }, onDismiss = model::keep) }
 }
 
 @Composable
@@ -255,12 +261,11 @@ fun NotificationSettingsRoute(model: NotificationsViewModel = viewModel()) {
 
 /**
  * FR-XCT-007: what did not upload and why, which change is holding the others, and how many wait behind it.
- * The stopped change can be sent again or given up (after confirming) right here.
+ * The stopped change can be sent again or given up right here; [onDiscard] asks first.
  */
 @Composable
 fun StuckUploadDialog(stuck: StuckUpload, zone: String, onRetry: (Long) -> Unit, onDiscard: (Long) -> Unit, onAll: () -> Unit, onClose: () -> Unit) {
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
-    var discarding by remember { mutableStateOf(false) }
     val blocking = stuck.blocking
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose, modifier = Modifier.testTag("stuck-dialog"),
@@ -282,9 +287,8 @@ fun StuckUploadDialog(stuck: StuckUpload, zone: String, onRetry: (Long) -> Unit,
                         if (stuck.behind > 0) Text(androidx.compose.ui.res.pluralStringResource(R.plurals.stuck_behind, stuck.behind, stuck.behind), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("stuck-behind"))
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                             PrimaryButton(stringResource(R.string.pending_retry), { onRetry(blocking.position) }, Modifier.weight(1f).testTag("stuck-retry"), icon = "act_sync")
-                            if (stuck.canDiscard) SecondaryButton(stringResource(R.string.pending_discard), { discarding = true }, Modifier.weight(1f).testTag("stuck-discard"), icon = "act_delete")
+                            SecondaryButton(stringResource(R.string.pending_discard), { onDiscard(blocking.position) }, Modifier.weight(1f).testTag("stuck-discard"), icon = "act_delete")
                         }
-                        if (!stuck.canDiscard) Text(stringResource(R.string.pending_chained), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("stuck-chained"))
                     } else if (stuck.change != null) Text(stringResource(R.string.stuck_nothing_blocks), style = MaterialTheme.typography.bodyMedium)
                     QuietButton(stringResource(R.string.stuck_all), onAll, Modifier.testTag("stuck-all"))
                 }
@@ -292,10 +296,6 @@ fun StuckUploadDialog(stuck: StuckUpload, zone: String, onRetry: (Long) -> Unit,
         },
         confirmButton = { keep { QuietButton(stringResource(R.string.action_close), onClose, Modifier.testTag("stuck-close")) } },
     )
-    if (discarding && blocking != null) {
-        com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.pending_discard_confirm), stringResource(R.string.pending_discard_body), stringResource(R.string.pending_discard), stringResource(R.string.action_cancel),
-            onConfirm = { discarding = false; onDiscard(blocking.position) }, onDismiss = { discarding = false }, destructive = true)
-    }
 }
 
 @Composable

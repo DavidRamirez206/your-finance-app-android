@@ -30,14 +30,11 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class SamePersonTwoPhonesTest : MirroredTest() {
-    private val stuck = mutableListOf<String>()
-
     /** [one] and [other] happen without connection; the phones connect one after the other. What the second one gives up. */
     private suspend fun both(step: String, one: suspend (Device) -> RuleResult<*>, other: suspend (Device) -> RuleResult<*>): List<String> {
         ok(one(ana)); ok(other(tablet))
         ana.sync()
         val refused = tablet.settle()
-        if (refused.any { it.startsWith("stuck") }) stuck += "$step: $refused"
         ana.sync()
         tablet.settle()
         compare(step, ana.holds(), tablet.holds())
@@ -61,7 +58,6 @@ class SamePersonTwoPhonesTest : MirroredTest() {
         twice("a plan") { p -> p.planned.create(PlannedPaymentInput(type = TransactionType.EXPENSE, name = "Rent", categoryId = p.category(TransactionType.EXPENSE), accountId = nequi, amountMinor = 60_000_00, currency = "COP",
             paymentMethod = PaymentMethod.CASH, paymentDate = today, recurrence = RecurrenceSpec("month", end = "never"))) }
         twice("an account") { it.accounts.create(AccountInput(name = "Savings", description = "", type = AccountType.SAVINGS, currency = "COP", color = "#2E7D32", initialBalanceMinor = 10_00)) }
-        assertEquals(emptyList(), stuck)
     }
 
     @Test
@@ -95,7 +91,6 @@ class SamePersonTwoPhonesTest : MirroredTest() {
         both("a plan, paid", { it.planned.delete(other) }) { it.planned.confirm(it.db.plans().occurrencesOf(other).minBy { o -> o.dueDate }.id) }
         both("an account, renamed", { it.accounts.delete(old) }) { it.accounts.update(AccountInput(id = old, name = "Ancient", description = "", type = AccountType.SAVINGS, currency = "COP", color = "#2E7D32")) }
         both("an account, used", { it.accounts.delete(older) }) { it.transactions.record(movement(TransactionType.INCOME, older, 1_000_00)) }
-        assertEquals(emptyList(), stuck)
     }
 
     @Test
@@ -122,7 +117,6 @@ class SamePersonTwoPhonesTest : MirroredTest() {
         both("one corrects what is no longer the last", { it.expense(rich, 3_00) }) { it.transactions.edit(sofa.copy(amountMinor = 8_000_00)) }
         val owed = ok(ana.debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = luis, accountId = rich, amountMinor = 50_000_00, currency = "COP", dueDate = today.plusDays(3)))); ready()
         both("one moves the date of the debt the other deletes", { it.debts.deleteMovement(it.db.debts().debt(owed)!!.originTransactionId!!) }) { it.debts.extend(owed, today.plusDays(30)) }
-        assertEquals(emptyList(), stuck)
     }
 
     @Test
@@ -133,13 +127,48 @@ class SamePersonTwoPhonesTest : MirroredTest() {
         val second = savings(tablet, "Savings"); ok(tablet.accounts.create(second))
         ok(tablet.transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 5_000_00, sourceAccountId = nequi, destinationAccountId = second.id, paymentMethod = PaymentMethod.BANK_TRANSFER)))
         val trip = ok(tablet.pockets.create(PocketInput(second.id, "Trip", "#2E7D32", "cat_finance_savings"))); ok(tablet.pockets.put(trip, 1_000_00))
-        // DEC-189: with movements behind it, it is not given up.
-        assertEquals(listOf("CreateAccount BR-ACC-001", "stuck behind [RecordTransaction, CreatePocket, MovePocketMoney]"), tablet.settle())
+        // DEC-286: giving it up would take everything with it; renaming it loses nothing.
+        assertEquals("CreateAccount BR-ACC-001 with [RecordTransaction, CreatePocket, MovePocketMoney]", tablet.refused())
         // Its initial balance no longer changes, because it has a movement; its name does.
         ok(tablet.accounts.update(second.copy(name = "Savings 2")))
         assertEquals(emptyList(), tablet.settle())
         ana.sync()
         compare("renamed", ana.holds(), tablet.holds())
         assertEquals(5_010_00L to 895_000_00L, ana.balance(second.id) to ana.balance(nequi))
+    }
+
+    @Test
+    fun `an account created on both is given up with everything that touched it, and the rest arrives`(): Unit = runBlocking {
+        val nequi = open("Nequi", 900_000_00); val cash = open("Cash", 10_000_00); ready()
+        suspend fun savings(phone: Device) = ok(phone.accounts.create(AccountInput(name = "Savings", description = "", type = AccountType.SAVINGS, currency = "COP", color = "#2E7D32", initialBalanceMinor = 500_000_00)))
+        savings(ana); ana.sync()
+        val second = savings(tablet)
+        ok(tablet.transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 300_000_00, sourceAccountId = second, destinationAccountId = cash, paymentMethod = PaymentMethod.BANK_TRANSFER)))
+        ok(tablet.expense(cash, 4_000_00)); ok(tablet.expense(cash, 250_000_00)); ok(tablet.expense(cash, 5_000_00)); ok(tablet.expense(nequi, 1_000_00))
+        // Only the expense that needed the transfer goes with it: the small ones fit in what there was.
+        assertEquals(listOf("CreateAccount BR-ACC-001 with [RecordTransaction, RecordTransaction]"), tablet.settle())
+        ana.sync()
+        compare("given up", ana.holds(), tablet.holds())
+        assertEquals(1_000_00L to 899_000_00L, ana.balance(cash) to ana.balance(nequi))
+    }
+
+    @Test
+    fun `money sent from an account closed on the other phone is given up with what was paid with it`(): Unit = runBlocking {
+        val old = open("Old", 500_000_00); val cash = open("Cash", 10_000_00); val bank = open("Bank", 0); val gold = card(); ready()
+        // An account closes once it is empty.
+        ok(ana.transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 500_000_00, sourceAccountId = old, destinationAccountId = bank, paymentMethod = PaymentMethod.BANK_TRANSFER)))
+        ok(ana.accounts.disable(old)); ana.sync()
+        ok(tablet.transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 400_000_00, sourceAccountId = old, destinationAccountId = cash, paymentMethod = PaymentMethod.BANK_TRANSFER)))
+        val trip = ok(tablet.pockets.create(PocketInput(cash, "Trip", "#2E7D32", "cat_finance_savings"))); ok(tablet.pockets.put(trip, 300_000_00))
+        ok(tablet.transactions.record(movement(TransactionType.EXPENSE, gold, 90_000_00, PaymentMethod.CREDIT_CARD) { it.copy(installments = 3) }))
+        val installment = tablet.db.plans().pending().filter { it.principalMinor != null }.minBy { it.dueDate }.id
+        ok(tablet.planned.payInstallment(installment, cash))
+        ok(tablet.expense(cash, 2_000_00))
+        val refused = tablet.settle()
+        assertEquals(1, refused.size); assertEquals("with [MovePocketMoney, ConfirmOccurrence]", refused.single().substringAfter(' ').substringAfter(' '))
+        ana.sync()
+        compare("given up", ana.holds(), tablet.holds())
+        assertEquals(listOf(8_000_00L, 0L, 500_000_00L, -90_000_00L), listOf(cash, old, bank, gold).map { ana.balance(it) })
+        assertEquals(0L, ana.db.pockets().pocket(trip)!!.amountMinor)
     }
 }

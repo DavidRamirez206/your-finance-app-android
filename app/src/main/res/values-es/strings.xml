@@ -1142,6 +1142,14 @@
     <string name="pending_discard">Descartar</string>
     <string name="pending_discard_confirm">¿Descartar este cambio?</string>
     <string name="pending_discard_body">Se quita de este celular y los siguientes continúan</string>
+    <plurals name="pending_discard_with">
+        <item quantity="one">¿Descartar este cambio y %d más?</item>
+        <item quantity="many">¿Descartar este cambio y %d más?</item>
+        <item quantity="other">¿Descartar este cambio y %d más?</item>
+    </plurals>
+    <string name="pending_discard_with_body">Estos cambios dependen de él y también se quitan de este celular. Los demás continúan</string>
+    <string name="pending_discard_all">Descartar todos</string>
+    <string name="pending_kind_pocket">Bolsillo</string>
     <string name="pending_kind_transaction">Movimiento</string>
     <string name="pending_kind_debt">Deuda</string>
     <string name="pending_kind_account">Cuenta</string>
@@ -1201,7 +1209,6 @@
         <item quantity="many">%d cambios en espera</item>
         <item quantity="other">%d cambios en espera</item>
     </plurals>
-    <string name="pending_chained">No se puede descartar porque los movimientos posteriores dependen de él. Corrígelo o reintenta el envío</string>
     <string name="trx_gross_hint">Ingreso total antes de costos operativos: ingreso neto más costos operativos. Si lo completas, el ingreso neto se calcula automáticamente</string>
     <string name="trx_net_computed">Ingreso neto calculado: ingreso bruto menos costos operativos</string>
     <string name="trx_costs_title">Costos operativos</string>

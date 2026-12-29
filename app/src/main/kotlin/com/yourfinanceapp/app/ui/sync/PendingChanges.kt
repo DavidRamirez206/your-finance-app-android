@@ -13,9 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -32,7 +29,6 @@ import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.sync.OutboxUploader
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.ui.components.AppCard
-import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
@@ -47,16 +43,23 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class PendingChangesViewModel @Inject constructor(db: AppDatabase, private val uploader: OutboxUploader) : ViewModel() {
+class PendingChangesViewModel @Inject constructor(db: AppDatabase, private val uploader: OutboxUploader, private val giveUp: GiveUpQuestion) : ViewModel() {
     val changes: StateFlow<List<OutboxEntity>?> = db.outbox().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     fun retry(position: Long, then: () -> Unit) = viewModelScope.launch { uploader.retry(position); then() }
-    fun discard(position: Long, then: () -> Unit) = viewModelScope.launch { uploader.discard(position); then() }
+    val asked: StateFlow<GiveUp?> = giveUp.asked
+    fun askToDiscard(position: Long) = viewModelScope.launch { giveUp.ask(position) }
+    fun keep() = giveUp.dismiss()
+    fun discard(then: () -> Unit) = viewModelScope.launch { if (giveUp.accept()) then() }
 }
 
 /** The kind of change, in words, from its command. */
 fun changeLabel(type: String): Int = when {
-    type.contains("Transaction") || type.contains("Occurrence") -> R.string.pending_kind_transaction
-    type.contains("Debt") -> R.string.pending_kind_debt
+    type.startsWith("SetHome") || type == "SetCardPeriod" -> R.string.pending_kind_setting
+    type.contains("Transaction") || type.contains("Occurrence") || type == "RefundExpense" || type == "RecordCardCashback" -> R.string.pending_kind_transaction
+    type.contains("Debt") || type.contains("Part") || type == "ShareWithPerson" -> R.string.pending_kind_debt
+    type.contains("Pocket") -> R.string.pending_kind_pocket
+    type.contains("Shopping") -> R.string.shp_detail_title
+    type.contains("Card") -> R.string.sample_card
     type.contains("Account") -> R.string.pending_kind_account
     type.contains("Counterparty") -> R.string.pending_kind_person
     type.contains("Category") -> R.string.pending_kind_category
@@ -69,7 +72,7 @@ fun changeLabel(type: String): Int = when {
 
 /**
  * BR-XCT-005, FR-XCT-005: the changes still to upload, in order. A stopped one says why and can be sent again
- * or given up, so the ones after it continue.
+ * or given up, with the ones that depend on it (DEC-286), so the rest continue.
  */
 @Composable
 fun PendingChangesScreen(changes: List<OutboxEntity>?, zone: String, onRetry: (Long) -> Unit, onDiscard: (Long) -> Unit) {
@@ -84,12 +87,10 @@ fun PendingChangesScreen(changes: List<OutboxEntity>?, zone: String, onRetry: (L
                 if (stopped) {
                     val reason = UserMessages.uploadReason(change.failureRuleId, change.failureMessageKey, failed = true)
                     Text(stringResource(reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("pending-reason-${change.position}"))
-                    val canDiscard = com.yourfinanceapp.app.core.sync.OutboxUploader.discardable(change, changes.orEmpty())
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         PrimaryButton(stringResource(R.string.pending_retry), { onRetry(change.position) }, Modifier.weight(1f).testTag("pending-retry-${change.position}"), icon = "act_sync")
-                        if (canDiscard) SecondaryButton(stringResource(R.string.pending_discard), { onDiscard(change.position) }, Modifier.weight(1f).testTag("pending-discard-${change.position}"), icon = "act_delete")
+                        SecondaryButton(stringResource(R.string.pending_discard), { onDiscard(change.position) }, Modifier.weight(1f).testTag("pending-discard-${change.position}"), icon = "act_delete")
                     }
-                    if (!canDiscard) Text(stringResource(R.string.pending_chained), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("pending-chained-${change.position}"))
                 } else {
                     Text(stringResource(R.string.pending_waiting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -102,10 +103,8 @@ fun PendingChangesScreen(changes: List<OutboxEntity>?, zone: String, onRetry: (L
 fun PendingChangesRoute(model: PendingChangesViewModel = viewModel()) {
     val changes by model.changes.collectAsState()
     val context = LocalContext.current
-    var discarding by remember { mutableStateOf<Long?>(null) }
-    PendingChangesScreen(changes, ZoneId.systemDefault().id, onRetry = { model.retry(it) { UploadWorker.schedule(context) } }, onDiscard = { discarding = it })
-    discarding?.let { position ->
-        ConfirmDialog(stringResource(R.string.pending_discard_confirm), stringResource(R.string.pending_discard_body), stringResource(R.string.pending_discard), stringResource(R.string.action_cancel),
-            onConfirm = { discarding = null; model.discard(position) { UploadWorker.schedule(context) } }, onDismiss = { discarding = null }, destructive = true)
-    }
+    val asked by model.asked.collectAsState()
+    val zone = ZoneId.systemDefault().id
+    PendingChangesScreen(changes, zone, onRetry = { model.retry(it) { UploadWorker.schedule(context) } }, onDiscard = { model.askToDiscard(it) })
+    asked?.let { GiveUpDialog(it, zone, onConfirm = { model.discard { UploadWorker.schedule(context) } }, onDismiss = model::keep) }
 }

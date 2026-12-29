@@ -119,12 +119,14 @@ class NotificationScreensTest {
             com.yourfinanceapp.app.core.db.OutboxEntity(p, "c$p", "CreateTransaction", "e$p", "{}", 0, "UTC", state = state, failureRuleId = rule)
         val stopped = change(1, com.yourfinanceapp.app.core.db.OutboxState.FAILED, "BR-ACC-004")
         val retried = mutableListOf<Long>()
+        val given = mutableListOf<Long>()
         var all = false
-        content { StuckUploadDialog(StuckUpload(stopped, stopped, 2), "UTC", onRetry = { retried += it }, onDiscard = {}, onAll = { all = true }, onClose = {}) }
+        content { StuckUploadDialog(StuckUpload(stopped, stopped, 2), "UTC", onRetry = { retried += it }, onDiscard = { given += it }, onAll = { all = true }, onClose = {}) }
         compose.onNodeWithText("This change").assertExists()
         compose.onNodeWithTag("stuck-behind", useUnmergedTree = true).assertExists()
         tap("stuck-retry")
-        assertEquals(listOf(1L), retried)
+        tap("stuck-discard")
+        assertEquals(listOf(1L) to listOf(1L), retried to given)
         tap("stuck-all")
         assertTrue(all)
     }

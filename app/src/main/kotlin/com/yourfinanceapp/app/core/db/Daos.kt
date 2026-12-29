@@ -184,6 +184,7 @@ interface LedgerDao {
     suspend fun updateEntry(accountId: String, transactionId: String, deltaMinor: Long, balanceAfterMinor: Long)
     @Query("update account_entry set deleted = 1 where accountId = :accountId and transactionId = :transactionId and not deleted")
     suspend fun deleteEntry(accountId: String, transactionId: String)
+    @Query("update account_entry set balanceAfterMinor = balanceAfterMinor + :deltaMinor where accountId = :accountId and sequence > :sequence") suspend fun shiftBalancesAfter(accountId: String, sequence: Long, deltaMinor: Long)
     @Query("update account set balanceMinor = :balanceMinor, lastSequence = :lastSequence where id = :id") suspend fun setBalance(id: String, balanceMinor: Long, lastSequence: Long)
 }
 

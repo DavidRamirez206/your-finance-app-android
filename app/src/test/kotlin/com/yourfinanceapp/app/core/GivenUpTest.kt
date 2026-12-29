@@ -77,6 +77,7 @@ class GivenUpTest : SharedThingsTest() {
         api.willAnswer(CommandResult.Rejected("BR-ACC-001", "error.br_acc_001.duplicate"))
         uploader.upload()
         val refused = db.outbox().head()!!
+        // What came to it goes with it, once the user has seen it (DEC-286).
         assertEquals(false, uploader.discard(refused.position))
         val input = AccountInput(id = fund, name = "Fund 2", description = "", type = AccountType.SAVINGS, currency = "COP", color = "#2E7D32", initialBalanceMinor = 100_000)
         ok(accounts.update(input.copy(excludedFromStatistics = true)))

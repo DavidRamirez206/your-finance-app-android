@@ -326,7 +326,7 @@ class PocketsTest : SharedThingsTest() {
         uploader.upload()
         assertTrue(uploader.discard(outbox().single().position))
         assertNull(db.pockets().pocket(rent))
-        // What was paid after taking money out holds that change: it is not given up before it.
+        // What was paid after taking money out depends on it: it is not given up without saying so (DEC-286).
         ok(pockets.take("p-1", 100)); later()
         ok(transactions.record(spend("a-1", 450)))
         api.willAnswer(CommandResult.Rejected("BR-ACC-032", "error.br_acc_032.not_in_pocket"))

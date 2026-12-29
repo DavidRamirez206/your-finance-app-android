@@ -138,16 +138,24 @@ class Device(private val url: String, private val firstName: String, private val
     suspend fun readNotices() = db.notifications().savePreferences(com.yourfinanceapp.app.notifications.data.HttpNotificationApi(api).preferences()!!)
 
     /**
-     * What the user does when the server refuses changes: gives up each one, as the app lets them, and goes on. The
-     * changes refused; the last one ends in "stuck" when the app does not let it go.
+     * What the user does when the server refuses changes: gives up each one, with those the app says go with it
+     * (DEC-286), and goes on. The changes refused, each with what went with it.
      */
     suspend fun settle(): List<String> = buildList {
         while (uploader.upload() != UploadOutcome.DONE) {
             val head = db.outbox().head()!!
-            add("${head.type} ${head.failureRuleId}")
-            if (!uploader.discard(head.position)) { add("stuck behind ${db.outbox().all().drop(1).map { it.type }}"); return@buildList }
+            val dependents = uploader.givenUpWith(head.position)!!
+            add("${head.type} ${head.failureRuleId}" + if (dependents.isEmpty()) "" else " with ${dependents.map { it.type }}")
+            check(uploader.discard(head.position, dependents.map { it.position })) { "$firstName could not give up ${head.type}" }
         }
         check(downloader.download()) { "download of $firstName" }
+    }
+
+    /** What the server refuses now and what would go with it, without giving anything up. */
+    suspend fun refused(): String {
+        assertEquals(UploadOutcome.BLOCKED, uploader.upload())
+        val head = db.outbox().head()!!
+        return "${head.type} ${head.failureRuleId} with ${uploader.givenUpWith(head.position)!!.map { it.type }}"
     }
 
     suspend fun account(name: String, balance: Long, type: AccountType = AccountType.CASH): String =

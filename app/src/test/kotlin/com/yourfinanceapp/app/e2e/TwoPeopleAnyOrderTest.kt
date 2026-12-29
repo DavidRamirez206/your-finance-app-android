@@ -198,7 +198,7 @@ class TwoPeopleAnyOrderTest {
                         }
                         if (answer != null) if (said == null) { done += "$who $what"; accepted.merge(what, 1, Int::plus) } else { done += "($who $what: $said)"; refused.merge("$what: $said", 1, Int::plus) }
                     }
-                    for (phone in listOf(ana, luis)) phone.settle().forEach { done += "[given up: $it]"; if (it.startsWith("stuck")) found += "step $step: $it" }
+                    for (phone in listOf(ana, luis)) phone.settle().forEach { done += "[given up: $it]" }
                     sound("step $step")
                 }.onFailure { found += "step $step: $it ${it.stackTrace.firstOrNull { l -> "yourfinanceapp" in l.className }}" }
             } finally { ana.db.close(); luis.db.close() }
