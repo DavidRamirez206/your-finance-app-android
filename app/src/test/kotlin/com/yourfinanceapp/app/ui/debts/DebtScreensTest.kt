@@ -4,6 +4,7 @@ import com.yourfinanceapp.app.support.PlayedPeople
 import org.junit.Assert.assertNull
 import com.yourfinanceapp.app.ui.currencies.LocalRates
 import com.yourfinanceapp.app.support.PlayedRates
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
@@ -123,6 +124,9 @@ class DebtScreensTest {
         val saved = mutableListOf<DebtRecordInput>()
         content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
         tap("record-increase")
+        tap("record-repay")
+        compose.onNodeWithTag("record-repay").assertIsSelected()
+        tap("record-increase")
         typeAmount("record-amount", "1500,5")
         tap("record-save")
         assertEquals(DebtAction.INCREASE, saved.single().action)
@@ -186,6 +190,9 @@ class DebtScreensTest {
         compose.onNodeWithTag("record-r1").assertExists()
         tap("record-r7")
         assertEquals(listOf("t7"), opened)
+        // And the movement the debt began with.
+        tap("debt-open-movement")
+        assertEquals(listOf("t7", "t-d1"), opened)
         tap("records-order")
         compose.onNodeWithText("Oldest first").assertExists()
     }
@@ -236,6 +243,12 @@ class DebtScreensTest {
         assertEquals(800_000_000_00L, input.accountAmountMinor)
         tap("debt-save")
         assertEquals(listOf("save"), calls)
+        // The due date is optional and can be taken away.
+        compose.onNodeWithTag("debt-due-none").assertDoesNotExist()
+        tap("debt-due"); tap("day-save")
+        assertTrue(form.dueDate != null)
+        tap("debt-due-none")
+        assertNull(form.dueDate)
     }
 
     @Test

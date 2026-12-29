@@ -147,7 +147,10 @@ class LinkedDebtRouteTest : RouteTest() {
         contact()
         val bank = ready(account("Bank"))
         runBlocking { db.debts().upsert(DebtEntity("d-1", "lent", "cp-luis", bank, "COP", 2_000_000, 2_000_000, "2026-04-30", "active", null, 0, sharedMinor = 2_000_000, sharedTransactionId = "t-1")) }
-        show { DebtDetailRoute("d-1") }
+        val movements = mutableListOf<String>()
+        show { androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction provides { id: String -> movements += id }) { DebtDetailRoute("d-1") } }
+        tap("debt-part-expense")
+        assertEquals(listOf("t-1"), movements)
         tap("debt-part-give-up")
         confirm(R.string.part_given_up)
         assertEquals("GiveUpPart", outbox().single().type)
@@ -170,6 +173,8 @@ class LinkedDebtRouteTest : RouteTest() {
         tap("linked-no-e-2")
         confirm(R.string.lnk_done_change_no)
         tap("linked-adjust")
+        tap("adjust-less")
+        tap("adjust-more")
         tap("adjust-less")
         amount("adjust-amount", "100")
         // Android closes the app in the background: the sheet is still open with what was typed.
