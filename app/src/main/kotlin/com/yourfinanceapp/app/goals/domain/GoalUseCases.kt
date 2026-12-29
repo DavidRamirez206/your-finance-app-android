@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.goals.domain
 
 import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.checkEnabled
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.GoalAccountEntity
@@ -171,6 +172,8 @@ class GoalUseCases(
             }
             if (input.icon.isBlank()) return@withTransaction RuleResult.rejected(RULE, "icon")
             val accounts = input.accountIds.distinct()
+            // DEC-195: a closed account is not chosen; one it had before closing stays.
+            (db.ledger().checkEnabled(*(accounts - db.planning().goalAccounts(id).toSet()).toTypedArray()) as? RuleResult.Rejected)?.let { return@withTransaction it }
             for (accountId in accounts) {
                 val account = db.groups().ownAccount(accountId) ?: return@withTransaction GONE
                 (Goals.checkLink(candidate(account), id) as? RuleResult.Rejected)?.let { return@withTransaction it }

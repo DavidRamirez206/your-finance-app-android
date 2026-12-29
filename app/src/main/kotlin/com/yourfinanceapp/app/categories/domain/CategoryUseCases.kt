@@ -159,6 +159,7 @@ class CategoryUseCases(
             val references = CategoryReferences(
                 transactions = db.ledger().transactionsWithCategory(id) + db.debts().partsWithCategory(id),
                 plannedPayments = db.ledger().plannedPaymentsWithCategory(id),
+                budgets = db.ledger().budgetsOf("category", id).size.toLong(),
                 subcategories = db.ledger().subcategoryCount(id),
             )
             when (val checked = Categories.checkDelete(references, isDefault = category.defaultKey != null)) {

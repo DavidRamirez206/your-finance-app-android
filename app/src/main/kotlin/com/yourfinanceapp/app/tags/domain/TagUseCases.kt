@@ -64,7 +64,7 @@ class TagUseCases(private val db: AppDatabase, private val outbox: Outbox, priva
         val time = clock.now()
         db.withTransaction {
             db.ledger().tag(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the tag no longer exists")
-            val references = TagReferences(db.ledger().transactionsWithTag(id), db.ledger().plannedPaymentsWithTag(id), emptyList())
+            val references = TagReferences(db.ledger().transactionsWithTag(id), db.ledger().plannedPaymentsWithTag(id), db.ledger().budgetsOf("tag", id))
             when (val checked = Tags.checkDelete(references)) {
                 is RuleResult.Rejected -> return@withTransaction checked
                 is RuleResult.Ok -> Unit

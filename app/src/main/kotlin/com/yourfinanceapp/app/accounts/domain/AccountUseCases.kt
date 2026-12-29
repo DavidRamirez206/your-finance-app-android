@@ -158,7 +158,7 @@ class AccountUseCases(
                 Accounts.checkCreditLimitChange(limit, balance).let { if (it is RuleResult.Rejected) return@withTransaction it }
             }
             if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
-            val account = entity(input, definition, balance, current.lastSequence, current.version).copy(createdAt = current.createdAt)
+            val account = entity(input, definition, balance, current.lastSequence, current.version).copy(createdAt = current.createdAt, disabled = current.disabled)
             db.ledger().updateAccount(account)
             if (input.type.code != current.type) followType(input.id, input.type)
             // Until the account has transactions its debt, rate and term can change, and the plan with them.

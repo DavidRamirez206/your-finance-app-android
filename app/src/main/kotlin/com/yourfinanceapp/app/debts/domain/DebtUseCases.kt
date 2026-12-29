@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.debts.domain
 
+import com.yourfinanceapp.app.core.db.checkEnabled
 import com.yourfinanceapp.app.core.db.insertTransaction
 import com.yourfinanceapp.app.core.db.updateTransaction
 import androidx.room.withTransaction
@@ -164,6 +165,7 @@ class DebtUseCases(
 
     private suspend fun create(input: DebtInput, now: RecordedTime): String {
         val account = account(input.accountId)
+        db.ledger().checkEnabled(account.id).orStop()
         val bankLoan = input.source == DebtSource.BANK_LOAN
         if (input.source == DebtSource.CREDIT_CARD) throw RuleStop("BR-DBT-009", "source")
         val party = input.counterpartyId?.let { db.counterparties().counterparty(it) }
@@ -426,6 +428,7 @@ class DebtUseCases(
         now: RecordedTime,
         inDebt: OriginalAmount?,
     ): RecordedTime {
+        Debts.checkArrives(AccountType.fromCode(account.type), delta).orStop()
         val cleanNote = TextLimits.checkOptional(note, TextLimits.NOTE, "BR-XCT-004").orStop()
         val tags = tagIds.distinct()
         if (tags.isNotEmpty() && db.ledger().tagsFound(tags) != tags.size) throw RuleStop("BR-XCT-008", "a tag no longer exists")

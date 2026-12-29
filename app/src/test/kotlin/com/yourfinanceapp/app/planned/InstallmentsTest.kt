@@ -280,6 +280,19 @@ class InstallmentsTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-DBT-003-01 money borrowed from a loan account has its installments at once, without a connection, and they go with it`() = runBlocking {
+        val loan = ok(accounts.create(loanInput(debt = 0)))
+        val checking = account("Checking", AccountType.CHECKING)
+        assertTrue(occurrences(loan).isEmpty())
+        later()
+        val borrowed = ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 1_000_000_000, sourceAccountId = loan, destinationAccountId = checking, paymentMethod = PaymentMethod.BANK_TRANSFER)))
+        assertEquals(-1_000_000_000L to 1_000_000_000L, balance(loan) to balance(checking))
+        assertEquals(List(11) { 88_848_789L } + 88_848_785L, occurrences(loan).map { it.principalMinor!! + it.interestMinor!! })
+        ok(transactions.delete(borrowed))
+        assertTrue(occurrences(loan).isEmpty())
+    }
+
+    @Test
     fun `AC-ACC-015-04 recording an installment`() = runBlocking {
         val loan = ok(accounts.create(loanInput()))
         val checking = account("Checking", AccountType.CHECKING, 200_000_000)

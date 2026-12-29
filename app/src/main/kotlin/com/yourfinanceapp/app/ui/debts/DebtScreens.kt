@@ -203,8 +203,8 @@ private fun DebtCard(e: DebtListEntry, today: LocalDate, modifier: Modifier, onO
 }
 
 /** FR-DBT-004: repay or increase, from or into an account, the amount in the debt's currency; in an account of another one, what it is there (BR-DBT-003). */
-/** Money lent never leaves a credit card: that is a cash advance, recorded as such and lent from where it arrives (BR-DBT-009). */
-private fun List<AccountOption>.lending(lends: Boolean): List<AccountOption> = if (lends) filter { it.type != AccountType.CREDIT_CARD } else this
+/** Neither lent from a credit card, which is a cash advance, nor received in one (BR-DBT-009): it only pays back what is borrowed. */
+private fun List<AccountOption>.ofDebt(paysBack: Boolean): List<AccountOption> = if (paysBack) this else filter { it.type != AccountType.CREDIT_CARD }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -259,7 +259,7 @@ fun DebtRecordSheet(draft: RecordDraft, options: TransactionOptions, onSave: (De
             }
         }
     }
-    if (choosing) AccountPicker(stringResource(R.string.trx_account), options.accounts.lending(draft.debt.kind == DebtKind.LENT.code && action == DebtAction.INCREASE), accountId,
+    if (choosing) AccountPicker(stringResource(R.string.trx_account), options.accounts.ofDebt(draft.debt.kind == DebtKind.BORROWED.code && action == DebtAction.REPAY), accountId,
         onPick = { accountId = it; choosing = false }, onNew = onNewAccount?.let { { choosing = false; it() } }, onDismiss = { choosing = false }, tag = "record-accounts")
 }
 
@@ -449,7 +449,7 @@ fun NewDebtScreen(
         "person" -> ContactPicker(stringResource(R.string.dbt_choose_person), options.people.filter { it.kind != CounterpartyKind.BANK }, form.personId, options.names[form.personId],
             onPick = { form.personId = it; choosing = null }, onNew = { choosing = "new-person" }, onDismiss = { choosing = null }, tag = "debt-people", newTag = "debt-person-new", newText = R.string.cpt_new_debt)
         "new-person" -> NewPerson(people, banks = false, onCreated = { form.personId = it }, onClose = { choosing = null })
-        "account" -> AccountPicker(stringResource(R.string.trx_account), options.accounts.lending(form.kind == DebtKind.LENT), form.accountId, onPick = { form.accountId = it; choosing = null }, onNew = { choosing = null; onNewAccount() }, onDismiss = { choosing = null }, tag = "debt-accounts")
+        "account" -> AccountPicker(stringResource(R.string.trx_account), options.accounts.ofDebt(paysBack = false), form.accountId, onPick = { form.accountId = it; choosing = null }, onNew = { choosing = null; onNewAccount() }, onDismiss = { choosing = null }, tag = "debt-accounts")
         "date" -> DueDateDialog(form.dueDate ?: LocalDate.now(), onPick = { form.dueDate = it; choosing = null }, onDismiss = { choosing = null })
     }
 }

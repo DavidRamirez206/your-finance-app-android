@@ -35,16 +35,23 @@ fun AccountEntity.monthlyRate(advance: Boolean = false): BigDecimal? {
  */
 class InstallmentSchedules(private val db: AppDatabase, private val names: DefaultCategoryNames) {
 
-    /** The plan of a credit card purchase or cash advance; in one installment only what has interest has one (BR-TRX-032). */
+    /** The plan of a credit card purchase, a cash advance or money borrowed from a loan account; on a card, in one installment only what has interest has one (BR-TRX-032). */
     suspend fun replaceForTransaction(transaction: TransactionEntity) {
         val planId = PlanIds.forTransaction(transaction.id)
         remove(planId)
-        if (!com.yourfinanceapp.rules.ledger.Transactions.hasPlan(transaction.installments, transaction.interestInOne) || transaction.deleted) return
+        if (transaction.deleted) return
         val card = db.ledger().account((transaction.accountId ?: transaction.sourceAccountId)!!) ?: return
-        // DEC-173: a cash advance uses the card's cash advance rate when it has one.
         val advance = transaction.type == "transfer"
-        val monthlyRate = if (transaction.interestFree) BigDecimal.ZERO else card.monthlyRate(advance) ?: return
         val start = Instant.ofEpochMilli(transaction.happenedAt).atZone(ZoneId.of(transaction.recordedZone)).toLocalDate()
+        // BR-DBT-011: money borrowed from a bank loan is repaid in fixed installments over the loan's term.
+        if (advance && card.type == AccountType.LOAN.code) {
+            val rate = card.monthlyRate() ?: return
+            write(planId, card, name(card, transaction), Amortization.fixedInstallment(transaction.amountMinor, card.termMonths ?: return, rate, start), rate, PlanMethod.FIXED_INSTALLMENT)
+            return
+        }
+        if (!com.yourfinanceapp.rules.ledger.Transactions.hasPlan(transaction.installments, transaction.interestInOne)) return
+        // DEC-173: a cash advance uses the card's cash advance rate when it has one.
+        val monthlyRate = if (transaction.interestFree) BigDecimal.ZERO else card.monthlyRate(advance) ?: return
         write(planId, card, name(card, transaction), Amortization.constantPrincipal(transaction.amountMinor, transaction.installments, monthlyRate, start, card.cycle), monthlyRate, PlanMethod.CONSTANT_PRINCIPAL)
     }
 

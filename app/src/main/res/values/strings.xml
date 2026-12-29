@@ -1200,7 +1200,7 @@
         <item quantity="one">%d change waiting</item>
         <item quantity="other">%d changes waiting</item>
     </plurals>
-    <string name="pending_chained">It cannot be discarded because later movements depend on it. Retry sending it</string>
+    <string name="pending_chained">It cannot be discarded because later movements depend on it. Correct it or retry sending it</string>
     <string name="trx_gross_hint">Total income before operating costs: net income plus operating costs. When it is filled in, the net income is calculated automatically</string>
     <string name="trx_net_computed">Net income calculated: gross income minus operating costs</string>
     <string name="trx_costs_title">Operating costs</string>
@@ -2252,6 +2252,7 @@
     <string name="trx_other_day">Another day</string>
     <string name="trx_recorded_on">Recorded on</string>
     <string name="msg_c_same_balance">That is the balance already</string>
+    <string name="msg_c_debt_into_card">A credit card does not receive money from a debt: choose another account</string>
     <string name="msg_c_lend_from_card">Lending from a card is a cash advance: record it and lend from the account it goes to</string>
     <string name="msg_c_loan_owes_less">If you owe less, record the installment or a payment ahead</string>
     <string name="msg_c_card_owes_less">A card owes less when it is paid or gives cashback: record that</string>

@@ -50,13 +50,15 @@ class DebtEdgesTest : DatabaseTest() {
     }
 
     @Test
-    fun `BR-DBT-009 lending from a credit card is refused, borrowing on it is not`() = runBlocking {
+    fun `BR-DBT-009 a credit card neither lends nor receives what is borrowed`() = runBlocking {
         val card = visa(balance = 0)
         val ana = person("Ana")
         assertEquals("BR-DBT-009", rule(debts.create(input(card, ana))))
         later()
-        ok(debts.create(input(card, ana, kind = DebtKind.BORROWED)))
-        Unit
+        // BR-TRX-003: what is borrowed comes in as money, which a card does not take (DEC-284).
+        assertEquals("BR-DBT-009", rule(debts.create(input(card, ana, kind = DebtKind.BORROWED))))
+        assertEquals(0L, balance(card))
+        assertTrue(outbox().none { it.type.contains("Debt") })
     }
 
     @Test

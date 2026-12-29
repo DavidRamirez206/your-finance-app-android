@@ -69,14 +69,17 @@ class DebtsTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-DBT-004-08 no more is lent from a credit card, as when the debt is created, and what comes back can pay it`() = runBlocking {
+    fun `AC-DBT-004-08 nothing is lent from a credit card nor received in one, and it can pay what is borrowed`() = runBlocking {
         val wallet = account("Wallet", balance = 30_000_000); val card = visa(balance = -5_000_000)
-        val debt = lend(wallet, 10_000_000, person("Luis", "Gómez"))
+        val luis = person("Luis", "Gómez"); val debt = lend(wallet, 10_000_000, luis)
         fun refusal(answer: RuleResult<String>) = (answer as RuleResult.Rejected).violation.let { it.ruleId to it.detail }
         assertEquals("BR-DBT-009" to "credit_card", refusal(record(debt, DebtAction.INCREASE, card, 1_000_000).second))
+        assertEquals("BR-DBT-009" to "into_credit_card", refusal(record(debt, DebtAction.REPAY, card, 1_000_000).second))
+        assertEquals("BR-DBT-009" to "into_credit_card", refusal(debts.create(DebtInput(kind = DebtKind.BORROWED, counterpartyId = luis, accountId = card, amountMinor = 100, dueDate = due))))
         assertEquals(10_000_000L to -5_000_000L, outstanding(debt) to balance(card))
-        ok(record(debt, DebtAction.REPAY, card, 1_000_000).second)
-        assertEquals(9_000_000L to -4_000_000L, outstanding(debt) to balance(card))
+        val owed = borrow(wallet, 2_000_000, luis)
+        ok(record(owed, DebtAction.REPAY, card, 500_000).second)
+        assertEquals(1_500_000L to -5_500_000L, outstanding(owed) to balance(card))
     }
 
     @Test

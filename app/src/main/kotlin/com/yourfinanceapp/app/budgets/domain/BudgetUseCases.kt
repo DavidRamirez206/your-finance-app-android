@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.budgets.domain
 
 import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.checkEnabled
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.BudgetEntity
 import com.yourfinanceapp.app.core.db.BudgetScopeEntity
@@ -150,6 +151,8 @@ class BudgetUseCases(
             val tags = input.tagIds.distinct()
             val known = categories.all { db.ledger().category(it) != null } && accounts.all { db.ledger().account(it) != null } && db.ledger().tagsFound(tags) == tags.size
             if (!known) return@withTransaction GONE
+            // DEC-195: a closed account is not chosen; one it had before closing stays.
+            (db.ledger().checkEnabled(*(accounts - db.planning().scope(id, ACCOUNT).toSet()).toTypedArray()) as? RuleResult.Rejected)?.let { return@withTransaction it }
             val dates = input.period == BudgetPeriod.ONE_TIME
             val description = input.description.orEmpty().trim().ifEmpty { null }
             val start = input.startDate?.toString().takeIf { dates }

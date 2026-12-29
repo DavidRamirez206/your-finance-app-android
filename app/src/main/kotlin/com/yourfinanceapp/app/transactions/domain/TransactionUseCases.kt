@@ -8,6 +8,7 @@ import com.yourfinanceapp.rules.debt.DebtStatus
 import com.yourfinanceapp.rules.debt.DebtState
 import com.yourfinanceapp.rules.debt.Debts
 import com.yourfinanceapp.rules.debt.DebtSource
+import com.yourfinanceapp.app.core.db.checkEnabled
 import com.yourfinanceapp.app.core.db.insertTransaction
 import com.yourfinanceapp.app.core.db.updateTransaction
 import com.yourfinanceapp.app.core.safely
@@ -334,6 +335,7 @@ class TransactionUseCases(
     }
 
     private suspend fun recordHere(input: TransactionInput): RuleResult<String> = change { now ->
+        db.ledger().checkEnabled(input.accountId, input.sourceAccountId, input.destinationAccountId).orStop()
         val prepared = prepare(input)
         // BR-XCT-007: never earlier than the latest transaction of an affected account, even if the device
         // clock went back; the order of recording stays the order by time (BR-TRX-009).
@@ -362,6 +364,7 @@ class TransactionUseCases(
         val prepared = prepare(input)
         requireParts(current, prepared.draft.type, prepared.draft.amountMinor, prepared.currency(input))
         // BR-TRX-012: it moves to an account only if it would also be the latest there.
+        db.ledger().checkEnabled(*(prepared.deltas.keys - old.keys).toTypedArray()).orStop()
         for (accountId in prepared.deltas.keys - old.keys) {
             if (db.ledger().hasNewerEntry(accountId, current.recordedAt)) stop("BR-TRX-012", "the account has newer transactions")
         }
@@ -528,6 +531,7 @@ class TransactionUseCases(
         val principal = occurrence.principalMinor
         if (occurrence.state != "pending" || principal == null || payment.installmentPlanId == null) stop("FR-PLN-005", "the occurrence is not pending")
         val paying = db.ledger().account(payingAccountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        db.ledger().checkEnabled(payingAccountId).orStop()
         // DEC-172: an installment of a bank loan repays the loan and pays its interest.
         val loan = pendingInstallments.loanOf(payment)
         if (loan != null) return@change confirmLoanInstallment(now, occurrence, principal, loan, paying, payment.categoryId)
@@ -599,6 +603,7 @@ class TransactionUseCases(
         val expense = stored(expenseId)
         Refunds.check(refundable(expenseId) ?: stop("BR-XCT-008", "the transaction no longer exists"), amountMinor).orStop()
         val account = db.ledger().account(expense.accountId!!) ?: stop("BR-XCT-008", "the account no longer exists")
+        db.ledger().checkEnabled(account.id).orStop()
         // The newest of its account in the order of recording: the expense stops being the latest (BR-TRX-009).
         val time = writer.notBeforeLatest(now, listOf(account.id))
         val recordedAt = time.instant.toEpochMilli()
@@ -640,7 +645,7 @@ class TransactionUseCases(
 
     private suspend fun cardCashbackHere(accountId: String, amountMinor: Long): RuleResult<String> = change { now ->
         val card = db.ledger().account(accountId) ?: stop("BR-XCT-008", "the account no longer exists")
-        if (card.disabled) stop("BR-ACC-026", "disabled")
+        db.ledger().checkEnabled(card.id).orStop()
         CardCashback.check(AccountType.fromCode(card.type), amountMinor).orStop()
         val time = writer.notBeforeLatest(now, listOf(card.id))
         val recordedAt = time.instant.toEpochMilli()
@@ -678,6 +683,7 @@ class TransactionUseCases(
         val payment = db.plans().payment(paymentId) ?: stop("BR-XCT-008", "the planned payment no longer exists")
         val paying = db.ledger().account(payingAccountId) ?: stop("BR-XCT-008", "the account no longer exists")
         val pending = pendingInstallments.of(paymentId)
+        db.ledger().checkEnabled(payingAccountId).orStop()
         Prepayment.check(pending, amountMinor, now.instant.atZone(ZoneId.of(now.zone)).toLocalDate()).orStop()
         val method = PlanMethod.fromCode(payment.planMethod)
         val rate = payment.planRate?.let(::BigDecimal)
@@ -782,6 +788,7 @@ class TransactionUseCases(
         if (payment.split != null) stop(com.yourfinanceapp.rules.planned.SharedPlans.PAY_RULE, "shared")
         if (occurrence.state != "pending") stop("FR-PLN-005", "the occurrence is not pending")
         val account = db.ledger().account(from ?: payment.accountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        db.ledger().checkEnabled(account.id, payment.destinationAccountId).orStop()
         val type = TransactionType.fromCode(payment.type)
         val transfer = type == TransactionType.TRANSFER
         // BR-PLN-018: from another account it is paid in a way that account offers.

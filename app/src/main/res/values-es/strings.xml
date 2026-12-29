@@ -1201,7 +1201,7 @@
         <item quantity="many">%d cambios en espera</item>
         <item quantity="other">%d cambios en espera</item>
     </plurals>
-    <string name="pending_chained">No se puede descartar porque los movimientos posteriores dependen de él. Reintenta el envío</string>
+    <string name="pending_chained">No se puede descartar porque los movimientos posteriores dependen de él. Corrígelo o reintenta el envío</string>
     <string name="trx_gross_hint">Ingreso total antes de costos operativos: ingreso neto más costos operativos. Si lo completas, el ingreso neto se calcula automáticamente</string>
     <string name="trx_net_computed">Ingreso neto calculado: ingreso bruto menos costos operativos</string>
     <string name="trx_costs_title">Costos operativos</string>
@@ -2256,6 +2256,7 @@
     <string name="trx_other_day">Otro día</string>
     <string name="trx_recorded_on">Registrado</string>
     <string name="msg_c_same_balance">Ese ya es el saldo</string>
+    <string name="msg_c_debt_into_card">A una tarjeta de crédito no llega dinero de una deuda: elige otra cuenta</string>
     <string name="msg_c_lend_from_card">Prestar desde una tarjeta es un avance: regístralo y presta desde la cuenta donde llega</string>
     <string name="msg_c_loan_owes_less">Si debes menos, registra el pago de la cuota o un abono</string>
     <string name="msg_c_card_owes_less">La tarjeta debe menos cuando la pagas o te da cashback: registra eso</string>

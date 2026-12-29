@@ -4,6 +4,7 @@ import com.yourfinanceapp.rules.text.Search
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.safely
 import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.checkEnabled
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentTagEntity
@@ -266,6 +267,7 @@ class PlannedPaymentUseCases(
     private suspend fun createHere(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
         val input = shared(raw, null)
         input.cardId?.let { checkFee(input, it, creating = true) }
+        db.ledger().checkEnabled(input.accountId, input.destinationAccountId).orStop()
         val checked = check(input, today, paymentDateChanged = true)
         val payment = entity(input, checked, null)
         db.plans().upsertPayment(payment)
@@ -286,6 +288,7 @@ class PlannedPaymentUseCases(
 
     private suspend fun updateHere(raw: PlannedPaymentInput): RuleResult<String> = change { time, today ->
         val current = db.plans().payment(raw.id) ?: stop("BR-XCT-008", "the planned payment no longer exists")
+        db.ledger().checkEnabled(raw.accountId, raw.destinationAccountId).orStop()
         val input = shared(raw, current)
         val scheduleChanged = input.paymentDate.toString() != current.paymentDate ||
             input.recurrence?.let { PlannedPayments.complete(it, input.paymentDate) } != current.recurrenceSpec()

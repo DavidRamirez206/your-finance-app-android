@@ -96,14 +96,15 @@ class SameChoicesTest : RouteTest() {
     }
 
     @Test
-    fun `UI-XCT-012 a repayment creates the account it needs, and lending never offers a credit card`() {
+    fun `UI-XCT-012 a repayment creates the account it needs, and what is lent never offers a credit card`() {
         me(); val cash = account("Cash", AccountType.CASH, 100_000_00); val gold = visa()
         val luis = runBlocking { ok(people.create("Luis", "Prueba")) }
         val debt = runBlocking { ok(debts.create(com.yourfinanceapp.app.debts.domain.DebtInput(kind = com.yourfinanceapp.rules.debt.DebtKind.LENT, counterpartyId = luis, accountId = cash, amountMinor = 50_000_00, dueDate = null))) }
         show { com.yourfinanceapp.app.ui.debts.DebtsRoute() }
         tap("debt-record-$debt")
         tap("record-account")
-        node("record-accounts-$gold")
+        node("record-accounts-$cash")
+        assertEquals(false, exists("record-accounts-$gold"))
         tap("record-accounts-$cash")
         tap("record-increase")
         tap("record-account")
