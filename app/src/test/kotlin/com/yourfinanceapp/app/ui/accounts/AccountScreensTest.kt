@@ -346,6 +346,18 @@ class AccountScreensTest {
     }
 
     @Test
+    fun `AC-ACC-029-03 a loan that owes less is told to record its payment, and nothing is proposed`() {
+        val asked = mutableListOf<com.yourfinanceapp.rules.account.BalanceAdjustment>()
+        content { AdjustBalanceSheet(com.yourfinanceapp.rules.ledger.AccountType.LOAN, -10_000_00, "COP", onAdjust = { asked += it }, onDismiss = {}) }
+        tap("adjust-amount")
+        "9000".forEach { compose.onNodeWithTag("calc-$it", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick) }
+        compose.onNodeWithTag("amount-save", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("If you owe less, record the installment or a payment ahead").assertExists()
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
     fun `FR-ACC-029 the detail of an account offers to adjust its balance unless it is disabled`() {
         content { AccountDetailScreen(AccountDetail(list[0], null, emptyList()), onEdit = {}, onNewTransaction = {}, onShowMore = {}, onAdjust = {}) }
         tap("account-adjust")

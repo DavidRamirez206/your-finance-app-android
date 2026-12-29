@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.colorOf
+import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
@@ -43,13 +44,13 @@ fun ContactPicker(title: String, contacts: List<NamedOption>, selected: String?,
     )
 }
 
-/** One of [accounts], each with its type and currency; [onNew] creates the one that is missing. */
+/** One of [accounts], each with its type and what it can pay now; [onNew] creates the one that is missing. */
 @Composable
-fun AccountPicker(title: String, accounts: List<AccountOption>, selected: String?, onPick: (String) -> Unit, onNew: (() -> Unit)?, onDismiss: () -> Unit, tag: String, newTag: String = "account-new", empty: Int = R.string.trx_no_other_account) = SearchSheet(
+fun AccountPicker(title: String, accounts: List<AccountOption>, selected: String?, onPick: (String) -> Unit, onNew: (() -> Unit)? = null, onDismiss: () -> Unit, tag: String, newTag: String = "account-new", empty: Int = R.string.trx_no_other_account) = SearchSheet(
     title,
     accounts.map { a ->
         SheetRow(
-            a.id, a.name, "${stringResource(Labels.accountType(a.type))} · ${a.currency}" + if (a.joint) " · ${stringResource(R.string.acc_joint)}" else "", Labels.accountIcon(a.type.code),
+            a.id, a.name, "${stringResource(Labels.accountType(a.type))} · ${LocalDisplay.current.shown(a.payableMinor, a.currency)}" + if (a.joint) " · ${stringResource(R.string.acc_joint)}" else "", Labels.accountIcon(a.type.code),
             colorOf(a.color, MaterialTheme.colorScheme.secondaryContainer), inkOn(a.color.takeIf { it.length == 7 } ?: "#888888").color, selected = a.id == selected,
         )
     },

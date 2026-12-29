@@ -31,7 +31,8 @@ import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.loadTransactionOptions
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.app.core.UserMessages
-import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.ui.transactions.AccountOption
+import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PendingShareRow
 import com.yourfinanceapp.app.groups.domain.GroupUseCases
@@ -43,9 +44,7 @@ import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.home.longDate
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -80,10 +79,11 @@ class SplitSharesViewModel @Inject constructor(
     val options: StateFlow<TransactionOptions> = flow { emit(loadTransactionOptions(db, names, categories)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionOptions())
 
     val pending: StateFlow<List<PendingShareRow>> = flow { emitAll(db.groups().observePendingShares(db.profile().myId())) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val accounts: StateFlow<List<AccountEntity>> = db.ledger().observeAccounts()
+    /** Null until they are read. */
+    val accounts: StateFlow<List<AccountOption>?> = db.ledger().observeAccounts()
         // The debt is the user's alone: it is paid from an account of their own, open and not joint.
-        .map { all -> all.filter { it.ownerId == null && !it.disabled && !db.sharing().isJoint(it.id) && !com.yourfinanceapp.rules.ledger.AccountType.fromCode(it.type).isDebt } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .map { loadAccountOptions(db).filter { it.mine && !it.joint && !it.type.isDebt } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** An answer is on its way: the buttons wait, so a second touch sends nothing. */
     val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -114,14 +114,15 @@ fun PendingShares(model: SplitSharesViewModel = viewModel()) {
     val notice = LocalNotice.current
     var accepting by remember { mutableStateOf<PendingShareRow?>(null) }
     var declining by remember { mutableStateOf<PendingShareRow?>(null) }
-    var needAccount by remember { mutableStateOf(false) }
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val busy by model.busy.collectAsState()
     // DEC-209: the debt of a share is paid from one of the user's accounts; without one, creating it is offered.
-    PendingSharesCard(pending, onAccept = { if (accounts.isEmpty()) needAccount = true else accepting = it }, onDecline = { declining = it }, enabled = !busy)
-    if (needAccount) NeedAccountDialog(onCreate = { needAccount = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) }, onDismiss = { needAccount = false })
-    accepting?.let { share ->
-        AcceptShareSheet(share, accounts, options, onAccept = { account, due, category ->
+    PendingSharesCard(pending, onAccept = { accepting = it }, onDecline = { declining = it }, enabled = !busy)
+    // Touched before the accounts were read, it waits for them instead of saying that there are none.
+    val own = accounts
+    if (own != null) accepting?.let { share ->
+        if (own.isEmpty()) NeedAccountDialog(onCreate = { accepting = null; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) }, onDismiss = { accepting = null })
+        else AcceptShareSheet(share, own, options, onAccept = { account, due, category ->
             accepting = null
             model.accept(share.shareId, account, due, category) { text, error -> notice.show(text, error) }
         }, onDismiss = { accepting = null })
@@ -153,7 +154,7 @@ fun PendingSharesCard(shares: List<PendingShareRow>, onAccept: (PendingShareRow)
 
 /** DEC-138, BR-GRP-006: accepting asks what the share was for, one of the user's accounts and the due date of the debt. */
 @Composable
-fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountEntity>, options: TransactionOptions, onAccept: (String, LocalDate, String) -> Unit, onDismiss: () -> Unit) {
+fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountOption>, options: TransactionOptions, onAccept: (String, LocalDate, String) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
     var account by remember { mutableStateOf(accounts.firstOrNull()?.id) }
     var due by remember { mutableStateOf(LocalDate.now().plusDays(30)) }
@@ -176,7 +177,7 @@ fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountEntity>, opti
     }
     when (choosing) {
         "category" -> CategoryPickerSheet(options, TransactionType.EXPENSE, category, onPick = { category = it; choosing = null }, onDismiss = { choosing = null })
-        "account" -> SearchSheet(stringResource(R.string.trx_account), accounts.map { SheetRow(it.id, it.name, it.currency, "nav_accounts", selected = it.id == account) },
+        "account" -> com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.trx_account), accounts, account,
             onPick = { account = it; choosing = null }, onDismiss = { choosing = null }, tag = "share-accounts")
         "due" -> DueDateDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
     }

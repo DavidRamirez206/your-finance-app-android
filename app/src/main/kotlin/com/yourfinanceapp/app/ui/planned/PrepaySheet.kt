@@ -30,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
-import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AmountField
@@ -39,9 +38,7 @@ import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.currencies.RecordedNote
 import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.debts.parseMinor
@@ -135,7 +132,7 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
             }
         }
     }
-    if (choosing) SearchSheet(stringResource(R.string.pln_pay_from), detail.paying.map { SheetRow(it.id, it.name, display.shown(it.payableMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == accountId) },
+    if (choosing) com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.pln_pay_from), detail.paying, accountId,
         onPick = { picked = it; choosing = false }, onDismiss = { choosing = false }, tag = "prepay-accounts")
 }
 

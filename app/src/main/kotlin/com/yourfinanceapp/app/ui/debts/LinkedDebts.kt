@@ -26,7 +26,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
-import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.ui.transactions.AccountOption
+import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.DataChanges
 import com.yourfinanceapp.app.core.db.DebtEntity
@@ -35,7 +36,6 @@ import com.yourfinanceapp.app.core.db.DebtLinkEventEntity
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
-import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AmountField
@@ -45,9 +45,7 @@ import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.currencies.ExchangeNote
 import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.home.longDate
@@ -55,7 +53,6 @@ import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.social.answerText
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
-import com.yourfinanceapp.rules.ledger.AccountType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -86,7 +83,7 @@ data class LinkedDebt(
     fun mine(e: DebtLinkEventEntity): Boolean = e.state == "pending" && e.authorId != me
 }
 
-data class LinkedDebtsState(val debts: List<LinkedDebt> = emptyList(), val accounts: List<AccountEntity> = emptyList())
+data class LinkedDebtsState(val debts: List<LinkedDebt> = emptyList(), val accounts: List<AccountOption> = emptyList())
 
 /** Reads the linked debts, and the user's own accounts their money can enter. */
 suspend fun linkedDebtsOf(db: AppDatabase): LinkedDebtsState {
@@ -99,7 +96,7 @@ suspend fun linkedDebtsOf(db: AppDatabase): LinkedDebtsState {
             ?: debt?.let { db.counterparties().counterparty(it.counterpartyId) }?.let { "${it.firstName} ${it.lastName}" }
         LinkedDebt(l, me, name?.trim(), debt, db.links().observeEvents(l.id).first())
     }
-    return LinkedDebtsState(debts, db.ledger().observeAccountsOnce().filter { it.ownerId == null && !it.disabled && !db.sharing().isJoint(it.id) && !AccountType.fromCode(it.type).isDebt })
+    return LinkedDebtsState(debts, loadAccountOptions(db).filter { it.mine && !it.joint && !it.type.isDebt })
 }
 
 /** Every step between the two people of a linked debt goes online (BR-DBT-014). */
@@ -222,7 +219,7 @@ fun LinkedDebtCard(d: LinkedDebt, busy: Boolean, actions: LinkedActions) {
 
 /** Where the money of an accepted debt or a confirmed repayment enters, or [leaves]; in an account of another currency, what it is there (DEC-227). */
 @Composable
-fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: List<AccountEntity>, onSave: (String, Long?) -> Unit, onDismiss: () -> Unit, leaves: Boolean = false) {
+fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: List<AccountOption>, onSave: (String, Long?) -> Unit, onDismiss: () -> Unit, leaves: Boolean = false) {
     val display = LocalDisplay.current
     var accountId by rememberSaveable { mutableStateOf(accounts.firstOrNull { it.currency == currency }?.id) }
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -243,7 +240,7 @@ fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: L
             }
         }
     }
-    if (choosing) SearchSheet(stringResource(R.string.trx_account), accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type), selected = it.id == accountId) },
+    if (choosing) com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.trx_account), accounts, accountId,
         onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "money-in-accounts")
 }
 

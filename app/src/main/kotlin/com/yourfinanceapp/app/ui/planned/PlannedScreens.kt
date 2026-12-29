@@ -60,7 +60,6 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.ui.catalog.Outcome
-import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
@@ -75,9 +74,7 @@ import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.components.IconBadge
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.currencies.ExchangeNote
 import com.yourfinanceapp.app.ui.currencies.RecordedNote
 import com.yourfinanceapp.app.ui.currencies.rememberExchange
@@ -309,11 +306,8 @@ fun ConfirmOccurrenceSheet(
 }
 
 @Composable
-private fun ChargeSheet(accounts: List<AccountOption>, chosen: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    val display = LocalDisplay.current
-    SearchSheet(stringResource(R.string.trx_account), accounts.map { SheetRow(it.id, it.name, display.shown(it.payableMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == chosen) },
-        onPick = onPick, onDismiss = onDismiss, tag = "occurrence-accounts")
-}
+private fun ChargeSheet(accounts: List<AccountOption>, chosen: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) =
+    AccountPicker(stringResource(R.string.trx_account), accounts, chosen, onPick, onDismiss = onDismiss, tag = "occurrence-accounts")
 
 /**
  * BR-ACC-016: the installment of a card, an advance or a loan: how much of it is principal and interest, and the account
@@ -372,7 +366,7 @@ fun PayInstallmentSheet(
             }
         }
     }
-    if (choosing) SearchSheet(stringResource(R.string.pln_pay_from), accounts.map { SheetRow(it.id, it.name, display.shown(it.payableMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == accountId) },
+    if (choosing) AccountPicker(stringResource(R.string.pln_pay_from), accounts, accountId,
         onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "installment-accounts")
 }
 
