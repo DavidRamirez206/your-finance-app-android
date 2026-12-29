@@ -19,7 +19,7 @@ import org.junit.Before
  * real server reached the same one, and that the other phone receives all of it. It runs only with `YFA_E2E_URL`.
  */
 abstract class MirroredTest {
-    private val url = System.getenv("YFA_E2E_URL").orEmpty()
+    protected val url = System.getenv("YFA_E2E_URL").orEmpty()
     protected lateinit var ana: Device
     protected lateinit var tablet: Device
     /** True: the phone has no connection until everything is done, and only then does the other one know. */

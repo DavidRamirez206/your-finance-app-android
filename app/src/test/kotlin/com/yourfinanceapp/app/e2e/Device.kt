@@ -68,8 +68,16 @@ import okhttp3.OkHttpClient
  * One user's phone: the app's real data layer, with its own database, against a running server. The server
  * runs with `scripts/local-server.sh start --fake`, which takes the caller from a header instead of Firebase.
  */
-class Device(private val url: String, private val firstName: String, private val uid: String = "e2e-" + UUID.randomUUID()) {
-    val http: OkHttpClient = OkHttpClient.Builder().addInterceptor { it.proceed(it.request().newBuilder().header("X-Test-Firebase-Uid", uid).build()) }.build()
+class Device(private val url: String, private val firstName: String, uid: String = "e2e-" + UUID.randomUUID()) {
+    /** Who is signed in on the phone; null once the session ended. */
+    var uid: String? = uid
+    /** How many of the next answers never arrive, although the server did what was asked. */
+    var answersLost = 0
+    val http: OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
+        val answer = chain.proceed(chain.request().newBuilder().apply { this@Device.uid?.let { header("X-Test-Firebase-Uid", it) } }.build())
+        if (answersLost > 0) { answersLost--; answer.close(); throw java.io.IOException("the answer was lost") }
+        answer
+    }.build()
     val endpoint = ApiEndpoint(url)
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).allowMainThreadQueries().build()
     /** How long ago the user is recording: what waits for a connection keeps its own time. */
@@ -127,7 +135,7 @@ class Device(private val url: String, private val firstName: String, private val
     }
 
     /** Another phone of the same person, with what the server has of them; [rates] only when it is going to be used. */
-    suspend fun anotherPhone(rates: Boolean = true): Device = Device(url, firstName, uid).also {
+    suspend fun anotherPhone(rates: Boolean = true): Device = Device(url, firstName, uid!!).also {
         it.userId = userId
         it.sync()
         if (rates) check(CurrencyRefresher(it.db, HttpCurrencyApi(it.api)).refresh()) { "currencies of the other phone" }
@@ -138,6 +146,9 @@ class Device(private val url: String, private val firstName: String, private val
         assertEquals(UploadOutcome.DONE, uploader.upload(), "upload of $firstName: $lastAnswer")
         check(downloader.download()) { "download of $firstName" }
     }
+
+    /** One try of uploading what waits. */
+    suspend fun upload(): UploadOutcome = uploader.upload()
 
     /** The notices the person chose, as the app reads them when it opens. */
     suspend fun readNotices() = db.notifications().savePreferences(com.yourfinanceapp.app.notifications.data.HttpNotificationApi(api).preferences()!!)
