@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.accounts.domain
 
 import com.yourfinanceapp.app.core.db.CreditLimitChangeEntity
+import com.yourfinanceapp.rules.notification.AlertKind
+import com.yourfinanceapp.rules.notification.BalanceAlerts
 import com.yourfinanceapp.rules.statistics.CreditLimits
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.SyncState
@@ -132,7 +134,8 @@ class AccountUseCases(
             // DEC-195: while disabled only the name and the description change.
             val onlyText = input.type.code == current.type && input.currency == current.currency && input.color.equals(current.color, ignoreCase = true) &&
                 input.initialBalanceMinor == current.initialBalanceMinor && input.excludedFromStatistics == current.excludedFromStatistics &&
-                input.minAlertEnabled == current.minAlertEnabled && input.maxAlertEnabled == current.maxAlertEnabled && input.creditLimitMinor == current.creditLimitMinor
+                input.minAlertEnabled == (current.minAlertEnabled && BalanceAlerts.offered(AlertKind.MINIMUM, input.type)) &&
+                input.maxAlertEnabled == (current.maxAlertEnabled && BalanceAlerts.offered(AlertKind.MAXIMUM, input.type)) && input.creditLimitMinor == current.creditLimitMinor
             if (current.disabled && !onlyText) {
                 return@withTransaction RuleResult.rejected("BR-ACC-026", "disabled")
             }

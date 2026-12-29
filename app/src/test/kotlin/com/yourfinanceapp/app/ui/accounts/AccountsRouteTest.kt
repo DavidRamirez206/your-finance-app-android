@@ -86,6 +86,42 @@ class AccountsRouteTest : RouteTest() {
         assertTrue(shown(words(R.string.acc_min_alert_card_hint)))
     }
 
+    @Test
+    fun `AC-ACC-005-04 the highest alert turned on before choosing a credit card is neither asked for nor kept`() {
+        me()
+        show { EditAccountRoute(null) }
+        tap("acc-type-savings")
+        tap("acc-min-alert")
+        tap("acc-max-alert")
+        assertTrue(exists("acc-max-threshold"))
+        tap("acc-type-credit_card")
+        assertTrue(exists("acc-min-threshold") && !exists("acc-max-alert") && !exists("acc-max-threshold"))
+        type("acc-name", "Visa")
+        amount("acc-limit", "1000000")
+        tap("acc-rate-namv")
+        type("acc-rate", "24")
+        tap("acc-save")
+        confirm(Action.ACCOUNT_CREATED.done)
+        assertEquals(listOf<Any?>("credit_card", true, 0L, false, null), all().single().let { listOf(it.type, it.minAlertEnabled, it.minAlertThresholdMinor, it.maxAlertEnabled, it.maxAlertThresholdMinor) })
+    }
+
+    @Test
+    fun `AC-ACC-004-05 a loan from before offers no alert, and the ones it had go when it is saved`() {
+        me()
+        val loan = runBlocking {
+            ok(accounts.create(com.yourfinanceapp.app.accounts.domain.AccountInput(name = "Car", description = "Car", type = AccountType.LOAN, currency = "COP", color = "#2E7D32",
+                initialBalanceMinor = -5_000_00, interestRate = java.math.BigDecimal("24.00"), rateType = com.yourfinanceapp.rules.interest.RateType.NAMV, termMonths = 36)))
+        }
+        runBlocking { db.ledger().upsertAccount(stored(loan)!!.copy(minAlertEnabled = true, minAlertThresholdMinor = 100_00, maxAlertEnabled = true, maxAlertThresholdMinor = 900_00)) }
+        show { EditAccountRoute(ready(loan)) }
+        waitFor("the account") { shown("Car") }
+        assertTrue(listOf("acc-min-alert", "acc-min-threshold", "acc-max-alert", "acc-max-threshold").none(::exists))
+        type("acc-name", "Car loan")
+        tap("acc-save")
+        confirm(Action.ACCOUNT_UPDATED.done)
+        assertEquals(listOf<Any?>("Car loan", false, null, false, null), stored(loan)!!.let { listOf(it.name, it.minAlertEnabled, it.minAlertThresholdMinor, it.maxAlertEnabled, it.maxAlertThresholdMinor) })
+    }
+
     private fun words(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
 
     @Test

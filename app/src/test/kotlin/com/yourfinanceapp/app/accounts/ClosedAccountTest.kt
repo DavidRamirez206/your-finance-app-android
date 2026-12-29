@@ -97,6 +97,20 @@ class ClosedAccountTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-ACC-005-04 a disabled card that had the highest alert from before is renamed, and the alert goes`() = runBlocking {
+        me()
+        val visa = visa()
+        ok(accounts.disable(visa))
+        db.ledger().upsertAccount(db.ledger().account(visa)!!.copy(maxAlertEnabled = true, maxAlertThresholdMinor = 500))
+        val now = db.ledger().account(visa)!!
+        ok(accounts.update(com.yourfinanceapp.app.accounts.domain.AccountInput(
+            id = visa, name = "Old Visa", description = now.description, type = AccountType.CREDIT_CARD, currency = now.currency, color = now.color, initialBalanceMinor = now.initialBalanceMinor,
+            creditLimitMinor = now.creditLimitMinor, interestRate = now.interestRate?.toBigDecimal(), rateType = now.rateType?.let { code -> com.yourfinanceapp.rules.interest.RateType.entries.first { it.code == code } },
+        )))
+        assertEquals(Triple("Old Visa", false, null), db.ledger().account(visa)!!.let { Triple(it.name, it.maxAlertEnabled, it.maxAlertThresholdMinor) })
+    }
+
+    @Test
     fun `BR-TAG-002 BR-CAT-004 a tag or a category that a budget follows is not deleted`() = runBlocking<Unit> {
         me()
         val tags = TagUseCases(db, Outbox(db.outbox()), clock)

@@ -64,6 +64,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import javax.inject.Inject
+import com.yourfinanceapp.rules.notification.AlertKind
+import com.yourfinanceapp.rules.notification.BalanceAlerts
 
 /** The account as the user fills it (UI-ACC-002); amounts are typed in the user's number format. */
 class AccountForm(private val format: NumberFormat) {
@@ -100,6 +102,9 @@ class AccountForm(private val format: NumberFormat) {
     var minThreshold by mutableStateOf("")
     var maxAlert by mutableStateOf(false)
     var maxThreshold by mutableStateOf("")
+    /** DEC-293: a loan or a mortgage has no alert, and a credit card only the minimum one. */
+    val hasMinAlert: Boolean get() = BalanceAlerts.offered(AlertKind.MINIMUM, type)
+    val hasMaxAlert: Boolean get() = BalanceAlerts.offered(AlertKind.MAXIMUM, type)
     var excluded by mutableStateOf(false)
 
     /** DEC-247: the debit card a new savings or checking account is created with, and its name. */
@@ -168,8 +173,11 @@ class AccountForm(private val format: NumberFormat) {
         if (typeMissing) return RuleResult.rejected("FR-ACC-002", "choose_type")
         val initialMinor = when (val r = amount(initial, "BR-ACC-003", if (isDebt) "the initial debt must be between 0 and 999,999,999.99" else "initial balance must be between 0 and 999,999,999.99")) { is RuleResult.Ok -> r.value ?: 0; is RuleResult.Rejected -> return r }
         val limit = if (hasCreditLimit) when (val r = amount(creditLimit, "BR-ACC-010", "credit limit must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r } else null
-        val min = when (val r = amount(minThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
-        val max = when (val r = amount(maxThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
+        val minOn = hasMinAlert && minAlert
+        val maxOn = hasMaxAlert && maxAlert
+        // The amount of an alert that is off is not on the screen: it cannot stop the account from being saved.
+        val min = if (!minOn) null else when (val r = amount(minThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
+        val max = if (!maxOn) null else when (val r = amount(maxThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         val rateValue: BigDecimal? = if (hasRate && rate.isNotBlank()) com.yourfinanceapp.app.ui.components.RateInput.value(rate, format) ?: return RuleResult.rejected("BR-ACC-010", "interest rate must be between 0 and 100 with four decimals") else null
         val card = type == AccountType.CREDIT_CARD
         // DEC-230: left out, the advances use the card's interest rate.
@@ -180,8 +188,8 @@ class AccountForm(private val format: NumberFormat) {
                 id = id ?: java.util.UUID.randomUUID().toString(),
                 name = name, description = description, type = type, currency = currency, color = color,
                 initialBalanceMinor = if (isDebt) -initialMinor else initialMinor, excludedFromStatistics = excluded,
-                minAlertEnabled = minAlert, minAlertThresholdMinor = if (minAlert) min else null,
-                maxAlertEnabled = maxAlert, maxAlertThresholdMinor = if (maxAlert) max else null,
+                minAlertEnabled = minOn, minAlertThresholdMinor = min,
+                maxAlertEnabled = maxOn, maxAlertThresholdMinor = max,
                 creditLimitMinor = limit, interestRate = rateValue, rateType = if (hasRate) rateType else null, termMonths = termValue, cashAdvanceRate = advanceValue,
                 cutoffDay = cutoffDay.takeIf { card }, paymentDay = paymentDay.takeIf { card },
             ),
@@ -376,13 +384,13 @@ fun EditAccountScreen(
             }
             if (form.id == null) FeeFields(form.fee, form.currency.ifEmpty { null })
         }
-        if (!form.disabled) Section(R.string.acc_section_notifications) {
+        if (!form.disabled && form.hasMinAlert) Section(R.string.acc_section_notifications) {
             SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"),
                 // BR-ACC-006: the one of a card watches the credit left, not its balance.
                 description = stringResource(if (form.type == AccountType.CREDIT_CARD) R.string.acc_min_alert_card_hint else R.string.acc_min_alert_hint))
             if (form.minAlert) AmountField(form.minThreshold, { form.minThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-min-threshold"))
-            SwitchRow(stringResource(R.string.acc_max_alert), form.maxAlert, { form.maxAlert = it }, Modifier.testTag("acc-max-alert"), description = stringResource(R.string.acc_max_alert_hint))
-            if (form.maxAlert) AmountField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"))
+            if (form.hasMaxAlert) SwitchRow(stringResource(R.string.acc_max_alert), form.maxAlert, { form.maxAlert = it }, Modifier.testTag("acc-max-alert"), description = stringResource(R.string.acc_max_alert_hint))
+            if (form.hasMaxAlert && form.maxAlert) AmountField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"))
         }
         if (!form.disabled) Section(R.string.acc_section_actions) {
             SwitchRow(stringResource(R.string.acc_excluded), form.excluded, { form.excluded = it }, Modifier.testTag("acc-excluded"), description = stringResource(R.string.acc_excluded_hint))
