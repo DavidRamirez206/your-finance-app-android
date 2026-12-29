@@ -6,7 +6,10 @@ import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
 import com.yourfinanceapp.app.auth.ProfileApi
 import com.yourfinanceapp.app.auth.ProfileResult
-import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
+import com.yourfinanceapp.app.cards.domain.CardUseCases
+import com.yourfinanceapp.app.categories.domain.CategoryUseCases
+import com.yourfinanceapp.app.categories.domain.ResourceCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
@@ -22,6 +25,7 @@ import com.yourfinanceapp.app.counterparties.data.HttpCounterpartyApi
 import com.yourfinanceapp.app.counterparties.domain.CounterpartyUseCases
 import com.yourfinanceapp.app.currencies.data.HttpCurrencyApi
 import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
+import com.yourfinanceapp.app.currencies.domain.CurrencyUseCases
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.debts.domain.DebtUseCases
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
@@ -37,7 +41,9 @@ import com.yourfinanceapp.app.shopping.domain.ShoppingUseCases
 import com.yourfinanceapp.app.social.data.HttpSocialApi
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.social.domain.SocialUseCases
+import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.support.RecordingNotifier
+import com.yourfinanceapp.app.tags.domain.TagUseCases
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.RuleResult
@@ -58,10 +64,13 @@ class Device(private val url: String, private val firstName: String, private val
     val http: OkHttpClient = OkHttpClient.Builder().addInterceptor { it.proceed(it.request().newBuilder().header("X-Test-Firebase-Uid", uid).build()) }.build()
     val endpoint = ApiEndpoint(url)
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).allowMainThreadQueries().build()
-    private val clock = ServerClock(db.sync(), deviceZone = { ZoneId.of("America/Bogota") })
+    /** How long ago the user is recording: what waits for a connection keeps its own time. */
+    var behind: java.time.Duration = java.time.Duration.ZERO
+
+    private val clock = ServerClock(db.sync(), { java.time.Instant.now().minus(behind) }, deviceZone = { ZoneId.of("America/Bogota") })
     private val api = ApiClient(http, endpoint, { "local" }, clock)
     private val outbox = Outbox(db.outbox())
-    private val names = DefaultCategoryNames { null }
+    private val names = ResourceCategoryNames(ApplicationProvider.getApplicationContext()) { "en" }
     private val rates = DeviceRates(db)
     val notifier = RecordingNotifier()
     private val downloader = ChangeDownloader(db, HttpChangeFeedApi(api))
@@ -83,6 +92,11 @@ class Device(private val url: String, private val firstName: String, private val
     val nets = NetDebtUseCases(db, debts, links)
     val pockets = PocketUseCases(db, outbox, clock)
     val goals = GoalUseCases(db, outbox, clock, rates, online)
+    val currencies = CurrencyUseCases(db, HttpCommandApi(api), CurrencyRefresher(db, HttpCurrencyApi(api)), clock)
+    val cards = CardUseCases(db, outbox, clock, planned)
+    val tags = TagUseCases(db, outbox, clock)
+    val categories = CategoryUseCases(db, outbox, clock, names)
+    val budgets = BudgetUseCases(db, outbox, clock, rates, StatisticsSource(db, rates, clock))
     val shopping = ShoppingUseCases(db, outbox, clock, online) { connected }
     val people = CounterpartyUseCases(db, outbox, clock, HttpCounterpartyApi(api))
     val social = SocialUseCases(db, HttpSocialApi(api), { connected }, refresh)
@@ -112,8 +126,34 @@ class Device(private val url: String, private val firstName: String, private val
         TransactionInput(type = TransactionType.EXPENSE, amountMinor = amount, accountId = account, categoryId = category(TransactionType.EXPENSE), paymentMethod = PaymentMethod.CASH),
     )
 
+    /** What the phone holds: each table with its rows, without what belongs to the phone or to the synchronization itself. */
+    fun holds(): Map<String, Map<String, String>> {
+        val sql = db.openHelper.readableDatabase
+        val tables = sql.query("select name from sqlite_master where type = 'table'").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        return tables.filter { it !in OWN_TABLES && !it.startsWith("sqlite") && !it.startsWith("room") && !it.startsWith("android") }.associateWith { table ->
+            sql.query("select * from `$table`").use { c ->
+                buildMap {
+                    while (c.moveToNext()) for (i in 0 until c.columnCount) {
+                        val column = c.getColumnName(i)
+                        if (column !in OWN_COLUMNS && (column != "id" || table != "debt_due_date_change")) put("${key(c)}.$column", (if (c.isNull(i)) null else c.getString(i)).toString())
+                    }
+                }
+            }
+        }
+    }
+
+    /** The id of a row, or all of it in the tables that join two others. */
+    private fun key(row: android.database.Cursor): String = KEYS.map { it.map(row::getColumnIndex) }.firstOrNull { it.all { i -> i >= 0 } }?.joinToString("/") { row.getString(it).orEmpty() }
+        ?: row.getColumnIndex("id").takeIf { it >= 0 }?.let(row::getString)
+        ?: (0 until row.columnCount).filter { row.getColumnName(it) !in OWN_COLUMNS }.joinToString("/") { row.getString(it).orEmpty() }
+
     suspend fun balance(account: String): Long = db.ledger().account(account)!!.balanceMinor
 }
+
+private val OWN_TABLES = setOf("outbox", "sync_state", "currency", "exchange_rate", "notification")
+/** What tells a row from another when its id is not the same in both: a step of a balance, a change of a due date. */
+private val KEYS = listOf(listOf("transactionId", "accountId", "sequence"), listOf("debtId", "newDueDate"))
+private val OWN_COLUMNS = setOf("version", "syncState", "generation")
 
 fun <T> ok(result: RuleResult<T>): T = assertIs<RuleResult.Ok<T>>(result, result.toString()).value
 

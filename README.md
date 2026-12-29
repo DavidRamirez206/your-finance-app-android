@@ -108,12 +108,17 @@ YFA_LOCAL_API_URL=http://localhost:8080 ./gradlew :app:installDebug
 
 ### Two phones without phones
 
+`EveryFlowTest` goes through each flow of one person (accounts and cards, movements, a credit card, debts and loans,
+planned payments, pockets, budgets and lists, two days without connection). After every step it compares all the tables
+of the phone before and after the server answered, and those of another phone of the same person: anything that does not
+arrive, or arrives different, fails with its table and column.
+
 `TwoPhonesTest` drives the app's real data layer as two people who share an account, a fixed expense, a split
 expense, a debt, a list and a goal through a real server. It is skipped unless the server's address is given:
 
 ```bash
 ../your-finance-app/scripts/local-server.sh start --fake
-YFA_E2E_URL=http://localhost:8080 ./gradlew :app:testDebugUnitTest --tests '*TwoPhonesTest'
+YFA_E2E_URL=http://localhost:8080 ./gradlew :app:testDebugUnitTest --tests '*e2e*'
 ```
 
 ### On a phone through the local test server

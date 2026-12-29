@@ -267,6 +267,9 @@ class TwoPhonesTest {
             assertEquals(150_000_00L, tablet.goals.progress(goal)!!.savedMinor)
             assertEquals("BR-ACC-032 goal", refusal(tablet.pockets.delete(trip)))
             ok(ana.goals.delete(goal))
+            // DEC-279: with money it is not deleted; it goes back to the account first.
+            assertEquals("BR-ACC-032 not_empty", refusal(ana.pockets.delete(trip)))
+            ok(ana.pockets.take(trip, 150_000_00))
             ok(ana.pockets.delete(trip))
             ana.sync()
             tablet.sync()
