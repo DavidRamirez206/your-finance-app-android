@@ -113,7 +113,7 @@ class SettingsUseCases(
     /** DEC-161: the colors of the feminine icons in dark mode. */
     suspend fun setDarkIconColors(colors: DarkIconColors) = change({ copy(darkIconColors = colors.code) }) { put("darkIconColors", colors.code) }
 
-    /** ADR-0034: the app's sounds; the phone's silent and vibrate modes always silence them. */
+    /** ADR-0037: the app's sounds, which also play in the phone's silent and vibrate modes. */
     suspend fun setSounds(on: Boolean) = change({ copy(soundsEnabled = on) }) { put("soundsEnabled", on) }
 
     /** FR-SET-003, BR-SET-002. */

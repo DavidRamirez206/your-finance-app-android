@@ -378,7 +378,7 @@ fun AppearanceSettingsScreen(
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
                 listOf(com.yourfinanceapp.rules.settings.AppearanceMode.LIGHT to R.string.set_mode_light, com.yourfinanceapp.rules.settings.AppearanceMode.DARK to R.string.set_mode_dark,
                     com.yourfinanceapp.rules.settings.AppearanceMode.AUTOMATIC to R.string.set_mode_automatic).forEach { (m, label) ->
-                    AppChip(stringResource(label), mode == m, { onMode(m) }, Modifier.testTag("mode-${m.code}"))
+                    AppChip(stringResource(label), mode == m, { if (mode != m) onMode(m) }, Modifier.testTag("mode-${m.code}"))
                 }
             }
         }

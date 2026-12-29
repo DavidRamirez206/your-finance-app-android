@@ -313,4 +313,27 @@ class OtherSettingsTest {
         tap("about-credits")
         compose.onNodeWithText("Icons by Tabler").assertDoesNotExist()
     }
+
+    @Test
+    fun `FR-SET-001 the mode is chosen at once, and touching the chosen one changes nothing`() {
+        var mode by androidx.compose.runtime.mutableStateOf(com.yourfinanceapp.rules.settings.AppearanceMode.AUTOMATIC)
+        content { AppearanceSettingsScreen(mode, sounds = true, onMode = { mode = it; calls += it.code }, onSounds = { calls += "sounds $it" }) }
+        compose.onNodeWithTag("mode-automatic").assertIsSelected()
+        tap("mode-automatic")
+        assertEquals(emptyList<String>(), calls)
+        tap("mode-dark")
+        compose.onNodeWithTag("mode-dark").assertIsSelected()
+        compose.onNodeWithTag("mode-automatic").assertIsNotSelected()
+        tap("mode-light")
+        tap("appearance-sounds")
+        assertEquals(listOf("dark", "light", "sounds false"), calls)
+    }
+
+    @Test
+    fun `DEC-181 touching the chosen variant changes nothing`() {
+        val lila = com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN
+        content { FeminineThemeCard(feminine = true, dark = false, variant = lila, whiteText = false, onFeminine = {}, onVariant = { calls += it.code }, onWhiteText = {}) }
+        tap("variant-${lila.code}")
+        assertEquals(emptyList<String>(), calls)
+    }
 }
