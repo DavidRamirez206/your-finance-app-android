@@ -7,6 +7,7 @@ import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.core.db.insertTransaction
+import com.yourfinanceapp.app.core.db.updateTransaction
 import com.yourfinanceapp.app.core.db.upsertTransaction
 import com.yourfinanceapp.app.core.db.upsert
 import com.yourfinanceapp.app.support.DatabaseTest
@@ -356,6 +357,31 @@ class HistoryTest : DatabaseTest() {
         db.ledger().upsertTransaction(stored.copy(recordedAt = db.ledger().transaction(second)!!.recordedAt))
         assertEquals(listOf(second, first), ids())
         assertTrue(Instant.ofEpochMilli(db.ledger().transaction(first)!!.recordedAt) == Instant.ofEpochMilli(db.ledger().transaction(second)!!.recordedAt))
+    }
+
+    @Test
+    fun `BR-TRX-025 movements put on the same earlier day follow the order they were recorded in, whichever arrived first`() = runBlocking {
+        val wallet = account("Wallet", balance = 50_000_000)
+        val day = java.time.LocalDate.ofInstant(deviceNow, java.time.ZoneId.of("America/Bogota")).minusDays(2)
+        val made = List(3) { later(); ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH, occurredOn = day))) }
+        // The first one reaches this phone last, as when another phone recorded it.
+        val first = db.ledger().transaction(made[0])!!
+        db.ledger().updateTransactionRow(first.copy(recordSeq = 99))
+        assertEquals(made.reversed(), ids())
+    }
+
+    @Test
+    fun `BR-TRX-025 movements of the same instant follow the order of their account on every phone`() = runBlocking {
+        val wallet = account("Wallet", balance = 50_000_000)
+        // An installment and its interest: one action, one instant, one after the other in the account.
+        val principal = expense(wallet); val interest = expense(wallet)
+        db.ledger().updateTransaction(db.ledger().transaction(principal)!!.copy(recordedAt = db.ledger().transaction(interest)!!.recordedAt))
+        assertEquals(listOf(interest, principal), ids())
+        // Another phone received the interest first, because the principal was classified later.
+        db.ledger().updateTransactionRow(db.ledger().transaction(principal)!!.copy(recordSeq = 99))
+        assertEquals(listOf(principal, interest), ids())
+        db.ledger().orderSameInstant()
+        assertEquals(listOf(interest, principal), ids())
     }
 
     @Test

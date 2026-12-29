@@ -34,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun notifications(): NotificationDao
     abstract fun counterparties(): CounterpartyDao
     abstract fun debts(): DebtDao
+    abstract fun reload(): ReloadDao
     abstract fun preferences(): PreferencesDao
     abstract fun home(): HomeDao
     abstract fun profile(): ProfileDao

@@ -310,6 +310,7 @@ class PocketsTest : SharedThingsTest() {
     fun `BR-XCT-005 a pocket the server refuses can be given up, and the device goes back to what the server has`() = runBlocking<Unit> {
         me()
         feed.row("account", """{"id":"a-1","user_id":"me","name":"Nequi","description":null,"type":"savings","currency":"COP","color":"#2E7D32","initial_balance_minor":500,"balance_minor":500}""")
+        feed.row("category", """{"id":"$groceries","type":"expense","name":"Groceries","icon":"cat_food_snacks","visible":true}""")
         pocketRow()
         download()
         ok(pockets.put("p-1", 50))

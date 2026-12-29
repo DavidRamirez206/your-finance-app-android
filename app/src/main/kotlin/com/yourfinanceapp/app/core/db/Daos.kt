@@ -44,7 +44,6 @@ interface LedgerDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAccount(account: AccountEntity)
     @Query("select max(sequence) from account_entry where accountId = :accountId") suspend fun maxSequence(accountId: String): Long?
-    @Query("delete from account where version = 0") suspend fun deleteUnsyncedAccounts()
 
     // ---- categories and tags ----
     @Query("delete from category where id = :id") suspend fun deleteCategory(id: String)
@@ -60,6 +59,8 @@ interface LedgerDao {
     @Query("select count(*) from transaction_tag tt join `transaction` t on t.id = tt.transactionId where tt.tagId = :id and not t.deleted") suspend fun transactionsWithTag(id: String): Long
     /** DEC-096: deleted transactions lose a tag that is deleted. */
     @Query("delete from transaction_tag where tagId = :id") suspend fun detachTag(id: String)
+    /** BR-TAG-002, BR-CAT-004: the budgets that follow a tag or a category, by [kind]. */
+    @Query("select b.name from budget_scope s join budget b on b.id = s.budgetId where s.kind = :kind and s.refId = :id order by b.name") suspend fun budgetsOf(kind: String, id: String): List<String>
     @Query("select count(*) from planned_payment_tag where tagId = :id") suspend fun plannedPaymentsWithTag(id: String): Long
 
     @Query("select * from category where id = :id") suspend fun category(id: String): CategoryEntity?
@@ -96,6 +97,19 @@ interface LedgerDao {
     @Insert suspend fun insertTransactionRow(transaction: TransactionEntity)
     @Update suspend fun updateTransactionRow(transaction: TransactionEntity)
     @Query("select max(recordSeq) from `transaction`") suspend fun maxRecordSeq(): Long?
+
+    /**
+     * BR-TRX-025: movements of the same instant (an installment and its interest, a transfer and its cost) follow the
+     * order of the account they were paid from, which every device of the person receives, and not the order they arrived in.
+     */
+    @Query(
+        """update `transaction` set recordSeq = (select max(e.sequence) from account_entry e
+            where e.transactionId = `transaction`.id and e.accountId = coalesce(`transaction`.accountId, `transaction`.sourceAccountId))
+            where recordedAt in (select recordedAt from `transaction` group by recordedAt having count(*) > 1)
+            and recordSeq <> (select max(e.sequence) from account_entry e
+            where e.transactionId = `transaction`.id and e.accountId = coalesce(`transaction`.accountId, `transaction`.sourceAccountId))"""
+    )
+    suspend fun orderSameInstant()
     @Query("select exists (select 1 from `transaction` where not deleted and recordedBy is null)") suspend fun anyTransaction(): Boolean
 
     /** BR-TRX-031: what came back of the expense [id]. */
@@ -119,7 +133,7 @@ interface LedgerDao {
     @Query("update `transaction` set localRate = :rate where id = :id") suspend fun setLocalRate(id: String, rate: String?)
 
     /** History order: newest first, ties by recording order (BR-TRX-025). */
-    @Query("select * from `transaction` where not deleted order by happenedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
+    @Query("select * from `transaction` where not deleted order by happenedAt desc, recordedAt desc, recordSeq desc, id desc") fun observeHistory(): Flow<List<TransactionEntity>>
 
     /** BR-ACC-034: what was charged to a card without a plan of installments from [since] on: purchases less what came back, and the cash advances from before they had one. */
     @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and not interestInOne and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
@@ -138,8 +152,6 @@ interface LedgerDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTransactionRow(transaction: TransactionEntity)
     @Query("delete from `transaction` where id = :id") suspend fun deleteTransactionRow(id: String)
-    @Query("delete from `transaction` where version = 0") suspend fun deleteUnsyncedTransactions()
-    @Query("delete from transaction_tag where transactionId not in (select id from `transaction`)") suspend fun deleteOrphanTags()
 
     /** What confirmed an occurrence: the transfer and the interest of an installment, or the transaction of a planned payment. */
     /** What confirming an occurrence recorded, in that order; of an installment of a bank loan, its repayment first (BR-DBT-015). */
@@ -217,9 +229,6 @@ interface PlanDao {
     @Query("select tagId from planned_payment_tag where plannedPaymentId = :paymentId order by tagId") suspend fun tagsOf(paymentId: String): List<String>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTags(tags: List<PlannedPaymentTagEntity>)
     @Query("delete from planned_payment_tag where plannedPaymentId = :paymentId") suspend fun deleteTags(paymentId: String)
-    @Query("delete from planned_payment where version = 0") suspend fun deleteUnsyncedPayments()
-    @Query("delete from planned_payment_tag where plannedPaymentId not in (select id from planned_payment)") suspend fun deleteOrphanTags()
-    @Query("delete from occurrence where version = 0 or plannedPaymentId not in (select id from planned_payment)") suspend fun deleteUnsyncedOccurrences()
 }
 
 @Dao
@@ -236,6 +245,8 @@ interface OutboxDao {
     @Query("select count(*) from outbox where entityId = :entityId") suspend fun pendingFor(entityId: String): Int
     @Query("select * from outbox where type = :type order by position") suspend fun ofType(type: String): List<OutboxEntity>
     @Query("select count(*) from outbox") fun observeCount(): Flow<Int>
+    /** Without the ones the server refused, which wait for the user; one that is corrected counts again. */
+    @Query("select count(*) from outbox where failureRuleId is null") fun observeToSend(): Flow<Int>
     @Query("select count(*) from outbox") suspend fun count(): Int
     /** BR-SET-008: a deletion discards every change still waiting. */
     @Query("delete from outbox") suspend fun deleteAll()
@@ -430,6 +441,15 @@ interface SharingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertMember(member: MembershipEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertInvitation(invitation: InvitationEntity)
+    /**
+     * BR-ACC-025: who the user was with in what is no longer shared. When the last person leaves an account it is an ordinary one
+     * again and the user is told only of their own membership, so the other one's goes here.
+     */
+    @Query(
+        """delete from membership where exists (select 1 from profile) and not exists (
+            select 1 from membership mine where mine.kind = membership.kind and mine.thingId = membership.thingId and mine.userId = (select userId from profile limit 1))""",
+    )
+    suspend fun deleteMembersOfUnshared()
     @Query("delete from membership where id = :id") suspend fun deleteMember(id: String)
     @Query("delete from invitation where id = :id") suspend fun deleteInvitation(id: String)
 

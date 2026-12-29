@@ -32,3 +32,7 @@ suspend fun LedgerDao.upsertCategory(category: CategoryEntity) =
 
 suspend fun CounterpartyDao.upsert(counterparty: CounterpartyEntity) =
     upsertRow(counterparty.copy(firstNameKey = TextKey.of(counterparty.firstName), lastNameKey = TextKey.of(counterparty.lastName)))
+
+/** DEC-195: a closed account is as if it did not exist for anything new, here as on the server. */
+suspend fun LedgerDao.checkEnabled(vararg ids: String?): com.yourfinanceapp.rules.RuleResult<Unit> =
+    if (ids.filterNotNull().any { account(it)?.disabled == true }) com.yourfinanceapp.rules.RuleResult.rejected("BR-ACC-026", "closed") else com.yourfinanceapp.rules.RuleResult.ok(Unit)

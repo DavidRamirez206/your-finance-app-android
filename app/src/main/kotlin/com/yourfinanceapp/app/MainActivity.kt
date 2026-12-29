@@ -105,7 +105,7 @@ class MainActivity : FragmentActivity() {
         // A change saved on this phone goes up at once when there is a connection: each new command in the
         // queue starts the upload (the counting is after the commit, so the upload always finds it).
         lifecycleScope.launch {
-            com.yourfinanceapp.app.core.sync.UploadOnChange.watch(db.outbox().observeCount()) {
+            com.yourfinanceapp.app.core.sync.UploadOnChange.watch(db.outbox().observeToSend()) {
                 com.yourfinanceapp.app.core.guarded("upload on change", Unit) { UploadWorker.schedule(this@MainActivity) }
             }
         }

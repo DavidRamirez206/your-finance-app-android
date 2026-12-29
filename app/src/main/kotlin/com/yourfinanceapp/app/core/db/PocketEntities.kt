@@ -69,8 +69,6 @@ interface PocketDao {
     @Query("delete from pocket_move where id = :id") suspend fun deleteMove(id: String)
     @Query("delete from pocket_move where pocketId = :pocketId") suspend fun deleteMovesOf(pocketId: String)
     @Query("delete from pocket where id = :id") suspend fun delete(id: String)
-    @Query("delete from pocket_move where version = 0") suspend fun deleteUnsyncedMoves()
-    @Query("delete from pocket where version = 0") suspend fun deleteUnsynced()
 
     // The pockets of the goals (BR-GOL-009).
     @Query("select pocketId from goal_pocket where goalId = :goalId order by pocketId") suspend fun ofGoal(goalId: String): List<String>

@@ -27,5 +27,5 @@ interface HomeDao {
     @Query("select * from home_layout where id = 0") suspend fun get(): HomeLayoutEntity?
     @Query("select * from home_layout where id = 0") fun observe(): kotlinx.coroutines.flow.Flow<HomeLayoutEntity?>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(layout: HomeLayoutEntity)
-    @Query("select * from `transaction` where not deleted order by happenedAt desc, recordSeq desc limit :count") suspend fun latest(count: Int): List<TransactionEntity>
+    @Query("select * from `transaction` where not deleted order by happenedAt desc, recordedAt desc, recordSeq desc, id desc limit :count") suspend fun latest(count: Int): List<TransactionEntity>
 }

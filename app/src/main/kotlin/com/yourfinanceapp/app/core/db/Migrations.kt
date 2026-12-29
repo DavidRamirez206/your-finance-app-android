@@ -194,6 +194,8 @@ object Migrations {
             "ALTER TABLE `transaction` ADD COLUMN `debitCardId` TEXT", "ALTER TABLE `planned_payment` ADD COLUMN `debitCardId` TEXT",
             // The changes of date that were kept twice: the one made here and the one the server answered.
             "DELETE FROM `debt_due_date_change` WHERE version = 0 AND EXISTS (SELECT 1 FROM `debt_due_date_change` s WHERE s.debtId = `debt_due_date_change`.debtId AND s.newDueDate = `debt_due_date_change`.newDueDate AND s.version > 0)",
+            // What was given up could leave rows behind and balances of its own: everything is downloaded again.
+            "UPDATE `sync_state` SET `resyncNeeded` = 1",
         ),
     )
 

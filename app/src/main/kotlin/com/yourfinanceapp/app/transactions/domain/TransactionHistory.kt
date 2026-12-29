@@ -105,7 +105,7 @@ class TransactionHistory(
             fields = FIELDS,
             extra = conditions.joinToString(") and (", "(", ")"),
             extraArgs = args,
-            orderBy = "t.happenedAt desc, t.recordSeq desc",
+            orderBy = "t.happenedAt desc, t.recordedAt desc, t.recordSeq desc, t.id desc",
         )
         return db.ledger().observeHistoryQuery(query).map { rows ->
             val balances = mutableMapOf<String, Map<String, Long>>()

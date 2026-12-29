@@ -406,10 +406,11 @@ class MigrationsTest {
     }
 
     @Test
-    fun `DEC-278 54 to 55 the pockets there were take no part of the incomes`() {
+    fun `DEC-278 DEC-285 54 to 55 the pockets there were take no part of the incomes, and everything is downloaded again`() {
         helper.createDatabase(54).apply {
             execSQL("INSERT INTO `pocket` (id, accountId, name, color, icon, amountMinor, version) VALUES ('p-1', 'a-1', 'Trip', '#2E7D32', 'goal_trip', 100, 7)")
             execSQL("INSERT INTO `pocket_move` (id, pocketId, deltaMinor, amountAfterMinor, recordedAt, version) VALUES ('m-1', 'p-1', 100, 100, 5, 7)")
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")
             // The change of a due date kept twice, and one that still waits for the server.
             for ((id, date, version) in listOf(Triple("c-1", "2026-05-01", 0), Triple("c-2", "2026-05-01", 9), Triple("c-3", "2026-06-01", 0))) {
                 execSQL("INSERT INTO `debt_due_date_change` (id, debtId, previousDueDate, newDueDate, version) VALUES ('$id', 'd-1', '2026-04-01', '$date', $version)")
@@ -419,6 +420,8 @@ class MigrationsTest {
         val v55 = helper.runMigrationsAndValidate(55, Migrations.ALL.toList())
         v55.prepare("select incomePercent is null, amountMinor, (select transactionId is null and incomePercent is null from pocket_move) from pocket").use { it.step(); assertEquals(listOf(1L, 100L, 1L), (0..2).map { i -> it.getLong(i) }) }
         v55.prepare("select group_concat(id) from (select id from debt_due_date_change order by id)").use { it.step(); assertEquals("c-2,c-3", it.getText(0)) }
+        // DEC-285: what a refused change left behind goes with the next full download.
+        v55.prepare("select resyncNeeded from sync_state").use { it.step(); assertEquals(1L, it.getLong(0)) }
         v55.close()
     }
 

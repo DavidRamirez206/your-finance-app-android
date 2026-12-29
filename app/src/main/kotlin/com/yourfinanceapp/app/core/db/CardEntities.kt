@@ -52,7 +52,6 @@ interface CardDao {
     /** BR-ACC-027: the debit cards of an account that goes go with it; a credit card stays without it. */
     @Query("delete from card where accountId = :accountId and kind = 'debit'") suspend fun deleteDebitOf(accountId: String)
     @Query("update card set accountId = null where accountId = :accountId") suspend fun unlink(accountId: String)
-    @Query("delete from card where version = 0") suspend fun deleteUnsynced()
 
     /** BR-ACC-030: the planned payment that is the handling fee of a card. */
     @Query("select * from planned_payment where cardId = :cardId") suspend fun fee(cardId: String): PlannedPaymentEntity?

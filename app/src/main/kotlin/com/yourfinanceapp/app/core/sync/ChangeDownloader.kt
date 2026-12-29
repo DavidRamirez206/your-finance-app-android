@@ -100,7 +100,10 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
         val reloading = db.withTransaction {
             val state = db.sync().get() ?: SyncStateEntity()
             val reload = state.resyncNeeded && db.outbox().count() == 0
-            if (reload) db.sync().save(state.copy(cursor = 0, generation = state.generation + 1))
+            if (reload) {
+                db.reload().nothingWaits()
+                db.sync().save(state.copy(cursor = 0, generation = state.generation + 1))
+            }
             reload
         }
         while (true) {
@@ -112,21 +115,15 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
             if (!page.more) break
         }
+        db.sharing().deleteMembersOfUnshared()
+        db.ledger().orderSameInstant()
         if (reloading) {
             db.withTransaction {
                 // If the user changed something meanwhile, the clean-up waits for the next quiet moment.
                 if (db.outbox().count() > 0) return@withTransaction
                 val state = db.sync().get() ?: SyncStateEntity()
                 db.ledger().deleteStaleEntries(state.generation)
-                db.ledger().deleteUnsyncedTransactions()
-                db.ledger().deleteUnsyncedAccounts()
-                db.cards().deleteUnsynced()
-                db.pockets().deleteUnsyncedMoves()
-                db.pockets().deleteUnsynced()
-                db.ledger().deleteOrphanTags()
-                db.plans().deleteUnsyncedPayments()
-                db.plans().deleteUnsyncedOccurrences()
-                db.plans().deleteOrphanTags()
+                db.reload().deleteOnlyHere()
                 db.sync().save(state.copy(resyncNeeded = false))
             }
         }

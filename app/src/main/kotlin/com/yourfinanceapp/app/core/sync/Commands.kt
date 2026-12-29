@@ -4,7 +4,9 @@ import com.yourfinanceapp.app.core.db.OutboxDao
 import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.time.RecordedTime
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 
 /** Answer of the server to one command (ADR-0002). */
@@ -50,7 +52,7 @@ interface SyncNotifier {
  */
 class Outbox(private val dao: OutboxDao) {
     suspend fun enqueue(type: String, entityId: String, payload: JsonObject, time: RecordedTime): Long =
-        dao.insert(
+        correctRejected(type, entityId, payload) ?: dao.insert(
             OutboxEntity(
                 commandId = UUID.randomUUID().toString(),
                 type = type,
@@ -60,6 +62,22 @@ class Outbox(private val dao: OutboxDao) {
                 recordedZone = time.zone,
             ),
         )
+
+    /**
+     * BR-XCT-005, FR-XCT-007: something the server refused to create, such as an account whose name another phone
+     * took, is corrected by changing it. The creation takes what the change says and goes again as a new command;
+     * otherwise the change would wait forever behind it. Null when [type] changes nothing that was refused.
+     */
+    private suspend fun correctRejected(type: String, entityId: String, payload: JsonObject): Long? {
+        if (!type.startsWith("Update")) return null
+        val queued = dao.all().filter { it.entityId == entityId }
+        val creation = queued.firstOrNull { it.type == type.replaceFirst("Update", "Create") && it.state == OutboxState.FAILED && it.failureRuleId != null } ?: return null
+        // An earlier change of the same thing said less than this one.
+        queued.filter { it.type == type }.forEach { dao.delete(it.position) }
+        val whole = JsonObject(Json.parseToJsonElement(creation.payload).jsonObject + payload)
+        dao.update(creation.copy(commandId = UUID.randomUUID().toString(), payload = whole.toString(), state = OutboxState.PENDING, attempts = 0, failureRuleId = null, failureMessageKey = null))
+        return creation.position
+    }
 
     /**
      * BR-XCT-005: a [type] command of [entityId] that the server rejected has not changed anything there, so
