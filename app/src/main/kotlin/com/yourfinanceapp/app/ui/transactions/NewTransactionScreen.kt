@@ -561,7 +561,7 @@ fun NewTransactionRoute(
         // An account or a category no longer offered is chosen again.
         if (repeatId != null && options.loaded) form.keepOffered(options)
         // BR-TRX-029: a new record starts with the account used the last time.
-        if (editId == null && form.accountId == null && form.type != TransactionType.TRANSFER) form.accountId = options.usualAccount(form.type)
+        if (editId == null && form.accountId == null && form.type != TransactionType.TRANSFER) form.proposeAccount(options.usualAccount(form.type))
         val card = form.account(options)
         if (form.type == TransactionType.TRANSFER && card?.type == com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && form.toAccountId == null) {
             form.toAccountId = options.accounts.firstOrNull { it.id != card.id && it.type != com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD && it.currency == display.localCurrency }?.id

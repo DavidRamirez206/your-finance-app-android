@@ -160,6 +160,11 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
 
     var accountId by mutableStateOf(initialAccount)
 
+    /** The account the app put by itself (BR-TRX-029), which a change of type proposes again; one the user chose stays. */
+    private var proposedAccount by mutableStateOf<String?>(null)
+
+    fun proposeAccount(id: String?) { accountId = id; proposedAccount = id }
+
     /** BR-TRX-028: an expense is paid from an account or with a credit card. */
     fun paysFrom(options: TransactionOptions): PaySource = PaySource.of(account(options))
     var toAccountId by mutableStateOf<String?>(null)
@@ -200,6 +205,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun choose(newType: TransactionType, options: TransactionOptions = TransactionOptions()) {
         if (newType == type) return
         type = newType
+        if (newType != TransactionType.TRANSFER && proposedAccount != null && accountId == proposedAccount) proposeAccount(options.usualAccount(newType))
         // A category that does not serve for the type, a method it does not allow, or a transfer's second account no longer apply.
         if (options.categories.firstOrNull { it.id == categoryId }?.serves(newType) != true) categoryId = null
         if (method?.allowedFor(newType) == false) method = null
