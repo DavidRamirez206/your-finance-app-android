@@ -64,6 +64,8 @@ fun CategoryPickerSheet(
     val keep = keepLanguage()
     FormSheet(onDismiss) {
         keep {
+            // The phone's back goes to the list above first, as the arrow does.
+            androidx.activity.compose.BackHandler(enabled = parent != null) { parent = null }
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("category-picker"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (parent != null) IconButton({ parent = null }, Modifier.testTag("category-picker-back")) { AppIcon("act_back", stringResource(R.string.action_back)) }

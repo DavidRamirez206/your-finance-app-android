@@ -218,6 +218,25 @@ tap("warranty-quick-24")
     }
 
     @Test
+    fun `UI-CAT-001 the phone's back leaves the subcategories first, and then the picker`() {
+        show(options.copy(categories = listOf(
+            CategoryOption("p", "Food", TransactionType.EXPENSE, "cat_food_food_drinks", null, "Food"),
+            CategoryOption("ch", "Food › Lunch", TransactionType.EXPENSE, "cat_food_restaurant", "p", "Lunch"),
+            CategoryOption("x", "Home", TransactionType.EXPENSE, "cat_home_house", null, "Home"),
+        )))
+        fun back() { compose.runOnUiThread { @Suppress("DEPRECATION") org.robolectric.shadows.ShadowDialog.getShownDialogs().last { it.isShowing }.onBackPressed() }; compose.waitForIdle() }
+        tap("choose-category")
+        tap("pick-p")
+        compose.onNodeWithTag("pick-ch").assertExists()
+        back()
+        compose.onNodeWithTag("pick-ch").assertDoesNotExist()
+        compose.onNodeWithTag("pick-x").assertExists()
+        back()
+        compose.onNodeWithTag("category-picker").assertDoesNotExist()
+        assertEquals(null, form.categoryId)
+    }
+
+    @Test
     fun `UI-TAG-001 BR-TRX-006 after the third tag "Add tag" leaves, and a tag is removed after confirming`() {
         form.tagIds.addAll(listOf("t1", "t2", "t3"))
         show(options.copy(tags = listOf(NamedOption("t1", "Trip", "#e91e63"), NamedOption("t2", "Work"), NamedOption("t3", "Kids"))))
