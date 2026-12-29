@@ -287,7 +287,8 @@ fun PrivacyScreen(emailOptOut: Boolean, onOptOut: (Boolean) -> Unit, onDelete: (
 @Composable
 fun PasswordSheet(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    var password by rememberSaveable { mutableStateOf("") }
+    // A secret stays in memory: it is never part of what Android keeps of the app (NFR-SEC-005).
+    var password by remember { mutableStateOf("") }
     FormSheet(onDismiss, holds = listOf(password.length)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("password-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {

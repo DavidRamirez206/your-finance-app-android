@@ -199,9 +199,10 @@ fun lockAfterLabel(option: LockAfter): Int = when (option) {
 @Composable
 fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Unit, onDismiss: () -> Unit, error: Int? = null) {
     val keep = keepLanguage()
-    var pin by rememberSaveable { mutableStateOf("") }
-    var again by rememberSaveable { mutableStateOf("") }
-    var fingerprint by rememberSaveable { mutableStateOf(offersFingerprint) }
+    // A secret stays in memory: it is never part of what Android keeps of the app (NFR-SEC-005).
+    var pin by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var fingerprint by rememberSaveable { mutableStateOf(false) }
     com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(pin.length, again.length, fingerprint)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {

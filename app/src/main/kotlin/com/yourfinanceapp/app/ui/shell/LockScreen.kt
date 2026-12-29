@@ -184,7 +184,8 @@ fun LockScreen(state: LockState, onPin: (String) -> Boolean, onFingerprint: () -
 private fun ForgotPinSheet(exits: LockExits, onSignedIn: () -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
     val scope = rememberCoroutineScope()
-    var password by rememberSaveable { mutableStateOf("") }
+    // A secret stays in memory: it is never part of what Android keeps of the app (NFR-SEC-005).
+    var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf<Int?>(null) }
     var leaving by rememberSaveable { mutableStateOf(false) }

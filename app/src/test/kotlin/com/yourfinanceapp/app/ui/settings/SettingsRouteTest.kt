@@ -66,4 +66,41 @@ class SettingsRouteTest : RouteTest() {
         confirm(R.string.msg_done_set_saved)
         assertEquals(25, preferences().monthStartDay)
     }
+
+    @Test
+    fun `NFR-SEC-005 the PIN being typed is not kept by Android, and the sheet comes back empty`() {
+        me()
+        val restore = showRestorable { SecuritySettingsRoute(model) }
+        tap("set-lock")
+        type("pin", "1234")
+        type("pin-again", "1234")
+        restore()
+        tap("pin-save")
+        // Nothing was typed after coming back.
+        waitFor("the refusal") { notices.singleOrNull()?.second == true }
+        assertTrue(!exists("confirm-yes") && !lock.enabled)
+    }
+
+    @Test
+    fun `FR-SET-006 the lock is turned on, its time chosen, and turned off, each one told`() {
+        me()
+        show { SecuritySettingsRoute(model) }
+        tap("set-lock")
+        type("pin", "1234")
+        type("pin-again", "4321")
+        tap("pin-save")
+        waitFor("the refusal") { notices.singleOrNull()?.second == true }
+        type("pin-again", "1234")
+        tap("pin-save")
+        confirm(R.string.msg_done_set_lock_on)
+        closed("pin-sheet")
+        assertTrue(lock.enabled)
+        tap("lock-after-one_minute")
+        assertTrue(!exists("confirm-yes"))
+        tap("lock-after-five_minutes")
+        confirm(R.string.msg_done_set_saved)
+        tap("set-lock")
+        confirm(R.string.msg_done_set_lock_off)
+        assertTrue(!lock.enabled)
+    }
 }
