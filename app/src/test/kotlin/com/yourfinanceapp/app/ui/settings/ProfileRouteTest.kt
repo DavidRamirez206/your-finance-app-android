@@ -185,4 +185,53 @@ class ProfileRouteTest : RouteTest() {
         confirm(R.string.msg_done_aut_photo_removed)
         assertEquals(null, profile().photoVersion)
     }
+
+    @Test
+    fun `FR-SET-008 the optional emails are turned off after confirming, also when Android restores the question`() {
+        me()
+        val restore = showRestorable { PrivacyRoute(model) }
+        tap("privacy-emails")
+        tap("confirm-no")
+        assertTrue(outbox().isEmpty())
+        tap("privacy-emails")
+        restore()
+        confirm(R.string.msg_done_set_saved)
+        assertEquals(true, runBlocking { db.preferences().get()!!.emailOptOut })
+    }
+
+    @Test
+    fun `AC-SET-009-02 a refused password deletes nothing, keeps the sheet and says why in it`() {
+        me()
+        val restore = showRestorable { PrivacyRoute(model, hasPassword = true) }
+        tap("privacy-delete-data")
+        tap("confirm-no")
+        assertTrue(!exists("password-sheet"))
+        tap("privacy-delete-data")
+        restore()
+        tap("confirm-yes")
+        type("password", "wrong")
+        isOnline = false
+        tap("password-confirm")
+        waitFor("the reason") { shown("No connection") }
+        node("password-sheet")
+        // Typing again takes the reason away, and the password is not kept by Android.
+        type("password", "other")
+        waitFor("no reason") { !shown("No connection") }
+        restore()
+        node("password-sheet")
+        assertTrue(!shown("other"))
+        assertEquals("me", profile().userId)
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test
+    fun `AC-AUT-015-07 who has no password is not asked for one, and cancelling deletes nothing`() {
+        me()
+        show { PrivacyRoute(model, hasPassword = false) }
+        tap("privacy-delete-profile")
+        tap("confirm-yes")
+        waitFor("the answer") { notices.singleOrNull()?.second == true }
+        assertTrue(!exists("password-sheet"))
+        assertEquals("me", profile().userId)
+    }
 }

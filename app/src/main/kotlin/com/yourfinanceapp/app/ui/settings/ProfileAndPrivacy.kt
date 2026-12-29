@@ -278,7 +278,7 @@ private fun AvatarSheet(selected: String, onPick: (String) -> Unit, onDismiss: (
 /** UI-SET-001, "Personal data and privacy": email opt-out and the two deletions (FR-SET-008 to FR-SET-010). */
 @Composable
 fun PrivacyScreen(emailOptOut: Boolean, onOptOut: (Boolean) -> Unit, onDelete: (DeletionScope) -> Unit) {
-    var optOut by remember { mutableStateOf<Boolean?>(null) }
+    var optOut by rememberSaveable { mutableStateOf<Boolean?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("privacy"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         AppCard(Modifier.fillMaxWidth()) {
             SwitchRow(stringResource(R.string.set_emails), !emailOptOut, { optOut = !it }, Modifier.testTag("privacy-emails"), description = stringResource(R.string.set_emails_hint))
@@ -301,7 +301,7 @@ fun PrivacyScreen(emailOptOut: Boolean, onOptOut: (Boolean) -> Unit, onDelete: (
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PasswordSheet(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+fun PasswordSheet(onConfirm: (String) -> Unit, onDismiss: () -> Unit, error: Int? = null, busy: Boolean = false, onChange: () -> Unit = {}) {
     val keep = keepLanguage()
     // A secret stays in memory: it is never part of what Android keeps of the app (NFR-SEC-005).
     var password by remember { mutableStateOf("") }
@@ -309,8 +309,8 @@ fun PasswordSheet(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("password-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_sign_in_again), style = MaterialTheme.typography.titleLarge)
-                AppTextField(password, { password = it }, stringResource(R.string.set_password), Modifier.testTag("password"), password = true, keyboard = KeyboardType.Password, text = com.yourfinanceapp.app.ui.components.TextSpec.secret())
-                PrimaryButton(stringResource(R.string.action_confirm), { onConfirm(password) }, Modifier.fillMaxWidth().testTag("password-confirm"), enabled = password.isNotEmpty())
+                AppTextField(password, { password = it; onChange() }, stringResource(R.string.set_password), Modifier.testTag("password"), error = error?.let { stringResource(it) }, password = true, keyboard = KeyboardType.Password, text = com.yourfinanceapp.app.ui.components.TextSpec.secret())
+                PrimaryButton(stringResource(R.string.action_confirm), { onConfirm(password) }, Modifier.fillMaxWidth().testTag("password-confirm"), enabled = password.isNotEmpty() && !busy)
                 Spacer(Modifier.size(Spacing.l))
             }
         }
@@ -380,12 +380,15 @@ fun ProfileRoute(model: ProfileViewModel = viewModel()) {
 }
 
 @Composable
-fun PrivacyRoute(model: ProfileViewModel = viewModel()) {
+fun PrivacyRoute(model: ProfileViewModel = viewModel(), hasPassword: Boolean = model.hasPassword) {
     val prefs by model.preferences.collectAsState()
     val notice = LocalNotice.current
     val activity = androidx.activity.compose.LocalActivity.current
-    var confirming by remember { mutableStateOf<DeletionScope?>(null) }
-    var asking by remember { mutableStateOf<DeletionScope?>(null) }
+    var confirming by rememberSaveable { mutableStateOf<DeletionScope?>(null) }
+    var asking by rememberSaveable { mutableStateOf<DeletionScope?>(null) }
+    // A refused password keeps the sheet, which says why, instead of asking everything again.
+    var refused by rememberSaveable { mutableStateOf<Int?>(null) }
+    var busy by remember { mutableStateOf(false) }
     fun finish(scope: DeletionScope, r: DeletionResult) =
         notice.show(ActionMessages.of(if (scope == DeletionScope.DATA) Action.DATA_DELETED else Action.PROFILE_DELETED, r), r != DeletionResult.Done)
     PrivacyScreen(prefs?.emailOptOut ?: false, onOptOut = { model.emailOptOut(it, notice::show) }, onDelete = { confirming = it })
@@ -396,10 +399,22 @@ fun PrivacyRoute(model: ProfileViewModel = viewModel()) {
             stringResource(if (data) R.string.set_delete_data else R.string.set_delete_profile), stringResource(R.string.action_cancel),
             onConfirm = {
                 confirming = null
-                if (model.hasPassword) asking = scope else model.delete(scope, null, activity) { finish(scope, it) }
+                if (hasPassword) { refused = null; asking = scope } else model.delete(scope, null, activity) { finish(scope, it) }
             }, onDismiss = { confirming = null }, destructive = true)
     }
-    asking?.let { scope -> PasswordSheet(onConfirm = { pw -> asking = null; model.delete(scope, pw, null) { finish(scope, it) } }, onDismiss = { asking = null }) }
+    asking?.let { scope ->
+        PasswordSheet(
+            onConfirm = { pw ->
+                busy = true
+                refused = null
+                model.delete(scope, pw, null) { r ->
+                    busy = false
+                    if (r == DeletionResult.Done || asking == null) { asking = null; finish(scope, r) } else refused = ActionMessages.of(Action.DATA_DELETED, r)
+                }
+            },
+            onDismiss = { asking = null }, error = refused, busy = busy, onChange = { refused = null },
+        )
+    }
 }
 
 // ---------------------------------------------------------------- sign out
