@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.statistics
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
@@ -12,6 +13,7 @@ import com.yourfinanceapp.app.core.db.upsert
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.shell.StatisticsSection
+import com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import kotlin.test.assertEquals
@@ -136,5 +138,30 @@ class StatisticsRouteTest : RouteTest() {
             }
         }
         assertTrue(notices.isEmpty())
+    }
+
+    @Test
+    fun `AC-STA-013-03 BR-STA-013 the spending card shows its trend and the five largest expenses, and each opens its movement`() {
+        money()
+        val dinner = runBlocking {
+            var largest = ""
+            listOf(1L, 2, 3, 4, 90).forEach { thousands ->
+                later()
+                largest = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = thousands * 1_000_00, accountId = wallet, categoryId = restaurant,
+                    paymentMethod = PaymentMethod.CASH, note = "Dinner $thousands")))
+            }
+            largest
+        }
+        val seen = mutableListOf<String>()
+        show { CompositionLocalProvider(LocalOpenTransaction provides { seen += it }) { StatisticsRoute(StatisticsSection.SPENDING) } }
+        reach("sta-content", "sta-largest-0")
+        node("sta-largest-0").assert(hasAnyDescendant(hasText("90.000 COP"))).assert(hasAnyDescendant(hasText("Dinner 90", substring = true)))
+        node("sta-largest-1").assert(hasAnyDescendant(hasText("80.000 COP")))
+        // Six expenses: the smallest is not one of the five.
+        node("sta-largest-4").assert(hasAnyDescendant(hasText("2.000 COP")))
+        assertFalse(exists("sta-largest-5"))
+        assertTrue(exists("sta-spending-trend"))
+        tap("sta-largest-0")
+        assertEquals(listOf(dinner), seen)
     }
 }

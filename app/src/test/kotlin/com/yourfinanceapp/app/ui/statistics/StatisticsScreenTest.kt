@@ -266,6 +266,14 @@ class StatisticsScreenTest {
     }
 
     @Test
+    fun `UI-STA-001 what is not in the five largest categories is named as other, with its amount`() {
+        content { StatCardBody(StatContent.Spending(false, (7 downTo 1).map { Named("C$it", it * it * 1_000_00L) })) }
+        // C2 and C1 together, in the legend and as a bar.
+        assertEquals(2, compose.onAllNodesWithText("Other", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("5.000 COP", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `UI-STA-001 expenses without a tag are untagged in the tag view`() {
         content { StatCardBody(StatContent.Spending(true, listOf(Named(null, 50_000)))) }
         compose.onAllNodesWithText("Untagged", useUnmergedTree = true).onFirst().assertExists()

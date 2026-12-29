@@ -651,8 +651,8 @@
     <string name="history_kind_none">Ninguno</string>
     <string name="history_kind_no_transfers">Sin transferencias</string>
     <string name="history_kind_planned">De pagos planificados</string>
-    <string name="history_previous">Periodo anterior</string>
-    <string name="history_next">Periodo siguiente</string>
+    <string name="history_previous">Período anterior</string>
+    <string name="history_next">Período siguiente</string>
     <string name="history_from">Desde</string>
     <string name="history_to">Hasta</string>
     <string name="history_date">Fecha</string>
@@ -873,7 +873,7 @@
     <string name="bud_section_amount">Fija tu presupuesto</string>
     <string name="bud_section_scope">Define tu presupuesto</string>
     <string name="bud_section_alerts">Notificaciones</string>
-    <string name="bud_period">Periodo</string>
+    <string name="bud_period">Período</string>
     <string name="bud_weekly">Semanal</string>
     <string name="bud_monthly">Mensual</string>
     <string name="bud_yearly">Anual</string>
@@ -920,25 +920,27 @@
     <string name="gol_shared">Meta compartida, solo su dueño la edita</string>
     <string name="sta_explain">Qué muestra</string>
     <string name="sta_share">Compartir como imagen</string>
-    <string name="sta_period">Periodo</string>
-    <string name="sta_no_data">Nada que mostrar en este periodo</string>
-    <string name="sta_explain_balance_trend">Tu patrimonio neto al final de cada parte del periodo: lo que tienes menos lo que debes. Los préstamos y las transferencias entre tus cuentas no lo mueven</string>
+    <string name="sta_period">Período</string>
+    <string name="sta_no_data">Nada que mostrar en este período</string>
+    <string name="sta_explain_balance_trend">Tu patrimonio neto al final de cada parte del período: lo que tienes menos lo que debes. Los préstamos y las transferencias entre tus cuentas no lo mueven</string>
     <string name="sta_explain_balance_by_account">Cuánto aporta cada cuenta a tu saldo hoy. Las deudas restan</string>
     <string name="sta_explain_balance_by_currency">Tu dinero en cada moneda y su valor en tu moneda local</string>
-    <string name="sta_explain_planned_by_category">Lo que costarán tus pagos planificados en el periodo, por categoría</string>
+    <string name="sta_explain_planned_by_category">Lo que costarán tus pagos planificados en el período, por categoría</string>
     <string name="sta_explain_planned_timeline">Tus próximos pagos planificados por fecha, con el total acumulado bajo cada monto</string>
-    <string name="sta_explain_balance_forecast">Lo que tienes hoy en efectivo, cuenta corriente y ahorros, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del periodo. Lo que compras a cuotas cuenta en sus cuotas</string>
-    <string name="sta_explain_cash_flow">Lo que entró, lo que salió y lo que quedó en el periodo</string>
-    <string name="sta_explain_cash_flow_trend">Ingresos y gastos de cada parte del periodo; la línea es lo que quedó</string>
-    <string name="sta_explain_period_comparison">Cómo va este periodo día a día, frente al anterior y al mismo del año pasado</string>
-    <string name="sta_explain_spending_by_category">A dónde se fue tu dinero: las cinco categorías o etiquetas más grandes del periodo</string>
+    <string name="sta_explain_balance_forecast">Lo que tienes hoy en efectivo, cuenta corriente y ahorros, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del período. Lo que compras a cuotas cuenta en sus cuotas</string>
+    <string name="sta_explain_cash_flow">Lo que entró, lo que salió y lo que quedó en el período</string>
+    <string name="sta_explain_cash_flow_trend">Ingresos y gastos de cada parte del período; la línea es lo que quedó</string>
+    <string name="sta_explain_period_comparison">Cómo va este período día a día, frente al anterior y al mismo del año pasado</string>
+    <string name="sta_explain_spending_by_category">A dónde se fue tu dinero: las cinco categorías o etiquetas más grandes del período, lo que gastaste en cada parte de él y tus cinco gastos más grandes</string>
+    <string name="sta_spending_trend">Lo que gastaste a lo largo del período</string>
+    <string name="sta_largest_expenses">Gastos más grandes</string>
     <string name="sta_explain_spending_by_nature">Tus gastos divididos en lo que debes, necesitas y quieres pagar</string>
     <string name="sta_explain_credit_utilization" formatted="false">Cuánto de los cupos de tus tarjetas debes hoy. Menos del 30 % es sano</string>
-    <string name="sta_explain_utilization_by_card" formatted="false">Cuánto del cupo de cada tarjeta debes ahora y cuánto usaste en el periodo. Menos del 30 % es sano; más del 50 %, alto</string>
+    <string name="sta_explain_utilization_by_card" formatted="false">Cuánto del cupo de cada tarjeta debes ahora y cuánto usaste en el período. Menos del 30 % es sano; más del 50 %, alto</string>
     <string name="sta_explain_debt_to_income">Tus pagos recurrentes de deudas del mes frente a tus ingresos de ese mes</string>
-    <string name="sta_explain_recurring_debt_payments">Las cuotas y pagos de préstamos que vencen en el periodo</string>
+    <string name="sta_explain_recurring_debt_payments">Las cuotas y pagos de préstamos que vencen en el período</string>
     <string name="sta_explain_money_flow">Cuántos movimientos registraste y sus promedios por día y por registro</string>
-    <string name="sta_explain_income_expense_ledger">Tus ingresos y tus gastos del periodo con sus categorías principales</string>
+    <string name="sta_explain_income_expense_ledger">Tus ingresos y tus gastos del período con sus categorías principales</string>
     <string name="sta_explain_assets">Lo que tienes menos lo que debes, cómo cambió y cuánto es dinero disponible</string>
     <string name="sta_initial_balance">Saldo inicial</string>
     <string name="sta_planned_expenses">Gastos planificados</string>
@@ -951,7 +953,7 @@
     <string name="sta_expenses">Gastos</string>
     <string name="sta_net">Quedó</string>
     <string name="sta_view_cash_flow">Flujo de caja</string>
-    <string name="sta_current">Este periodo</string>
+    <string name="sta_current">Este período</string>
     <string name="sta_previous">Anterior</string>
     <string name="sta_last_year">Año pasado</string>
     <string name="sta_by_category">Por categoría</string>
@@ -1233,7 +1235,7 @@
     <string name="sta_untagged">Sin etiqueta</string>
     <string name="sta_savings_rate">Tasa de ahorro</string>
     <string name="sta_top_day">Día de mayor gasto: %1$s</string>
-    <string name="sta_vs_previous">Variación del neto frente al periodo anterior</string>
+    <string name="sta_vs_previous">Variación del neto frente al período anterior</string>
     <string name="trx_method_by_account">Definido por el tipo de cuenta</string>
     <string name="acc_goal_locked_hint">El tipo y el saldo inicial no se pueden cambiar mientras la cuenta tenga una meta vinculada</string>
     <string name="upload_no_connection">Sin conexión a internet. El cambio se enviará automáticamente cuando vuelva la conexión</string>
@@ -1839,17 +1841,17 @@
     <string name="dbt_cards_hint">Compras y avances. Sus cuotas están en Pagos planificados</string>
     <string name="sta_card_now">%1$s usado</string>
     <string name="sta_card_owed">Debes %1$s de %2$s</string>
-    <string name="sta_card_period">En el periodo: %1$s en promedio y %2$s como máximo</string>
+    <string name="sta_card_period">En el período: %1$s en promedio y %2$s como máximo</string>
     <string name="chl_confirm_rename">¿Cambiar el nombre?</string>
     <string name="card_income_by_source">De dónde vienen tus ingresos</string>
     <string name="period_last_month">Mes pasado</string>
-    <string name="sta_explain_income_by_source">De dónde vinieron tus ingresos del periodo: cada origen, su parte y el total. Los préstamos y las transferencias entre tus cuentas no son ingresos</string>
+    <string name="sta_explain_income_by_source">De dónde vinieron tus ingresos del período: cada origen, su parte y el total. Los préstamos y las transferencias entre tus cuentas no son ingresos</string>
     <string name="sta_explain_cash_flow_detailed">Todo lo que llevó tu dinero de lo que tenías al inicio a lo que tienes al final, como lo reportan las empresas. Cuenta tus cuentas, menos inversiones, seguros y deudas. Lo que compras a crédito cuenta cuando lo pagas</string>
     <string name="sta_by_payer">Por quién te paga</string>
     <string name="sta_no_payer">Sin elegir</string>
     <string name="sta_income_empty">Registra un ingreso y elige su categoría, o crea una con tus palabras, para ver aquí de dónde viene tu dinero</string>
     <string name="sta_flow_detailed">Flujo de caja detallado</string>
-    <string name="sta_flow_detailed_off">Ahora: ingresos, gastos y lo que quedó. Actívalo para ver cómo pasó tu dinero del inicio al final del periodo</string>
+    <string name="sta_flow_detailed_off">Ahora: ingresos, gastos y lo que quedó. Actívalo para ver cómo pasó tu dinero del inicio al final del período</string>
     <string name="sta_flow_detailed_on">Ahora: actividades de operación, inversión y financiación. Desactívalo para ver el simplificado</string>
     <string name="sta_flow_opening">Al inicio</string>
     <string name="sta_flow_closing">Al final</string>
@@ -1915,7 +1917,7 @@
     <string name="sta_small_year">En un año, a este ritmo</string>
     <string name="sta_small_limit">Pequeño es hasta %1$s</string>
     <string name="sta_small_none_yet">Cuando registres tus gastos, aquí verás cuánto suman los pequeños</string>
-    <string name="sta_small_empty">Ningún gasto de hasta %1$s en este periodo</string>
+    <string name="sta_small_empty">Ningún gasto de hasta %1$s en este período</string>
     <string name="sta_small_limit_title">Qué es un gasto pequeño para ti</string>
     <string name="sta_small_limit_label">Hasta</string>
     <string name="sta_small_limit_hint">Cuenta todo gasto de este monto o menos</string>
@@ -1950,7 +1952,7 @@
     <string name="adv_card_use">Usas mucho del cupo de tus tarjetas</string>
     <string name="adv_card_use_why">Debes %1$s de un cupo de %2$s, el %3$s %%. Procura no pasar del 30 %% para que te quede cupo en una emergencia</string>
     <string name="adv_budget_over">Te pasaste del presupuesto %1$s</string>
-    <string name="adv_budget_over_why">Llevas %1$s más de lo que te propusiste. Mira qué gastos pueden esperar al próximo periodo</string>
+    <string name="adv_budget_over_why">Llevas %1$s más de lo que te propusiste. Mira qué gastos pueden esperar al próximo período</string>
     <string name="adv_budget_pace">A este ritmo te pasarás del presupuesto %1$s</string>
     <string name="adv_cushion">Te falta un colchón para imprevistos</string>
     <string name="adv_income">Registra también lo que ganas</string>

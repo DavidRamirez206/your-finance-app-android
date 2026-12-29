@@ -432,6 +432,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             }
             // UI-STA-001: expenses without a tag are "Untagged" in the tag view, "Uncategorized" in the other.
             if (content.rows.isEmpty()) Empty() else Shares(content.rows, stringResource(if (content.byTag) R.string.sta_untagged else R.string.trx_uncategorized), "sta-spending-total")
+            if (content.rows.isNotEmpty()) { SpendingTrend(content.trend); LargestExpenses(content.largest) }
         }
         is StatContent.Income -> {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -528,13 +529,53 @@ private fun Shares(rows: List<Named>, none: String, totalTag: String) {
         Spacer(Modifier.width(Spacing.m))
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             top.take(5).forEachIndexed { i, row -> LegendItem(colors[i % colors.size], row.name ?: none) }
+            if (top.size > 5) LegendItem(colors[5 % colors.size], sliceNames.last())
         }
     }
     Row {
         Text(stringResource(R.string.sta_total), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Money(total, local, Modifier.testTag(totalTag), style = MaterialTheme.typography.bodyLarge)
     }
-    HorizontalBars(colors = colors, rows = top.take(5).mapIndexed { i, it -> BarRow(it.name ?: none, it.amountMinor, display.shown(it.amountMinor, local), colors[i % colors.size]) })
+    // The rest has its own bar, so the bars add up to the total.
+    val bars = if (top.size > 5) sliceNames.indices else top.indices
+    HorizontalBars(colors = colors, rows = bars.map { i -> BarRow(sliceNames[i], sliceValues[i], display.shown(sliceValues[i], local), colors[i % colors.size]) })
+}
+
+/** FR-STA-013, FR-STA-014: what was spent in each part of the period. */
+@Composable
+private fun SpendingTrend(points: List<TrendPoint>) {
+    if (points.size < 2) return
+    val display = LocalDisplay.current
+    val tips = points.map { (part, minor) ->
+        val days = longDate(part.start.toString()).let { if (part.start == part.end) it else "$it – ${longDate(part.end.toString())}" }
+        "$days: ${display.shown(minor, display.localCurrency)}"
+    }
+    Text(stringResource(R.string.sta_spending_trend), style = MaterialTheme.typography.titleSmall)
+    BarChart(points.map { BarGroup(listOf(it.valueMinor)) }, listOf(Expense), Modifier.testTag("sta-spending-trend"), height = 120.dp, tip = { tips[it] })
+}
+
+/** BR-STA-013: the largest expenses of the period, the largest first; each opens its movement. */
+@Composable
+private fun LargestExpenses(expenses: List<LargestExpense>) {
+    if (expenses.isEmpty()) return
+    val display = LocalDisplay.current
+    val open = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current
+    Column(Modifier.fillMaxWidth().testTag("sta-largest"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(stringResource(R.string.sta_largest_expenses), style = MaterialTheme.typography.titleSmall)
+        expenses.forEachIndexed { i, expense ->
+            val id = expense.transactionId
+            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).let { m -> if (open != null && id != null) m.clickable { open(id) } else m }.padding(vertical = Spacing.xs).testTag("sta-largest-$i"),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(expense.category.name ?: stringResource(R.string.trx_uncategorized), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(longDate(expense.date.toString()), expense.note?.takeIf { it.isNotBlank() }).joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(Spacing.s))
+                Money(expense.category.amountMinor, display.localCurrency, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
 }
 
 /** The name of each kind of activity, as companies call it, and what it means for a person (FR-STA-025). */

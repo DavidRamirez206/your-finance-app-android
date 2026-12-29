@@ -8,6 +8,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.statistics.Balances
 import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.CardUtilization
+import com.yourfinanceapp.rules.statistics.StatTransaction
 import com.yourfinanceapp.rules.statistics.SubPeriods
 import com.yourfinanceapp.rules.statistics.CashFlow
 import com.yourfinanceapp.rules.statistics.CashStatement
@@ -106,6 +107,13 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     suspend fun expensesByCategory(option: PeriodOption): List<KeyAmount> = Flows.expensesByCategory(source.transactions(), period(option))
 
     suspend fun expensesByTag(option: PeriodOption): List<KeyAmount> = Flows.expensesByTag(source.transactions(), period(option))
+
+    /** BR-STA-013: the five largest expenses of the period, each with what it was worth in the local currency. */
+    suspend fun topExpenses(option: PeriodOption): List<Pair<StatTransaction, Long>> {
+        val transactions = source.transactions()
+        val byId = transactions.associateBy { it.id }
+        return Flows.topExpenses(transactions, period(option)).mapNotNull { top -> byId[top.key]?.let { it to top.amountMinor } }
+    }
 
     /** FR-STA-024: where the income of the period came from: by category, by who paid it or by tag. */
     suspend fun incomeBySource(option: PeriodOption, view: IncomeView): List<KeyAmount> = Flows.incomeBySource(source.transactions(), period(option), view)

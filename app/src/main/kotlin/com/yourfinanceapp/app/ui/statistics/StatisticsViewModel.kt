@@ -74,7 +74,8 @@ sealed interface StatContent {
     data class Flow(val flow: CashFlow, val previousNetMinor: Long? = null, val topDay: Pair<LocalDate, Long>? = null, val statement: Statement? = null) : StatContent
     data class FlowTrend(val points: List<Pair<Period, CashFlow>>) : StatContent
     data class Comparison(val view: ComparisonView, val lines: List<List<Long>>) : StatContent
-    data class Spending(val byTag: Boolean, val rows: List<Named>) : StatContent
+    /** Where the money goes, with what was spent in each part of the period and its largest expenses (FR-STA-013). */
+    data class Spending(val byTag: Boolean, val rows: List<Named>, val trend: List<TrendPoint> = emptyList(), val largest: List<LargestExpense> = emptyList()) : StatContent
     data class Income(val view: IncomeView, val rows: List<Named>) : StatContent
     data class Natures(val rows: Map<Nature, Long>) : StatContent
     /** The small expenses and where they go; [spending] is null while the user has recorded none (FR-STA-026). */
@@ -86,6 +87,9 @@ sealed interface StatContent {
     data class Ledger(val incomeMinor: Long, val income: List<Named>, val expensesMinor: Long, val expenses: List<Named>) : StatContent
     data class Assets(val worth: NetWorth, val trend: List<TrendPoint>, val byType: List<Pair<AccountType, Long>>, val liquidity: BigDecimal?) : StatContent
 }
+
+/** BR-STA-013: one of the largest expenses; [transactionId] is null for a part of an expense somebody else paid, which has no movement of the user. */
+data class LargestExpense(val transactionId: String?, val category: Named, val note: String?, val date: LocalDate)
 
 /** FR-STA-025: the detailed cash flow of [period], each line with the name of its category when it has one. */
 data class Statement(val period: Period, val cash: CashStatement, val lines: List<Pair<CashLine, Named>>)
@@ -252,11 +256,17 @@ class StatCardLoader @Inject constructor(
             }
             CardKind.CASH_FLOW_TREND -> StatContent.FlowTrend(statistics.cashFlowTrend(period))
             CardKind.PERIOD_COMPARISON -> StatContent.Comparison(choice.comparison, statistics.comparisonLines(period, choice.comparison))
-            CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BREAKDOWN ->
-                if (choice.byTag) {
+            CardKind.SPENDING_BY_CATEGORY, CardKind.SPENDING_BREAKDOWN -> {
+                val rows = if (choice.byTag) {
                     val tags = db.ledger().tags().associateBy { it.id }
-                    StatContent.Spending(true, statistics.expensesByTag(period).map { Named(tags[it.key]?.name, it.amountMinor) })
-                } else StatContent.Spending(false, byCategory(statistics.expensesByCategory(period)))
+                    statistics.expensesByTag(period).map { Named(tags[it.key]?.name, it.amountMinor) }
+                } else byCategory(statistics.expensesByCategory(period))
+                val largest = statistics.topExpenses(period).map { (expense, minor) ->
+                    val movement = db.ledger().transaction(expense.id)
+                    LargestExpense(movement?.id, category(expense.categoryId).copy(amountMinor = minor), movement?.note, expense.date)
+                }
+                StatContent.Spending(choice.byTag, rows, statistics.cashFlowTrend(period).map { (part, flow) -> TrendPoint(part, flow.expensesMinor) }, largest)
+            }
             CardKind.SPENDING_BY_NATURE -> StatContent.Natures(statistics.expensesByNature(period))
             CardKind.SMALL_EXPENSES -> statistics.smallExpenses(period).let { view ->
                 StatContent.Small(view.spending, view.spending?.groups.orEmpty().map { SmallRow(category(it.categoryId).copy(amountMinor = it.totalMinor), it.count) }, view.suggestedMinor, view.chosen)
