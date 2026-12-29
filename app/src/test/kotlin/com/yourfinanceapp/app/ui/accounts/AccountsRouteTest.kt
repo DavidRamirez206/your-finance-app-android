@@ -46,6 +46,49 @@ class AccountsRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-ACC-004-06 AC-ACC-005-03 the alerts of an account - the lowest one starts at zero and the highest one needs its amount`() {
+        me()
+        val which = androidx.compose.runtime.mutableStateOf<String?>(null)
+        show { androidx.compose.runtime.key(which.value) { EditAccountRoute(which.value) } }
+        tap("acc-type-savings")
+        type("acc-name", "Nequi")
+        assertTrue(!exists("acc-min-threshold") && !exists("acc-max-threshold"))
+        tap("acc-min-alert")
+        tap("acc-max-alert")
+        tap("acc-excluded")
+        tap("acc-save")
+        waitFor("the amount asked") { notices.singleOrNull() == (R.string.msg_c_alert_missing to true) }
+        amount("acc-max-threshold", "5000000")
+        tap("acc-save")
+        confirm(Action.ACCOUNT_CREATED.done)
+        val saved = all().single()
+        assertEquals(listOf<Any?>(true, 0L, true, 5_000_000_00L, true), listOf(saved.minAlertEnabled, saved.minAlertThresholdMinor, saved.maxAlertEnabled, saved.maxAlertThresholdMinor, saved.excludedFromStatistics))
+
+        // Turned off when it is edited, its amount goes with it.
+        ready(saved.id)
+        which.value = saved.id
+        waitFor("the account") { exists("acc-max-threshold") }
+        tap("acc-max-alert")
+        amount("acc-min-threshold", "50000")
+        tap("acc-save")
+        confirm(Action.ACCOUNT_UPDATED.done)
+        val edited = stored(saved.id)!!
+        assertEquals(listOf<Any?>(50_000_00L, false, null), listOf(edited.minAlertThresholdMinor, edited.maxAlertEnabled, edited.maxAlertThresholdMinor))
+    }
+
+    @Test
+    fun `AC-ACC-004-04 the alert of a card says that it watches the credit left`() {
+        me()
+        show { EditAccountRoute(null) }
+        tap("acc-type-savings")
+        assertTrue(shown(words(R.string.acc_min_alert_hint)) && !shown(words(R.string.acc_min_alert_card_hint)))
+        tap("acc-type-credit_card")
+        assertTrue(shown(words(R.string.acc_min_alert_card_hint)))
+    }
+
+    private fun words(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
+
+    @Test
     fun `AC-ACC-009-01 the name of an account is changed, and one already used is refused before asking`() {
         me()
         val nequi = ready(account("Nequi", AccountType.SAVINGS))

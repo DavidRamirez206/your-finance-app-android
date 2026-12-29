@@ -626,6 +626,7 @@
     <string name="acc_term">Term, months</string>
     <string name="acc_min_alert">Minimum balance alert</string>
     <string name="acc_min_alert_hint">Notifies you when the balance reaches this amount</string>
+    <string name="acc_min_alert_card_hint">Notifies you when the credit you have left reaches this amount</string>
     <string name="acc_max_alert">Maximum balance alert</string>
     <string name="acc_max_alert_hint">Notifies you when the balance reaches this amount</string>
     <string name="acc_threshold">Amount</string>

@@ -625,6 +625,7 @@
     <string name="acc_term">Plazo, meses</string>
     <string name="acc_min_alert">Alerta de saldo mínimo</string>
     <string name="acc_min_alert_hint">Te avisa cuando el saldo llega a este monto</string>
+    <string name="acc_min_alert_card_hint">Te avisa cuando el cupo disponible llega a este monto</string>
     <string name="acc_max_alert">Alerta de saldo máximo</string>
     <string name="acc_max_alert_hint">Te avisa cuando el saldo llega a este monto</string>
     <string name="acc_threshold">Monto</string>

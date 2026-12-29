@@ -377,7 +377,9 @@ fun EditAccountScreen(
             if (form.id == null) FeeFields(form.fee, form.currency.ifEmpty { null })
         }
         if (!form.disabled) Section(R.string.acc_section_notifications) {
-            SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"), description = stringResource(R.string.acc_min_alert_hint))
+            SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"),
+                // BR-ACC-006: the one of a card watches the credit left, not its balance.
+                description = stringResource(if (form.type == AccountType.CREDIT_CARD) R.string.acc_min_alert_card_hint else R.string.acc_min_alert_hint))
             if (form.minAlert) AmountField(form.minThreshold, { form.minThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-min-threshold"))
             SwitchRow(stringResource(R.string.acc_max_alert), form.maxAlert, { form.maxAlert = it }, Modifier.testTag("acc-max-alert"), description = stringResource(R.string.acc_max_alert_hint))
             if (form.maxAlert) AmountField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"))
