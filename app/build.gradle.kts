@@ -204,10 +204,18 @@ android {
         }
     }
 
+    // ADR-0013: the language is chosen in the app, so both travel to every phone, whatever the phone's own language is.
+    bundle {
+        language { enableSplit = false }
+    }
+
     lint {
-        // ADR-0013: every text exists in English and Spanish.
+        // ADR-0013: every text exists in English and Spanish, and reaches every phone.
         error += "MissingTranslation"
         error += "ExtraTranslation"
+        error += "AppBundleLocaleChanges"
+        // The context of every screen is replaced when the language changes (Localized.kt), so its texts are never old.
+        disable += "LocalContextGetResourceValueCall"
     }
 }
 

@@ -25,7 +25,8 @@ class DeclinedQuestionTest : RouteTest() {
     @Test
     fun `BR-XCT-010 a tag is asked about and declining keeps its name`() {
         me()
-        show { TagsRoute(TagsViewModel(TagUseCases(db, Outbox(db.outbox()), clock))) }
+        val model = TagsViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
+        show { TagsRoute(model) }
         tap("tags-new")
         type("tag-name", "Trip")
         declined("tag-sheet-save", "tag-name")
@@ -40,7 +41,8 @@ class DeclinedQuestionTest : RouteTest() {
     @Test
     fun `BR-XCT-010 a contact is asked about and declining keeps its name, also when it is going to be deleted`() {
         me()
-        show { PeopleRoute(PeopleViewModel(CounterpartyUseCases(db, Outbox(db.outbox()), clock, CounterpartyApi { _, _ -> error("offline") }))) }
+        val model = PeopleViewModel(CounterpartyUseCases(db, Outbox(db.outbox()), clock, CounterpartyApi { _, _ -> error("offline") }))
+        show { PeopleRoute(model) }
         tap("people-new")
         type("person-first", "Marta")
         type("person-last", "Gómez")

@@ -85,6 +85,7 @@ class SystemNotifications(private val context: Context) : LocalPush {
 
     override fun show(id: String, title: String, body: String, targetType: String?, targetId: String?) = show(id, title, body, targetType, targetId, emptyList())
 
+    @android.annotation.SuppressLint("MissingPermission") // allowed() asks for it first
     override fun show(id: String, title: String, body: String, targetType: String?, targetId: String?, answers: List<PushAnswer>) {
         if (!allowed()) return
         PushChannel.create(context)
