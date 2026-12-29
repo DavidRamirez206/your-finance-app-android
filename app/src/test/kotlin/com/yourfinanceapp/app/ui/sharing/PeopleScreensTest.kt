@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -90,6 +93,31 @@ class PeopleScreensTest {
         compose.onNodeWithText("Luis G joined").assertExists()
         compose.onNodeWithText("Luis G spent 40.000 COP").assertExists()
         compose.onNodeWithText("Luis G left").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h480dp")
+    fun `FR-SHR-001 on a small phone many friends are searched and moved, and the invitation is always at hand`() {
+        val friends = (1..30).map { FriendEntity("f-$it", "u-$it", "friend$it", "Friend", "N$it", "avatar_fox", null, 0) }
+        content { FriendPickerSheet(friends, 2, "Up to 2", null, onSend = { calls += it.toString() }, onDismiss = {}) }
+        compose.onNodeWithTag("friend-picker-send").assertIsDisplayed()
+        compose.onNodeWithTag("friend-picker-search").performTextInput("n27")
+        tap("pick-friend-u-27")
+        tap("friend-picker-send")
+        assertEquals(listOf("[u-27]"), calls)
+    }
+
+    @Test
+    fun `BR-ACC-006 BR-ACC-007 the lowest balance of a member starts at zero and the highest one needs its amount`() {
+        content { MemberAlertsSheet(com.yourfinanceapp.app.accounts.data.MemberAlerts(false, null, false, null), "COP", onSave = { calls += it.toString() }, onDismiss = {}) }
+        tap("alert-min")
+        compose.onNodeWithTag("alerts-save").assertIsEnabled()
+        tap("alert-max")
+        compose.onNodeWithTag("alerts-save").assertIsNotEnabled()
+        tap("alert-max-amount")
+        listOf("calc-C", "calc-5", "calc-0", "amount-save").forEach(::tap)
+        tap("alerts-save")
+        assertEquals(listOf(com.yourfinanceapp.app.accounts.data.MemberAlerts(true, 0, true, 5_000).toString()), calls)
     }
 
     @Test

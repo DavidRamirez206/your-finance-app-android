@@ -276,6 +276,17 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `FR-HOM-005 a card is also removed from its settings, after asking`() {
+        show()
+        tap("menu-spending_breakdown")
+        tap("settings-spending_breakdown")
+        tap("sheet-remove")
+        assertTrue(calls.isEmpty())
+        tap("confirm-yes")
+        assertEquals(listOf("remove spending_breakdown"), calls)
+    }
+
+    @Test
     fun `DEC-192 the period of a card asks before what was chosen is lost`() {
         show()
         tap("menu-spending_breakdown")

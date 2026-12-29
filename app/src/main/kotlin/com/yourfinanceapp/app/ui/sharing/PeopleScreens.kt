@@ -239,7 +239,7 @@ fun FriendPickerSheet(friends: List<FriendEntity>, max: Int, hint: String, api: 
                 Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("friend-picker-search"), icon = "act_search", text = TextSpec.query())
                 if (shown.isEmpty()) Text(stringResource(if (friends.isEmpty()) R.string.ppl_invite_none else R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 360.dp)) {
                     items(shown, key = { it.userId }) { f ->
                         val on = f.userId in chosen
                         val toggle = { if (on) chosen = chosen - f.userId else if (chosen.size < max) chosen = chosen + f.userId }
@@ -264,7 +264,8 @@ fun MemberAlertsSheet(initial: MemberAlerts, currency: String, onSave: (MemberAl
     var maxOn by rememberSaveable { mutableStateOf(initial.maxEnabled) }
     var max by rememberSaveable { mutableStateOf(text(initial.maxThresholdMinor)) }
     val keep = keepLanguage()
-    val value = MemberAlerts(minOn, if (minOn) parseMinor(format, min) else null, maxOn, if (maxOn) parseMinor(format, max) else null)
+    // BR-ACC-006: the lowest balance without an amount is zero; the highest one needs it (BR-ACC-007).
+    val value = MemberAlerts(minOn, if (minOn) (if (min.isBlank()) 0 else parseMinor(format, min)) else null, maxOn, if (maxOn) parseMinor(format, max) else null)
     FormSheet(onDismiss, holds = listOf(minOn, min, maxOn, max)) {
         keep {
             Column(

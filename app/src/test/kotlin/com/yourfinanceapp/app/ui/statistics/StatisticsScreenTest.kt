@@ -208,8 +208,9 @@ class StatisticsScreenTest {
         content { StatisticsScreen(StatisticsSection.SPENDING, cards, actions) }
         tap("sta-view-expenses")
         tap("sta-by-tag")
+        tap("sta-by-category")
         compose.onAllNodesWithText("No category", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().let(org.junit.Assert::assertTrue)
-        assertEquals(listOf("view:EXPENSES", "tag:true"), calls)
+        assertEquals(listOf("view:EXPENSES", "tag:true", "tag:false"), calls)
     }
 
     @Test

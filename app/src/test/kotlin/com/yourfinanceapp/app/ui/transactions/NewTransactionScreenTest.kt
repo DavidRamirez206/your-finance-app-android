@@ -155,7 +155,9 @@ class NewTransactionScreenTest {
         tap("method-${PaymentMethod.CASH.code}")
         // UI-WAR-001: the warranty window, with its months and product, accepted with OK.
         tap("warranty-row")
-tap("warranty-quick-24")
+        tap("warranty-quick-24")
+        tap("warranty-more")
+        tap("warranty-less")
         compose.onNodeWithTag("warranty-product", useUnmergedTree = true).performTextInput("Phone")
         tap("warranty-accept")
         assertEquals("Lunch with Ana", form.note)

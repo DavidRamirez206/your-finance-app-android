@@ -138,6 +138,7 @@ class PlannedRouteTest : RouteTest() {
         account("Checking", AccountType.CHECKING, 100_000_000)
         show { EditPlannedRoute(null) }
         type("pln-name", "Hosting")
+        type("pln-description", "Of the shop")
         tap("pln-currency")
         tap("pln-currency-list-USD")
         amount("pln-amount", "100")
@@ -148,6 +149,7 @@ class PlannedRouteTest : RouteTest() {
         confirm(Action.PLANNED_CREATED.done)
         val plan = runBlocking { db.plans().payments().single() }
         assertEquals(10_000L to "USD", plan.amountMinor to plan.currency)
+        assertEquals("Of the shop", plan.description)
     }
 
     @Test

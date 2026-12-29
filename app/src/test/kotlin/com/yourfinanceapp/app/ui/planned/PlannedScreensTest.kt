@@ -85,6 +85,13 @@ class PlannedScreensTest {
     }
 
     @Test
+    fun `FR-PLN-002 without planned payments the list offers the first one`() {
+        content { PlannedListScreen(emptyList(), "", {}, onOpen = {}, onNew = { calls += "new" }) }
+        tap("planned-empty-new")
+        assertEquals(listOf("new"), calls)
+    }
+
+    @Test
     fun `FR-PLN-002 the list shows each planned payment with its next date and creates a new one`() {
         val rows = listOf(PlannedRow("p1", "Rent", "expense", 900_000_00, "COP", "cat_home_rent", "Wallet", LocalDate.of(2026, 12, 15), recurring = true, installment = false))
         content { PlannedListScreen(rows, "", {}, onOpen = { calls += "open $it" }, onNew = { calls += "new" }) }

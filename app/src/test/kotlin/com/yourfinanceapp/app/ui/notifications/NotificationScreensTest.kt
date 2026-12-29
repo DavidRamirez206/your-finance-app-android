@@ -148,7 +148,8 @@ class NotificationScreensTest {
         val retried = mutableListOf<Long>()
         val given = mutableListOf<Long>()
         var all = false
-        content { StuckUploadDialog(StuckUpload(stopped, stopped, 2), "UTC", onRetry = { retried += it }, onDiscard = { given += it }, onAll = { all = true }, onClose = {}) }
+        var closed = false
+        content { StuckUploadDialog(StuckUpload(stopped, stopped, 2), "UTC", onRetry = { retried += it }, onDiscard = { given += it }, onAll = { all = true }, onClose = { closed = true }) }
         compose.onNodeWithText("This change").assertExists()
         compose.onNodeWithTag("stuck-behind", useUnmergedTree = true).assertExists()
         tap("stuck-retry")
@@ -156,6 +157,8 @@ class NotificationScreensTest {
         assertEquals(listOf(1L) to listOf(1L), retried to given)
         tap("stuck-all")
         assertTrue(all)
+        tap("stuck-close")
+        assertTrue(closed)
     }
 
 }
