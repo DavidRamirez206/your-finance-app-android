@@ -511,6 +511,7 @@ class StatisticsScreenTest {
         compose.onNodeWithText("Suggested from your expenses", substring = true, useUnmergedTree = true).assertExists()
         has("small-limit-amount", "5.000,00")
         tap("small-limit-save")
+        tap("confirm-yes")
         assertEquals(listOf("small:500000"), calls)
     }
 

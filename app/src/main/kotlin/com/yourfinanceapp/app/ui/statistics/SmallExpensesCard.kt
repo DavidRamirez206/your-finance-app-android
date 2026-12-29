@@ -26,6 +26,7 @@ import com.yourfinanceapp.app.ui.common.Money
 import com.yourfinanceapp.app.ui.components.AmountField
 import com.yourfinanceapp.app.ui.components.AmountKeys
 import com.yourfinanceapp.app.ui.components.BarRow
+import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.HorizontalBars
 import com.yourfinanceapp.app.ui.components.PrimaryButton
@@ -98,6 +99,10 @@ private fun SmallLimitSheet(limitMinor: Long, suggestedMinor: Long?, chosen: Boo
     val start = rememberSaveable { AmountKeys.plain(limitMinor, display.format) }
     var text by rememberSaveable { mutableStateOf(start) }
     var problem by rememberSaveable { mutableStateOf<Int?>(null) }
+    // BR-XCT-010: a setting is asked before it changes; the sheet stays under the question. No limit is the suggested one.
+    var asking by rememberSaveable { mutableStateOf(false) }
+    var limit by rememberSaveable { mutableStateOf<Long?>(null) }
+    fun ask(chosenMinor: Long?) { limit = chosenMinor; asking = true }
     val keep = keepLanguage()
     FormSheet(onDismiss, dirty = text != start) {
         keep {
@@ -106,16 +111,20 @@ private fun SmallLimitSheet(limitMinor: Long, suggestedMinor: Long?, chosen: Boo
                 AmountField(text, { text = it; problem = null }, stringResource(R.string.sta_small_limit_label), Modifier.testTag("small-limit-amount"),
                     hint = stringResource(R.string.sta_small_limit_hint), error = problem?.let { stringResource(it) }, currency = display.localCurrency)
                 if (!chosen) Quiet(stringResource(R.string.sta_small_limit_why), "small-limit-why")
-                else if (suggestedMinor != null) QuietButton(stringResource(R.string.sta_small_limit_suggested, display.shown(suggestedMinor, display.localCurrency)), { onSave(null) }, Modifier.testTag("small-limit-suggested"))
+                else if (suggestedMinor != null) QuietButton(stringResource(R.string.sta_small_limit_suggested, display.shown(suggestedMinor, display.localCurrency)), { ask(null) }, Modifier.testTag("small-limit-suggested"))
                 PrimaryButton(stringResource(R.string.action_save), {
                     // An empty amount is as good as 0: what is missing is an amount the limit can have.
                     val typed = AmountKeys.evaluate(text.ifEmpty { "0" }, display.format)
-                    when (val limit = if (typed is RuleResult.Ok) SmallExpenses.checkLimit(typed.value) else typed) {
-                        is RuleResult.Ok -> onSave(limit.value)
-                        is RuleResult.Rejected -> problem = UserMessages.refusal(limit.violation.ruleId, limit.violation.detail)
+                    when (val checked = if (typed is RuleResult.Ok) SmallExpenses.checkLimit(typed.value) else typed) {
+                        is RuleResult.Ok -> ask(checked.value)
+                        is RuleResult.Rejected -> problem = UserMessages.refusal(checked.violation.ruleId, checked.violation.detail)
                     }
                 }, Modifier.fillMaxWidth().testTag("small-limit-save"), icon = "act_save")
             }
         }
+    }
+    if (asking) (limit ?: suggestedMinor)?.let { minor ->
+        ConfirmDialog(stringResource(R.string.sta_small_limit_confirm, display.shown(minor, display.localCurrency)), stringResource(R.string.sta_small_limit_confirm_body),
+            stringResource(R.string.action_save), stringResource(R.string.action_cancel), onConfirm = { asking = false; onSave(limit) }, onDismiss = { asking = false })
     }
 }

@@ -1925,6 +1925,8 @@
     <string name="sta_small_limit_why">Sugerido según tus gastos: al menos la mitad de los últimos son de este monto o menos</string>
     <string name="sta_small_limit_suggested">Usar el sugerido: %1$s</string>
     <string name="sta_small_limit_saved">Límite de gastos hormiga guardado</string>
+    <string name="sta_small_limit_confirm">¿Contar como pequeños los gastos de hasta %1$s?</string>
+    <string name="sta_small_limit_confirm_body">La tarjeta se calcula de nuevo en todos tus dispositivos</string>
     <string name="msg_rule_sta_017">Escribe un monto entre 0,01 y 999.999.999,99</string>
     <!-- DEC-238: advice -->
     <string name="menu_advice">Consejos</string>

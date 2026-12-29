@@ -86,14 +86,17 @@ class StatisticsRouteTest : RouteTest() {
         assertTrue(notices.isEmpty())
         amount("small-limit-amount", "80000")
         assertFalse(exists("amount-error"))
+        declined("small-limit-save", "small-limit")
+        assertTrue(notices.isEmpty())
         tap("small-limit-save")
-        told(R.string.sta_small_limit_saved, error = false)
+        confirm(R.string.sta_small_limit_saved)
         waitFor("the chosen limit") { shown("Small is up to 80.000 COP") }
         node("sta-small-total").assert(hasAnyDescendant(hasText("83.500 COP")))
         assertEquals("UpdatePreferences", outbox().last().type)
         tap("sta-small-limit")
         assertTrue(shown("Use the suggested one: 5.000 COP"))
         tap("small-limit-suggested")
+        confirm(R.string.sta_small_limit_saved)
         waitFor("the suggested limit again") { shown("Small is up to 5.000 COP") }
         assertEquals(listOf(R.string.sta_small_limit_saved to false, R.string.sta_small_limit_saved to false), notices)
     }
