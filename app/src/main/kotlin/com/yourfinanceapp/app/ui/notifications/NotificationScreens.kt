@@ -363,7 +363,7 @@ fun WarrantyRemindersSheet(initial: List<Int>, onSave: (List<Int>) -> Unit, onDi
                         days = days + (WARRANTY_REMINDER_CHOICES.firstOrNull { it < days.last() } ?: 1)
                     }, Modifier.testTag("war-reminder-add"))
                 }
-                com.yourfinanceapp.app.ui.components.PrimaryButton(stringResource(R.string.action_save), { confirming = true }, Modifier.fillMaxWidth().testTag("war-reminders-save"), icon = "act_save")
+                com.yourfinanceapp.app.ui.components.PrimaryButton(stringResource(R.string.action_save), { if (days == initial) onDismiss() else confirming = true }, Modifier.fillMaxWidth().testTag("war-reminders-save"), icon = "act_save")
             }
         }
     }

@@ -1371,6 +1371,8 @@
     <string name="rates_in_force_since">Vigente desde el %1$s</string>
     <string name="sta_total_local">Saldo total en %1$s</string>
     <string name="war_reminders_title">Avisos de garantías</string>
+    <string name="war_reminders_off">Desactivados. Toca para activarlos</string>
+    <string name="war_last_day">Último día</string>
     <string name="war_reminders_hint">Hasta 3 avisos, cada uno con igual o menos días que el anterior</string>
     <string name="war_reminder_n">Aviso %1$d</string>
     <string name="war_reminder_add">Añadir aviso</string>

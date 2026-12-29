@@ -182,6 +182,18 @@ class NotificationsTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-NOT-003-03 a choice made before the first download stays, and the others get their defaults`() = runBlocking {
+        assertEquals(RuleResult.ok(Unit), notifications.setEnabled("budgets", false))
+        assertEquals(RuleResult.ok(Unit), notifications.setReminderTime("debts", LocalTime.of(7, 0)))
+        assertEquals(false, db.notifications().preference("budgets")!!.enabled)
+        assertEquals(true to "07:00", db.notifications().preference("debts")!!.let { it.enabled to it.reminderTime })
+        NotificationSync(db, FakeApi(), Identity(), Memo()).refreshPreferences()
+        val shown = notifications.preferences().first()
+        assertEquals(11 to listOf("budgets"), shown.size to shown.filterNot { it.enabled }.map { it.type })
+        assertEquals("07:00", shown.first { it.type == "debts" }.reminderTime)
+    }
+
+    @Test
     fun `AC-NOT-003-04 reminder times on the hour, offline`() = runBlocking {
         NotificationSync(db, FakeApi(), Identity(), Memo()).refreshPreferences()
         assertEquals(RuleResult.ok(Unit), notifications.setReminderTime("planned_payments", LocalTime.of(7, 0)))

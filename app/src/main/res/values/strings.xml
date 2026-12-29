@@ -1369,6 +1369,8 @@
     <string name="rates_in_force_since">In force since %1$s</string>
     <string name="sta_total_local">Total balance in %1$s</string>
     <string name="war_reminders_title">Warranty reminders</string>
+    <string name="war_reminders_off">Turned off. Touch to turn them on</string>
+    <string name="war_last_day">Last day</string>
     <string name="war_reminders_hint">Up to 3 reminders, each with the same or fewer days than the one before</string>
     <string name="war_reminder_n">Reminder %1$d</string>
     <string name="war_reminder_add">Add reminder</string>

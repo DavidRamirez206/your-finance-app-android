@@ -73,9 +73,10 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
     fun preferences(): Flow<List<NotificationPreferenceEntity>> = db.notifications().observePreferences()
 
     suspend fun setEnabled(type: String, enabled: Boolean): RuleResult<Unit> = safely("notifications.setEnabled") {
-        if (NotificationType.entries.none { it.code == type }) return RuleResult.rejected("BR-NOT-001", "unknown type")
+        val known = NotificationType.entries.firstOrNull { it.code == type } ?: return RuleResult.rejected("BR-NOT-001", "unknown type")
         val time = clock.now()
         db.withTransaction {
+            keep(known)
             db.notifications().setEnabled(type, enabled)
             outbox.enqueue("UpdateNotificationPreferences", PREFERENCES, buildJsonObject { putJsonObject("preferences") { put(type, enabled) } }, time)
         }
@@ -92,6 +93,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         val text = reminderTime.toString().take(5)
         val time = clock.now()
         db.withTransaction {
+            keep(known)
             db.notifications().setReminderTime(type, text)
             outbox.enqueue("UpdateNotificationPreferences", PREFERENCES, buildJsonObject { putJsonObject("reminderTimes") { put(type, text) } }, time)
         }
@@ -107,13 +109,16 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         val type = NotificationType.WARRANTIES.code
         val time = clock.now()
         db.withTransaction {
-            if (db.notifications().preference(type) == null) {
-                db.notifications().savePreferences(listOf(NotificationPreferenceEntity(type, true, NotificationType.WARRANTIES.defaultTime?.toString()?.take(5), NotificationType.WARRANTIES.ordinal)))
-            }
+            keep(NotificationType.WARRANTIES)
             db.notifications().setReminderDays(type, chosen.joinToString(","))
             outbox.enqueue("UpdateNotificationPreferences", PREFERENCES, buildJsonObject { putJsonObject("reminderDays") { putJsonArray(type) { chosen.forEach { add(it) } } } }, time)
         }
         return RuleResult.ok(Unit)
+    }
+
+    /** A choice made before the first download is kept on the defaults of its type. */
+    private suspend fun keep(type: NotificationType) {
+        if (db.notifications().preference(type.code) == null) db.notifications().savePreferences(listOf(defaultsOf(type)))
     }
 
     private suspend fun targetExists(entry: NotificationEntity): Boolean = when (entry.targetType) {
@@ -122,6 +127,9 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
     }
 
     companion object {
+        /** BR-NOT-001, BR-NOT-005: what a type has until the user changes it. */
+        fun defaultsOf(type: NotificationType) = NotificationPreferenceEntity(type.code, type.enabledByDefault, type.defaultTime?.toString(), type.ordinal)
+
         /** Outbox entity ids of the changes that are not about one entry. */
         const val ALL = "notifications"
         const val PREFERENCES = "notification-preferences"

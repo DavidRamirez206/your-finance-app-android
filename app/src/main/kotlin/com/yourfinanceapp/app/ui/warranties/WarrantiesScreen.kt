@@ -57,12 +57,12 @@ class WarrantiesViewModel @Inject constructor(db: AppDatabase, warranties: Warra
 
 /** FR-WAR-002, FR-WAR-005: the warranties of the user's expenses, active first and soonest to expire first. */
 @Composable
-fun WarrantiesScreen(rows: List<WarrantyRow>, onOpen: (String) -> Unit, reminders: List<Int>? = null, onReminders: () -> Unit = {}) {
+fun WarrantiesScreen(rows: List<WarrantyRow>, onOpen: (String) -> Unit, reminders: List<Int>? = null, remindersOn: Boolean = true, onReminders: () -> Unit = {}) {
     // DEC-204: when the user is reminded, changed from here as in the notification settings.
     val remindersRow: @Composable () -> Unit = {
         reminders?.let { d ->
             com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.war_reminders_title), Modifier.testTag("war-reminders-open"),
-                subtitle = com.yourfinanceapp.app.ui.notifications.warrantyDaysLabel(d), leading = { com.yourfinanceapp.app.ui.components.AppIcon("nav_notifications", null) }, onClick = onReminders)
+                subtitle = if (remindersOn) com.yourfinanceapp.app.ui.notifications.warrantyDaysLabel(d) else stringResource(R.string.war_reminders_off), leading = { com.yourfinanceapp.app.ui.components.AppIcon("nav_notifications", null) }, onClick = onReminders)
         }
     }
     if (rows.isEmpty()) {
@@ -94,7 +94,7 @@ private fun WarrantyCard(row: WarrantyRow, onClick: () -> Unit) {
                 val color = if (row.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                 Text(stringResource(if (row.active) R.string.war_active else R.string.war_expired), Modifier.clip(CircleShape).background(color.copy(alpha = 0.15f)).padding(horizontal = Spacing.s, vertical = dp4()).testTag("warranty-state-${row.transactionId}"),
                     style = MaterialTheme.typography.labelMedium, color = color)
-                if (row.active) Text(pluralStringResource(R.plurals.war_days_left, row.daysLeft.toInt(), row.daysLeft.toInt()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (row.active) Text(if (row.daysLeft == 0L) stringResource(R.string.war_last_day) else pluralStringResource(R.plurals.war_days_left, row.daysLeft.toInt(), row.daysLeft.toInt()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -109,8 +109,13 @@ fun WarrantiesRoute(model: WarrantiesViewModel = viewModel(), notifications: com
     val open = com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
     var choosing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    val days = preferences.firstOrNull { it.type == com.yourfinanceapp.rules.notification.NotificationType.WARRANTIES }?.days
-    WarrantiesScreen(rows ?: return, onOpen = { id -> open?.invoke(id) }, reminders = days, onReminders = { choosing = true })
+    val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
+    val preference = preferences.firstOrNull { it.type == com.yourfinanceapp.rules.notification.NotificationType.WARRANTIES }
+    val days = preference?.days
+    val on = preference?.enabled != false
+    WarrantiesScreen(rows ?: return, onOpen = { id -> open?.invoke(id) }, reminders = days, remindersOn = on,
+        // Turned off, choosing the days would change nothing: they are turned on where every notification is.
+        onReminders = { if (on) choosing = true else navigator.open(com.yourfinanceapp.app.ui.shell.Route.NotificationSettings) })
     if (choosing) com.yourfinanceapp.app.ui.notifications.WarrantyRemindersSheet(days.orEmpty(), onSave = { d ->
         choosing = false
         notifications.setWarrantyDays(d) { r -> notice.show(com.yourfinanceapp.app.core.ActionMessages.of(com.yourfinanceapp.app.core.Action.NOTIFICATION_SETTINGS_SAVED, r), r is com.yourfinanceapp.rules.RuleResult.Rejected) }
