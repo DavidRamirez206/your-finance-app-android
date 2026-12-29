@@ -221,7 +221,7 @@ object AppModule {
         // DEC-159: nothing of the account stays on the device for the next one.
         DeviceAccountTraces(
             api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
-            listOf(filters::reset, socket::stop, { streaks.forget() }), context,
+            listOf(filters::reset, socket::stop, { streaks.forget() }, com.yourfinanceapp.app.ui.components.ProfilePhotos::forget), context,
         )
 
     @Provides

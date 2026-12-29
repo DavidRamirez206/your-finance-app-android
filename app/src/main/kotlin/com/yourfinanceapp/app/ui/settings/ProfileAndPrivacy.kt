@@ -475,7 +475,7 @@ private fun SigningOutDialog() {
 
 /** Where the camera leaves its picture: the app's shared cache folder, lent to it for this one picture. */
 private fun cameraPicture(context: android.content.Context): android.net.Uri {
-    val dir = java.io.File(context.cacheDir, "shared").apply { mkdirs() }
+    val dir = java.io.File(context.cacheDir, com.yourfinanceapp.app.auth.DeviceAccountTraces.SHARED).apply { mkdirs() }
     return androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", java.io.File(dir, "camera.jpg"))
 }
 
