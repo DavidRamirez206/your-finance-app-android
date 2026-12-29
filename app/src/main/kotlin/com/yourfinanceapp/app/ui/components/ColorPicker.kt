@@ -59,7 +59,7 @@ fun inkOn(color: String): TextStyle {
 
 /**
  * DEC-160: the color picker. The theme's 20 swatches, and a free choice (saturation and value square plus a
- * hue bar); the sample shows live the text color the rule gives.
+ * hue bar, or its code typed); the sample shows live the text color the rule gives.
  */
 @Composable
 fun ColorPicker(selected: String, onSelect: (String) -> Unit, sampleText: String, modifier: Modifier = Modifier) {
@@ -80,7 +80,10 @@ fun ColorPicker(selected: String, onSelect: (String) -> Unit, sampleText: String
         // The colors of the theme come first; any other is one touch away.
         var free by rememberSaveable { mutableStateOf(false) }
         QuietButton(stringResource(if (free) R.string.color_less else R.string.color_other), { free = !free }, Modifier.testTag("color-other"))
-        if (free) FreeColor(selected, onSelect)
+        if (free) {
+            FreeColor(selected, onSelect)
+            ColorCode(selected, onSelect)
+        }
     }
 }
 

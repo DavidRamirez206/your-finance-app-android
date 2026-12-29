@@ -79,14 +79,21 @@ class AccountForm(private val format: NumberFormat) {
         set(value) { chosenType = value }
     var currency by mutableStateOf("")
     var color by mutableStateOf("#2e7d32")
+    /** As it is typed, always without a sign: on an account of debt it is what is owed, kept as a negative balance (BR-ACC-003). */
     var initial by mutableStateOf("")
     var creditLimit by mutableStateOf("")
     var rate by mutableStateOf("")
     /** DEC-173: a credit card asks the rate of its cash advances. */
     var advanceRate by mutableStateOf("")
+    private var advanceAsked by mutableStateOf(false)
+
+    /** DEC-230: whether its cash advances have a rate of their own; without it they use the interest rate. */
+    var otherAdvanceRate: Boolean
+        get() = advanceAsked || advanceRate.isNotEmpty()
+        set(value) { advanceAsked = value; if (!value) advanceRate = "" }
     /** BR-ACC-034: the days a credit card is cut and paid on. */
-    var cutoffDay by mutableStateOf("")
-    var paymentDay by mutableStateOf("")
+    var cutoffDay by mutableStateOf<Int?>(null)
+    var paymentDay by mutableStateOf<Int?>(null)
     var rateType by mutableStateOf<RateType?>(null)
     var term by mutableStateOf("")
     var minAlert by mutableStateOf(false)
@@ -128,16 +135,24 @@ class AccountForm(private val format: NumberFormat) {
     val hasRate: Boolean get() = type == AccountType.CREDIT_CARD || type == AccountType.LOAN || type == AccountType.MORTGAGE
     val hasTerm: Boolean get() = type == AccountType.LOAN || type == AccountType.MORTGAGE
 
+    /** BR-ACC-003: said while typing, since the credit limit is asked further down. */
+    val debtOverLimit: Boolean get() {
+        if (!hasCreditLimit || typeLocked) return false
+        return (format.parse(initial) ?: return false) > (format.parse(creditLimit) ?: return false)
+    }
+
     fun fill(account: AccountEntity, locked: Boolean) {
         id = account.id; name = account.name; description = account.description; type = AccountType.fromCode(account.type)
-        currency = account.currency; color = account.color; initial = text(account.initialBalanceMinor)
-        creditLimit = account.creditLimitMinor?.let(::text).orEmpty(); rate = account.interestRate.orEmpty().replace('.', format.decimal); advanceRate = account.cashAdvanceRate.orEmpty().replace('.', format.decimal)
-        cutoffDay = account.cutoffDay?.toString().orEmpty(); paymentDay = account.paymentDay?.toString().orEmpty()
+        currency = account.currency; color = account.color; initial = text(kotlin.math.abs(account.initialBalanceMinor))
+        creditLimit = account.creditLimitMinor?.let(::text).orEmpty(); rate = stored(account.interestRate); advanceRate = stored(account.cashAdvanceRate)
+        cutoffDay = account.cutoffDay; paymentDay = account.paymentDay
         rateType = account.rateType?.let { code -> RateType.entries.firstOrNull { it.code == code } }; term = account.termMonths?.toString().orEmpty()
         minAlert = account.minAlertEnabled; minThreshold = account.minAlertThresholdMinor?.let(::text).orEmpty()
         maxAlert = account.maxAlertEnabled; maxThreshold = account.maxAlertThresholdMinor?.let(::text).orEmpty()
         excluded = account.excludedFromStatistics; this.locked = locked; disabled = account.disabled
     }
+
+    private fun stored(rate: String?): String = rate?.toBigDecimalOrNull()?.let { com.yourfinanceapp.app.ui.components.RateInput.text(it, format) }.orEmpty()
 
     private fun text(minor: Long): String = format.format(minor).replace(format.thousands.toString(), "")
 
@@ -155,30 +170,64 @@ class AccountForm(private val format: NumberFormat) {
         val limit = if (hasCreditLimit) when (val r = amount(creditLimit, "BR-ACC-010", "credit limit must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r } else null
         val min = when (val r = amount(minThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
         val max = when (val r = amount(maxThreshold, "BR-ACC-007", "threshold must be between 0.01 and 999,999,999.99")) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r }
-        val rateValue: BigDecimal? = if (hasRate && rate.isNotBlank()) format.parse(rate) ?: return RuleResult.rejected("BR-ACC-010", "interest rate must be between 0 and 100 with two decimals") else null
+        val rateValue: BigDecimal? = if (hasRate && rate.isNotBlank()) com.yourfinanceapp.app.ui.components.RateInput.value(rate, format) ?: return RuleResult.rejected("BR-ACC-010", "interest rate must be between 0 and 100 with four decimals") else null
         val card = type == AccountType.CREDIT_CARD
         // DEC-230: left out, the advances use the card's interest rate.
-        val advanceValue: BigDecimal? = if (card && advanceRate.isNotBlank()) format.parse(advanceRate) ?: return RuleResult.rejected("BR-ACC-010", "cash advance rate must be between 1 and 100 with two decimals") else null
+        val advanceValue: BigDecimal? = if (card && advanceRate.isNotBlank()) com.yourfinanceapp.app.ui.components.RateInput.value(advanceRate, format) ?: return RuleResult.rejected("BR-ACC-010", "cash advance rate must be between 1 and 100 with four decimals") else null
         val termValue = if (hasTerm && term.isNotBlank()) term.toIntOrNull() ?: return RuleResult.rejected("BR-ACC-011", "term must be between 1 and 480 months") else null
         return RuleResult.ok(
             AccountInput(
                 id = id ?: java.util.UUID.randomUUID().toString(),
                 name = name, description = description, type = type, currency = currency, color = color,
-                initialBalanceMinor = initialMinor, excludedFromStatistics = excluded,
+                initialBalanceMinor = if (isDebt) -initialMinor else initialMinor, excludedFromStatistics = excluded,
                 minAlertEnabled = minAlert, minAlertThresholdMinor = if (minAlert) min else null,
                 maxAlertEnabled = maxAlert, maxAlertThresholdMinor = if (maxAlert) max else null,
                 creditLimitMinor = limit, interestRate = rateValue, rateType = if (hasRate) rateType else null, termMonths = termValue, cashAdvanceRate = advanceValue,
-                cutoffDay = cutoffDay.toIntOrNull()?.takeIf { card }, paymentDay = paymentDay.toIntOrNull()?.takeIf { card },
+                cutoffDay = cutoffDay.takeIf { card }, paymentDay = paymentDay.takeIf { card },
             ),
         )
     }
 }
 
-/** A day of the month, 1 to 31, that can be left empty. */
+/** A date with this [day] of the month to open the calendar on, from [today]'s month on: not every month has a 31. */
+internal fun dateWithDay(day: Int, today: java.time.LocalDate): java.time.LocalDate =
+    generateSequence(java.time.YearMonth.from(today)) { it.plusMonths(1) }.first { it.lengthOfMonth() >= day }.atDay(day)
+
+/**
+ * BR-ACC-034, DEC-276: the days of the statement, touched on a calendar and never typed. Both are needed, so after
+ * the first cut-off day the calendar of the payment day opens by itself.
+ */
 @Composable
-private fun CardDay(value: String, onChange: (String) -> Unit, label: Int, hint: Int, tag: String) =
-    AppTextField(value, onChange, stringResource(label), Modifier.fillMaxWidth().testTag(tag), keyboard = KeyboardType.Number, hint = stringResource(hint),
-        text = com.yourfinanceapp.app.ui.components.TextSpec.number(2, com.yourfinanceapp.rules.account.CardCycle.DAYS))
+private fun CardDays(form: AccountForm) {
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    @Composable
+    fun day(value: Int?, label: Int, hint: Int, which: String) = Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        SecondaryButton(
+            "${stringResource(label)}: ${value?.let { stringResource(R.string.acc_day_each_month, it) } ?: stringResource(R.string.entry_choose)}",
+            { choosing = which }, Modifier.fillMaxWidth().testTag("acc-$which-day"), icon = "act_calendar",
+        )
+        Hint(hint)
+    }
+    day(form.cutoffDay, R.string.acc_cutoff_day, R.string.acc_cutoff_day_hint, "cutoff")
+    day(form.paymentDay, R.string.acc_payment_day, R.string.acc_payment_day_hint, "payment")
+    if (form.cutoffDay != null || form.paymentDay != null) {
+        com.yourfinanceapp.app.ui.components.QuietButton(stringResource(R.string.acc_days_remove), { form.cutoffDay = null; form.paymentDay = null }, Modifier.testTag("acc-days-none"))
+    }
+    choosing?.let { which ->
+        val cutoff = which == "cutoff"
+        // Another calendar for each day: the second one does not keep what was touched in the first.
+        androidx.compose.runtime.key(which) {
+            com.yourfinanceapp.app.ui.components.DayDialog(
+                (if (cutoff) form.cutoffDay else form.paymentDay)?.let { dateWithDay(it, java.time.LocalDate.now()) },
+                onPick = { picked ->
+                    if (cutoff) form.cutoffDay = picked.dayOfMonth else form.paymentDay = picked.dayOfMonth
+                    choosing = if (cutoff && form.paymentDay == null) "payment" else null
+                },
+                onDismiss = { choosing = null }, title = stringResource(if (cutoff) R.string.acc_cutoff_day else R.string.acc_payment_day),
+            )
+        }
+    }
+}
 
 /** The cards an account is saved with: a new [debit] one by its name, the account a credit card is [paidFrom], and the [fee] of the new card. */
 data class AccountCards(val debit: String? = null, val paidFrom: String? = null, val fee: com.yourfinanceapp.app.cards.domain.FeeInput? = null)
@@ -278,7 +327,8 @@ fun EditAccountScreen(
                 "${stringResource(R.string.acc_currency)}: ${form.currency.ifEmpty { stringResource(R.string.entry_choose) }}",
                 { if (!form.locked) choosingCurrency = true }, Modifier.fillMaxWidth().testTag("acc-currency"), icon = "act_currency", enabled = !form.locked,
             )
-            AmountField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance), Modifier.fillMaxWidth().testTag("acc-initial"), hint = stringResource(if (form.locked) R.string.acc_locked_hint else if (form.goalLinked) R.string.acc_goal_locked_hint else R.string.acc_initial_hint), enabled = !form.typeLocked)
+            AmountField(form.initial, { form.initial = it }, stringResource(if (form.isDebt) R.string.acc_initial_debt else R.string.acc_initial_balance), Modifier.fillMaxWidth().testTag("acc-initial"), hint = stringResource(if (form.locked) R.string.acc_locked_hint else if (form.goalLinked) R.string.acc_goal_locked_hint else if (form.isDebt) R.string.acc_initial_debt_hint else R.string.acc_initial_hint), enabled = !form.typeLocked,
+                error = if (form.debtOverLimit) stringResource(R.string.msg_c_initial_debt_limit) else null)
             Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
             ColorPicker(form.color, { form.color = it }, form.name.ifBlank { stringResource(R.string.acc_name) })
             }
@@ -286,20 +336,15 @@ fun EditAccountScreen(
         if (!form.disabled && (form.hasCreditLimit || form.hasRate)) {
             Section(R.string.acc_section_credit) {
                 if (form.hasCreditLimit) AmountField(form.creditLimit, { form.creditLimit = it }, stringResource(R.string.acc_credit_limit), Modifier.fillMaxWidth().testTag("acc-limit"))
-                // DEC-173: rates are typed with the user's decimal separator; the "%" stays fixed.
-                val format = LocalDisplay.current.format
-                AppTextField(form.rate, { form.rate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.acc_rate), Modifier.fillMaxWidth().testTag("acc-rate"),
-                    keyboard = KeyboardType.Decimal, hint = com.yourfinanceapp.app.ui.components.monthlyRateHint(form.rate, form.rateType) ?: stringResource(R.string.acc_rate_hint), suffix = "%",
-                    error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.rate, format)?.let { stringResource(it) })
-                if (form.type == AccountType.CREDIT_CARD) AppTextField(form.advanceRate, { form.advanceRate = com.yourfinanceapp.app.ui.components.RateInput.clean(it, format) }, stringResource(R.string.acc_advance_rate),
-                    Modifier.fillMaxWidth().testTag("acc-advance-rate"), keyboard = KeyboardType.Decimal, hint = com.yourfinanceapp.app.ui.components.monthlyRateHint(form.advanceRate, form.rateType) ?: stringResource(R.string.acc_advance_rate_hint), suffix = "%",
-                    error = com.yourfinanceapp.app.ui.components.RateInput.problem(form.advanceRate, format, java.math.BigDecimal.ONE)?.let { stringResource(it) })
-                com.yourfinanceapp.app.ui.components.RateTypes(form.rateType, { form.rateType = it }, "acc-rate")
-                // BR-ACC-034: with its days, its installments and what is to be paid follow the statements of the bank.
-                if (form.type == AccountType.CREDIT_CARD) {
-                    CardDay(form.cutoffDay, { form.cutoffDay = it }, R.string.acc_cutoff_day, R.string.acc_cutoff_day_hint, "acc-cutoff-day")
-                    CardDay(form.paymentDay, { form.paymentDay = it }, R.string.acc_payment_day, R.string.acc_payment_day_hint, "acc-payment-day")
+                // DEC-275: first how the bank gives the rate; the rest is asked when it is known.
+                com.yourfinanceapp.app.ui.components.RateFields(form.rateType, { form.rateType = it }, form.rate, { form.rate = it }, stringResource(R.string.acc_rate), stringResource(R.string.acc_rate_hint), "acc-rate")
+                // DEC-230: most cards charge the same for cash advances, so another rate is asked only when there is one.
+                if (form.type == AccountType.CREDIT_CARD && form.rateType != null) {
+                    SwitchRow(stringResource(R.string.acc_advance_other), form.otherAdvanceRate, { form.otherAdvanceRate = it }, Modifier.testTag("acc-advance-other"), description = stringResource(R.string.acc_advance_other_hint))
+                    if (form.otherAdvanceRate) com.yourfinanceapp.app.ui.components.RateField(form.advanceRate, { form.advanceRate = it }, form.rateType, stringResource(R.string.acc_advance_rate), stringResource(R.string.acc_advance_rate_hint), "acc-advance-rate", BigDecimal.ONE)
                 }
+                // BR-ACC-034: with its days, its installments and what is to be paid follow the statements of the bank.
+                if (form.type == AccountType.CREDIT_CARD) CardDays(form)
                 if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
             }
         }
