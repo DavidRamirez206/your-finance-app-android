@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -113,7 +114,12 @@ private fun EditSheet(title: Int, tag: String, onSave: () -> Unit, onDelete: (()
 const val NEW_TAG_COLOR = "#1565c0"
 
 /** A tag being created ([id] null) or edited: name and color (FR-TAG-001, FR-TAG-003). */
-data class TagDraft(val id: String?, val name: String, val color: String)
+data class TagDraft(val id: String?, val name: String, val color: String) {
+    companion object {
+        /** Kept as plain texts, so the tag being written is still there when Android restores the app. */
+        val saver = listSaver<TagDraft?, String?>({ d -> if (d == null) emptyList() else listOf(d.id, d.name, d.color) }, { TagDraft(it[0], it[1].orEmpty(), it[2].orEmpty()) })
+    }
+}
 
 @Composable
 fun TagsScreen(tags: List<TagEntity>?, query: String, onQuery: (String) -> Unit, onEdit: (TagDraft) -> Unit) {
@@ -146,7 +152,7 @@ fun TagSheet(draft: TagDraft, onSave: (TagDraft) -> Unit, onDelete: (() -> Unit)
  */
 @Composable
 fun TagEditor(draft: TagDraft, check: (TagDraft, () -> Unit) -> Unit, save: (TagDraft) -> Unit, onDelete: (() -> Unit)?, onClose: () -> Unit) {
-    var confirming by remember { mutableStateOf<TagDraft?>(null) }
+    var confirming by rememberSaveable(stateSaver = TagDraft.saver) { mutableStateOf<TagDraft?>(null) }
     TagSheet(draft, onSave = { changed -> check(changed) { confirming = changed } }, onDelete = onDelete, onDismiss = onClose)
     confirming?.let { d ->
         ConfirmDialog(stringResource(if (d.id == null) R.string.tag_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.tag_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
@@ -159,8 +165,8 @@ fun TagsRoute(model: TagsViewModel = viewModel()) {
     val tags by model.items.collectAsState()
     val query by model.query.collectAsState()
     val notice = LocalNotice.current
-    var editing by remember { mutableStateOf<TagDraft?>(null) }
-    var deleting by remember { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable(stateSaver = TagDraft.saver) { mutableStateOf<TagDraft?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     TagsScreen(tags, query, { model.query.value = it }, onEdit = { editing = it })
     editing?.let { d ->
         TagEditor(d,

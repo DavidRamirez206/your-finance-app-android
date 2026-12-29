@@ -286,7 +286,17 @@ abstract class RouteTest : SharedThingsTest() {
         override fun back() { backs++ }
     }
 
-    protected fun show(hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent {
+    protected fun show(hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent { Framed(hide, body) }
+
+    /** Like [show]; the answer closes the app in the background and brings it back, as Android does when it needs memory. */
+    protected fun showRestorable(body: @Composable () -> Unit): () -> Unit {
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        tester.setContent { Framed(hide = false, body) }
+        return { tester.emulateSavedInstanceStateRestore(); compose.waitForIdle() }
+    }
+
+    @Composable
+    private fun Framed(hide: Boolean, body: @Composable () -> Unit) {
         Localized("en") {
             CompositionLocalProvider(
                 LocalViewModelStoreOwner provides owner, LocalNavigator provides navigator, LocalNotice provides object : Notice {
