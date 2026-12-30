@@ -12,7 +12,6 @@ import com.yourfinanceapp.rules.account.BalanceChart
 import com.yourfinanceapp.rules.account.AccountChart
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
-import com.yourfinanceapp.app.planned.domain.ChargeablePlan
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.core.time.RecordedTime
 import java.time.LocalDate
@@ -38,6 +37,7 @@ import com.yourfinanceapp.rules.account.CardDebt
 import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.account.PayingAccount
+import com.yourfinanceapp.rules.account.PlanInCourse
 import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
@@ -209,7 +209,7 @@ class AccountUseCases(
     }
 
     /** What charging the credit card [id] in another way would change: its plans with interest that have something pending. */
-    suspend fun chargeable(id: String): List<ChargeablePlan> = schedules.chargeable(id).filter { it.pending.isNotEmpty() }
+    suspend fun chargeable(id: String): List<PlanInCourse> = schedules.inCourse(id).map { it.plan }.filter { it.terms.monthlyRate.signum() > 0 && it.pending.isNotEmpty() }
 
     /** BR-ACC-009: an account with transactions, even deleted ones, cannot be deleted. */
     suspend fun delete(id: String): RuleResult<String> = online.throughJoint(db, { listOf(id) }) { deleteHere(id) }

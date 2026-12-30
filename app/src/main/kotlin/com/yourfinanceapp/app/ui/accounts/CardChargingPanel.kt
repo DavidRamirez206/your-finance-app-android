@@ -37,7 +37,6 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.core.db.AppDatabase
-import com.yourfinanceapp.app.planned.domain.ChargeablePlan
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.common.rememberForm
@@ -55,6 +54,7 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardPlan
+import com.yourfinanceapp.rules.account.PlanInCourse
 import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.Transactions
@@ -67,14 +67,14 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 
 /** How a credit card charges, its [plans] with interest still pending, and what its next installments add up to, all of them. */
-data class ChargingView(val currency: String, val charging: CardCharging, val plans: List<ChargeablePlan> = emptyList(), val nextMinor: Long = 0) {
+data class ChargingView(val currency: String, val charging: CardCharging, val plans: List<PlanInCourse> = emptyList(), val nextMinor: Long = 0) {
     /** FR-ACC-034. */
     val asks: Boolean get() = charging.asks(plans.map { CardPlan(it.terms, it.pending.size) })
 
     /** What the next installments would add up to if what is pending were charged as [other] says; null when none of it would change. */
     fun next(other: CardCharging): Long? {
-        val changed = plans.map { it to it.again(other) }.filter { (plan, again) -> again.terms != plan.terms }.ifEmpty { return null }
-        return nextMinor + changed.sumOf { (plan, again) -> again.installments.first().amountMinor - plan.pending.first().amountMinor }
+        val changed = plans.map { it to it.charged(other) }.filter { (plan, now) -> now != plan }.ifEmpty { return null }
+        return nextMinor + changed.sumOf { (plan, now) -> now.pending.first().amountMinor - plan.pending.first().amountMinor }
     }
 }
 

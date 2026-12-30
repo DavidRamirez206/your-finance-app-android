@@ -242,10 +242,11 @@ class CardDebtRouteTest : RouteTest() {
         val kept = runBlocking { ok(cardDebts.put(com.yourfinanceapp.app.accounts.domain.CardPartInput(card, com.yourfinanceapp.rules.account.CardPart(100_000_00, installments = 2)))) }
         val plan = PlanIds.payment(kept)
         show { PlannedDetailRoute(plan) }
-        tap("planned-take-back")
+        tap("planned-installments")
+        tap("change-take-back")
         tap("confirm-no")
         assertEquals(1, plans().size)
-        tap("planned-take-back")
+        tap("change-take-back")
         confirm(Action.CARD_DEFER_TAKEN_BACK.done)
         waitFor("it leaves its detail") { backs == 1 }
         assertTrue(plans().isEmpty())
@@ -257,7 +258,8 @@ class CardDebtRouteTest : RouteTest() {
         val kept = runBlocking { ok(cardDebts.put(com.yourfinanceapp.app.accounts.domain.CardPartInput(card, com.yourfinanceapp.rules.account.CardPart(100_000_00, installments = 2)))) }
         runBlocking { later(); ok(transactions.confirmInstallment(db.plans().occurrencesOf(PlanIds.payment(kept)).first().id, checking)) }
         show { PlannedDetailRoute(PlanIds.payment(kept)) }
-        node("planned-prepay")
-        assertFalse(exists("planned-take-back"))
+        tap("planned-installments")
+        node("change-confirm")
+        assertFalse(exists("change-take-back"))
     }
 }

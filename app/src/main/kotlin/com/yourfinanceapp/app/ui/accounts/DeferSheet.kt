@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
 import com.yourfinanceapp.app.accounts.domain.CardPartInput
+import com.yourfinanceapp.app.accounts.domain.Changeable
 import com.yourfinanceapp.app.accounts.domain.Deferrable
 import com.yourfinanceapp.app.accounts.domain.eachMinor
 import com.yourfinanceapp.app.core.Action
@@ -59,6 +60,7 @@ import com.yourfinanceapp.app.ui.transactions.PaymentChanges
 import com.yourfinanceapp.app.ui.transactions.PlanLines
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardPart
+import com.yourfinanceapp.rules.account.InstallmentsChange
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.interest.Rates
 import com.yourfinanceapp.rules.interest.RateType
@@ -84,7 +86,23 @@ class CardDebtViewModel @Inject constructor(private val debts: CardDebtUseCases)
     }
 
     /** FR-ACC-038 A5: what was just put in installments is owed without them again; what to tell, and whether it failed. */
-    suspend fun takeBack(planId: String): Pair<Int, Boolean> = debts.takeBack(PlanIds.payment(planId)).let { ActionMessages.of(Action.CARD_DEFER_TAKEN_BACK, it) to (it is RuleResult.Rejected) }
+    suspend fun takeBack(planId: String): Pair<Int, Boolean> = told(Action.CARD_DEFER_TAKEN_BACK, debts.takeBack(PlanIds.payment(planId)))
+
+    /** The installments of the planned payment [paymentId] and what can change of them; null when nothing can. */
+    fun openPlan(paymentId: String, done: (Changeable?) -> Unit) = viewModelScope.launch {
+        done(guardedSuspend("cards.changeable", null) { debts.changeable(paymentId) })
+    }
+
+    /** FR-ACC-039; what to tell, and whether it failed. */
+    fun change(paymentId: String, said: InstallmentsChange, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        told(Action.CARD_INSTALLMENTS_CHANGED, debts.change(paymentId, said)).let { (text, error) -> done(text, error) }
+    }
+
+    fun takeBack(paymentId: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        told(Action.CARD_DEFER_TAKEN_BACK, debts.takeBack(paymentId)).let { (text, error) -> done(text, error) }
+    }
+
+    private fun told(action: Action, result: RuleResult<*>): Pair<Int, Boolean> = ActionMessages.of(action, result) to (result is RuleResult.Rejected)
 }
 
 /**

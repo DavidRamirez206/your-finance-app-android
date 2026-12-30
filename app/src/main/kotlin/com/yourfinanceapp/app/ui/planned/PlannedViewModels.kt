@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
-import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.db.AccountEntity
@@ -78,8 +77,8 @@ data class PlannedDetail(
     val destination: AccountOption? = null,
     /** BR-TRX-028: the name of the debit card it is paid with. */
     val debitCard: String? = null,
-    /** FR-ACC-038 A5: installments of a credit card with none paid, which can be owed without them again. */
-    val returnable: Boolean = false,
+    /** FR-ACC-039: what is left of its installments can be paid in others: it is of an enabled credit card, and its rate is on the device. */
+    val otherInstallments: Boolean = false,
 )
 
 /**
@@ -103,7 +102,6 @@ class PlannedDetailViewModel @Inject constructor(
     private val db: AppDatabase,
     private val plans: PlannedPaymentUseCases,
     private val names: DefaultCategoryNames,
-    private val cardDebts: CardDebtUseCases,
 ) : ViewModel() {
     private val id = MutableStateFlow<String?>(null)
     fun watch(planId: String) { id.value = planId }
@@ -123,7 +121,7 @@ class PlannedDetailViewModel @Inject constructor(
             lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) }, today = plans.today(),
             chargeable = chargeable(p), destination = p.destinationAccountId?.let { id -> loadAccountOptions(db, disabled = true).firstOrNull { it.id == id } },
             debitCard = p.debitCardId?.let { db.cards().card(it) }?.name,
-            returnable = p.installmentPlanId != null && account?.type == AccountType.CREDIT_CARD.code && !account.disabled && db.plans().occurrencesOf(p.id).all { it.state == "pending" })
+            otherInstallments = p.installmentPlanId != null && p.planRate != null && pending.isNotEmpty() && account?.type == AccountType.CREDIT_CARD.code && !account.disabled)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _gone = MutableStateFlow(false)
@@ -160,9 +158,6 @@ class PlannedDetailViewModel @Inject constructor(
     fun skip(occurrenceId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.PLANNED_SKIPPED, plans.skip(occurrenceId))) }
 
     fun delete(planId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.PLANNED_DELETED, plans.delete(planId))) }
-
-    /** FR-ACC-038 A5. */
-    fun takeBack(planId: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.CARD_DEFER_TAKEN_BACK, cardDebts.takeBack(planId))) }
 }
 
 @HiltViewModel

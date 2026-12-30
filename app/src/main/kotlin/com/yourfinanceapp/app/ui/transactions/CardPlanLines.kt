@@ -18,8 +18,9 @@ import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PlanTerms
 import java.time.LocalDate
+import kotlin.math.abs
 
-/** BR-ACC-013: what is paid each month; when it is not always the same, the first ones apart. */
+/** BR-ACC-013: what is paid each month; when it is not always the same, the first ones apart (BR-ACC-037, BR-ACC-042). */
 @Composable
 internal fun PlanLines(plan: List<Installment>, terms: PlanTerms?, currency: String) {
     val display = LocalDisplay.current
@@ -33,12 +34,22 @@ internal fun PlanLines(plan: List<Installment>, terms: PlanTerms?, currency: Str
         return
     }
     val goesDown = terms.method == PlanMethod.CONSTANT_PRINCIPAL
-    line(if (goesDown || terms.firstInterestFree) R.string.trx_installments_first else R.string.trx_installments_each, "first", plan.first())
-    if (terms.firstInterestFree && plan.size > 2) line(R.string.trx_installments_second, "second", plan[1])
-    if (terms.firstInterestFree && !goesDown && plan.size > 3) line(R.string.trx_installments_rest, "last", plan[2], plan.last().dueDate)
+    val hasInterest = terms.monthlyRate.signum() > 0
+    // The interest of the first one then comes with the second one.
+    val firstWithout = hasInterest && plan.first().interestMinor == 0L
+    // How many of the first ones are not like the rest: the last one only differs by what it rounds.
+    val apart = if (goesDown) (if (firstWithout) 2 else 1) else plan.takeWhile { abs(it.amountMinor - plan.last().amountMinor) > plan.size }.size
+    line(if (apart == 0) R.string.trx_installments_each else R.string.trx_installments_first, "first", plan.first())
+    if (apart > 1 && plan.size > 2) line(R.string.trx_installments_second, "second", plan[1])
+    if (apart > 0 && !goesDown && plan.size > apart + 1) line(R.string.trx_installments_rest, "last", plan[apart], plan.last().dueDate)
     else line(R.string.trx_installments_last, "last", plan.last())
     PlanLine(stringResource(R.string.trx_installments_interest), interest, "installments-interest")
-    if (terms.monthlyRate.signum() > 0) Explanation(if (terms.firstInterestFree) R.string.trx_installments_why_first else if (goesDown) R.string.trx_installments_why else R.string.trx_installments_why_same, "installments-why")
+    if (hasInterest) Explanation(when {
+        firstWithout -> R.string.trx_installments_why_first
+        goesDown -> R.string.trx_installments_why
+        apart > 0 -> R.string.trx_installments_why_waiting
+        else -> R.string.trx_installments_why_same
+    }, "installments-why")
 }
 
 @Composable

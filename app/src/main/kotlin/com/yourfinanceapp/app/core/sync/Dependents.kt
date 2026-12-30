@@ -101,6 +101,11 @@ class Dependents(private val db: AppDatabase) {
                 val plan = putInInstallments(change.payload) ?: return emptySet()
                 return setOf(plan) + withOccurrences(listOf(PlanIds.payment(plan)))
             }
+            // What was paid of its plan afterwards was calculated with the change, so it cannot be made without it (FR-ACC-039).
+            change.type == "ChangeInstallments" -> {
+                val plan = field(change, "id") ?: return emptySet()
+                return setOf(plan) + withOccurrences(listOf(PlanIds.payment(plan)))
+            }
             CREATES.matches(change.type) -> listOfNotNull(change.entityId, field(change, "id"), field(change, "transactionId").takeIf { change.type.contains("Debt") })
             else -> return emptySet()
         }

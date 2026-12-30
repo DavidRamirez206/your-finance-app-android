@@ -2593,4 +2593,22 @@
     <string name="msg_c_defer_paid">Ya se pagó una de sus cuotas</string>
     <string name="msg_rule_acc_040">Revisa cuánto pagaste la última vez</string>
     <string name="msg_rule_acc_041">Revisa sus cuotas</string>
+    <string name="chg_title">Cambiar cuotas</string>
+    <string name="chg_intro">Solo cambia lo que el banco aún no te ha cobrado</string>
+    <plurals name="chg_stays">
+        <item quantity="one">La del %2$s ya te la cobraron y no cambia</item>
+        <item quantity="many">Las %1$d hasta el %2$s ya te las cobraron y no cambian</item>
+        <item quantity="other">Las %1$d hasta el %2$s ya te las cobraron y no cambian</item>
+    </plurals>
+    <string name="chg_rate">%1$s %% cada mes</string>
+    <string name="chg_rate_hint">Solo si el banco te dio otra</string>
+    <string name="chg_none">Queda sin cuotas y lo pagas completo</string>
+    <string name="chg_more_interest">%1$s más de intereses</string>
+    <string name="chg_less_interest">Te ahorras %1$s de intereses</string>
+    <string name="chg_same">Cambia las cuotas o los intereses</string>
+    <string name="chg_done">Cuotas cambiadas</string>
+    <string name="msg_c_change_nothing_left">Lo que falta ya te lo cobraron y no cambia</string>
+    <string name="msg_rule_acc_042">Revisa las cuotas y la tasa</string>
+    <string name="trx_installments_why_waiting">La primera trae también los intereses que faltaban</string>
+    <string name="trx_see_installments">Ver sus cuotas</string>
 </resources>

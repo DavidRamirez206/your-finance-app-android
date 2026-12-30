@@ -53,8 +53,9 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
             onFullEdit = { onClose(); navigator.open(Route.EditTransaction(o.row.id)) },
             onRepeat = { onClose(); navigator.open(Route.NewTransaction(repeatId = o.row.id)) },
             onSplit = { onClose(); splitting = Triple(o.row.id, o.row.amountMinor, o.row.currency) },
-            onRefund = { onClose(); refunding = RefundTarget(o.row.id, o.facts.refundableMinor, o.row.currency, o.row.account.orEmpty(), o.facts.onCard, o.facts.pendingInstallments) },
+            onRefund = { onClose(); refunding = RefundTarget(o.row.id, o.facts.refundableMinor, o.row.currency, o.row.account.orEmpty(), o.facts.onCard, o.facts.installmentsPayment != null) },
             onDefer = { onClose(); o.facts.deferFrom?.let { deferring = it to o.row.id } },
+            onInstallments = { onClose(); navigator.open(Route.PlannedDetail(it)) },
             onOpen = { opened = null; shown = it },
             onPart = { debt -> onClose(); navigator.open(Route.DebtDetail(debt)) })
     }

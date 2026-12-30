@@ -71,9 +71,10 @@ data class TransactionFacts(
     /** FR-TRX-031: how much of the expense came back, and how much still can; 0 when nothing can. */
     val refundedMinor: Long = 0,
     val refundableMinor: Long = 0,
-    /** Paid with a credit card, which may give cashback; [pendingInstallments] tells that some are still to be paid. */
+    /** Paid with a credit card, which may give cashback. */
     val onCard: Boolean = false,
-    val pendingInstallments: Boolean = false,
+    /** The planned payment of its installments, while some are still to be paid. */
+    val installmentsPayment: String? = null,
     /** The expense this money came back from. */
     val refundOf: String? = null,
     val interestFree: Boolean = false,
@@ -198,7 +199,8 @@ class HistoryViewModel @Inject constructor(
             refundedMinor = t.refundedMinor,
             refundableMinor = transactions.refundable(id)?.takeIf { com.yourfinanceapp.rules.ledger.Refunds.checkExpense(it) is RuleResult.Ok }?.leftMinor ?: 0,
             onCard = t.accountId?.let { db.ledger().account(it) }?.type == com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD.code,
-            pendingInstallments = com.yourfinanceapp.rules.ledger.Transactions.hasPlan(t.installments, t.interestInOne) && db.plans().occurrencesOf(com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(id))).any { it.state == "pending" },
+            installmentsPayment = com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(id))
+                .takeIf { payment -> com.yourfinanceapp.rules.ledger.Transactions.hasPlan(t.installments, t.interestInOne) && db.plans().occurrencesOf(payment).any { it.state == "pending" } },
             refundOf = t.originRef.takeIf { TransactionOrigin.fromCode(t.origin).givesBack },
             interestFree = t.interestFree, interestInOne = t.interestInOne,
             deferFrom = (t.accountId ?: t.sourceAccountId)?.takeIf { cardDebts.deferrable(it, id) != null },

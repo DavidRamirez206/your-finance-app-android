@@ -384,7 +384,7 @@ private const val ALL = "__all__"
 
 /** The transaction's information with "Close" and "Edit"; only note, category and tags when it is not the latest (BR-TRX-011). */
 @Composable
-fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onRepeat: (() -> Unit)? = null, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}, onRefund: (() -> Unit)? = null, onDefer: (() -> Unit)? = null, onOpen: (String) -> Unit = {}) {
+fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onRepeat: (() -> Unit)? = null, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}, onRefund: (() -> Unit)? = null, onDefer: (() -> Unit)? = null, onInstallments: ((String) -> Unit)? = null, onOpen: (String) -> Unit = {}) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var costs by rememberSaveable { mutableStateOf(false) }
@@ -443,6 +443,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                         if (f.refundOf != null) SecondaryButton(stringResource(R.string.trx_refund_see), { onOpen(f.refundOf) }, Modifier.fillMaxWidth().testTag("transaction-refund-of"), icon = "act_search")
                         if (f.refundableMinor > 0 && onRefund != null) SecondaryButton(stringResource(if (f.onCard) R.string.trx_refund_card else R.string.trx_refund), onRefund, Modifier.fillMaxWidth().testTag("transaction-refund"), icon = "act_back")
                         if (f.deferFrom != null && onDefer != null) SecondaryButton(stringResource(R.string.def_title), onDefer, Modifier.fillMaxWidth().testTag("transaction-defer"), icon = "act_calendar")
+                        if (f.installmentsPayment != null && onInstallments != null) SecondaryButton(stringResource(R.string.trx_see_installments), { onInstallments(f.installmentsPayment) }, Modifier.fillMaxWidth().testTag("transaction-installments"), icon = "act_calendar")
                         if (f.repeatable && onRepeat != null) SecondaryButton(stringResource(R.string.trx_repeat), onRepeat, Modifier.fillMaxWidth().testTag("transaction-repeat"), icon = "act_add")
                         if (opened.facts.splittable && onSplit != null) {
                             SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")

@@ -5,6 +5,7 @@ import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.RuleStop
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.core.orStop
 import com.yourfinanceapp.app.core.safely
@@ -12,19 +13,27 @@ import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.time.RecordedTime
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
+import com.yourfinanceapp.app.planned.domain.StoredPlan
 import com.yourfinanceapp.app.planned.domain.monthlyRate
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardCharge
 import com.yourfinanceapp.rules.account.CardInstallments
 import com.yourfinanceapp.rules.account.CardPart
+import com.yourfinanceapp.rules.account.CardPlans
 import com.yourfinanceapp.rules.account.CardTerms
+import com.yourfinanceapp.rules.account.CardUse
 import com.yourfinanceapp.rules.account.ChargedPlan
+import com.yourfinanceapp.rules.account.InstallmentsChange
+import com.yourfinanceapp.rules.account.PlanChange
+import com.yourfinanceapp.rules.account.PlanInCourse
+import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.ledger.Transactions
 import com.yourfinanceapp.rules.text.TextLimits
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -66,6 +75,32 @@ data class Deferrable(val currency: String, val terms: CardTerms, val book: Card
     }
 }
 
+/**
+ * A plan of a credit card that can be paid in other installments (FR-ACC-039): [charge] is it in [book], what the card
+ * owes now. [afterCut]: its purchase was made after the last cut, so no statement has it yet.
+ */
+data class Changeable(val currency: String, val terms: CardTerms, val book: CardBook, val charge: CardCharge, val plan: PlanInCourse, private val afterCut: Boolean = false) {
+    /** What was already charged, or is overdue: it stays as it is. */
+    val stays: List<Installment> get() = plan.split(terms.cycle, book.today).first
+    /** What can change. */
+    val left: List<Installment> get() = leftOf(plan)
+    /** The monthly rate it has, or the one it would have with interest. */
+    val rate: BigDecimal get() = plan.terms.monthlyRate.takeIf { it.signum() > 0 } ?: if (plan.use == CardUse.ADVANCE) terms.advances else terms.purchases
+    /** FR-ACC-038 A5: while none was paid, it can be owed without installments again. */
+    val returnable: Boolean get() = plan.paid.isEmpty()
+
+    /** What no statement has charged yet of [plan], this one or what it becomes. */
+    fun leftOf(plan: PlanInCourse): List<Installment> = plan.split(terms.cycle, book.today).second
+
+    fun change(said: InstallmentsChange): RuleResult<PlanChange> = CardPlans.change(plan, said, terms, book.today)
+
+    /** How much more interest there is with [change]; below 0, how much is saved. */
+    fun extraInterest(change: PlanChange): Long = change.plan.pending.sumOf { it.interestMinor } - plan.pending.sumOf { it.interestMinor }
+
+    /** What the card owes with [change]. */
+    fun after(change: PlanChange): CardBook = if (change.none) book.takenBack(charge, afterCut) else book.changed(charge.copy(pending = change.plan.pending))
+}
+
 /** What is paid each month of a plan of a card: the first ones may have less or more interest than the rest (BR-ACC-037). */
 val ChargedPlan.eachMinor: Long get() = (if (terms.firstInterestFree && installments.size > 3) installments[2] else installments.first()).amountMinor
 
@@ -103,11 +138,8 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
         val plan = deferrable.plan(input.part).orStop()
         val planId = input.transactionId?.let(PlanIds::forTransaction) ?: input.id
         if (db.plans().payment(PlanIds.payment(planId)) != null) throw RuleStop(CardInstallments.RULE, "already")
-        val purchase = input.transactionId?.let { db.ledger().transaction(it) }
-        schedules.writeForDebt(db.ledger().account(input.accountId)!!, planId, plan, name, purchase)
-        val count = plan.installments.size
-        val interest = plan.terms.monthlyRate.signum() > 0
-        purchase?.let { db.ledger().updateTransactionRow(it.copy(installments = count, interestFree = !interest && it.type == TransactionType.EXPENSE.code && count > 1, interestInOne = interest && count == 1)) }
+        schedules.writeForDebt(db.ledger().account(input.accountId)!!, planId, plan, name, input.transactionId?.let { db.ledger().transaction(it) })
+        input.transactionId?.let { say(it, plan.installments.size, interest = plan.terms.monthlyRate.signum() > 0) }
         send("PutInInstallments", input.transactionId ?: planId, time) {
             put("id", input.id)
             put("accountId", input.accountId)
@@ -127,17 +159,68 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
     suspend fun takeBack(paymentId: String): RuleResult<String> = write("cards.take_back") { time ->
         val payment = db.plans().payment(paymentId) ?: gone()
         val planId = payment.installmentPlanId ?: gone()
-        val card = db.ledger().account(payment.accountId)?.takeIf { it.type == AccountType.CREDIT_CARD.code } ?: gone()
-        if (card.disabled) throw RuleStop("BR-ACC-026", "disabled")
+        cardOf(payment.accountId, CardInstallments.RULE)
         if (db.plans().occurrencesOf(paymentId).any { it.state != "pending" }) throw RuleStop(CardInstallments.RULE, "paid")
         val purchase = schedules.originOf(payment)
-        // What lowered it has no plan to return to.
-        schedules.loweredBy(card.id, paymentId).forEach { db.ledger().updateTransactionRow(it.copy(prepaidPlan = null)) }
-        schedules.forget(planId)
-        // Read again: a refund or a payment ahead can be the same movement.
-        purchase?.let { db.ledger().transaction(it.id) }?.let { db.ledger().updateTransactionRow(it.copy(installments = 1, interestFree = false, interestInOne = false)) }
+        dissolve(payment, purchase)
         send("TakeBackInstallments", purchase?.id ?: planId, time) { put("id", planId) }
         planId
+    }
+
+    /** FR-ACC-039: what the planned payment [paymentId] has in installments and what can change of it; null when it is of no enabled credit card of the user, or nothing of it is pending. */
+    suspend fun changeable(paymentId: String): Changeable? = try { inCourse(paymentId, clock.now()).second } catch (_: RuleStop) { null }
+
+    /** FR-ACC-039, BR-ACC-042: what no closed statement has charged yet of it is paid as the user [said]. */
+    suspend fun change(paymentId: String, said: InstallmentsChange): RuleResult<String> = write("cards.change") { time ->
+        val (stored, view) = inCourse(paymentId, time)
+        val change = view.change(said).orStop()
+        val planId = stored.payment.installmentPlanId!!
+        if (change.none) dissolve(stored.payment, stored.origin)
+        else {
+            if (change.plan != stored.plan) schedules.change(stored, change.plan)
+            if (change.whole) stored.origin?.let { say(it.id, change.plan.pending.size, interest = change.plan.terms.monthlyRate.signum() > 0) }
+        }
+        send("ChangeInstallments", stored.origin?.id ?: planId, time) {
+            put("id", planId)
+            put("installments", said.installments)
+            put("interest", said.interest)
+            put("ratePercent", said.ratePercent?.toPlainString())
+        }
+        planId
+    }
+
+    /** What [payment] holds is owed without installments again, and its [purchase] is in one. */
+    private suspend fun dissolve(payment: PlannedPaymentEntity, purchase: TransactionEntity?) {
+        // What lowered it has no plan to return to.
+        schedules.loweredBy(payment.accountId, payment.id).forEach { db.ledger().updateTransactionRow(it.copy(prepaidPlan = null)) }
+        schedules.forget(payment.installmentPlanId!!)
+        purchase?.let { say(it.id, installments = 1, interest = false) }
+    }
+
+    /** What the purchase or cash advance [id] says of its installments: only a purchase in several is free of interest, and only one in a single one has it apart (BR-TRX-032). */
+    private suspend fun say(id: String, installments: Int, interest: Boolean) {
+        val it = db.ledger().transaction(id) ?: return
+        db.ledger().updateTransactionRow(it.copy(installments = installments, interestFree = !interest && it.type == TransactionType.EXPENSE.code && installments > 1, interestInOne = interest && installments == 1))
+    }
+
+    private suspend fun inCourse(paymentId: String, time: RecordedTime): Pair<StoredPlan, Changeable> {
+        val payment = db.plans().payment(paymentId)?.takeIf { it.installmentPlanId != null } ?: gone()
+        val card = cardOf(payment.accountId, CardPlans.CHANGE)
+        val stored = schedules.inCourse(card.id).firstOrNull { it.payment.id == paymentId } ?: gone()
+        val today = day(time)
+        val book = CardBooks(db).of(card.id, today, ZoneId.of(time.zone)) ?: gone()
+        val charge = book.charges.firstOrNull { it.id == paymentId } ?: gone()
+        val afterCut = stored.origin?.let(::dayOf)?.let { on -> card.cycle?.let { on > it.lastCut(today) } } ?: false
+        return stored to Changeable(card.currency, card.cardTerms ?: throw RuleStop(CardPlans.CHANGE, "rate"), book, charge, stored.plan, afterCut)
+    }
+
+    /** The enabled credit card [id] of the user; a violation of [rule] when it is another account. */
+    private suspend fun cardOf(id: String, rule: String): AccountEntity {
+        val card = db.ledger().account(id) ?: gone()
+        if (card.ownerId != null) throw RuleStop("BR-SHR-001", "not_owner")
+        if (card.type != AccountType.CREDIT_CARD.code) throw RuleStop(rule, "credit_card_only")
+        if (card.disabled) throw RuleStop("BR-ACC-026", "disabled")
+        return card
     }
 
     suspend fun today(): LocalDate = day(clock.now())
@@ -145,10 +228,7 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
     private fun day(time: RecordedTime): LocalDate = time.instant.atZone(ZoneId.of(time.zone)).toLocalDate()
 
     private suspend fun read(accountId: String, transactionId: String?, time: RecordedTime): Deferrable {
-        val card = db.ledger().account(accountId) ?: gone()
-        if (card.ownerId != null) throw RuleStop("BR-SHR-001", "not_owner")
-        if (card.type != AccountType.CREDIT_CARD.code) throw RuleStop(CardInstallments.RULE, "credit_card_only")
-        if (card.disabled) throw RuleStop("BR-ACC-026", "disabled")
+        val card = cardOf(accountId, CardInstallments.RULE)
         val terms = card.cardTerms ?: throw RuleStop(CardInstallments.RULE, "rate")
         val today = day(time)
         val book = CardBooks(db).of(accountId, today, ZoneId.of(time.zone)) ?: gone()
@@ -157,12 +237,15 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
         if (Transactions.hasPlan(purchase.installments, purchase.interestInOne)) throw RuleStop(CardInstallments.RULE, "already")
         // A payment covers the oldest first (BR-ACC-034), so what was bought later is still owed.
         val left = book.withoutInstallmentsMinor - db.ledger().cardSpentSince(accountId, purchase.happenedAt + 1)
-        val on = Instant.ofEpochMilli(purchase.happenedAt).atZone(ZoneId.of(purchase.recordedZone)).toLocalDate()
+        val on = dayOf(purchase)
         return Deferrable(
             card.currency, terms, book, min(purchase.amountMinor - purchase.refundedMinor, max(0, left)),
             DeferrablePurchase(transactionId, purchase.type == TransactionType.TRANSFER.code, on, card.cycle?.let { on > it.lastCut(today) } ?: false),
         )
     }
+
+    /** The day it was made, where the user was. */
+    private fun dayOf(movement: TransactionEntity): LocalDate = Instant.ofEpochMilli(movement.happenedAt).atZone(ZoneId.of(movement.recordedZone)).toLocalDate()
 
     private fun TransactionEntity.isSpentOn(cardId: String) = !deleted && (type == TransactionType.EXPENSE.code && accountId == cardId || type == TransactionType.TRANSFER.code && sourceAccountId == cardId)
 

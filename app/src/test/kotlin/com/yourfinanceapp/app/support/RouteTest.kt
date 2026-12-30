@@ -241,7 +241,7 @@ abstract class RouteTest : SharedThingsTest() {
         com.yourfinanceapp.app.ui.settings.WidgetsViewModel::class.java -> com.yourfinanceapp.app.ui.settings.WidgetsViewModel(widgets)
         CurrencyPickerViewModel::class.java -> CurrencyPickerViewModel(db, currencies)
         RatesViewModel::class.java -> RatesViewModel(db, refresher, currencies)
-        PlannedDetailViewModel::class.java -> PlannedDetailViewModel(db, planned, names, cardDebts)
+        PlannedDetailViewModel::class.java -> PlannedDetailViewModel(db, planned, names)
         GroupViewModel::class.java -> GroupViewModel(db, groups, names)
         GroupsViewModel::class.java -> GroupsViewModel(groups)
         PeopleViewModel::class.java -> PeopleViewModel(

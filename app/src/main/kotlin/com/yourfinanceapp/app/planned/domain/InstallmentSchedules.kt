@@ -1,7 +1,9 @@
 package com.yourfinanceapp.app.planned.domain
 
 import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardUse
 import com.yourfinanceapp.rules.account.ChargedPlan
+import com.yourfinanceapp.rules.account.PlanInCourse
 import com.yourfinanceapp.rules.planned.OccurrenceIds
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AccountEntity
@@ -57,36 +59,46 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         write(planId, card, name(card, transaction), Amortization.card(transaction.amountMinor, transaction.installments, terms, start, card.cycle), terms)
     }
 
-    /** The plans of the credit card [accountId] that have interest, which can be charged in another way (BR-ACC-037). */
-    suspend fun chargeable(accountId: String): List<ChargeablePlan> {
+    /**
+     * The plans of the credit card [accountId] with what can still change of them (BR-ACC-037, BR-ACC-042), but for those
+     * whose rate the device does not have yet.
+     */
+    suspend fun inCourse(accountId: String): List<StoredPlan> {
         val origins = db.ledger().inInstallmentsOf(accountId).associateBy { PlanIds.forTransaction(it.id) }
-        val replaced = db.ledger().replacedInstallmentsOf(accountId).mapNotNull { t -> PrepaidPlan.decode(t.prepaidPlan)?.let { t to it } }.groupBy { it.second.paymentId }
-        return db.plans().paymentsOfAccount(accountId).mapNotNull { payment ->
-            val origin = payment.installmentPlanId?.let(origins::get)
-            val terms = payment.terms?.takeIf { it.monthlyRate.signum() > 0 } ?: return@mapNotNull null
-            val occurrences = db.plans().occurrencesOf(payment.id)
-            ChargeablePlan(
-                payment, terms, occurrences.filter { it.state == "pending" }.mapIndexed(PendingInstallments::installment),
-                untouchedPurchase = origin?.type == "expense" && occurrences.all { it.state == "pending" }, replaced = replaced[payment.id].orEmpty(),
+        val lowered = db.ledger().replacedInstallmentsOf(accountId).mapNotNull { t -> PrepaidPlan.decode(t.prepaidPlan)?.let { t to it } }.groupBy { it.second.paymentId }
+        return db.plans().paymentsOfAccount(accountId).filter { it.installmentPlanId != null }.mapNotNull { payment ->
+            val terms = payment.terms ?: return@mapNotNull null
+            val (pending, done) = db.plans().occurrencesOf(payment.id).partition { it.state == "pending" }
+            val origin = origins[payment.installmentPlanId]
+            val by = lowered[payment.id].orEmpty()
+            StoredPlan(
+                payment, origin, by,
+                PlanInCourse(
+                    terms, pending.mapIndexed(PendingInstallments::installment), done.map { LocalDate.parse(it.dueDate) },
+                    origin?.let { CardUse.of(advance = it.type == "transfer", abroad = false) }, by.map { it.second.installments },
+                ),
             )
         }
     }
 
     /**
-     * BR-ACC-037: those plans are charged as [charging] says, exactly as the server does: what is pending, and what a payment
-     * ahead or a refund replaced, which returns charged in the same way.
+     * [now] is what [before] becomes, exactly as the server does it: how it is charged, what is pending and what each
+     * payment ahead or refund that lowered it gives back. What was paid stays.
      */
+    suspend fun change(before: StoredPlan, now: PlanInCourse) {
+        db.plans().upsertPayment(before.payment.copy(planRate = now.terms.monthlyRate.toPlainString(), planMethod = now.terms.method.code, planFirstInterestFree = now.terms.firstInterestFree))
+        before.lowered.zip(now.replaced).forEach { (movement, installments) ->
+            val (transaction, prepaid) = movement
+            db.ledger().updateTransactionRow(transaction.copy(prepaidPlan = prepaid.copy(amountMinor = installments.first().amountMinor, installments = installments).encode()))
+        }
+        if (now.pending.isNotEmpty()) PendingInstallments(db).replace(before.payment.id, now.pending.first().amountMinor, now.pending)
+    }
+
+    /** BR-ACC-037: those with interest are charged as [charging] says. */
     suspend fun chargeAgain(accountId: String, charging: CardCharging) {
-        for (plan in chargeable(accountId)) {
-            if (plan.pending.isEmpty() && plan.replaced.isEmpty()) continue
-            val now = plan.again(charging)
-            if (now.terms == plan.terms) continue
-            db.plans().upsertPayment(plan.payment.copy(planMethod = now.terms.method.code, planFirstInterestFree = now.terms.firstInterestFree))
-            for ((movement, before) in plan.replaced) {
-                val again = plan.again(charging, before.installments).installments
-                db.ledger().updateTransactionRow(movement.copy(prepaidPlan = before.copy(amountMinor = again.first().amountMinor, installments = again).encode()))
-            }
-            if (plan.pending.isNotEmpty()) PendingInstallments(db).replace(plan.payment.id, now.installments.first().amountMinor, now.installments)
+        for (stored in inCourse(accountId)) {
+            val now = stored.plan.charged(charging)
+            if (now != stored.plan && (now.pending.isNotEmpty() || now.replaced.isNotEmpty())) change(stored, now)
         }
     }
 
@@ -190,14 +202,8 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
     }
 }
 
-/** A plan of a credit card with interest: [pending] by date, and [replaced], the payments ahead and refunds that lowered it with what they replaced. */
-class ChargeablePlan(
-    val payment: PlannedPaymentEntity, val terms: PlanTerms, val pending: List<Installment>, private val untouchedPurchase: Boolean,
-    val replaced: List<Pair<TransactionEntity, PrepaidPlan>> = emptyList(),
-) {
-    /** [installments] charged as [charging] says (BR-ACC-037). */
-    fun again(charging: CardCharging, installments: List<Installment> = pending): ChargedPlan = charging.again(installments, terms, untouchedPurchase)
-}
+/** The [plan] of a credit card as the device keeps it: its [payment], the purchase or cash advance it is of, when it has one, and the payments ahead and refunds that [lowered] it. */
+class StoredPlan(val payment: PlannedPaymentEntity, val origin: TransactionEntity?, val lowered: List<Pair<TransactionEntity, PrepaidPlan>>, val plan: PlanInCourse)
 
 /** The installments of a plan still to be paid, and what a payment ahead does to them (BR-ACC-029), exactly as the server does. */
 class PendingInstallments(private val db: AppDatabase) {
