@@ -2396,7 +2396,6 @@
     <string name="acc_cutoff_day_hint">Optional. Touch the cut-off date of a statement: it repeats every month</string>
     <string name="acc_payment_day">Last day to pay</string>
     <string name="acc_payment_day_hint">Optional. Touch the date to pay that statement without delay</string>
-    <string name="acc_card_billed">Of the last statement</string>
     <string name="acc_card_pay_by">Pay it until %1$s</string>
     <string name="acc_card_pay_late">It was due on %1$s</string>
     <string name="acc_card_next_cut">Next cut-off: %1$s. What you buy later is paid in the following statement</string>
@@ -2510,5 +2509,34 @@
     <plurals name="trx_always_abroad">
         <item quantity="one">Your next purchases in another currency will start with %1$d installment</item>
         <item quantity="other">Your next purchases in another currency will start with %1$d installments</item>
+    </plurals>
+    <!-- What the debt of a credit card costs (DEC-296) -->
+    <string name="acc_card_minimum">Minimum payment</string>
+    <string name="acc_card_part_late">%1$s of it is late</string>
+    <string name="acc_card_next">The next one will be %1$s</string>
+    <string name="acc_card_interest_expected">Interest expected to be paid</string>
+    <string name="acc_card_interest_paid">Interest paid</string>
+    <string name="acc_card_interest_saved">Saved by paying ahead</string>
+    <string name="acc_card_total">Left to pay in total</string>
+    <string name="acc_card_cost_hint">The interest expected is that of what you have in 2 or more installments, if you always pay the minimum. Your bank\'s statement is what counts</string>
+    <string name="acc_card_no_days">Edit the card and add its cut-off and payment days to know until when to pay</string>
+    <string name="acc_card_by_purchase">See by purchase</string>
+    <string name="acc_card_purchases_title">By purchase</string>
+    <string name="acc_card_advance">Cash advance</string>
+    <string name="acc_card_next_one">Next: %1$s on %2$s</string>
+    <string name="acc_card_last_one">Last: %1$s</string>
+    <string name="acc_card_without_hint">What you bought in one installment, what the bank charged and what the card already owed</string>
+    <string name="acc_card_owes_nothing">Nothing to pay</string>
+    <string name="acc_card_owes_nothing_hint">What you buy with this card will be here with what it costs</string>
+    <string name="trx_payment_of">Your payment of %1$s</string>
+    <string name="trx_payment_next">Your next payment</string>
+    <string name="trx_payment_after">The one after it</string>
+    <string name="trx_payment_goes">%1$s goes from %2$s to %3$s</string>
+    <string name="trx_payment_will_be">%1$s will be %2$s</string>
+    <string name="trx_payment_stays">%1$s stays at %2$s</string>
+    <string name="trx_payment_back">%1$s goes back to %2$s</string>
+    <plurals name="acc_card_left">
+        <item quantity="one">%1$d of %2$d installments left</item>
+        <item quantity="other">%1$d of %2$d installments left</item>
     </plurals>
 </resources>

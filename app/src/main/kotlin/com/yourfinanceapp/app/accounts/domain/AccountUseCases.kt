@@ -33,6 +33,7 @@ import com.yourfinanceapp.rules.card.CardKind
 import com.yourfinanceapp.rules.account.AccountDefinition
 import com.yourfinanceapp.rules.account.Accounts
 import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardDebt
 import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.CreditCards
@@ -271,7 +272,6 @@ class AccountUseCases(
         }
     }
 
-    /** FR-ACC-008, BR-ACC-017: the account's balance at the end of each of the last 30 days, in the device's time zone. */
     /** FR-ACC-023, BR-ACC-028: null for any other account and for a card that owes nothing. */
     suspend fun cardToPay(accountId: String): CardToPay? {
         val card = db.ledger().account(accountId)?.takeIf { it.type == AccountType.CREDIT_CARD.code } ?: return null
@@ -292,6 +292,13 @@ class AccountUseCases(
         return CardToPay(debt, payer, amount.takeIf { able.firstOrNull { it.id == payer }?.currency == card.currency }, statement)
     }
 
+    /** FR-ACC-035: what the credit card [accountId] owes today, to know its payments and what it costs; null for any other account. */
+    suspend fun cardBook(accountId: String): CardBook? {
+        val now = clock.now()
+        return CardBooks(db).of(accountId, now.date(), ZoneId.of(now.zone))
+    }
+
+    /** FR-ACC-008, BR-ACC-017: the account's balance at the end of each of the last 30 days, in the device's time zone. */
     suspend fun chart(accountId: String): BalanceChart? {
         val account = db.ledger().account(accountId) ?: return null
         val now = clock.now()

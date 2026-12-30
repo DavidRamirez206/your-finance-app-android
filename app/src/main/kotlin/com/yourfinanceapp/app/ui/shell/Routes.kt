@@ -59,6 +59,9 @@ sealed interface Route : NavKey {
 
     /** FR-ACC-022, FR-ACC-025: a debit card and its handling fee. */
     @Serializable data class Card(val cardId: String) : Route
+
+    /** What each purchase and cash advance of a credit card costs (FR-ACC-036). */
+    @Serializable data class CardPurchases(val accountId: String) : Route
     @Serializable data class ShoppingListDetail(val listId: String) : Route
 
     /** BR-TRX-016: the history opened from an account detail, filtered by that account until it returns. */

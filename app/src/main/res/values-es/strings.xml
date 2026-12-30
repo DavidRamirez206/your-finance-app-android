@@ -2401,7 +2401,6 @@
     <string name="acc_cutoff_day_hint">Opcional. Toca la fecha de corte de un extracto: se repite cada mes</string>
     <string name="acc_payment_day">Día máximo de pago</string>
     <string name="acc_payment_day_hint">Opcional. Toca la fecha límite para pagar ese extracto sin mora</string>
-    <string name="acc_card_billed">Del último extracto</string>
     <string name="acc_card_pay_by">Págalo hasta el %1$s</string>
     <string name="acc_card_pay_late">Se venció el %1$s</string>
     <string name="acc_card_next_cut">Próximo corte: %1$s. Lo que compres después se paga en el siguiente extracto</string>
@@ -2519,5 +2518,35 @@
         <item quantity="one">Tus próximas compras en otra moneda saldrán a %1$d cuota</item>
         <item quantity="many">Tus próximas compras en otra moneda saldrán a %1$d cuotas</item>
         <item quantity="other">Tus próximas compras en otra moneda saldrán a %1$d cuotas</item>
+    </plurals>
+    <!-- What the debt of a credit card costs (DEC-296) -->
+    <string name="acc_card_minimum">Pago mínimo</string>
+    <string name="acc_card_part_late">%1$s están vencidos</string>
+    <string name="acc_card_next">El siguiente será de %1$s</string>
+    <string name="acc_card_interest_expected">Intereses esperados a pagar</string>
+    <string name="acc_card_interest_paid">Intereses pagados</string>
+    <string name="acc_card_interest_saved">Ahorrado por abonar</string>
+    <string name="acc_card_total">Total por pagar</string>
+    <string name="acc_card_cost_hint">Los intereses esperados son los de lo que tienes a 2 cuotas o más, si siempre pagas el mínimo. Lo que vale es el extracto de tu banco</string>
+    <string name="acc_card_no_days">Edita la tarjeta y ponle sus días de corte y de pago para saber hasta cuándo pagar</string>
+    <string name="acc_card_by_purchase">Ver por compra</string>
+    <string name="acc_card_purchases_title">Por compra</string>
+    <string name="acc_card_advance">Avance</string>
+    <string name="acc_card_next_one">Próxima: %1$s el %2$s</string>
+    <string name="acc_card_last_one">Última: %1$s</string>
+    <string name="acc_card_without_hint">Lo que compraste a una cuota, lo que cobró el banco y lo que la tarjeta ya debía</string>
+    <string name="acc_card_owes_nothing">Nada por pagar</string>
+    <string name="acc_card_owes_nothing_hint">Lo que compres con esta tarjeta aparecerá aquí con lo que te cuesta</string>
+    <string name="trx_payment_of">Tu pago del %1$s</string>
+    <string name="trx_payment_next">Tu próximo pago</string>
+    <string name="trx_payment_after">El siguiente</string>
+    <string name="trx_payment_goes">%1$s pasa de %2$s a %3$s</string>
+    <string name="trx_payment_will_be">%1$s será de %2$s</string>
+    <string name="trx_payment_stays">%1$s sigue en %2$s</string>
+    <string name="trx_payment_back">%1$s vuelve a %2$s</string>
+    <plurals name="acc_card_left">
+        <item quantity="one">Falta %1$d de %2$d cuotas</item>
+        <item quantity="many">Faltan %1$d de %2$d cuotas</item>
+        <item quantity="other">Faltan %1$d de %2$d cuotas</item>
     </plurals>
 </resources>

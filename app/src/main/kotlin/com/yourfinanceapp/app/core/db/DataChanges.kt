@@ -23,5 +23,8 @@ object DataChanges {
 
     fun observeShared(db: AppDatabase): Flow<Set<String>> = db.invalidationTracker.createFlow(*FINANCE, *SHARED, emitInitialState = true)
 
+    /** The planned payments and their dates, which the installments of a card are. */
+    fun observePlans(db: AppDatabase): Flow<Set<String>> = db.invalidationTracker.createFlow("planned_payment", "occurrence", emitInitialState = true)
+
     fun observe(db: AppDatabase): Flow<Set<String>> = db.invalidationTracker.createFlow(*FINANCE, emitInitialState = true)
 }

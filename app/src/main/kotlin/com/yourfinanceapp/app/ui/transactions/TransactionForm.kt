@@ -12,8 +12,11 @@ import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.currencies.domain.between
 import com.yourfinanceapp.rules.category.Categories
 import com.yourfinanceapp.rules.currency.Conversion
+import com.yourfinanceapp.rules.account.CardBook
+import com.yourfinanceapp.rules.account.CardCharge
 import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardUse
+import com.yourfinanceapp.rules.account.PaymentChange
 import com.yourfinanceapp.rules.interest.Amortization
 import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.interest.PlanTerms
@@ -47,6 +50,8 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val charging: CardCharging = CardCharging(),
     /** DEC-177: closed by the user, so nothing new is recorded in it. */
     val closed: Boolean = false,
+    /** FR-ACC-037: what a credit card owes, to say how its payments change; null where nothing is recorded with it. */
+    val book: CardBook? = null,
 ) {
     /** BR-ACC-027: whether a debit card can be registered here to pay with: a savings or checking account without one of the user. */
     val takesDebitCard: Boolean get() = type.acceptsDebitCard && debitCards.isEmpty()
@@ -360,6 +365,23 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         return Amortization.card(principal, installments, terms(options) ?: return null, day(today), account(options)?.cycle)
     }
 
+    /**
+     * FR-ACC-037: how the next payment of the card and the one after it change with what is being recorded and its cost;
+     * empty while a movement is changed, and while its amount, its rate or that of the card is missing.
+     */
+    fun paymentChanges(options: TransactionOptions, typedMinor: Long?, current: Exchange?, today: java.time.LocalDate): List<PaymentChange> {
+        val book = account(options)?.book?.takeIf { !editing && allowsInstallments(options) } ?: return emptyList()
+        val amount = inAccount(options, typedMinor, current)?.takeIf { it > 0 } ?: return emptyList()
+        val plan = installmentPlan(options, typedMinor, current, today)
+        val charged = when {
+            plan != null -> book + CardCharge(NEW_CHARGE, installments, plan)
+            installments == 1 && !hasInterest(options) -> book.charged(amount, day(today))
+            else -> return emptyList()
+        }
+        val cost = (cost(options) as? RuleResult.Ok)?.value ?: 0
+        return book.changes(if (cost > 0) charged.charged(cost, day(today)) else charged)
+    }
+
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
     fun fill(t: com.yourfinanceapp.app.core.db.TransactionEntity, tags: List<String>, operatingCosts: List<com.yourfinanceapp.rules.ledger.OperatingCost> = emptyList()) {
         type = TransactionType.fromCode(t.type)
@@ -467,6 +489,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     companion object {
         const val DELETE = "⌫"
         const val CLEAR = "C"
+        private const val NEW_CHARGE = "new"
         const val EQUALS = "="
         /** A long expression is not an amount anyone types; it also keeps the evaluation cheap. */
         const val MAX_LENGTH = 40

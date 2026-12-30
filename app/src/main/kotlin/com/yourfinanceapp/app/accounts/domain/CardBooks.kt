@@ -1,0 +1,36 @@
+package com.yourfinanceapp.app.accounts.domain
+
+import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.planned.domain.PendingInstallments
+import com.yourfinanceapp.rules.account.CardBook
+import com.yourfinanceapp.rules.account.CardCharge
+import com.yourfinanceapp.rules.account.LoweredPlan
+import com.yourfinanceapp.rules.card.FeeCharge
+import com.yourfinanceapp.rules.interest.PlanIds
+import com.yourfinanceapp.rules.interest.PrepaidPlan
+import com.yourfinanceapp.rules.ledger.AccountType
+import com.yourfinanceapp.rules.ledger.TransactionType
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** What a credit card owes, read from the device as the rules take it (BR-ACC-038, BR-ACC-039). */
+class CardBooks(private val db: AppDatabase) {
+    /** What [accountId] owes on [today]; null when it is not a credit card. The id of each charge is that of its planned payment. */
+    suspend fun of(accountId: String, today: LocalDate, zone: ZoneId): CardBook? {
+        val card = db.ledger().account(accountId)?.takeIf { it.type == AccountType.CREDIT_CARD.code } ?: return null
+        val recordedIn = db.ledger().inInstallmentsOf(accountId).associate { PlanIds.payment(PlanIds.forTransaction(it.id)) to it.installments }
+        val lowered = db.ledger().replacedInstallmentsOf(accountId).sortedWith(compareBy({ it.recordedAt }, { it.recordSeq })).mapNotNull { t ->
+            PrepaidPlan.decode(t.prepaidPlan)?.let { it.paymentId to LoweredPlan(it.installments, ahead = t.type == TransactionType.TRANSFER.code) }
+        }.groupBy({ it.first }, { it.second })
+        val charges = db.plans().installmentsOf(accountId).groupBy { it.plannedPaymentId }.mapNotNull { (id, rows) ->
+            fun those(state: String) = rows.filter { it.state == state }.mapIndexed(PendingInstallments::installment)
+            val pending = those("pending").ifEmpty { return@mapNotNull null }
+            val paid = those("confirmed")
+            CardCharge(id, recordedIn[id] ?: (paid.size + pending.size), pending, paid, lowered[id].orEmpty())
+        }
+        val cycle = card.cycle
+        val since = cycle?.lastCut(today)?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
+        val fees = db.cards().fee(accountId)?.let { fee -> db.plans().occurrencesOf(fee.id).filter { it.state == "pending" }.map { FeeCharge(it.id, LocalDate.parse(it.dueDate), fee.amountMinor) } }
+        return CardBook(card.balanceMinor, charges, since?.let { db.ledger().cardSpentSince(accountId, it) } ?: 0, fees.orEmpty(), cycle, today)
+    }
+}

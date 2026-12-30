@@ -12,6 +12,7 @@ import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.ledger.AccountType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +43,9 @@ class NewTransactionViewModel @Inject constructor(
         viewModelScope.keepOptionsFresh(db, _options) { load() }
     }
 
-    private suspend fun load(): TransactionOptions = loadTransactionOptions(db, names, categoryCases)
+    private suspend fun load(): TransactionOptions = loadTransactionOptions(db, names, categoryCases).let { options ->
+        options.copy(accounts = options.accounts.map { if (it.type == AccountType.CREDIT_CARD) it.copy(book = accounts.cardBook(it.id)) else it })
+    }
 
     /** FR-TRX-025: puts the transaction being edited in [form]. */
     suspend fun fill(id: String, form: TransactionForm) {

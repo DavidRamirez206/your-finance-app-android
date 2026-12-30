@@ -2,6 +2,12 @@ package com.yourfinanceapp.app.ui.transactions
 
 import androidx.compose.ui.test.assertIsOff
 import com.yourfinanceapp.rules.interest.PlanMethod
+import com.yourfinanceapp.rules.interest.Amortization
+import com.yourfinanceapp.rules.interest.PlanTerms
+import com.yourfinanceapp.rules.account.CardBook
+import com.yourfinanceapp.rules.account.CardCharge
+import com.yourfinanceapp.rules.account.CardCycle
+import androidx.compose.ui.test.onAllNodesWithTag
 import com.yourfinanceapp.rules.account.CardCharging
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -62,11 +68,11 @@ class NewTransactionScreenTest {
     private val tags = PlayedTags()
     private val cards = PlayedCards()
 
-    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form, startTyping: Boolean = true) = compose.setContent {
+    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form, startTyping: Boolean = true, today: LocalDate = LocalDate.of(2026, 12, 10)) = compose.setContent {
         Localized(language) {
             CompositionLocalProvider(LocalDisplay provides Display(format, hide, "COP", language), LocalRates provides rates) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
-                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccounts += it }, tags = tags, people = people, cards = cards, startTyping = startTyping, today = LocalDate.of(2026, 12, 10),
+                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccounts += it }, tags = tags, people = people, cards = cards, startTyping = startTyping, today = today,
                         exchange = form.conversion(options)?.let { (from, to) -> rates.exchange(from, to) })
                 }
             }
@@ -386,6 +392,75 @@ class NewTransactionScreenTest {
         tap("pay-with-account")
         tap("account-a1")
         compose.onNodeWithTag("installments-card").assertDoesNotExist()
+    }
+
+    // ---- how the next payments change (FR-ACC-037) ----
+
+    private val december = LocalDate.of(2026, 12, 20)
+
+    /** "Visa", cut on day 15 and paid on day 5, with a laptop of 12 installments of 50,000.00, of which 2 are paid. */
+    private fun withDebt(laptop: Boolean = true, cycle: CardCycle? = CardCycle(15, 5)): TransactionOptions {
+        val plan = Amortization.card(528_767_06, 12, PlanTerms(BigDecimal("0.02")), LocalDate.of(2026, 10, 10), cycle)
+        val book = CardBook(0, today = december, cycle = cycle).let { if (laptop) it + CardCharge("laptop", 12, plan.drop(2), plan.take(2)) else it }
+        return options.copy(accounts = options.accounts + visa.copy(balanceMinor = book.balanceMinor, advanceRate = BigDecimal("0.025"), cycle = cycle, book = book))
+    }
+
+    private fun payments(): List<String?> = listOf("payment-first", "payment-after").map { tag ->
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.config?.get(SemanticsProperties.Text)?.joinToString("")
+    }
+
+    private fun typed(amount: String) = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { amount.forEach { key("$it") } }
+
+    @Test
+    fun `AC-ACC-037-01 AC-ACC-037-02 a purchase in one installment raises one payment, that of its statement`() {
+        val form = typed("100000").apply { happenedOn(LocalDate.of(2026, 12, 14), december) }
+        show(withDebt(), form = form, startTyping = false, today = december)
+        assertEquals(listOf("Your payment of Jan 5, 2027 goes from 50.000 COP to 150.000 COP", "The one after it goes back to 50.000 COP"), payments())
+        form.happenedOn(december, december)
+        assertEquals(listOf("Your payment of Jan 5, 2027 stays at 50.000 COP", "The one after it goes from 50.000 COP to 150.000 COP"), payments())
+        // Without an amount there is nothing to say.
+        repeat(6) { form.key(TransactionForm.DELETE) }
+        assertEquals(listOf(null, null), payments())
+    }
+
+    @Test
+    fun `AC-ACC-037-03 a purchase in several installments raises both payments, more when it has interest`() {
+        val form = typed("100000").apply { happenedOn(LocalDate.of(2026, 12, 14), december); installments = 4 }
+        show(withDebt(), form = form, startTyping = false, today = december)
+        assertEquals(listOf("Your payment of Jan 5, 2027 goes from 50.000 COP to 76.262,38 COP", "The one after it will be 76.262,38 COP"), payments())
+        tap("purchase-interest")
+        assertEquals(listOf("Your payment of Jan 5, 2027 goes from 50.000 COP to 75.000 COP", "The one after it will be 75.000 COP"), payments())
+    }
+
+    @Test
+    fun `AC-ACC-037-04 a card with nothing to pay says what its first payment will be`() {
+        val form = typed("100000").apply { happenedOn(LocalDate.of(2026, 12, 14), december) }
+        var options by mutableStateOf(withDebt(laptop = false))
+        compose.setContent {
+            Localized("en") {
+                CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", "en"), LocalRates provides rates) {
+                    AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
+                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, tags = tags, people = people, cards = cards, startTyping = false, today = december)
+                    }
+                }
+            }
+        }
+        assertEquals(listOf("Your payment of Jan 5, 2027 will be 100.000 COP", null), payments())
+        // Without the days of the card nothing says when.
+        options = withDebt(laptop = false, cycle = null)
+        assertEquals(listOf("Your next payment will be 100.000 COP", null), payments())
+        // A card whose rate is missing cannot say what its installments will be.
+        options = withDebt().let { o -> o.copy(accounts = o.accounts.map { if (it.id == "v") it.copy(purchaseRate = null) else it }) }
+        form.installments = 4
+        assertEquals(listOf(null, null), payments())
+    }
+
+    @Test
+    fun `BR-ACC-038 a cash advance with its cost, and with hidden amounts no figure`() {
+        val form = typed("100000").apply { choose(TransactionType.TRANSFER); toAccountId = "a1"; happenedOn(LocalDate.of(2026, 12, 14), december); installments = 36; transferCost = "5000" }
+        show(withDebt(), form = form, startTyping = false, today = december)
+        assertEquals(listOf("Your payment of Jan 5, 2027 goes from 50.000 COP to 59.245,16 COP", "The one after it goes from 50.000 COP to 54.245,16 COP"), payments())
     }
 
     private fun charged(charging: CardCharging) = withCard.copy(accounts = withCard.accounts.map { if (it.id == "v") it.copy(charging = charging) else it })

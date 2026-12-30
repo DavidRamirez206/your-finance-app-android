@@ -56,9 +56,9 @@ class PayCardRouteTest : RouteTest() {
         node("card-in-installments").assert(hasAnyDescendant(hasText("400.000 COP")))
         node("card-to-pay").assert(hasAnyDescendant(hasText("200.000 COP")))
         node("card-once").assertTextEquals("Paying it is not an expense: what you bought with it is")
-        tap("card-installments")
+        tap("card-purchases")
         tap("card-pay")
-        assertEquals(listOf(Route.PlannedPayments, Route.NewTransaction(checking, type = "transfer", toAccountId = card, amountMinor = 20_000_000)), opened)
+        assertEquals(listOf(Route.CardPurchases(card), Route.NewTransaction(checking, type = "transfer", toAccountId = card, amountMinor = 20_000_000)), opened)
     }
 
     @Test
@@ -116,7 +116,7 @@ class PayCardRouteTest : RouteTest() {
         assertNull(toPay(checking))
         bought(card, 40_000_000, installments = 4)
         show { AccountDetailRoute(card) }
-        node("card-installments")
+        node("card-purchases")
         assertFalse(exists("card-pay"))
     }
 
@@ -149,7 +149,7 @@ class PayCardRouteTest : RouteTest() {
         assertEquals(30_000_000L to 30_000_000L, owed.statement!!.billedMinor to owed.amountMinor)
         assertEquals(checking, owed.payFrom)
         show { AccountDetailRoute(card) }
-        node("card-billed")
+        node("card-minimum").assert(hasAnyDescendant(hasText("300.000 COP")))
         node("card-pay-by")
         node("card-next-cut")
     }

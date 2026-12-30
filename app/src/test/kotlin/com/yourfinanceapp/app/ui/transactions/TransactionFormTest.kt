@@ -366,6 +366,23 @@ class TransactionFormTest {
         }
     }
 
+    @Test
+    fun `AC-ACC-037-05 how the next payments change is only said of a new movement with a credit card`() {
+        val today = java.time.LocalDate.of(2026, 12, 20)
+        val book = com.yourfinanceapp.rules.account.CardBook(-50_000_00, today = today)
+        val some = options.copy(accounts = options.accounts.map { if (it.id == "a3") it.copy(book = book) else it })
+        fun changes(form: TransactionForm, typed: Long? = 100_000_00) = form.paymentChanges(some, typed, null, today).map { it.beforeMinor to it.afterMinor }
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a3")
+        assertEquals(listOf(50_000_00L to 150_000_00L, 0L to 0L), changes(form))
+        assertEquals(emptyList<Pair<Long, Long>>(), changes(form, typed = null) + changes(form, typed = 0))
+        assertEquals(emptyList<Pair<Long, Long>>(), changes(TransactionForm(NumberFormat.COMMA_DOT, "a1")))
+        val stored = com.yourfinanceapp.app.core.db.TransactionEntity(id = "t1", type = "expense", amountMinor = 317, currency = "COP", accountId = "a3", categoryId = "c1", paymentMethod = "credit_card", recordedAt = 0, recordedZone = "UTC")
+        form.fill(stored, emptyList())
+        assertEquals(emptyList<Pair<Long, Long>>(), changes(form))
+        form.repeat()
+        assertEquals(listOf(50_000_00L to 150_000_00L, 0L to 0L), changes(form))
+    }
+
     private val bank = AccountOption("b", "Bank", AccountType.SAVINGS, "COP", "#1565c0", 0, debitCards = listOf(DebitCardOption("visa-debit", "Visa debit")))
     private val withCards = TransactionOptions(accounts = listOf(bank, AccountOption("p", "Payroll", AccountType.CHECKING, "COP", "#1565c0", 0, debitCards = listOf(DebitCardOption("payroll-debit", "Payroll debit"))),
         AccountOption("s", "Savings", AccountType.SAVINGS, "COP", "#1565c0", 0), AccountOption("w", "Wallet", AccountType.CASH, "COP", "#1565c0", 0)))

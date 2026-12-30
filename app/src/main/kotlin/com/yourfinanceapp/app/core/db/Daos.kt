@@ -226,6 +226,9 @@ interface PlanDao {
     /** BR-ACC-028: the principal of the installments of [accountId] still to be paid. */
     @Query("select coalesce(sum(o.principalMinor), 0) from occurrence o join planned_payment p on p.id = o.plannedPaymentId where p.accountId = :accountId and p.installmentPlanId is not null and o.state = 'pending'")
     suspend fun pendingPrincipal(accountId: String): Long
+    /** Every installment of the plans of [accountId], paid or not, by date. */
+    @Query("select o.* from occurrence o join planned_payment p on p.id = o.plannedPaymentId where p.accountId = :accountId and p.installmentPlanId is not null order by o.dueDate")
+    suspend fun installmentsOf(accountId: String): List<OccurrenceEntity>
     /** What the next installment of each plan of [accountId] adds up to. */
     @Query(
         """select coalesce(sum(o.principalMinor + coalesce(o.interestMinor, 0)), 0) from occurrence o join planned_payment p on p.id = o.plannedPaymentId

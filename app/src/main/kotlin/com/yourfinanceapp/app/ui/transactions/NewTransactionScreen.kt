@@ -88,6 +88,7 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.theme.pressBounce
 import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.account.CreditCards
+import com.yourfinanceapp.rules.account.PaymentChange
 import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PlanTerms
@@ -430,7 +431,8 @@ private fun Installments(form: TransactionForm, options: TransactionOptions, exc
         if (!advance) com.yourfinanceapp.app.ui.components.SwitchRow(stringResource(R.string.trx_interest), form.interest, { form.interest = it }, Modifier.testTag("purchase-interest"),
             description = stringResource(if (form.installments > 1) R.string.trx_interest_hint else R.string.trx_interest_one_hint))
         KeepForCard(form, options)
-        val plan = form.installmentPlan(options, form.preview(form.shownAmount), exchange, today)
+        val typed = form.preview(form.shownAmount)
+        val plan = form.installmentPlan(options, typed, exchange, today)
         when {
             plan != null && plan.size == 1 -> {
                 PlanLine(stringResource(R.string.trx_installments_only, longDate(plan.single().dueDate.toString())), display.shown(plan.single().amountMinor, card.currency), "installments-only")
@@ -439,7 +441,31 @@ private fun Installments(form: TransactionForm, options: TransactionOptions, exc
             plan != null -> PlanLines(plan, form.terms(options)!!, card.currency)
             form.hasInterest(options) && form.cardRate(options) == null -> Explanation(R.string.trx_installments_no_rate, "installments-no-rate")
         }
+        PaymentChanges(form.paymentChanges(options, typed, exchange, today), card.currency)
     }
+}
+
+/** FR-ACC-037: what the next payment of the card will be with this, and the one after it, against what they are now. */
+@Composable
+private fun PaymentChanges(changes: List<PaymentChange>, currency: String) {
+    val (first, next) = changes.ifEmpty { return }
+    val display = LocalDisplay.current
+    @Composable
+    fun said(who: String, change: PaymentChange, back: Boolean = false, same: Boolean = false): String {
+        val after = display.shown(change.afterMinor, currency)
+        return when {
+            back -> stringResource(R.string.trx_payment_back, who, after)
+            change.beforeMinor == change.afterMinor -> stringResource(R.string.trx_payment_stays, who, after)
+            change.beforeMinor == 0L || same -> stringResource(R.string.trx_payment_will_be, who, after)
+            else -> stringResource(R.string.trx_payment_goes, who, display.shown(change.beforeMinor, currency), after)
+        }
+    }
+    val who = first.date?.let { stringResource(R.string.trx_payment_of, longDate(it.toString())) } ?: stringResource(R.string.trx_payment_next)
+    Text(said(who, first), Modifier.testTag("payment-first"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    if (next.afterMinor > 0) Text(
+        said(stringResource(R.string.trx_payment_after), next, back = first.beforeMinor != first.afterMinor && next.afterMinor == first.beforeMinor, same = next.afterMinor == first.afterMinor),
+        Modifier.testTag("payment-after"), style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 /** FR-ACC-033 A1: what the bank always does on this card is said once, here, when it is not what the card remembers. */
