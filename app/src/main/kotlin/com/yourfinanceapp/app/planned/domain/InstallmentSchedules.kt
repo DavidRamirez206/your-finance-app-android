@@ -280,7 +280,7 @@ class PendingInstallments(private val db: AppDatabase) {
                 occurrence.with(installment).copy(state = "confirmed", transactionId = transactionId, effectiveRate = interestRate.takeIf { installment.interestMinor > 0 }),
             )
         }
-        return listOfNotNull(replaced, paid.calculated.takeIf { it.isNotEmpty() }?.let { PrepaidPlan(paid.id, shown, it, billed = true) })
+        return listOfNotNull(replaced, paid.calculated.takeIf { it.isNotEmpty() }?.let { PrepaidPlan(paid.id, shown, it, PrepaidPlan.Kind.BILLED) })
     }
 
     private fun OccurrenceEntity.with(installment: Installment) = copy(principalMinor = installment.principalMinor, interestMinor = installment.interestMinor)

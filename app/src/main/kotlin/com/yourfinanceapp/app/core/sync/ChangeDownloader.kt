@@ -226,6 +226,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 installmentMethod = row.text("installment_method"), firstInterestFree = row.flag("first_interest_free"), interestInOne = row.flag("interest_in_one"),
                                 advanceInstallments = row.number("advance_installments")?.toInt(), abroadInstallments = row.number("abroad_installments")?.toInt(),
                                 purchaseInstallments = row.number("purchase_installments")?.toInt(),
+                                statementOn = row.text("statement_on"), statementMoreMinor = row.number("statement_more_minor"),
+                                statementLateMinor = row.number("statement_late_minor"), statementOnly = row.text("statement_only"),
                             ),
                         )
                     }

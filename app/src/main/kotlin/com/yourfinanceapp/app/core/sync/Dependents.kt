@@ -116,6 +116,9 @@ class Dependents(private val db: AppDatabase) {
             }
             // With other days, the installments of a credit card have other dates (FR-ACC-041), which the server does not have yet.
             change.type == "UpdateAccount" -> return plansBefore(change, behind).flatMap { db.plans().occurrencesOf(PlanIds.payment(it)) }.filter { it.version == 0L }.map { it.id }.toSet()
+            // BR-ACC-047: the payments of what the card asked for as the user had said it, until they said it again.
+            change.type == SAY_STATEMENT -> return behind.filter { it.position > change.position }.takeWhile { it.type != SAY_STATEMENT || it.entityId != change.entityId }
+                .filter { it.type == PAY_CARD && field(it, "accountId") == change.entityId }.map { it.entityId }.toSet()
             CREATES.matches(change.type) -> listOfNotNull(change.entityId, field(change, "id"), field(change, "transactionId").takeIf { change.type.contains("Debt") })
             else -> return emptySet()
         }
@@ -156,6 +159,7 @@ class Dependents(private val db: AppDatabase) {
         const val DEBT = "debt:"
         const val CONFIRM = "ConfirmOccurrence"
         const val PAY_CARD = "PayCard"
+        const val SAY_STATEMENT = "SayCardStatement"
         val MOVEMENT_KEYS = listOf("transactionId", "transferId", "interestId", "insuranceId")
         /** The changes whose movements, all of them, exist because of them. */
         val RECORDS = Regex("RecordTransaction|RecordCardCashback|RefundExpense|PrepayOccurrences|ConfirmOccurrence|PayCard|CreateDebt|AddDebtRecord")

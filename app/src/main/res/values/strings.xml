@@ -2654,5 +2654,15 @@
     <string name="pay_favor">Leave it in my favor</string>
     <string name="pay_late">%1$s is overdue. Type the amount of your statement</string>
     <string name="pay_late_about">%1$s is overdue, and your bank can charge about %2$s of late interest. Type the amount of your statement</string>
+    <string name="stm_change">Change</string>
+    <string name="stm_title">How much does your statement ask for?</string>
+    <string name="stm_hint">Type the one in your bank\'s statement or app. Only this payment changes</string>
+    <string name="stm_calculated">Use what was calculated: %1$s</string>
+    <string name="stm_says">On your statement · %1$s</string>
+    <string name="stm_same">As it was calculated</string>
+    <string name="stm_done">Minimum payment saved</string>
+    <string name="msg_c_statement_days">Add the cut-off and payment days of the card first</string>
+    <string name="msg_c_statement_nothing">Your statement has nothing left to pay</string>
+    <string name="msg_rule_acc_047">What your statement asks for was not saved</string>
     <string name="trx_late_interest">Late interest</string>
 </resources>

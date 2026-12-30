@@ -30,8 +30,10 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.card.CardKind
 import com.yourfinanceapp.rules.account.AccountDefinition
 import com.yourfinanceapp.rules.account.Accounts
+import com.yourfinanceapp.rules.account.Billed
 import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardBook
+import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.CardTerms
 import com.yourfinanceapp.rules.account.PlanInCourse
 import com.yourfinanceapp.rules.account.Pockets
@@ -153,8 +155,9 @@ class AccountUseCases(
             }
             if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
             val account = entity(input, definition, balance, current.lastSequence, current.version).copy(createdAt = current.createdAt, disabled = current.disabled)
-                // BR-ACC-037: only a credit card says how it charges.
+                // BR-ACC-037, BR-ACC-047: only a credit card says how it charges, and has a statement.
                 .with(if (input.type == AccountType.CREDIT_CARD) current.charging else CardCharging())
+                .with(current.statement.takeIf { input.type == AccountType.CREDIT_CARD })
             db.ledger().updateAccount(account)
             if (input.type.code != current.type) followType(input.id, input.type)
             // Until the account has transactions its debt, rate and term can change, and the plan with them. What a credit card
@@ -200,12 +203,46 @@ class AccountUseCases(
         }
     }
 
+    /**
+     * FR-ACC-043, BR-ACC-047: what the last closed statement of the credit card [id] asks for, before paying it: what the bank
+     * [billed] besides [askedMinor], the minimum payment that the user saw calculated, or null for nothing else. No balance and
+     * no transaction changes.
+     */
+    suspend fun sayStatement(id: String, billed: Billed?, askedMinor: Long): RuleResult<String> = safely("accounts.statement") {
+        val time = clock.now()
+        return db.withTransaction {
+            val card = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (card.disabled) return@withTransaction RuleResult.rejected("BR-ACC-026", "disabled")
+            val books = CardBooks(db)
+            val book = books.of(card, time.date(), ZoneId.of(time.zone)) ?: return@withTransaction RuleResult.rejected(CardStatement.RULE, "credit_card_only")
+            val statement = when (val said = CardStatement.say(book, billed, askedMinor, books.paidOfStatement(card, time.date()))) {
+                is RuleResult.Rejected -> return@withTransaction said
+                is RuleResult.Ok -> said.value
+            }
+            db.ledger().updateAccount(card.with(statement).copy(syncState = SyncState.PENDING))
+            outbox.enqueue(
+                "SayCardStatement", id,
+                buildJsonObject {
+                    put("id", id)
+                    put("askedMinor", askedMinor)
+                    billed?.let {
+                        put("moreInterestMinor", it.moreInterestMinor)
+                        put("lateInterestMinor", it.lateInterestMinor)
+                        put("interestOnly", it.interestOnly)
+                    }
+                },
+                time,
+            )
+            RuleResult.ok(id)
+        }
+    }
+
     /** FR-ACC-041: what a credit card has in installments, if it were saved as [input]; null when none of it would change. */
     suspend fun following(input: AccountInput): CardFollow? {
         val card = db.ledger().account(input.id) ?: return null
         // With another debt, that debt is no longer in installments (BR-ACC-041).
         if (input.initialBalanceMinor != card.initialBalanceMinor) return null
-        val saved = entity(input, input.definition(), card.balanceMinor, card.lastSequence, card.version).with(card.charging)
+        val saved = entity(input, input.definition(), card.balanceMinor, card.lastSequence, card.version).with(card.charging).with(card.statement)
         val before = card.ofCreditCard ?: return null
         val now = saved.ofCreditCard?.takeIf { it != before } ?: return null
         val time = clock.now()

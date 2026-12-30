@@ -650,7 +650,10 @@ class TransactionUseCases(
         val first = movements.first().id
         // BR-PLN-010: the rate of the interest paid in another currency; the transfer keeps its own.
         val interestRate = if (!sameCurrency && out.interestMinor > 0) Conversion.effectiveRate(out.interestMinor, owedInterest).toPlainString() else null
-        val kept = PrepaidPlan.encode(paid.charges.flatMap { pendingInstallments.pay(it, first, interestRate) } + listOfNotNull(PrepaidPlan.aside(card.id, paid.asideMinor)))
+        val kept = PrepaidPlan.encode(
+            paid.charges.flatMap { pendingInstallments.pay(it, first, interestRate) } +
+                listOfNotNull(PrepaidPlan.aside(card.id, paid.asideMinor), PrepaidPlan.said(card.id, card.statement?.on, paid.said.moreInterestMinor, paid.said.lateInterestMinor)),
+        )
         for (movement in movements) {
             val prepared = prepare(movement)
             db.ledger().insertTransaction(
@@ -670,6 +673,7 @@ class TransactionUseCases(
                 put("first", input.said.first)
                 input.said.billed?.let {
                     put("moreInterestMinor", it.moreInterestMinor)
+                    put("lateInterestMinor", it.lateInterestMinor)
                     put("interestOnly", it.interestOnly)
                 }
                 if (!sameCurrency) {

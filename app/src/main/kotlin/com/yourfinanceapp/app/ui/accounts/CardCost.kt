@@ -45,11 +45,14 @@ import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.components.IconBadge
 import com.yourfinanceapp.app.ui.components.PrimaryButton
+import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.home.shortDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.account.Billed
+import com.yourfinanceapp.rules.account.CardBilling
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardCharge
 import com.yourfinanceapp.rules.account.CardCost
@@ -58,24 +61,32 @@ import com.yourfinanceapp.rules.interest.PlanIds
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.math.abs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
 
 /**
  * FR-ACC-023, FR-ACC-035, UI-ACC-008: what the card asks for next and until when, what it owes and what that costs; all of it
- * is 0 while nothing is owed. [onPay] is there while it asks for something, and [onDefer] is null when nothing is left to say of
- * what the card was created owing (FR-ACC-038).
+ * is 0 while nothing is owed. [onPay] is there while it asks for something, [onStatement] while its last statement does
+ * (FR-ACC-043), which can have only the interest of [onlyOf], and [onDefer] is null when nothing is left to say of what the
+ * card was created owing (FR-ACC-038).
  */
 @Composable
-fun CardCostPanel(book: CardBook, currency: String, onPay: () -> Unit, onPurchases: () -> Unit, onDefer: (() -> Unit)? = null) = AppCard(Modifier.fillMaxWidth().testTag("card-cost")) {
+fun CardCostPanel(
+    book: CardBook, currency: String, onPay: () -> Unit, onPurchases: () -> Unit, onStatement: () -> Unit, onDefer: (() -> Unit)? = null, onlyOf: CardPurchase? = null,
+) = AppCard(Modifier.fillMaxWidth().testTag("card-cost")) {
     val display = LocalDisplay.current
     val payments = remember(book) { book.payments }
     val cost = remember(book) { book.cost }
     val minimum = payments.firstOrNull()
-    Text(stringResource(R.string.acc_card_minimum), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.acc_card_minimum), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (book.cycle != null && CardBilling.asks(book)) QuietButton(stringResource(R.string.stm_change), onStatement, Modifier.testTag("card-change"))
+    }
     Money(minimum?.amountMinor ?: 0, currency, Modifier.testTag("card-minimum"), style = MaterialTheme.typography.headlineSmall)
     if (minimum != null) {
+        book.saidLeft?.let { said -> billedText(said, currency, onlyOf?.title())?.let { Text(stringResource(R.string.stm_says, it), Modifier.testTag("card-statement"), style = MaterialTheme.typography.bodyMedium) } }
         PayBy(minimum, book.today, "card-pay-by")
         if (!minimum.isLate(book.today) && minimum.lateMinor > 0) Text(stringResource(R.string.acc_card_part_late, display.shown(minimum.lateMinor, currency)), Modifier.testTag("card-late"),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -101,6 +112,22 @@ fun CardCostPanel(book: CardBook, currency: String, onPay: () -> Unit, onPurchas
     if (cost.owedMinor > 0) Hint(R.string.acc_card_once, "card-once")
     if (minimum != null) PrimaryButton(stringResource(R.string.acc_card_pay), onPay, Modifier.fillMaxWidth().testTag("card-pay"), icon = "act_check")
     if (cost.owedMinor > 0 || book.charges.isNotEmpty()) SecondaryButton(stringResource(R.string.acc_card_by_purchase), onPurchases, Modifier.fillMaxWidth().testTag("card-purchases"), icon = "nav_records")
+}
+
+/**
+ * BR-ACC-046: what the bank [billed] besides what was calculated: only the interest of [only] one debt, or of all of them,
+ * how much more or less interest, and its late interest. Null when it is nothing.
+ */
+@Composable
+internal fun billedText(billed: Billed, currency: String, only: String?): String? {
+    val display = LocalDisplay.current
+    val parts = buildList {
+        if (billed.interestOnly != null) add(if (only == null) stringResource(R.string.pay_bank_only) else stringResource(R.string.pay_bank_only_of, only))
+        val more = billed.moreInterestMinor
+        if (more != 0L) add(stringResource(if (more < 0) R.string.pay_bank_less else R.string.chg_more_interest, display.shown(abs(more), currency)))
+        if (billed.lateInterestMinor > 0) add(stringResource(R.string.pay_bank_late, display.shown(billed.lateInterestMinor, currency)))
+    }
+    return parts.joinToString(" · ").ifEmpty { null }
 }
 
 private fun CardPayment.isLate(today: LocalDate) = date.let { it != null && it < today }
@@ -151,10 +178,10 @@ data class CardPurchase(val charge: CardCharge, val name: String?, val origin: P
  */
 data class CardPurchases(val currency: String, val purchases: List<CardPurchase>, val withoutInstallmentsMinor: Long, val deferrable: Boolean = false, val newTerm: Boolean = false)
 
-/** Each charge of [book], what the credit card [accountId] owes, with where it comes from. */
+/** Each charge of [book], what the credit card [accountId] owes, with where it comes from; as its statement asks for it (BR-ACC-047), so that it adds up with what the card does. */
 suspend fun AppDatabase.purchasesOf(accountId: String, book: CardBook, names: DefaultCategoryNames): List<CardPurchase> {
     val origins = ledger().inInstallmentsOf(accountId).associateBy { PlanIds.payment(PlanIds.forTransaction(it.id)) }
-    return book.charges.map { charge ->
+    return book.asSaid.charges.map { charge ->
         val origin = origins[charge.id]?.let { t ->
             val category = t.categoryId?.let { id -> ledger().category(id) }
             PurchaseOrigin(t.note?.takeIf(String::isNotBlank), category?.let(names::nameOf), t.type == "transfer", category?.icon, t.amountMinor, t.happenedAt, t.recordedZone)

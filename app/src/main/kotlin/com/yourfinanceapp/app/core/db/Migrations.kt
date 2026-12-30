@@ -210,6 +210,14 @@ object Migrations {
             "ALTER TABLE `account` ADD COLUMN `interestInOne` INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE `planned_payment` ADD COLUMN `planFirstInterestFree` INTEGER NOT NULL DEFAULT 0",
         ),
+        // DEC-304: what the user said that the statement of a credit card asks for.
+        migration(
+            57, 58,
+            "ALTER TABLE `account` ADD COLUMN `statementOn` TEXT",
+            "ALTER TABLE `account` ADD COLUMN `statementMoreMinor` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `statementLateMinor` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `statementOnly` TEXT",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

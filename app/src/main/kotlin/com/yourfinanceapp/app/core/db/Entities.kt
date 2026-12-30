@@ -3,7 +3,9 @@ package com.yourfinanceapp.app.core.db
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.yourfinanceapp.rules.account.Billed
 import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.category.Categories
 import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PlanTerms
@@ -59,6 +61,11 @@ data class AccountEntity(
     val abroadInstallments: Int? = null,
     val purchaseInstallments: Int? = null,
     val interestInOne: Boolean = false,
+    /** BR-ACC-047: what the user said that the statement of a credit card asks for; read and written as [statement]. */
+    val statementOn: String? = null,
+    val statementMoreMinor: Long? = null,
+    val statementLateMinor: Long? = null,
+    val statementOnly: String? = null,
 ) {
     /** DEC-195: a disabled account shows in the gray of an inactive streak and keeps its own color for later. */
     val shownColor: String get() = if (disabled) DISABLED_GRAY else color
@@ -66,6 +73,13 @@ data class AccountEntity(
     val cycle: com.yourfinanceapp.rules.account.CardCycle? get() = com.yourfinanceapp.rules.account.CardCycle.of(cutoffDay, paymentDay)
 
     val charging: CardCharging get() = CardCharging(PlanMethod.fromCode(installmentMethod), firstInterestFree, advanceInstallments, abroadInstallments, purchaseInstallments, interestInOne)
+
+    val statement: CardStatement? get() = statementOn?.let { CardStatement(java.time.LocalDate.parse(it), Billed(statementMoreMinor ?: 0, statementOnly, statementLateMinor ?: 0)) }
+
+    fun with(statement: CardStatement?): AccountEntity = copy(
+        statementOn = statement?.on?.toString(), statementMoreMinor = statement?.billed?.moreInterestMinor, statementLateMinor = statement?.billed?.lateInterestMinor,
+        statementOnly = statement?.billed?.interestOnly,
+    )
 
     fun with(charging: CardCharging): AccountEntity = copy(
         installmentMethod = charging.method?.code, firstInterestFree = charging.firstInterestFree, advanceInstallments = charging.advanceInstallments,

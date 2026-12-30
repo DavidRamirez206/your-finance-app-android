@@ -3,8 +3,10 @@ package com.yourfinanceapp.app.accounts.domain
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
+import com.yourfinanceapp.rules.account.Billed
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardCharge
+import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.LoweredPlan
 import com.yourfinanceapp.rules.card.FeeCharge
 import com.yourfinanceapp.rules.interest.PlanIds
@@ -42,6 +44,11 @@ class CardBooks(private val db: AppDatabase) {
         val since = cycle?.lastCut(today)?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
         val fees = db.cards().fee(accountId)?.let { fee -> db.plans().occurrencesOf(fee.id).filter { it.state == "pending" }.map { FeeCharge(it.id, LocalDate.parse(it.dueDate), fee.amountMinor) } }
         val aside = if (since == null) 0 else movements.filter { it.recordedAt >= since }.sumOf { PrepaidPlan.asideIn(it.prepaidPlan, accountId) }
-        return CardBook(card.balanceMinor, charges, since?.let { db.ledger().cardSpentSince(accountId, it) } ?: 0, fees.orEmpty(), cycle, today, aside, card.cardTerms?.highestRate ?: BigDecimal.ZERO)
+        val book = CardBook(card.balanceMinor, charges, since?.let { db.ledger().cardSpentSince(accountId, it) } ?: 0, fees.orEmpty(), cycle, today, aside, card.cardTerms?.highestRate ?: BigDecimal.ZERO)
+        return card.statement?.let { CardStatement.into(book, it, paidOfStatement(card, today)) } ?: book
     }
+
+    /** BR-ACC-047: what the payments of [card] paid of what the user had said of its last closed statement. */
+    suspend fun paidOfStatement(card: AccountEntity, today: LocalDate): Billed =
+        CardStatement.paidIn(db.ledger().loweredPlans().map { it.prepaidPlan }, card.id, CardStatement.dueOn(card.cycle, today))
 }

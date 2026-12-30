@@ -85,10 +85,12 @@ data class AccountTotals(val local: String, val localMinor: Long, val missing: L
 
 /**
  * UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; of a credit card, what it asks for and what it costs,
- * [book] (FR-ACC-035), and what it was created owing that nobody said how is paid (FR-ACC-038).
+ * [book] (FR-ACC-035), the purchase of which its statement has only the interest, when there are others (FR-ACC-043), and what
+ * it was created owing that nobody said how is paid (FR-ACC-038).
  */
 data class AccountDetail(
     val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val pocketedMinor: Long = 0, val book: CardBook? = null, val unsaidMinor: Long = 0,
+    val onlyOf: CardPurchase? = null,
 )
 
 @HiltViewModel
@@ -129,8 +131,9 @@ class AccountDetailViewModel @Inject constructor(
                 val rows = TransactionRows.of(db, names)
                 val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
                     .map { rows.of(it, inAccount = accountId) }
-                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, db.pockets().pocketedMinor(accountId),
-                    attempt { accounts.cardBook(accountId) }.getOrNull(), attempt { cardDebts.unsaidDebt(accountId) }.getOrNull() ?: 0)
+                val book = attempt { accounts.cardBook(accountId) }.getOrNull()
+                val onlyOf = book?.saidLeft?.interestOnly?.takeIf { book.charges.size > 1 }?.let { id -> attempt { db.purchasesOf(accountId, book, names) }.getOrNull()?.firstOrNull { it.charge.id == id } }
+                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, db.pockets().pocketedMinor(accountId), book, attempt { cardDebts.unsaidDebt(accountId) }.getOrNull() ?: 0, onlyOf)
             }
         }
     }

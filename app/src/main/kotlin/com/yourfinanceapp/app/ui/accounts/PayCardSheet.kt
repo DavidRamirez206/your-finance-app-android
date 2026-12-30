@@ -68,17 +68,16 @@ import com.yourfinanceapp.app.ui.transactions.overText
 import com.yourfinanceapp.app.ui.transactions.payer
 import com.yourfinanceapp.app.ui.transactions.undone
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.Billed
 import com.yourfinanceapp.rules.account.BilledAs
 import com.yourfinanceapp.rules.account.CardBilling
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardPaid
 import com.yourfinanceapp.rules.account.CardPay
-import com.yourfinanceapp.rules.account.CardPayment
 import com.yourfinanceapp.rules.account.CardPayments
 import com.yourfinanceapp.rules.interest.PrepayMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlin.math.abs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -134,6 +133,12 @@ class PayCardViewModel @Inject constructor(
     }
 
     suspend fun undo(id: String): Pair<Int, Boolean> = transactions.undone(id)
+
+    /** FR-ACC-043: the statement of the card has what the bank [billed] besides [askedMinor], or nothing; what to tell, and whether it failed. */
+    fun say(cardId: String, billed: Billed?, askedMinor: Long, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        val r = accounts.sayStatement(cardId, billed, askedMinor)
+        done(ActionMessages.of(Action.CARD_STATEMENT, r), r is RuleResult.Rejected)
+    }
 }
 
 /**
@@ -201,7 +206,7 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
                     book.lateInterestEstimateMinor.let { about -> if (about > 0) stringResource(R.string.pay_late_about, shown(minimum.lateMinor), shown(about)) else stringResource(R.string.pay_late, shown(minimum.lateMinor)) },
                     "pay-late",
                 )
-                if (other != null) WhyAnother(view, other, minimum, first, form, byBank)
+                if (other != null) WhyAnother(view, other, first, form, byBank)
                 if (paid != null) {
                     if (paid.aheadMinor > 0) {
                         // Without anything to choose, only what it saves is said.
@@ -257,13 +262,13 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
  * what changes with the amount is said.
  */
 @Composable
-private fun WhyAnother(view: CardToPay, other: OtherAmount, minimum: CardPayment, first: String?, form: CardPaymentForm, byBank: Boolean) {
+private fun WhyAnother(view: CardToPay, other: OtherAmount, first: String?, form: CardPaymentForm, byBank: Boolean) {
     val display = LocalDisplay.current
     val book = view.book
     @Composable
     fun shown(minor: Long) = display.shown(minor, view.currency)
     @Composable
-    fun ofBank() = ChoiceCard(stringResource(R.string.pay_bank), view.said(other.read, minimum.lateMinor > 0), byBank, "pay-bank") { form.byBank = true }
+    fun ofBank() = ChoiceCard(stringResource(R.string.pay_bank), view.said(other.read), byBank, "pay-bank") { form.byBank = true }
     @Composable
     fun choice(title: Int, body: String, tag: String, mode: PrepayMode? = null) = ChoiceCard(stringResource(title), body, !byBank && (mode == null || form.mode == mode), tag) {
         form.byBank = false
@@ -299,22 +304,20 @@ private fun WhyAnother(view: CardToPay, other: OtherAmount, minimum: CardPayment
     if (other.canBeOfBank && !other.proposed) ofBank()
 }
 
-/** What an amount that the bank asked for is taken for (BR-ACC-046), with late interest when something is [overdue]; null, for one that cannot be interest. */
+/**
+ * What an amount that the bank asked for is taken for (BR-ACC-046); [read] is null for one that cannot be interest. The
+ * interest is told from the amount that the card asks for, which can already have what the user said of the statement (BR-ACC-047).
+ */
 @Composable
-private fun CardToPay.said(read: BilledAs?, overdue: Boolean): String {
+private fun CardToPay.said(read: BilledAs?): String {
     if (read == null) return stringResource(R.string.msg_c_card_pay_not_interest)
-    val more = read.billed.moreInterestMinor
-    val difference = if (more == 0L) null else stringResource(
-        when { more < 0 -> R.string.pay_bank_less; overdue -> R.string.pay_bank_late; else -> R.string.chg_more_interest },
-        LocalDisplay.current.shown(abs(more), currency),
-    )
-    val only = read.billed.interestOnly?.let { id -> if (id == CardBilling.ALL || debts.size == 1) stringResource(R.string.pay_bank_only) else stringResource(R.string.pay_bank_only_of, nameOf(id)) }
-    return when {
-        only != null -> listOfNotNull(only, difference).joinToString(" · ")
-        read.everything -> stringResource(R.string.pay_bank_everything, difference!!)
-        else -> difference!!
-    }
+    val text = billedText(read.billed.copy(moreInterestMinor = read.now.moreInterestMinor)) ?: return stringResource(R.string.stm_same)
+    return if (read.everything) stringResource(R.string.pay_bank_everything, text) else text
 }
+
+/** What the bank [billed] of the card besides what was calculated, null when it is nothing; with the name of the debt of which it charged only the interest, when there are others. */
+@Composable
+internal fun CardToPay.billedText(billed: Billed): String? = billedText(billed, currency, billed.interestOnly?.takeIf { it != CardBilling.ALL && debts.size > 1 }?.let { nameOf(it) })
 
 /** The name of a debt of the card, which can be what it owes without installments. */
 @Composable

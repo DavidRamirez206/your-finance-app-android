@@ -452,6 +452,19 @@ class MigrationsTest {
     }
 
     @Test
+    fun `DEC-304 57 to 58 nothing is said of the statement of any card`() {
+        helper.createDatabase(57).apply {
+            execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, lastSequence, version, syncState, disabled, firstInterestFree, interestInOne) VALUES ('a-1', 'Visa', 'visa', '', 'credit_card', 'COP', '#000000', 0, -100, 0, 0, 0, 1, 7, 'SYNCED', 0, 1, 0)")
+            close()
+        }
+        val v58 = helper.runMigrationsAndValidate(58, Migrations.ALL.toList())
+        v58.prepare("select statementOn is null, statementMoreMinor is null, statementLateMinor is null, statementOnly is null, firstInterestFree, balanceMinor from account").use {
+            it.step(); assertEquals(listOf(1L, 1L, 1L, 1L, 1L, -100L), (0..5).map { i -> it.getLong(i) })
+        }
+        v58.close()
+    }
+
+    @Test
     fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
         helper.createDatabase(36).apply {
             execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")

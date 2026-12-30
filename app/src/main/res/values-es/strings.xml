@@ -2666,5 +2666,15 @@
     <string name="pay_favor">Dejarlo a favor</string>
     <string name="pay_late">Tienes %1$s vencidos. Escribe el valor de tu extracto</string>
     <string name="pay_late_about">Tienes %1$s vencidos y tu banco puede cobrar unos %2$s de mora. Escribe el valor de tu extracto</string>
+    <string name="stm_change">Cambiar</string>
+    <string name="stm_title">¿Cuánto pide tu extracto?</string>
+    <string name="stm_hint">Escribe el que aparece en el extracto o en la app de tu banco. Solo cambia este pago</string>
+    <string name="stm_calculated">Usar lo calculado: %1$s</string>
+    <string name="stm_says">En tu extracto · %1$s</string>
+    <string name="stm_same">Como se había calculado</string>
+    <string name="stm_done">Pago mínimo guardado</string>
+    <string name="msg_c_statement_days">Primero agrega los días de corte y de pago de la tarjeta</string>
+    <string name="msg_c_statement_nothing">Tu extracto no tiene nada más por pagar</string>
+    <string name="msg_rule_acc_047">No se guardó lo que pide tu extracto</string>
     <string name="trx_late_interest">Intereses de mora</string>
 </resources>
