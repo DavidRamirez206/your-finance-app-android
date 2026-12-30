@@ -140,7 +140,7 @@
     <string name="msg_rule_trx_010">No es el más reciente: solo cambian nota, categoría y etiquetas</string>
     <string name="msg_rule_trx_012">Hay movimientos más recientes: monto y cuentas no cambian</string>
     <string name="msg_rule_trx_019">El inicio es posterior al fin</string>
-    <string name="msg_rule_trx_022">De 1 a 48 cuotas, solo con tarjeta de crédito</string>
+    <string name="msg_rule_trx_022">De 1 a 60 cuotas, solo con tarjeta de crédito</string>
     <string name="msg_rule_trx_023">El bruto no puede ser menor que el neto</string>
     <string name="msg_rule_trx_024">Las transferencias no llevan categoría</string>
     <string name="msg_rule_trx_026">Los gastos con tarjeta de crédito se pagan con tarjeta de crédito</string>
@@ -454,7 +454,7 @@
     <string name="msg_c_method_not_allowed">Este medio de pago no aplica aquí</string>
     <string name="msg_c_max_3_tags">Máximo 3 etiquetas</string>
     <string name="msg_c_not_latest">Solo el movimiento más reciente se edita o borra</string>
-    <string name="msg_c_installments_range">De 1 a 48 cuotas</string>
+    <string name="msg_c_installments_range">De 1 a 60 cuotas</string>
     <string name="msg_c_installments_card_only">Las cuotas aplican solo a gastos y avances con tarjeta de crédito</string>
     <string name="msg_c_gross_below_net">El bruto no puede ser menor que el neto</string>
     <string name="msg_c_gross_income_only">Solo los ingresos tienen monto bruto</string>
@@ -2468,4 +2468,56 @@
     <string name="cpt_new_debt">Nueva persona o empresa</string>
     <string name="cpt_new_split">Nueva persona</string>
     <string name="cpt_new_sheet">Nuevo contacto</string>
+    <!-- FR-ACC-033, FR-ACC-034: how a credit card charges -->
+    <string name="trx_always">Siempre en esta tarjeta</string>
+    <string name="trx_always_interest">Tus próximas compras a una cuota saldrán con intereses</string>
+    <string name="trx_always_no_interest">Tus próximas compras a una cuota saldrán sin intereses</string>
+    <string name="trx_installments_each">Cada mes desde el %1$s</string>
+    <string name="trx_installments_second">Segunda, %1$s</string>
+    <string name="trx_installments_rest">Las demás, hasta el %1$s</string>
+    <string name="trx_installments_why_same">Pagas lo mismo cada mes, y cada vez menos son intereses</string>
+    <string name="trx_installments_why_first">La primera no trae intereses: los de su mes llegan con la segunda</string>
+    <string name="pre_interest_left">Solo quedan %1$s de intereses que ya debías</string>
+    <string name="pln_pay_only_interest">Son solo intereses que ya debías, y se registran como gasto</string>
+    <string name="msg_rule_acc_037">Revisa cómo cobra tu banco</string>
+    <string name="card_charging">Cómo cobra tu banco</string>
+    <string name="card_charging_intro">La mayoría de las tarjetas no necesita cambios aquí</string>
+    <string name="card_charging_same">Lo mismo cada mes</string>
+    <string name="card_charging_same_example">Por ejemplo, 107, 107, 107 y así</string>
+    <string name="card_charging_down">Un poco menos cada mes</string>
+    <string name="card_charging_down_example">Por ejemplo, 112, 110, 108 y así</string>
+    <string name="card_charging_first">Primer pago sin intereses</string>
+    <string name="card_charging_first_hint">Solo en compras: los intereses de ese mes llegan con el segundo pago</string>
+    <string name="card_charging_one">Intereses a una cuota</string>
+    <string name="card_charging_one_hint">Tu banco los cobra aunque pagues la compra en una sola</string>
+    <string name="card_charging_fixed">Cuotas que fija tu banco</string>
+    <string name="card_charging_fixed_hint">Deja vacío lo que eliges cada vez</string>
+    <string name="card_charging_advances">Avances</string>
+    <string name="card_charging_abroad">Compras en otra moneda</string>
+    <string name="card_charging_purchases">Las demás compras</string>
+    <string name="card_charging_pending">También lo pendiente</string>
+    <string name="card_charging_pending_hint">Lo que ya pagaste no cambia</string>
+    <string name="card_charging_next">Lo próximo que pagas en cuotas pasa de %1$s a %2$s</string>
+    <string name="card_charging_confirm">¿Guardar cómo cobra tu banco?</string>
+    <string name="card_charging_confirm_new">Se aplica a lo que registres desde ahora</string>
+    <string name="card_charging_saved">Quedó guardado cómo cobra tu banco</string>
+    <string name="card_charging_ask">¿Tu banco te cobra lo mismo cada mes?</string>
+    <string name="card_charging_ask_hint">Tus cuotas pendientes bajan un poco cada mes</string>
+    <string name="card_charging_yes">Sí, lo mismo</string>
+    <string name="card_charging_no">No, va bajando</string>
+    <plurals name="installments_count">
+        <item quantity="one">%1$d cuota</item>
+        <item quantity="many">%1$d cuotas</item>
+        <item quantity="other">%1$d cuotas</item>
+    </plurals>
+    <plurals name="trx_always_advances">
+        <item quantity="one">Tus próximos avances saldrán a %1$d cuota</item>
+        <item quantity="many">Tus próximos avances saldrán a %1$d cuotas</item>
+        <item quantity="other">Tus próximos avances saldrán a %1$d cuotas</item>
+    </plurals>
+    <plurals name="trx_always_abroad">
+        <item quantity="one">Tus próximas compras en otra moneda saldrán a %1$d cuota</item>
+        <item quantity="many">Tus próximas compras en otra moneda saldrán a %1$d cuotas</item>
+        <item quantity="other">Tus próximas compras en otra moneda saldrán a %1$d cuotas</item>
+    </plurals>
 </resources>

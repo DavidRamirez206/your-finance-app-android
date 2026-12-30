@@ -107,7 +107,8 @@ class RefundsTest : DatabaseTest() {
         val before = installments(card)
         val half = ok(refund(tv, 60_000_000))
         assertEquals(-60_000_000L, balance(card))
-        assertEquals(listOf<Pair<Long?, Long?>>(20_000_000L to 1_200_000L, 20_000_000L to 800_000L, 20_000_000L to 400_000L), installments(card))
+        assertEquals(listOf<Pair<Long?, Long?>>(196_052_80L to 12_000_00L, 199_973_86L to 8_078_94L, 203_973_34L to 4_079_47L), installments(card))
+        assertEquals(listOf(208_052_80L, 208_052_80L, 208_052_81L), installments(card).map { (principal, interest) -> principal!! + interest!! })
         val rest = ok(refund(tv, 60_000_000, cashback = true))
         assertEquals("cashback", row(rest).origin)
         assertEquals(0L to 0, balance(card) to installments(card).size)
@@ -115,6 +116,13 @@ class RefundsTest : DatabaseTest() {
         ok(transactions.delete(half))
         assertEquals(before to -120_000_000L, installments(card) to balance(card))
         assertEquals(0L, row(tv).refundedMinor)
+    }
+
+    @Test
+    fun `AC-TRX-031-09 on a card whose installments go down, those of what is left go down too`() = runBlocking {
+        val card = goesDown(visa())
+        ok(refund(spend(card, 120_000_000, installments = 3), 60_000_000))
+        assertEquals(listOf<Pair<Long?, Long?>>(200_000_00L to 12_000_00L, 200_000_00L to 8_000_00L, 200_000_00L to 4_000_00L), installments(card))
     }
 
     @Test

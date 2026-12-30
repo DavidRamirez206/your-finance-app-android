@@ -247,9 +247,9 @@ class TransactionUseCasesTest : DatabaseTest() {
     @Test
     fun `AC-TRX-028-02 range`() = runBlocking {
         val card = visa()
-        assertEquals("BR-TRX-022", rule(transactions.record(expenseInput(card, 1_000_000, method = null).copy(installments = 49))))
-        record(expenseInput(card, 1_000_000, method = null).copy(installments = 48))
-        assertEquals(48, payload(outbox().last()).getValue("installments").jsonPrimitive.content.toInt())
+        assertEquals("BR-TRX-022", rule(transactions.record(expenseInput(card, 1_000_000, method = null).copy(installments = 61))))
+        record(expenseInput(card, 1_000_000, method = null).copy(installments = 60))
+        assertEquals(60, payload(outbox().last()).getValue("installments").jsonPrimitive.content.toInt())
         // BR-TRX-022: not on an account that is not a credit card.
         val wallet = account("Wallet", balance = 1_000_000)
         assertEquals("BR-TRX-022", rule(transactions.record(expenseInput(wallet, 1_000).copy(installments = 2))))

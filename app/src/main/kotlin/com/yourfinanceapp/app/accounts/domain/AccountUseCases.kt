@@ -12,6 +12,7 @@ import com.yourfinanceapp.rules.account.BalanceChart
 import com.yourfinanceapp.rules.account.AccountChart
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.planned.domain.ChargeablePlan
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.core.time.RecordedTime
 import java.time.LocalDate
@@ -31,6 +32,7 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.card.CardKind
 import com.yourfinanceapp.rules.account.AccountDefinition
 import com.yourfinanceapp.rules.account.Accounts
+import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardDebt
 import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.CreditCards
@@ -162,6 +164,8 @@ class AccountUseCases(
             }
             if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
             val account = entity(input, definition, balance, current.lastSequence, current.version).copy(createdAt = current.createdAt, disabled = current.disabled)
+                // BR-ACC-037: only a credit card says how it charges.
+                .with(if (input.type == AccountType.CREDIT_CARD) current.charging else CardCharging())
             db.ledger().updateAccount(account)
             if (input.type.code != current.type) followType(input.id, input.type)
             // Until the account has transactions its debt, rate and term can change, and the plan with them.
@@ -171,6 +175,39 @@ class AccountUseCases(
             RuleResult.ok(input.id)
         }
     }
+
+    /**
+     * FR-ACC-033, FR-ACC-034: how the credit card [id] charges what is paid in installments from now on and, with
+     * [pendingToo], also what is pending (BR-ACC-037). No balance and no transaction changes.
+     */
+    suspend fun setCharging(id: String, charging: CardCharging, pendingToo: Boolean = false): RuleResult<String> = safely("accounts.charging") {
+        val time = clock.now()
+        return db.withTransaction {
+            val account = db.ledger().account(id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
+            if (account.disabled) return@withTransaction RuleResult.rejected("BR-ACC-026", "disabled")
+            charging.check(AccountType.fromCode(account.type)).let { if (it is RuleResult.Rejected) return@withTransaction it }
+            db.ledger().updateAccount(account.with(charging).copy(syncState = SyncState.PENDING))
+            if (pendingToo) schedules.chargeAgain(id, charging)
+            outbox.enqueue(
+                "SetCardCharging", id,
+                buildJsonObject {
+                    put("id", id)
+                    put("method", charging.method?.code)
+                    put("firstInterestFree", charging.firstInterestFree)
+                    put("advanceInstallments", charging.advanceInstallments)
+                    put("abroadInstallments", charging.abroadInstallments)
+                    put("purchaseInstallments", charging.purchaseInstallments)
+                    put("interestInOne", charging.interestInOne)
+                    put("pendingToo", pendingToo)
+                },
+                time,
+            )
+            RuleResult.ok(id)
+        }
+    }
+
+    /** What charging the credit card [id] in another way would change: its plans with interest that have something pending. */
+    suspend fun chargeable(id: String): List<ChargeablePlan> = schedules.chargeable(id).filter { it.pending.isNotEmpty() }
 
     /** BR-ACC-009: an account with transactions, even deleted ones, cannot be deleted. */
     suspend fun delete(id: String): RuleResult<String> = online.throughJoint(db, { listOf(id) }) { deleteHere(id) }

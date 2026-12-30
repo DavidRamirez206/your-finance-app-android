@@ -12,8 +12,11 @@ import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.currencies.domain.between
 import com.yourfinanceapp.rules.category.Categories
 import com.yourfinanceapp.rules.currency.Conversion
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardUse
 import com.yourfinanceapp.rules.interest.Amortization
 import com.yourfinanceapp.rules.interest.Installment
+import com.yourfinanceapp.rules.interest.PlanTerms
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.PaymentMethod
@@ -40,6 +43,8 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     val incomeShares: List<Pair<String, java.math.BigDecimal>> = emptyList(),
     /** BR-ACC-034: when what is bought with a credit card is paid. */
     val cycle: com.yourfinanceapp.rules.account.CardCycle? = null,
+    /** BR-ACC-037: how a credit card charges, and what it proposes. */
+    val charging: CardCharging = CardCharging(),
     /** DEC-177: closed by the user, so nothing new is recorded in it. */
     val closed: Boolean = false,
 ) {
@@ -191,14 +196,25 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     private var storedMethod by mutableStateOf<PaymentMethod?>(null)
     var warrantyMonths by mutableStateOf("")
     var warrantyProduct by mutableStateOf("")
-    var installments by mutableIntStateOf(1)
-    /** What the user said about the interest of the purchase, while it is not what is usual for its installments. */
-    private var interestChoice by mutableStateOf<Boolean?>(null)
+    /** BR-ACC-037: what the card remembers for what is being recorded, while the user does not say another number. */
+    private var proposedInstallments by mutableIntStateOf(1)
+    private var chosenInstallments by mutableStateOf<Int?>(null)
+    var installments: Int
+        get() = chosenInstallments ?: proposedInstallments
+        set(value) { chosenInstallments = value }
+    /** Whether the card charges interest for a purchase in one installment (BR-ACC-037), and what the user says of this one. */
+    private var proposedInterestInOne by mutableStateOf(false)
+    private var chosenInterestInOne by mutableStateOf<Boolean?>(null)
+    /** What the shop or the bank offers in several installments. */
+    private var interestFree by mutableStateOf(false)
 
-    /** BR-TRX-032: whether the card charges interest for the purchase: as usual, in several installments and not in one, or as the user says. */
+    /** BR-TRX-032: whether the card charges interest for the purchase: in several installments it does and in one only if the card does, unless the user says otherwise. */
     var interest: Boolean
-        get() = interestChoice ?: (installments > 1)
-        set(value) { interestChoice = value.takeIf { it != installments > 1 } }
+        get() = if (installments > 1) !interestFree else chosenInterestInOne ?: proposedInterestInOne
+        set(value) { if (installments > 1) interestFree = !value else chosenInterestInOne = value }
+
+    /** FR-ACC-033: what the user says here is kept for the card, as [kept] tells. */
+    var always by mutableStateOf(false)
     /** BR-TRX-033: what the bank charged for the transfer, in the currency of its source. */
     var transferCost by mutableStateOf("")
     /** DEC-190: the itemized operating costs of an income with a gross amount. */
@@ -224,8 +240,9 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         if (method?.allowedFor(newType) == false) method = null
         if (newType != TransactionType.TRANSFER) { toAccountId = null; transferCost = "" } else typedIn = null
         if (newType != TransactionType.INCOME) { gross = ""; costs.clear(); if (target == AmountTarget.GROSS) target = AmountTarget.AMOUNT }
-        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; interestChoice = null }
-        if (newType == TransactionType.INCOME) installments = 1
+        if (newType != TransactionType.EXPENSE) { warrantyMonths = ""; warrantyProduct = ""; interestFree = false; chosenInterestInOne = null }
+        // Another kind of movement starts with the installments the card has for it.
+        if (newType == TransactionType.INCOME || !editing) { chosenInstallments = null; proposedInstallments = 1; always = false }
     }
 
     private fun current(): String = when (target) { AmountTarget.AMOUNT -> amount; AmountTarget.GROSS -> gross }
@@ -272,6 +289,28 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         val usual = options.last[type]?.takeIf { stored == null && it.accountId == from.id }?.method?.takeIf { it in methods(options) }
         payment.follow(methods(options), if (to == null) from.suggestedMethod(type) ?: usual else if (to == AccountType.CASH) PaymentMethod.CASH else PaymentMethod.BANK_TRANSFER)
         payment.followCards(from.debitCards, options.last[type]?.takeIf { it.accountId == from.id }?.debitCardId)
+        // BR-ACC-037: only a new movement takes what the card remembers.
+        val remembered = if (!editing && allowsInstallments(options)) from.charging else CardCharging()
+        proposedInstallments = remembered.installments(use(options))
+        proposedInterestInOne = remembered.interestInOne
+    }
+
+    /** BR-ACC-037: what the card is used for. */
+    fun use(options: TransactionOptions): CardUse = CardUse.of(isAdvance(options), abroad = type == TransactionType.EXPENSE && conversion(options) != null)
+
+    /**
+     * FR-ACC-033 A1: what the card would remember from now on with what the user says here: the installments of a cash
+     * advance or of a purchase in another currency, or else the interest of one in one installment; null when it is what
+     * it already remembers.
+     */
+    fun kept(options: TransactionOptions): CardCharging? {
+        val card = account(options)?.takeIf { !editing && allowsInstallments(options) }?.charging ?: return null
+        val use = use(options)
+        return when {
+            use != CardUse.PURCHASE && installments != card.installments(use) -> card.remember(use, installments)
+            use != CardUse.ADVANCE && installments == 1 && interest != card.interestInOne -> card.copy(interestInOne = interest)
+            else -> null
+        }
     }
 
     /** The amount the form opens with, which the user can change. */
@@ -307,6 +346,10 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     /** The monthly rate of the chosen card for what is being recorded; null when its account has none. */
     fun cardRate(options: TransactionOptions): java.math.BigDecimal? = account(options)?.let { if (isAdvance(options)) it.advanceRate else it.purchaseRate }
 
+    /** BR-ACC-013: how the card charges what is being recorded; null when it has interest and the rate of the card is missing. */
+    fun terms(options: TransactionOptions): PlanTerms? =
+        if (!hasInterest(options)) PlanTerms(java.math.BigDecimal.ZERO) else cardRate(options)?.let { account(options)?.charging?.terms(it, isAdvance(options)) }
+
     /**
      * BR-ACC-013, DEC-230: the installments a card purchase or a cash advance will have, to show them before it is
      * recorded; null for one without interest, and while the amount or the rate of the card is missing.
@@ -314,7 +357,7 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
     fun installmentPlan(options: TransactionOptions, typedMinor: Long?, current: Exchange?, today: java.time.LocalDate): List<Installment>? {
         if (!allowsInstallments(options) || installments == 1 && !hasInterest(options)) return null
         val principal = inAccount(options, typedMinor, current)?.takeIf { it > 0 } ?: return null
-        return Amortization.constantPrincipal(principal, installments, if (!hasInterest(options)) java.math.BigDecimal.ZERO else cardRate(options) ?: return null, day(today), account(options)?.cycle)
+        return Amortization.card(principal, installments, terms(options) ?: return null, day(today), account(options)?.cycle)
     }
 
     /** FR-TRX-025: the latest transaction of its accounts, loaded to be edited in every field. */
@@ -337,7 +380,8 @@ class TransactionForm(private val format: NumberFormat, initialAccount: String? 
         warrantyMonths = t.warrantyMonths?.toString().orEmpty()
         warrantyProduct = t.warrantyProduct.orEmpty()
         installments = t.installments
-        interestChoice = if (type != TransactionType.EXPENSE) null else if (t.interestInOne) true else if (t.interestFree) false else null
+        interestFree = t.interestFree
+        chosenInterestInOne = t.interestInOne.takeIf { type == TransactionType.EXPENSE && t.installments == 1 }
         costs.clear(); costs.addAll(operatingCosts)
         stored = StoredAmounts(typed, t.originalCurrency ?: t.currency, accountId, toAccountId,
             convertedMinor = if (transfer) t.destinationAmountMinor else t.amountMinor.takeIf { t.originalCurrency != null },

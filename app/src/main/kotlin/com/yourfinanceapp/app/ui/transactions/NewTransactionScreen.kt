@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -87,6 +88,9 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.theme.pressBounce
 import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.account.CreditCards
+import com.yourfinanceapp.rules.interest.Installment
+import com.yourfinanceapp.rules.interest.PlanMethod
+import com.yourfinanceapp.rules.interest.PlanTerms
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.OccurredOn
 import com.yourfinanceapp.rules.ledger.PaymentMethod
@@ -395,12 +399,12 @@ private fun Key(key: String, modifier: Modifier, onClick: () -> Unit) {
 @Composable
 private fun Method(form: TransactionForm, options: TransactionOptions, cards: DebitCardMaker) {
     val account = form.account(options)
-    LaunchedEffect(form.type, account?.id, account?.type, account?.debitCards, options.last[form.type], form.toAccount(options)?.type) { form.followAccounts(options) }
+    LaunchedEffect(form.type, account?.id, account?.type, account?.debitCards, account?.charging, options.last[form.type], form.toAccount(options)?.type, form.use(options)) { form.followAccounts(options) }
     MethodField(form.type, account, form.methods(options), form.payment, cards, tag = "method")
 }
 
 /** The numbers of installments chosen at a touch; "−" and "+" give any other. */
-private val INSTALLMENTS = listOf(1, 3, 6, 12, 24, 36, 48)
+private val INSTALLMENTS = listOf(1, 3, 6, 12, 24, 36, 48, Transactions.MAX_INSTALLMENTS)
 
 /**
  * BR-TRX-022, DEC-230: in how many installments a card purchase or a cash advance is paid and what they will be, before
@@ -420,26 +424,54 @@ private fun Installments(form: TransactionForm, options: TransactionOptions, exc
             Text(stringResource(R.string.trx_installments), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             IconButton({ if (form.installments > 1) form.installments-- }, Modifier.testTag("installments-less")) { Text("−", style = MaterialTheme.typography.titleLarge) }
             Text("${form.installments}", Modifier.width(48.dp).testTag("installments"), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
-            IconButton({ if (form.installments < INSTALLMENTS.last()) form.installments++ }, Modifier.testTag("installments-more")) { Text("+", style = MaterialTheme.typography.titleLarge) }
+            IconButton({ if (form.installments < Transactions.MAX_INSTALLMENTS) form.installments++ }, Modifier.testTag("installments-more")) { Text("+", style = MaterialTheme.typography.titleLarge) }
         }
         FlowChips(INSTALLMENTS.map { "$it" to "$it" }, setOf("${form.installments}"), tag = "installments") { form.installments = it.toInt() }
         if (!advance) com.yourfinanceapp.app.ui.components.SwitchRow(stringResource(R.string.trx_interest), form.interest, { form.interest = it }, Modifier.testTag("purchase-interest"),
             description = stringResource(if (form.installments > 1) R.string.trx_interest_hint else R.string.trx_interest_one_hint))
+        KeepForCard(form, options)
         val plan = form.installmentPlan(options, form.preview(form.shownAmount), exchange, today)
         when {
             plan != null && plan.size == 1 -> {
                 PlanLine(stringResource(R.string.trx_installments_only, longDate(plan.single().dueDate.toString())), display.shown(plan.single().amountMinor, card.currency), "installments-only")
                 PlanLine(stringResource(R.string.trx_installments_interest), display.shown(plan.single().interestMinor, card.currency), "installments-interest")
             }
-            plan != null -> {
-                PlanLine(stringResource(R.string.trx_installments_first, longDate(plan.first().dueDate.toString())), display.shown(plan.first().amountMinor, card.currency), "installments-first")
-                PlanLine(stringResource(R.string.trx_installments_last, longDate(plan.last().dueDate.toString())), display.shown(plan.last().amountMinor, card.currency), "installments-last")
-                PlanLine(stringResource(R.string.trx_installments_interest), display.shown(plan.sumOf { it.interestMinor }, card.currency), "installments-interest")
-                if (form.hasInterest(options)) Explanation(R.string.trx_installments_why, "installments-why")
-            }
+            plan != null -> PlanLines(plan, form.terms(options)!!, card.currency)
             form.hasInterest(options) && form.cardRate(options) == null -> Explanation(R.string.trx_installments_no_rate, "installments-no-rate")
         }
     }
+}
+
+/** FR-ACC-033 A1: what the bank always does on this card is said once, here, when it is not what the card remembers. */
+@Composable
+private fun KeepForCard(form: TransactionForm, options: TransactionOptions) {
+    val kept = form.kept(options) ?: return
+    val card = form.account(options)!!.charging
+    val n = form.installments
+    com.yourfinanceapp.app.ui.components.SwitchRow(
+        stringResource(R.string.trx_always), form.always, { form.always = it }, Modifier.testTag("installments-always"),
+        description = when {
+            kept.interestInOne != card.interestInOne -> stringResource(if (kept.interestInOne) R.string.trx_always_interest else R.string.trx_always_no_interest)
+            form.isAdvance(options) -> pluralStringResource(R.plurals.trx_always_advances, n, n)
+            else -> pluralStringResource(R.plurals.trx_always_abroad, n, n)
+        },
+    )
+}
+
+/** BR-ACC-013: what is paid each month; when it is not always the same, the first ones apart. */
+@Composable
+private fun PlanLines(plan: List<Installment>, terms: PlanTerms, currency: String) {
+    val display = LocalDisplay.current
+    val goesDown = terms.method == PlanMethod.CONSTANT_PRINCIPAL
+    @Composable
+    fun line(label: Int, tag: String, installment: Installment, date: LocalDate = installment.dueDate) =
+        PlanLine(stringResource(label, longDate(date.toString())), display.shown(installment.amountMinor, currency), "installments-$tag")
+    line(if (goesDown || terms.firstInterestFree) R.string.trx_installments_first else R.string.trx_installments_each, "first", plan.first())
+    if (terms.firstInterestFree && plan.size > 2) line(R.string.trx_installments_second, "second", plan[1])
+    if (terms.firstInterestFree && !goesDown && plan.size > 3) line(R.string.trx_installments_rest, "last", plan[2], plan.last().dueDate)
+    else line(R.string.trx_installments_last, "last", plan.last())
+    PlanLine(stringResource(R.string.trx_installments_interest), display.shown(plan.sumOf { it.interestMinor }, currency), "installments-interest")
+    if (terms.monthlyRate.signum() > 0) Explanation(if (terms.firstInterestFree) R.string.trx_installments_why_first else if (goesDown) R.string.trx_installments_why else R.string.trx_installments_why_same, "installments-why")
 }
 
 @Composable
@@ -585,12 +617,14 @@ fun NewTransactionRoute(
         else if (!saving) {
             val cost = when (val c = form.cost(options)) { is com.yourfinanceapp.rules.RuleResult.Ok -> c.value; is com.yourfinanceapp.rules.RuleResult.Rejected -> return notice.show(com.yourfinanceapp.app.core.UserMessages.refusal(c.violation.ruleId, c.violation.detail), true) }
             saving = true
+            // FR-ACC-033: said before the movement changes what the form is shown with.
+            val keep = form.kept(options)?.takeIf { form.always }?.let { form.accountId!! to it }
             val told: (SaveResult, suspend () -> Pair<Int, Boolean>) -> Unit = { result, undo ->
                 if (result.done) { notice.undoable(result.text, undo); navigator.finish() }
                 else { saving = false; notice.show(result.text, result.error) }
             }
-            if (cost != null) model.recordTransfer(value, cost) { result, ids -> told(result) { model.undoAll(ids) } }
-            else model.record(value, list) { result -> told(result) { model.undo(value.id, list) } }
+            if (cost != null) model.recordTransfer(value, cost, keep) { result, ids -> told(result) { model.undoAll(ids) } }
+            else model.record(value, list, keep) { result -> told(result) { model.undo(value.id, list) } }
         }
     }
     var receives by rememberSaveable { mutableStateOf(false) }

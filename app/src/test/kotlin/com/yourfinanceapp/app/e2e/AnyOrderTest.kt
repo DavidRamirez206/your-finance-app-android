@@ -11,12 +11,14 @@ import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.pockets.domain.PocketInput
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.budget.BudgetPeriod
 import com.yourfinanceapp.rules.card.FeeFrequency
 import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 import com.yourfinanceapp.rules.debt.DebtAction
 import com.yourfinanceapp.rules.debt.DebtKind
 import com.yourfinanceapp.rules.debt.DebtSource
+import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
@@ -88,6 +90,8 @@ class AnyOrderTest : MirroredTest() {
         "open account" to { ana.db.planning().accounts().filter { it.disabled }.any()?.let { ana.accounts.enable(it.id) } },
         "close account" to { accounts().filter { chance(10) || it.balanceMinor == 0L }.any()?.let { ana.accounts.disable(it.id) } },
         "open account" to { ana.db.planning().accounts().filter { it.disabled }.any()?.let { ana.accounts.enable(it.id) } },
+        "how a card charges" to { accounts().filter { chance(10) || it.type == "credit_card" }.any()?.let { ana.accounts.setCharging(it.id, charging(), pendingToo = chance(60)) } },
+        "how a card charges" to { accounts().filter { it.type == "credit_card" }.any()?.let { ana.accounts.setCharging(it.id, charging(), pendingToo = chance(60)) } },
         "delete account" to { accounts().any()?.let { ana.accounts.delete(it.id) } },
         "debit card" to { accounts().any()?.let { a -> ana.cards.createDebit(name(), a.id, if (chance(40)) FeeInput(name(), amount(20_000), ana.planned.today().plusDays(random.nextLong(0, 28)).let { if (it.dayOfMonth > 28) it.withDayOfMonth(28) else it }, FeeFrequency.MONTHLY) else null) } },
         "move card" to { ana.db.cards().all().filter { it.name != null }.any()?.let { c -> ana.cards.update(c.id, name(), accounts().any()?.id) } },
@@ -152,6 +156,11 @@ class AnyOrderTest : MirroredTest() {
         val tries = List(12) { input(TransactionType.fromCode(t.type)) }.filterNotNull()
         val same = tries.filter { it.accountId == t.accountId && it.sourceAccountId == t.sourceAccountId && it.destinationAccountId == t.destinationAccountId }
         return (same.takeIf { chance(75) }?.any() ?: tries.any())?.let { ana.transactions.edit(it.copy(id = t.id)) }
+    }
+
+    private fun charging(): CardCharging {
+        fun number() = random.nextInt(1, 61).takeIf { chance(40) }
+        return CardCharging(PlanMethod.entries.random(random).takeIf { chance(80) }, firstInterestFree = chance(40), number(), number(), number(), interestInOne = chance(30))
     }
 
     private suspend fun budget() = BudgetInput(name(), null, BudgetPeriod.MONTHLY, amountMinor = amount(), currency = "COP", categoryIds = listOf(kind(TransactionType.EXPENSE)), accountIds = accounts().map { it.id }.filter { chance(30) }, tagIds = tags())

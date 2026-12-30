@@ -50,11 +50,9 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.interest.Installment
-import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.rules.interest.PrepayOutcome
 import com.yourfinanceapp.rules.interest.Prepayment
-import java.math.BigDecimal
 
 /** What the user decided to pay ahead (FR-ACC-024): [paidMinor], what leaves an account in another currency. */
 data class PrepayRequest(val payingAccountId: String, val amountMinor: Long, val mode: PrepayMode, val paidMinor: Long? = null)
@@ -72,8 +70,7 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
     val currency = detail.payment.currency
     val pending = detail.installments()
     val owed = pending.sumOf { it.principalMinor }
-    val method = PlanMethod.fromCode(detail.payment.planMethod) ?: return
-    val rate = detail.payment.planRate?.let(::BigDecimal) ?: return
+    val terms = detail.payment.terms ?: return
     var amount by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(PrepayMode.FEWER) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -102,10 +99,13 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
                 if (checked is RuleResult.Rejected && typed != 0L) Text(stringResource(UserMessages.refusal(checked.violation.ruleId, checked.violation.detail)), Modifier.testTag("prepay-problem"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 if (checked is RuleResult.Ok) {
-                    val outcomes = PrepayMode.entries.associateWith { Prepayment.apply(pending, checked.value, it, method, rate) }
+                    val outcomes = PrepayMode.entries.associateWith { Prepayment.apply(pending, checked.value, it, terms) }
                     val done = outcomes.getValue(PrepayMode.FEWER)
                     when {
                         done.installments.isEmpty() -> Text(stringResource(R.string.pre_nothing_left, display.shown(done.savedInterestMinor, currency)), Modifier.testTag("prepay-nothing-left"), style = MaterialTheme.typography.bodyMedium)
+                        // BR-ACC-029: with everything paid, only interest that was already owed can be left.
+                        done.installments.sumOf { it.principalMinor } == 0L -> Text(done.saved(stringResource(R.string.pre_interest_left, display.shown(done.installments.sumOf { it.amountMinor }, currency)), currency),
+                            Modifier.testTag("prepay-interest-left"), style = MaterialTheme.typography.bodyMedium)
                         pending.size == 1 -> Text(outcomeText(done, currency), Modifier.testTag("prepay-one"), style = MaterialTheme.typography.bodyMedium)
                         else -> PrepayMode.entries.forEach { m ->
                             ModeCard(if (m == PrepayMode.FEWER) R.string.pre_fewer else R.string.pre_lower, outcomeText(outcomes.getValue(m), currency), mode == m, "prepay-${m.code}") { mode = m }
@@ -140,9 +140,13 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
 @Composable
 private fun outcomeText(outcome: PrepayOutcome, currency: String): String {
     val display = LocalDisplay.current
-    val left = pluralStringResource(R.plurals.pre_left, outcome.installments.size, outcome.installments.size, display.shown(outcome.installments.first().amountMinor, currency))
-    return if (outcome.savedInterestMinor <= 0) left else stringResource(R.string.pre_and_saves, left, display.shown(outcome.savedInterestMinor, currency))
+    return outcome.saved(pluralStringResource(R.plurals.pre_left, outcome.installments.size, outcome.installments.size, display.shown(outcome.installments.first().amountMinor, currency)), currency)
 }
+
+/** What is [left], and the interest it saves when it does. */
+@Composable
+private fun PrepayOutcome.saved(left: String, currency: String): String =
+    if (savedInterestMinor <= 0) left else stringResource(R.string.pre_and_saves, left, LocalDisplay.current.shown(savedInterestMinor, currency))
 
 @Composable
 private fun ModeCard(title: Int, body: String, selected: Boolean, tag: String, onClick: () -> Unit) {

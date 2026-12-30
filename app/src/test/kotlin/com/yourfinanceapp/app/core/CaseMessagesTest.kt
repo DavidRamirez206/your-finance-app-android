@@ -224,7 +224,7 @@ class CaseMessagesTest {
             "BR-TRX-006" to "at most 3 tags",
             "BR-TRX-010" to "only the latest transaction of every affected account can be edited or deleted",
             "BR-TRX-019" to "the start date is after the end date",
-            "BR-TRX-022" to "1 to 48 installments",
+            "BR-TRX-022" to "1 to 60 installments",
             "BR-TRX-022" to "installments only on credit card expenses and cash advances",
             "BR-TRX-023" to "gross amount cannot be below the net amount",
             "BR-TRX-023" to "gross amount must be at most 999,999,999.99",

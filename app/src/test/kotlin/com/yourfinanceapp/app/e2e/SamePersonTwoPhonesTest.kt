@@ -10,9 +10,12 @@ import com.yourfinanceapp.app.pockets.domain.PocketInput
 import com.yourfinanceapp.app.shopping.domain.ItemInput
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.budget.BudgetPeriod
 import com.yourfinanceapp.rules.debt.DebtAction
 import com.yourfinanceapp.rules.debt.DebtKind
+import com.yourfinanceapp.rules.interest.PlanMethod
+import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -109,6 +112,11 @@ class SamePersonTwoPhonesTest : MirroredTest() {
         both("both are paid", { it.transactions.record(movement(TransactionType.INCOME, rich, 10_000_00)) }) { it.transactions.record(movement(TransactionType.INCOME, rich, 20_000_00)) }
         val installment = ana.db.plans().pending().filter { it.principalMinor != null }.minBy { it.dueDate }.id
         both("both pay the installment", { it.planned.payInstallment(installment, rich) }) { it.planned.payInstallment(installment, rich) }
+        val down = CardCharging(PlanMethod.CONSTANT_PRINCIPAL); val same = CardCharging(PlanMethod.FIXED_INSTALLMENT, advanceInstallments = 36)
+        assertEquals(emptyList(), both("both say how the card charges", { it.accounts.setCharging(gold, down, pendingToo = true) }) { it.accounts.setCharging(gold, same, pendingToo = true) })
+        val next = ana.db.plans().pending().filter { it.principalMinor != null }.minBy { it.dueDate }
+        assertEquals(emptyList(), both("one says how the card charges and the other pays what it had", { it.accounts.setCharging(gold, down, pendingToo = true) }) { it.planned.payInstallment(next.id, rich) })
+        assertEquals(emptyList(), both("one pays ahead and the other says how the card charges", { it.planned.prepay(next.plannedPaymentId, rich, 20_000_00, PrepayMode.LOWER) }) { it.accounts.setCharging(gold, same, pendingToo = true) })
         val buy = movement(TransactionType.EXPENSE, rich, 9_000_00); ok(ana.transactions.record(buy)); ready()
         both("one corrects what the other deletes", { it.transactions.delete(buy.id) }) { it.transactions.edit(buy.copy(amountMinor = 8_000_00)) }
         val tv = movement(TransactionType.EXPENSE, rich, 9_000_00); ok(ana.transactions.record(tv)); ready()

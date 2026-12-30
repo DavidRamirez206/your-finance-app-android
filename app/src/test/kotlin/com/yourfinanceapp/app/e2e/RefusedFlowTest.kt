@@ -10,6 +10,7 @@ import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.pockets.domain.PocketInput
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.budget.BudgetPeriod
 import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 import com.yourfinanceapp.rules.debt.DebtAction
@@ -70,6 +71,8 @@ class RefusedFlowTest : MirroredTest() {
         refused("BR-ACC-004", "an installment from an account without money", { ana.planned.payInstallment(first(), poor) }, { ana.planned.payInstallment(first(), nequi) }, "payingAccountId" to poor)
         refused("BR-ACC-004", "the card paid with more than there is", { ana.transactions.record(transfer(poor, gold, 1_000_01)) }, { ana.transactions.record(transfer(poor, gold, 1_00)) }, "amountMinor" to 1_000_01)
         val plan = ana.db.plans().occurrence(first())!!.plannedPaymentId
+        refused("BR-ACC-037", "more installments than there can be", { ana.accounts.setCharging(gold, CardCharging(advanceInstallments = 61)) }, { ana.accounts.setCharging(gold, CardCharging(advanceInstallments = 60)) }, "advanceInstallments" to 61)
+        refused("BR-ACC-037", "how an account that is no card charges", { ana.accounts.setCharging(nequi, CardCharging(interestInOne = true)) }, { ana.accounts.setCharging(gold, CardCharging(interestInOne = true)) }, "id" to nequi)
         refused("BR-ACC-029", "more ahead than what is left", { ana.planned.prepay(plan, nequi, 300_000_01, PrepayMode.LOWER) }, { ana.planned.prepay(plan, nequi, 1_000_00, PrepayMode.LOWER) }, "amountMinor" to 300_000_01)
         refused("BR-TRX-031", "more refunded than what it cost", { ana.transactions.refund(last.id, 50_000_01) }, { ana.transactions.refund(last.id, 1_00) }, "amountMinor" to 50_000_01)
         refused("BR-TRX-010", "a purchase that is not the last is deleted", { ana.transactions.delete(old.id) }, { ana.transactions.delete(last.id) }, "id" to old.id)

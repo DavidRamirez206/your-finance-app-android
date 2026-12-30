@@ -16,6 +16,8 @@ import com.yourfinanceapp.app.core.sync.SyncNotifier
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
 import kotlinx.coroutines.runBlocking
@@ -108,6 +110,11 @@ abstract class DatabaseTest {
                 ),
             ),
         )
+    }
+
+    /** [card], whose installments go down, as those of every card did before DEC-295. */
+    protected fun goesDown(card: String): String = card.also { id ->
+        runBlocking { db.ledger().updateAccount(db.ledger().account(id)!!.with(CardCharging(PlanMethod.CONSTANT_PRINCIPAL))) }
     }
 
     protected fun tag(name: String): String = "tag-$name".also { id ->

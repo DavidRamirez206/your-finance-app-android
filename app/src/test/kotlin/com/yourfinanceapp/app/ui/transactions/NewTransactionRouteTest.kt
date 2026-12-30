@@ -1,9 +1,13 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertTextEquals
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -17,6 +21,12 @@ import org.junit.Test
 class NewTransactionRouteTest : RouteTest() {
     private fun history() = runBlocking { db.ledger().observeHistory().first() }
     private fun digits(text: String) = text.forEach { tap("key-$it") }
+    /** Recorded from the keypad. */
+    private fun keyed() {
+        val before = notices.size
+        tap("key-save")
+        told(Action.TRANSACTION_RECORDED.done, error = false, before)
+    }
     private fun expense(account: String, minor: Long) = runBlocking {
         later()
         ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = minor, accountId = account, categoryId = groceries, paymentMethod = PaymentMethod.CASH, note = "Market")))
@@ -36,7 +46,6 @@ class NewTransactionRouteTest : RouteTest() {
         digits("500")
         tap("choose-category")
         tap("pick-$groceries")
-        tap("save-transaction")
         saved()
         assertTrue(first != Action.TRANSACTION_RECORDED.done)
         assertEquals(500_00L, history().single().amountMinor)
@@ -104,8 +113,7 @@ class NewTransactionRouteTest : RouteTest() {
         cost("Fuel", "150")
         cost("Fees", "50")
         waitFor("what enters") { shown("Total operating costs: 200", substring = true) }
-        tap("key-save")
-        saved()
+        keyed()
         assertEquals(1_000_00L, balance(wallet))
         assertEquals(1_000_00L, history().single().amountMinor)
     }
@@ -117,11 +125,45 @@ class NewTransactionRouteTest : RouteTest() {
         val id = expense(wallet, 1_000_00)
         show { NewTransactionRoute(null, repeatId = id) }
         waitFor("the movement") { shown("Market") }
-        tap("save-transaction")
         saved()
         assertEquals(listOf(1_000_00L, 1_000_00L), history().map { it.amountMinor })
         assertEquals(8_000_00L, balance(wallet))
         assertEquals(1, history().count { it.id == id })
+    }
+
+    @Test
+    fun `AC-ACC-033-02 the installments kept with a cash advance are those of the next ones, also after taking it back`() {
+        me()
+        val wallet = account("Wallet", AccountType.CASH)
+        val card = visa()
+        fun remembered() = runBlocking { db.ledger().account(card)!!.charging }
+        var next by androidx.compose.runtime.mutableStateOf(0)
+        show { androidx.compose.runtime.key(next) { NewTransactionRoute(card, type = "transfer".takeIf { next != 1 }, toAccountId = wallet.takeIf { next != 1 }) } }
+        waitFor("the card") { exists("installments-card") }
+        node("installments").assertTextEquals("1")
+        tap("installments-36")
+        tap("installments-always")
+        tap("amount")
+        digits("400000")
+        keyed()
+        waitFor("what the card keeps") { remembered() == CardCharging(advanceInstallments = 36) }
+        // A purchase is asked as before.
+        next = 1
+        waitFor("a purchase") { exists("purchase-interest") }
+        node("installments").assertTextEquals("1")
+        // Taken back, the card still knows how its bank charges; another number for one advance changes nothing.
+        runBlocking { undo!!() }
+        assertEquals(0L, balance(wallet))
+        next = 2
+        waitFor("a cash advance") { exists("advance-hint") }
+        // The choices are read again a moment after the card changes.
+        waitFor("the installments of the card") { runCatching { node("installments").assertTextEquals("36") }.isSuccess }
+        tap("installments-12")
+        tap("amount")
+        digits("100")
+        keyed()
+        assertEquals(CardCharging(advanceInstallments = 36), remembered())
+        assertEquals(12, history().single().installments)
     }
 
     @Test

@@ -141,7 +141,7 @@
     <string name="msg_rule_trx_010">Not the latest: only note, category and tags change</string>
     <string name="msg_rule_trx_012">Newer transactions exist: amount and accounts are locked</string>
     <string name="msg_rule_trx_019">The start is after the end</string>
-    <string name="msg_rule_trx_022">1 to 48 installments, only on credit cards</string>
+    <string name="msg_rule_trx_022">1 to 60 installments, only on credit cards</string>
     <string name="msg_rule_trx_023">The gross amount cannot be below the net</string>
     <string name="msg_rule_trx_024">Transfers have no category</string>
     <string name="msg_rule_trx_026">Credit card expenses use the credit card payment method</string>
@@ -455,7 +455,7 @@
     <string name="msg_c_method_not_allowed">This payment method does not apply here</string>
     <string name="msg_c_max_3_tags">3 tags at most</string>
     <string name="msg_c_not_latest">Only the latest transaction can be edited or deleted</string>
-    <string name="msg_c_installments_range">1 to 48 installments</string>
+    <string name="msg_c_installments_range">1 to 60 installments</string>
     <string name="msg_c_installments_card_only">Installments apply only to credit card expenses and advances</string>
     <string name="msg_c_gross_below_net">The gross amount cannot be below the net</string>
     <string name="msg_c_gross_income_only">Only income has a gross amount</string>
@@ -2462,4 +2462,53 @@
     <string name="cpt_new_debt">New person or company</string>
     <string name="cpt_new_split">New person</string>
     <string name="cpt_new_sheet">New contact</string>
+    <!-- FR-ACC-033, FR-ACC-034: how a credit card charges -->
+    <string name="trx_always">Always on this card</string>
+    <string name="trx_always_interest">Your next purchases in one installment will start with interest</string>
+    <string name="trx_always_no_interest">Your next purchases in one installment will start without interest</string>
+    <string name="trx_installments_each">Every month from %1$s</string>
+    <string name="trx_installments_second">Second, %1$s</string>
+    <string name="trx_installments_rest">The others, until %1$s</string>
+    <string name="trx_installments_why_same">You pay the same every month, and each time less of it is interest</string>
+    <string name="trx_installments_why_first">The first one has no interest: that of its month comes with the second one</string>
+    <string name="pre_interest_left">Only %1$s of interest that you already owed is left</string>
+    <string name="pln_pay_only_interest">It is only interest that you already owed, and it is recorded as an expense</string>
+    <string name="msg_rule_acc_037">Check how your bank charges</string>
+    <string name="card_charging">How your bank charges</string>
+    <string name="card_charging_intro">Most cards need no change here</string>
+    <string name="card_charging_same">The same every month</string>
+    <string name="card_charging_same_example">For example, 107, 107, 107 and so on</string>
+    <string name="card_charging_down">A little less each month</string>
+    <string name="card_charging_down_example">For example, 112, 110, 108 and so on</string>
+    <string name="card_charging_first">First payment without interest</string>
+    <string name="card_charging_first_hint">Only in purchases: the interest of that month comes with the second payment</string>
+    <string name="card_charging_one">Interest in one installment</string>
+    <string name="card_charging_one_hint">Your bank charges it even when you pay a purchase in one</string>
+    <string name="card_charging_fixed">Installments your bank sets</string>
+    <string name="card_charging_fixed_hint">Leave empty what you choose each time</string>
+    <string name="card_charging_advances">Cash advances</string>
+    <string name="card_charging_abroad">Purchases in another currency</string>
+    <string name="card_charging_purchases">Other purchases</string>
+    <string name="card_charging_pending">Also what is pending</string>
+    <string name="card_charging_pending_hint">What you already paid does not change</string>
+    <string name="card_charging_next">What you pay next in installments goes from %1$s to %2$s</string>
+    <string name="card_charging_confirm">Save how your bank charges?</string>
+    <string name="card_charging_confirm_new">It applies to what you record from now on</string>
+    <string name="card_charging_saved">How your bank charges is saved</string>
+    <string name="card_charging_ask">Does your bank charge you the same every month?</string>
+    <string name="card_charging_ask_hint">Your pending installments go down a little each month</string>
+    <string name="card_charging_yes">Yes, the same</string>
+    <string name="card_charging_no">No, it goes down</string>
+    <plurals name="installments_count">
+        <item quantity="one">%1$d installment</item>
+        <item quantity="other">%1$d installments</item>
+    </plurals>
+    <plurals name="trx_always_advances">
+        <item quantity="one">Your next cash advances will start with %1$d installment</item>
+        <item quantity="other">Your next cash advances will start with %1$d installments</item>
+    </plurals>
+    <plurals name="trx_always_abroad">
+        <item quantity="one">Your next purchases in another currency will start with %1$d installment</item>
+        <item quantity="other">Your next purchases in another currency will start with %1$d installments</item>
+    </plurals>
 </resources>

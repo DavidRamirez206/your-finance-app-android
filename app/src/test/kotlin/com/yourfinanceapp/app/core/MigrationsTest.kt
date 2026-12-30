@@ -437,6 +437,21 @@ class MigrationsTest {
     }
 
     @Test
+    fun `DEC-295 56 to 57 no card says how it charges yet, and every plan keeps its interest from the first payment`() {
+        helper.createDatabase(56).apply {
+            execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, lastSequence, version, syncState, disabled) VALUES ('a-1', 'Visa', 'visa', '', 'credit_card', 'COP', '#000000', 0, -100, 0, 0, 0, 1, 7, 'SYNCED', 0)")
+            execSQL("INSERT INTO `planned_payment` (id, type, name, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, installmentPlanId, nameAuto, reminder, planRate, planMethod, version) VALUES ('p-1', 'expense', 'Visa', 'a-1', 100, 'COP', 'bank_transfer', 'one_time', '2026-04-10', 'i-1', 1, 'none', '0.02', 'constant_principal', 7)")
+            close()
+        }
+        val v57 = helper.runMigrationsAndValidate(57, Migrations.ALL.toList())
+        v57.prepare("select installmentMethod is null, firstInterestFree, advanceInstallments is null, abroadInstallments is null, purchaseInstallments is null, interestInOne, balanceMinor from account").use {
+            it.step(); assertEquals(listOf(1L, 0L, 1L, 1L, 1L, 0L, -100L), (0..6).map { i -> it.getLong(i) })
+        }
+        v57.prepare("select planMethod, planFirstInterestFree from planned_payment").use { it.step(); assertEquals("constant_principal" to 0L, it.getText(0) to it.getLong(1)) }
+        v57.close()
+    }
+
+    @Test
     fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
         helper.createDatabase(36).apply {
             execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")

@@ -199,6 +199,17 @@ object Migrations {
         ),
         // DEC-211: when a budget was created.
         migration(55, 56, "ALTER TABLE `budget` ADD COLUMN `createdAt` INTEGER"),
+        // DEC-295: how a credit card charges, and how each plan does.
+        migration(
+            56, 57,
+            "ALTER TABLE `account` ADD COLUMN `installmentMethod` TEXT",
+            "ALTER TABLE `account` ADD COLUMN `firstInterestFree` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `account` ADD COLUMN `advanceInstallments` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `abroadInstallments` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `purchaseInstallments` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `interestInOne` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `planned_payment` ADD COLUMN `planFirstInterestFree` INTEGER NOT NULL DEFAULT 0",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

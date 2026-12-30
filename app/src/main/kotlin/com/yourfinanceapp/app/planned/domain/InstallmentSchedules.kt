@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.planned.domain
 
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.ChargedAgain
 import com.yourfinanceapp.rules.planned.OccurrenceIds
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AccountEntity
@@ -10,7 +12,7 @@ import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.rules.interest.Amortization
 import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.interest.PlanIds
-import com.yourfinanceapp.rules.interest.PlanMethod
+import com.yourfinanceapp.rules.interest.PlanTerms
 import com.yourfinanceapp.rules.interest.PrepaidPlan
 import com.yourfinanceapp.rules.interest.PlanNames
 import com.yourfinanceapp.rules.interest.RateType
@@ -46,13 +48,46 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         // BR-DBT-011: money borrowed from a bank loan is repaid in fixed installments over the loan's term.
         if (advance && card.type == AccountType.LOAN.code) {
             val rate = card.monthlyRate() ?: return
-            write(planId, card, name(card, transaction), Amortization.fixedInstallment(transaction.amountMinor, card.termMonths ?: return, rate, start), rate, PlanMethod.FIXED_INSTALLMENT)
+            write(planId, card, name(card, transaction), Amortization.fixedInstallment(transaction.amountMinor, card.termMonths ?: return, rate, start), PlanTerms(rate))
             return
         }
         if (!com.yourfinanceapp.rules.ledger.Transactions.hasPlan(transaction.installments, transaction.interestInOne)) return
         // DEC-173: a cash advance uses the card's cash advance rate when it has one.
-        val monthlyRate = if (transaction.interestFree) BigDecimal.ZERO else card.monthlyRate(advance) ?: return
-        write(planId, card, name(card, transaction), Amortization.constantPrincipal(transaction.amountMinor, transaction.installments, monthlyRate, start, card.cycle), monthlyRate, PlanMethod.CONSTANT_PRINCIPAL)
+        val terms = if (transaction.interestFree) PlanTerms(BigDecimal.ZERO) else card.charging.terms(card.monthlyRate(advance) ?: return, advance)
+        write(planId, card, name(card, transaction), Amortization.card(transaction.amountMinor, transaction.installments, terms, start, card.cycle), terms)
+    }
+
+    /** The plans of the credit card [accountId] that have interest, which can be charged in another way (BR-ACC-037). */
+    suspend fun chargeable(accountId: String): List<ChargeablePlan> {
+        val origins = db.ledger().inInstallmentsOf(accountId).associateBy { PlanIds.forTransaction(it.id) }
+        val replaced = db.ledger().replacedInstallmentsOf(accountId).mapNotNull { t -> PrepaidPlan.decode(t.prepaidPlan)?.let { t to it } }.groupBy { it.second.paymentId }
+        return db.plans().paymentsOfAccount(accountId).mapNotNull { payment ->
+            val origin = origins[payment.installmentPlanId] ?: return@mapNotNull null
+            val terms = payment.terms?.takeIf { it.monthlyRate.signum() > 0 } ?: return@mapNotNull null
+            val occurrences = db.plans().occurrencesOf(payment.id)
+            ChargeablePlan(
+                payment, terms, occurrences.filter { it.state == "pending" }.mapIndexed(PendingInstallments::installment),
+                untouchedPurchase = origin.type == "expense" && occurrences.all { it.state == "pending" }, replaced = replaced[payment.id].orEmpty(),
+            )
+        }
+    }
+
+    /**
+     * BR-ACC-037: those plans are charged as [charging] says, exactly as the server does: what is pending, and what a payment
+     * ahead or a refund replaced, which returns charged in the same way.
+     */
+    suspend fun chargeAgain(accountId: String, charging: CardCharging) {
+        for (plan in chargeable(accountId)) {
+            if (plan.pending.isEmpty() && plan.replaced.isEmpty()) continue
+            val now = plan.again(charging)
+            if (now.terms == plan.terms) continue
+            db.plans().upsertPayment(plan.payment.copy(planMethod = now.terms.method.code, planFirstInterestFree = now.terms.firstInterestFree))
+            for ((movement, before) in plan.replaced) {
+                val again = plan.again(charging, before.installments).installments
+                db.ledger().updateTransactionRow(movement.copy(prepaidPlan = before.copy(amountMinor = again.first().amountMinor, installments = again).encode()))
+            }
+            if (plan.pending.isNotEmpty()) PendingInstallments(db).replace(plan.payment.id, now.installments.first().amountMinor, now.installments)
+        }
     }
 
     suspend fun removeForTransaction(transactionId: String) = remove(PlanIds.forTransaction(transactionId))
@@ -74,7 +109,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         val debt = -account.initialBalanceMinor
         if (type != AccountType.LOAN && type != AccountType.MORTGAGE || debt <= 0) return
         val monthlyRate = account.monthlyRate() ?: return
-        write(planId, account, PlanNames.of(account.name), Amortization.fixedInstallment(debt, account.termMonths ?: return, monthlyRate, since), monthlyRate, PlanMethod.FIXED_INSTALLMENT)
+        write(planId, account, PlanNames.of(account.name), Amortization.fixedInstallment(debt, account.termMonths ?: return, monthlyRate, since), PlanTerms(monthlyRate))
     }
 
     suspend fun removeForAccount(accountId: String) = remove(PlanIds.forAccount(accountId))
@@ -98,7 +133,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
 
     /** DEC-172: the installments of a bank loan, paid from the account the money arrived at, named after the bank. */
     suspend fun writeForDebt(planId: String, account: AccountEntity, bank: String, installments: List<Installment>, monthlyRate: BigDecimal) =
-        write(planId, account, bank, installments, monthlyRate, PlanMethod.FIXED_INSTALLMENT)
+        write(planId, account, bank, installments, PlanTerms(monthlyRate))
 
     suspend fun removeForDebt(debt: com.yourfinanceapp.app.core.db.DebtEntity) = remove(PlanIds.forTransaction(debt.planOrigin))
 
@@ -108,7 +143,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         db.plans().deletePayment(paymentId)
     }
 
-    private suspend fun write(planId: String, account: AccountEntity, name: String, installments: List<Installment>, monthlyRate: BigDecimal, method: PlanMethod) {
+    private suspend fun write(planId: String, account: AccountEntity, name: String, installments: List<Installment>, terms: PlanTerms) {
         val first = installments.first()
         val paymentId = PlanIds.payment(planId)
         db.plans().upsertPayment(
@@ -116,7 +151,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
                 id = paymentId, type = "expense", name = name, categoryId = db.ledger().categoryIdByKey(INTEREST_CATEGORY), accountId = account.id,
                 amountMinor = first.amountMinor, currency = account.currency,
                 paymentMethod = PaymentMethod.BANK_TRANSFER.code, paymentDate = first.dueDate.toString(), installmentPlanId = planId, nameAuto = true,
-                planRate = monthlyRate.toPlainString(), planMethod = method.code,
+                planRate = terms.monthlyRate.toPlainString(), planMethod = terms.method.code, planFirstInterestFree = terms.firstInterestFree,
             ),
         )
         for (installment in installments) {
@@ -133,6 +168,15 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         const val INTEREST_CATEGORY = "financial_expenses_loans_interest"
         const val INSURANCE_CATEGORY = "financial_expenses_insurance"
     }
+}
+
+/** A plan of a credit card with interest: [pending] by date, and [replaced], the payments ahead and refunds that lowered it with what they replaced. */
+class ChargeablePlan(
+    val payment: PlannedPaymentEntity, val terms: PlanTerms, val pending: List<Installment>, private val untouchedPurchase: Boolean,
+    val replaced: List<Pair<TransactionEntity, PrepaidPlan>> = emptyList(),
+) {
+    /** [installments] charged as [charging] says (BR-ACC-037). */
+    fun again(charging: CardCharging, installments: List<Installment> = pending): ChargedAgain = charging.again(installments, terms, untouchedPurchase)
 }
 
 /** The installments of a plan still to be paid, and what a payment ahead does to them (BR-ACC-029), exactly as the server does. */

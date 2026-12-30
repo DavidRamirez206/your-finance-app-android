@@ -272,13 +272,16 @@ fun CardRow(card: CardView, modifier: Modifier = Modifier, onClick: () -> Unit) 
     }
 }
 
-/** In the detail of an account: the fee of a credit card, or the debit cards that spend from it. */
+/** In the detail of an account: how a credit card charges and its fee, or the debit cards that spend from it. */
 @Composable
 fun AccountCardsRoute(accountId: String, model: CardsViewModel = viewModel()) {
     val cards by model.all.collectAsState()
     val navigator = LocalNavigator.current
     val credit = cards?.firstOrNull { it.kind == CardKind.CREDIT && it.id == accountId }
-    if (credit != null) return FeeRoute(credit, model)
+    if (credit != null) {
+        CardChargingRoute(accountId)
+        return FeeRoute(credit, model)
+    }
     val mine = cards.orEmpty().filter { it.kind == CardKind.DEBIT && it.card.accountId == accountId }
     if (mine.isNotEmpty()) Column(Modifier.testTag("account-cards"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         Text(stringResource(R.string.card_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

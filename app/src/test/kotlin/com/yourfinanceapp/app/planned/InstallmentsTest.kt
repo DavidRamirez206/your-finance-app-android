@@ -46,7 +46,7 @@ class InstallmentsTest : DatabaseTest() {
         db.ledger().upsertCategory(CategoryEntity(interestCategory, null, "expense", null, "financial_expenses_loans_interest", "must", "cat_finance_loan_interest"))
     }
 
-    /** The purchase of AC-ACC-014-01: 1,200,000.00 in 3 installments on a card at NAMV 24%. */
+    /** The purchase of AC-ACC-014-01: 1,200,000.00 in 3 installments that go down, on a card at NAMV 24%. */
     private fun purchase(card: String, note: String? = null, installments: Int = 3): String = runBlocking {
         later()
         ok(
@@ -71,8 +71,8 @@ class InstallmentsTest : DatabaseTest() {
     private fun installmentTransactions(occurrenceId: String) = runBlocking { db.ledger().installmentTransactions(occurrenceId) }
 
     @Test
-    fun `AC-ACC-014-01 constant principal with interest`() = runBlocking {
-        val card = visa()
+    fun `AC-ACC-014-01 installments that go down`() = runBlocking {
+        val card = goesDown(visa())
         val id = purchase(card, note = "Laptop")
         val found = occurrences(card)
         assertEquals(listOf("2026-04-10", "2026-05-10", "2026-06-10"), found.map { it.dueDate })
@@ -94,14 +94,14 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-ACC-014-03 single installment without interest`() {
-        val card = visa()
+        val card = goesDown(visa())
         purchase(card, installments = 1)
         assertTrue(occurrences(card).isEmpty())
     }
 
     @Test
     fun `BR-PLN-011 the planned payment disappears when its purchase is deleted`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val id = purchase(card)
         assertEquals(3, occurrences(card).size)
         ok(transactions.delete(id))
@@ -111,7 +111,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-ACC-014-06 confirming an installment`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val checking = account("Checking", AccountType.CHECKING, 100_000_000)
         purchase(card)
         val first = occurrences(card).first()
@@ -141,7 +141,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-PLN-005-10 installment paid from an account in another currency`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val dollars = account("Dollars", AccountType.SAVINGS, 100_000, currency = "USD")
         purchase(card)
         val first = occurrences(card).first()
@@ -157,7 +157,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `BR-PLN-010 an installment paid offline from an account in another currency is converted part by part`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val dollars = account("Dollars", AccountType.SAVINGS, 100_000, currency = "USD")
         purchase(card)
         val first = occurrences(card).first()
@@ -177,7 +177,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-PLN-005-03 insufficient balance`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         // Enough for the principal and not for the interest: nothing is written.
         val checking = account("Checking", AccountType.CHECKING, 41_000_000)
         purchase(card)
@@ -193,7 +193,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `BR-XCT-007 an installment confirmed with the clock set back goes after the latest transaction of both accounts`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val checking = account("Checking", AccountType.CHECKING, 100_000_000)
         val id = purchase(card)
         val purchaseTime = db.ledger().transaction(id)!!.recordedAt
@@ -207,7 +207,7 @@ class InstallmentsTest : DatabaseTest() {
     @Test
     fun `AC-PLN-005-06 deleting a confirmed installment deletes both transactions`() = runBlocking {
         for (pick in listOf(0, 1)) {
-            val card = visa()
+            val card = goesDown(visa())
             val checking = account("Checking", AccountType.CHECKING, 100_000_000)
             purchase(card)
             val first = occurrences(card).first()
@@ -234,7 +234,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-PLN-005-07 not the latest in an affected account`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val checking = account("Checking", AccountType.CHECKING, 100_000_000)
         purchase(card)
         val first = occurrences(card).first()
@@ -303,7 +303,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `BR-XCT-005 discarding a rejected confirmation undoes both transactions`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val checking = account("Checking", AccountType.CHECKING, 100_000_000)
         purchase(card)
         val first = occurrences(card).first()
@@ -322,7 +322,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `ADR-0002 an accepted confirmation leaves both transactions in step with the server`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val checking = account("Checking", AccountType.CHECKING, 100_000_000)
         purchase(card)
         val first = occurrences(card).first()
@@ -365,7 +365,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-ACC-009-04 a new rate spares the plans that already exist`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         purchase(card)
         val before = occurrences(card).map { it.interestMinor }
         val account = db.ledger().account(card)!!
@@ -405,7 +405,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-ACC-024-01 a card purchase paid ahead offline has fewer installments, and the server is told`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val checking = account("Checking", AccountType.CHECKING, 200_000_000)
         purchase(card)
         val id = ok(prepay(card, checking, 40_000_000))
@@ -447,7 +447,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-ACC-024-05 what cannot be paid ahead changes nothing`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val checking = account("Checking", AccountType.CHECKING, 50_000_000)
         purchase(card)
         val before = occurrences(card)
@@ -469,7 +469,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-ACC-024-07 paid ahead from an account in another currency, only what leaves it is another`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val dollars = account("Dollars", AccountType.SAVINGS, 500_00, "USD")
         purchase(card)
         assertEquals("BR-PLN-010", rule(prepay(card, dollars, 40_000_000)))
@@ -480,7 +480,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `BR-XCT-005 giving up a payment ahead the server refused returns the money and the installments`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val checking = account("Checking", AccountType.CHECKING, 200_000_000)
         purchase(card)
         val before = occurrences(card).map { it.copy(version = 0) }
@@ -506,7 +506,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-ACC-030-01 with the days of the card, the installments are due with its statements`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         db.ledger().updateAccount(db.ledger().account(card)!!.copy(cutoffDay = 31, paymentDay = 10))
         purchase(card)
         val day = clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)).toLocalDate() }
@@ -518,7 +518,7 @@ class InstallmentsTest : DatabaseTest() {
     /** What the shops with allied banks offer: a phone in 24 installments at 0 %, and the same card with interest for the rest. */
     @Test
     fun `AC-TRX-032-01 a Samsung phone in 24 installments without interest, beside a purchase of the same card with them`() = runBlocking {
-        val card = visa(limit = 2_000_000_000)
+        val card = goesDown(visa(limit = 2_000_000_000))
         val phone = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 479_990_000, accountId = card, categoryId = restaurant, note = "Samsung Galaxy, Bancolombia 0 %",
             paymentMethod = PaymentMethod.CREDIT_CARD, installments = 24, interestFree = true)))
         val plan = occurrences(card)
@@ -532,7 +532,7 @@ class InstallmentsTest : DatabaseTest() {
 
     @Test
     fun `AC-TRX-032-03 AC-TRX-029-05 one installment with interest is paid from its plan`() = runBlocking {
-        val card = visa()
+        val card = goesDown(visa())
         val wallet = account("Wallet", balance = 0)
         fun row(id: String) = runBlocking { db.ledger().transaction(id)!! }
         val meal = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 10_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, interestInOne = true)))

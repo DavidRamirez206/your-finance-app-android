@@ -2,6 +2,8 @@ package com.yourfinanceapp.app.ui.transactions
 
 import com.yourfinanceapp.app.support.PlayedRates
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.ledger.OriginalAmount
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
@@ -249,14 +251,119 @@ class TransactionFormTest {
         form.installments = 2
         assertNull(form.installmentPlan(some, null, null, today))
         assertNull(form.installmentPlan(some, 0, null, today))
-        assertEquals(listOf(260_000_00L to today.plusMonths(1), 255_000_00L to today.plusMonths(2)), form.installmentPlan(some, 500_000_00, null, today)!!.map { it.amountMinor to it.dueDate })
+        assertEquals(listOf(257_524_75L to today.plusMonths(1), 257_524_76L to today.plusMonths(2)), form.installmentPlan(some, 500_000_00, null, today)!!.map { it.amountMinor to it.dueDate })
         // Typed in dollars: 125.00 at 4,000 is the same purchase.
         val dollars = com.yourfinanceapp.app.currencies.domain.Exchange("USD", "COP", com.yourfinanceapp.app.currencies.domain.DatedRate(java.math.BigDecimal("4000"), today))
         form.typedIn = "USD"
-        assertEquals(listOf(260_000_00L, 255_000_00L), form.installmentPlan(some, 125_00, dollars, today)!!.map { it.amountMinor })
+        assertEquals(listOf(257_524_75L, 257_524_76L), form.installmentPlan(some, 125_00, dollars, today)!!.map { it.amountMinor })
+        // AC-ACC-014-01, AC-ACC-014-12: as the card says it charges.
+        fun charged(charging: CardCharging) = TransactionOptions(accounts = listOf(card.copy(charging = charging)))
+        assertEquals(listOf(260_000_00L, 255_000_00L), form.installmentPlan(charged(CardCharging(PlanMethod.CONSTANT_PRINCIPAL)), 125_00, dollars, today)!!.map { it.amountMinor })
+        assertEquals(listOf(0L, 10_000_00L + 5_049_51L), form.installmentPlan(charged(CardCharging(firstInterestFree = true)), 125_00, dollars, today)!!.map { it.interestMinor })
         assertNull(form.installmentPlan(TransactionOptions(accounts = listOf(card.copy(purchaseRate = null))), 125_00, dollars, today))
         form.accountId = null
         assertNull(form.installmentPlan(some, 125_00, dollars, today))
+    }
+
+    private fun remembering(charging: CardCharging) =
+        TransactionOptions(accounts = listOf(cop, usd, card.copy(purchaseRate = java.math.BigDecimal("0.02"), advanceRate = java.math.BigDecimal("0.025"), charging = charging)))
+    private val remembers = CardCharging(advanceInstallments = 36, abroadInstallments = 24)
+
+    @Test
+    fun `AC-ACC-033-01 a card proposes the installments it remembers for what it is used for, and each one can be changed`() {
+        val some = remembering(remembers)
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a3")
+        fun proposed() = form.apply { followAccounts(some) }.installments
+        assertEquals(1, proposed())
+        form.typedIn = "USD"
+        assertEquals(24, proposed())
+        form.choose(TransactionType.TRANSFER)
+        form.toAccountId = "a1"
+        assertEquals(36, proposed())
+        form.installments = 12
+        assertEquals(12, proposed())
+        // That was for the cash advance: a purchase starts again with its own.
+        form.choose(TransactionType.EXPENSE)
+        assertEquals(1, proposed())
+        form.typedIn = "USD"
+        assertEquals(24, proposed())
+        form.accountId = "a1"
+        assertEquals(1, proposed())
+    }
+
+    @Test
+    fun `AC-ACC-033-02 what the user says while recording can be kept for the card, when it is not what it remembers`() {
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a3")
+        fun kept(charging: CardCharging = CardCharging()) = remembering(charging).let { form.followAccounts(it); form.kept(it) }
+        // The number of a purchase in the currency of the card is another each time; what is kept is its interest in one installment.
+        form.installments = 6
+        assertNull(kept())
+        form.installments = 1
+        assertNull(kept())
+        form.interest = true
+        assertEquals(CardCharging(interestInOne = true), kept())
+        assertNull(kept(CardCharging(interestInOne = true)))
+        form.interest = false
+        assertEquals(CardCharging(), kept(CardCharging(interestInOne = true)))
+        form.typedIn = "USD"
+        form.installments = 24
+        assertEquals(CardCharging(abroadInstallments = 24), kept())
+        assertNull(kept(remembers))
+        form.choose(TransactionType.TRANSFER)
+        form.toAccountId = "a1"
+        assertNull(kept())
+        form.installments = 36
+        assertEquals(CardCharging(advanceInstallments = 36), kept())
+        form.installments = 12
+        assertEquals(remembers.copy(advanceInstallments = 12), kept(remembers))
+        form.accountId = "a2"
+        assertNull(kept(remembers))
+    }
+
+    @Test
+    fun `AC-ACC-033-04 a purchase in one installment starts with interest on a card that charges it`() {
+        val some = remembering(CardCharging(interestInOne = true))
+        val today = java.time.LocalDate.of(2026, 12, 10)
+        val form = TransactionForm(NumberFormat.COMMA_DOT, "a3")
+        fun input() = (form.input(some) as RuleResult.Ok).value
+        "300000".forEach { form.key("$it") }
+        form.followAccounts(some)
+        assertTrue(form.interest)
+        assertEquals(listOf(306_000_00L), form.installmentPlan(some, 300_000_00, null, today)!!.map { it.amountMinor })
+        assertTrue(input().interestInOne)
+        form.interest = false
+        assertNull(form.installmentPlan(some, 300_000_00, null, today))
+        assertFalse(input().interestInOne)
+        // What was said of one installment is not said of several, nor the other way round.
+        form.installments = 3
+        assertTrue(form.interest)
+        assertFalse(input().interestFree)
+        form.interest = false
+        assertTrue(input().interestFree)
+        form.installments = 1
+        assertFalse(form.interest)
+        form.interest = true
+        form.installments = 3
+        assertFalse(form.interest)
+    }
+
+    @Test
+    fun `BR-ACC-037 what is corrected or repeated keeps its installments and its interest, whatever the card remembers`() {
+        val some = remembering(remembers.copy(interestInOne = true))
+        fun stored(installments: Int, free: Boolean = false, one: Boolean = false) = com.yourfinanceapp.app.core.db.TransactionEntity(
+            id = "t1", type = "expense", amountMinor = 317, currency = "COP", accountId = "a3", categoryId = "c1", paymentMethod = "credit_card",
+            recordedAt = 0, recordedZone = "UTC", installments = installments, interestFree = free, interestInOne = one,
+        )
+        for (repeated in listOf(false, true)) for ((t, interest) in listOf(stored(1) to false, stored(1, one = true) to true, stored(6) to true, stored(6, free = true) to false)) {
+            val form = TransactionForm(NumberFormat.COMMA_DOT)
+            form.fill(t, emptyList())
+            if (repeated) form.repeat()
+            form.followAccounts(some)
+            val input = (form.input(some) as RuleResult.Ok).value
+            assertEquals(listOf(t.installments, interest, t.interestFree, t.interestInOne), listOf(form.installments, form.interest, input.interestFree, input.interestInOne))
+            // Only a new movement says something of the next ones.
+            if (!repeated) assertNull(form.kept(some))
+        }
     }
 
     private val bank = AccountOption("b", "Bank", AccountType.SAVINGS, "COP", "#1565c0", 0, debitCards = listOf(DebitCardOption("visa-debit", "Visa debit")))

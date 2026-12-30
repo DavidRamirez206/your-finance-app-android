@@ -13,6 +13,8 @@ import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.notifications.NotificationTargets
 import com.yourfinanceapp.app.ui.shell.PushTarget
 import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -25,10 +27,11 @@ import org.junit.Test
 class PlannedRouteTest : RouteTest() {
     private val hosting = "10000000-0000-4000-8000-000000000001"
 
-    /** The first installment of AC-ACC-014-01: 400,000.00 of principal and 24,000.00 of interest of a card. */
-    private fun installment(card: String): Pair<String, String> = runBlocking {
+    /** The first installment of AC-ACC-014-01: 400,000.00 of principal and 24,000.00 of interest of a card whose installments go down; null leaves [card] as it is. */
+    private fun installment(card: String, charging: CardCharging? = CardCharging(PlanMethod.CONSTANT_PRINCIPAL)): Pair<String, String> = runBlocking {
         db.ledger().upsertCategory(CategoryEntity("cat-interest", null, "expense", null, "financial_expenses_loans_interest", "must", "cat_finance_loan_interest"))
         later()
+        if (charging != null) ok(accounts.setCharging(card, charging))
         ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 120_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, installments = 3)))
         later()
         val plan = db.plans().paymentsOfAccount(card).single()
@@ -184,11 +187,42 @@ class PlannedRouteTest : RouteTest() {
         node("prepay-problem")
         tap("prepay-all")
         node("prepay-nothing-left")
+        kotlin.test.assertFalse(exists("prepay-interest-left"))
         kotlin.test.assertFalse(exists("prepay-fewer"))
         // 1,200,000.00 is more than the account has: nothing is asked.
         node("prepay-short")
         tap("prepay-confirm")
         assertEquals(-120_000_000L, balance(card))
+    }
+
+    @Test
+    fun `AC-ACC-024-11 after paying everything only the interest that was waiting is left, and it is paid as what it is`() {
+        me()
+        val card = visa()
+        val checking = account("Checking", AccountType.CHECKING, 500_000_000)
+        runBlocking { ok(accounts.setCharging(card, CardCharging(firstInterestFree = true))) }
+        val (plan, first) = installment(card, charging = null)
+        runBlocking { ok(planned.payInstallment(first, checking)) }
+        later()
+        show { PlannedDetailRoute(plan) }
+        tap("planned-prepay")
+        tap("prepay-all")
+        // The interest of the first month, 24,000.00, came with the second payment.
+        node("prepay-interest-left").assertTextContains("Only 24.000 COP of interest that you already owed is left", substring = true)
+        tap("prepay-confirm")
+        confirm(Action.INSTALLMENTS_PREPAID.done)
+        assertEquals(0L, balance(card))
+        waitFor("nothing to pay ahead") { !exists("planned-prepay") }
+        val left = runBlocking { db.plans().occurrencesOf(plan).single { it.state == "pending" } }
+        assertEquals(0L to 24_000_00L, left.principalMinor to left.interestMinor)
+        val money = balance(checking)
+        assertEquals(500_000_000L - 120_000_000L, money)
+        tap("confirm-${left.id}")
+        node("installment-hint").assertTextEquals("It is only interest that you already owed, and it is recorded as an expense")
+        kotlin.test.assertFalse(shown("Lowers your debt"))
+        tap("installment-confirm")
+        confirm(Action.PLANNED_CONFIRMED.done)
+        assertEquals(money - 24_000_00L, balance(checking))
     }
 
     @Test

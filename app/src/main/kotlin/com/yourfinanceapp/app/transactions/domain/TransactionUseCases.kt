@@ -39,7 +39,6 @@ import com.yourfinanceapp.app.core.time.RecordedTime
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
-import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PrepaidPlan
 import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.rules.interest.Prepayment
@@ -66,7 +65,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 
@@ -553,7 +551,9 @@ class TransactionUseCases(
             destinationAccountId = payment.accountId, destinationAmountMinor = principal.takeIf { !sameCurrency },
             paymentMethod = PaymentMethod.BANK_TRANSFER,
         )
-        write(transfer)
+        // BR-ACC-029: after paying everything ahead, only interest that was already owed can be left.
+        val repays = principal > 0
+        if (repays) write(transfer)
         val interest = TransactionInput(
             type = TransactionType.EXPENSE, amountMinor = paid.interestMinor, accountId = payingAccountId,
             categoryId = payment.categoryId ?: db.ledger().categoryIdByKey(InstallmentSchedules.INTEREST_CATEGORY),
@@ -565,7 +565,7 @@ class TransactionUseCases(
 
         // BR-PLN-010: the rate of the interest paid in another currency; the transfer keeps its own.
         val interestRate = if (!sameCurrency && paid.interestMinor > 0) Conversion.effectiveRate(paid.interestMinor, occurrence.interestMinor!!).toPlainString() else null
-        db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = transfer.id, effectiveRate = interestRate))
+        db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = if (repays) transfer.id else interest.id, effectiveRate = interestRate))
         outbox.enqueue(
             "ConfirmOccurrence", occurrenceId,
             buildJsonObject {
@@ -620,10 +620,7 @@ class TransactionUseCases(
         writer.replaceEffects(id, recordedAt, emptyMap(), mapOf(account.id to amountMinor))
         db.ledger().updateTransaction(expense.copy(refundedMinor = expense.refundedMinor + amountMinor))
         if (pending.isNotEmpty()) {
-            val method = PlanMethod.fromCode(payment!!.planMethod)
-            val rate = payment.planRate?.let(::BigDecimal)
-            if (method == null || rate == null) stop(Prepayment.RULE, "not_downloaded")
-            val left = Refunds.pendingAfter(pending, amountMinor, method, rate)
+            val left = Refunds.pendingAfter(pending, amountMinor, payment!!.terms ?: stop(Prepayment.RULE, "not_downloaded"))
             pendingInstallments.replace(payment.id, left.firstOrNull()?.amountMinor ?: payment.amountMinor, left)
         }
         outbox.enqueue(
@@ -685,9 +682,7 @@ class TransactionUseCases(
         val pending = pendingInstallments.of(paymentId)
         db.ledger().checkEnabled(payingAccountId).orStop()
         Prepayment.check(pending, amountMinor, now.instant.atZone(ZoneId.of(now.zone)).toLocalDate()).orStop()
-        val method = PlanMethod.fromCode(payment.planMethod)
-        val rate = payment.planRate?.let(::BigDecimal)
-        if (method == null || rate == null) stop(Prepayment.RULE, "not_downloaded")
+        val terms = payment.terms ?: stop(Prepayment.RULE, "not_downloaded")
         val loan = pendingInstallments.loanOf(payment)
         val id = UUID.randomUUID().toString()
         val replaced = PrepaidPlan(paymentId, payment.amountMinor, pending).encode()
@@ -720,7 +715,7 @@ class TransactionUseCases(
             writer.replaceEffects(id, recordedAt, emptyMap(), prepared.deltas)
             time
         }
-        val left = Prepayment.apply(pending, amountMinor, mode, method, rate).installments
+        val left = Prepayment.apply(pending, amountMinor, mode, terms).installments
         pendingInstallments.replace(paymentId, left.firstOrNull()?.amountMinor ?: payment.amountMinor, left)
         outbox.enqueue(
             "PrepayOccurrences", id,

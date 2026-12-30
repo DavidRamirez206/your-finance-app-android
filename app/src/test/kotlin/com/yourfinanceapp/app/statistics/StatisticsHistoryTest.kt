@@ -80,7 +80,7 @@ class StatisticsHistoryTest : SharedThingsTest() {
     fun `AC-STA-009-03 a purchase in installments counts once, in its installments`() = runBlocking {
         me()
         val checking = account("Checking", AccountType.CHECKING, 500_000_000)
-        val card = visa(limit = 500_000_000)
+        val card = goesDown(visa(limit = 500_000_000))
         suspend fun bought(amountMinor: Long, account: String, installments: Int = 1) {
             later()
             val method = if (account == card) PaymentMethod.CREDIT_CARD else PaymentMethod.BANK_TRANSFER

@@ -223,6 +223,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 // ADR-0027: a joint account of someone else, used like the user's own.
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
                                 createdAt = row.text("created_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
+                                installmentMethod = row.text("installment_method"), firstInterestFree = row.flag("first_interest_free"), interestInOne = row.flag("interest_in_one"),
+                                advanceInstallments = row.number("advance_installments")?.toInt(), abroadInstallments = row.number("abroad_installments")?.toInt(),
+                                purchaseInstallments = row.number("purchase_installments")?.toInt(),
                             ),
                         )
                     }
@@ -318,7 +321,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recCount = row.number("rec_count")?.toInt(), version = change.version,
                                 split = row.text("split"), perPerson = row["per_person"]?.takeIf { it !is JsonNull }?.toString(),
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
-                                planRate = row.text("plan_rate"), planMethod = row.text("plan_method"), cardId = row.text("card_id"),
+                                planRate = row.text("plan_rate"), planMethod = row.text("plan_method"), planFirstInterestFree = row.flag("plan_first_interest_free"), cardId = row.text("card_id"),
                                 destinationAccountId = row.text("destination_account_id"), debitCardId = row.text("debit_card_id"),
                             ),
                         )

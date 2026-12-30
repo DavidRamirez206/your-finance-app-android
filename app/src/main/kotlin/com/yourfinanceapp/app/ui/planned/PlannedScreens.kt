@@ -218,7 +218,7 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
             }
         }
         // BR-ACC-029: once the rate of the plan is on the device; with one overdue, what to do first is said when asked.
-        if (installment && detail.pending.isNotEmpty() && p.planRate != null) SecondaryButton(stringResource(R.string.pre_title), actions.onPrepay, Modifier.fillMaxWidth().testTag("planned-prepay"), icon = "act_calendar")
+        if (installment && detail.pending.any { (it.principalMinor ?: 0) > 0 } && p.planRate != null) SecondaryButton(stringResource(R.string.pre_title), actions.onPrepay, Modifier.fillMaxWidth().testTag("planned-prepay"), icon = "act_calendar")
         if (changeable) SecondaryButton(stringResource(R.string.pln_delete), actions.onDelete, Modifier.fillMaxWidth().testTag("planned-delete"), icon = "act_delete")
         else if (installment) Text(stringResource(R.string.pln_installment_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.navigationBarsPadding())
@@ -328,7 +328,7 @@ fun PayInstallmentSheet(
     var choosing by rememberSaveable { mutableStateOf(false) }
     val account = accounts.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(currency, account?.currency)
-    val principal = if (exchange == null) RuleResult.ok(principalMinor) else exchange.record(principalMinor)
+    val principal = if (exchange == null || principalMinor == 0L) RuleResult.ok(principalMinor) else exchange.record(principalMinor)
     val interest = if (exchange == null || interestMinor == 0L) RuleResult.ok(interestMinor) else exchange.record(interestMinor)
     val leaves = when {
         principal is RuleResult.Rejected -> principal
@@ -343,10 +343,10 @@ fun PayInstallmentSheet(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("pay-installment"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.pln_pay_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Money(total, currency, Modifier.testTag("installment-total"), style = MaterialTheme.typography.headlineSmall)
-                Fact(R.string.pln_principal, display.shown(principalMinor, currency))
+                if (principalMinor > 0) Fact(R.string.pln_principal, display.shown(principalMinor, currency))
                 Fact(R.string.pln_interest, display.shown(interestMinor, currency))
                 if (insuranceMinor > 0) Fact(R.string.pln_insurance, display.shown(insuranceMinor, currency))
-                Text(stringResource(R.string.pln_pay_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(if (principalMinor > 0) R.string.pln_pay_hint else R.string.pln_pay_only_interest), Modifier.testTag("installment-hint"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SecondaryButton("${stringResource(R.string.pln_pay_from)}: ${account?.name ?: stringResource(R.string.entry_choose)}",
                     { if (accounts.isEmpty()) notice.show(R.string.pln_pay_no_account, true) else choosing = true }, Modifier.fillMaxWidth().testTag("installment-account"), icon = "nav_accounts")
                 if (account != null) Text(account.nowText(), Modifier.testTag("installment-balance"),

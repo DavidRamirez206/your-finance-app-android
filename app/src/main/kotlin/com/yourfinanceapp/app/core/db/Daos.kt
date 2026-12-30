@@ -116,6 +116,10 @@ interface LedgerDao {
     /** Written through [insertTransaction] and [updateTransaction], which keep the search key and the recording order. */
     @Insert suspend fun insertTransactionRow(transaction: TransactionEntity)
     @Update suspend fun updateTransactionRow(transaction: TransactionEntity)
+    /** The purchases and cash advances of the credit card [accountId] that can have a plan (BR-ACC-013). */
+    @Query("select * from `transaction` where :accountId in (accountId, sourceAccountId) and not deleted and (installments > 1 or interestInOne)") suspend fun inInstallmentsOf(accountId: String): List<TransactionEntity>
+    /** What lowered the pending installments of [accountId], with the ones it replaced (BR-ACC-029, BR-TRX-031). */
+    @Query("select * from `transaction` where :accountId in (accountId, destinationAccountId) and not deleted and prepaidPlan is not null") suspend fun replacedInstallmentsOf(accountId: String): List<TransactionEntity>
     @Query("select max(recordSeq) from `transaction`") suspend fun maxRecordSeq(): Long?
 
     /**
@@ -222,6 +226,13 @@ interface PlanDao {
     /** BR-ACC-028: the principal of the installments of [accountId] still to be paid. */
     @Query("select coalesce(sum(o.principalMinor), 0) from occurrence o join planned_payment p on p.id = o.plannedPaymentId where p.accountId = :accountId and p.installmentPlanId is not null and o.state = 'pending'")
     suspend fun pendingPrincipal(accountId: String): Long
+    /** What the next installment of each plan of [accountId] adds up to. */
+    @Query(
+        """select coalesce(sum(o.principalMinor + coalesce(o.interestMinor, 0)), 0) from occurrence o join planned_payment p on p.id = o.plannedPaymentId
+        where p.accountId = :accountId and p.installmentPlanId is not null and o.state = 'pending'
+        and o.dueDate = (select min(n.dueDate) from occurrence n where n.plannedPaymentId = p.id and n.state = 'pending')""",
+    )
+    suspend fun nextInstallmentsMinor(accountId: String): Long
     @Query("select * from occurrence where id = :id") suspend fun occurrence(id: String): OccurrenceEntity?
     @Query("select * from occurrence where state = 'pending' and dueDate >= :from and dueDate <= :to order by dueDate") suspend fun pendingBetween(from: String, to: String): List<OccurrenceEntity>
     @Query("select * from occurrence where plannedPaymentId = :paymentId order by dueDate") suspend fun occurrencesOf(paymentId: String): List<OccurrenceEntity>

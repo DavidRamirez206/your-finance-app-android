@@ -10,12 +10,15 @@ import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.pockets.domain.PocketInput
 import com.yourfinanceapp.app.shopping.domain.ItemInput
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
+import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.budget.BudgetPeriod
 import com.yourfinanceapp.rules.card.FeeFrequency
 import com.yourfinanceapp.rules.counterparty.CounterpartyKind
 import com.yourfinanceapp.rules.debt.DebtAction
 import com.yourfinanceapp.rules.debt.DebtKind
 import com.yourfinanceapp.rules.debt.DebtSource
+import com.yourfinanceapp.rules.interest.PlanIds
+import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
@@ -97,7 +100,7 @@ open class EveryFlowTest : MirroredTest() {
         ok(ana.transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 200_000_00, sourceAccountId = gold, destinationAccountId = nequi, paymentMethod = PaymentMethod.CASH, installments = 2)))
         mirrored("a cash advance")
         assertEquals(1_100_000_00L to -770_000_00L, tablet.balance(nequi) to tablet.balance(gold))
-        val plan = ana.db.plans().occurrence(ana.db.plans().pending().filter { it.principalMinor == 100_000_00L }.minBy { it.dueDate }.id)!!
+        val plan = pending(planOf(buys.id)).minBy { it.dueDate }
         ok(ana.planned.payInstallment(plan.id, nequi))
         mirrored("the first installment")
         ok(ana.planned.prepay(plan.plannedPaymentId, nequi, 50_000_00, PrepayMode.LOWER))
@@ -107,6 +110,49 @@ open class EveryFlowTest : MirroredTest() {
         ok(ana.transactions.cardCashback(gold, 5_000_00))
         mirrored("its cashback")
     }
+
+    /** BR-ACC-037: what is pending is calculated on the phone alone as the server does, also what a payment ahead and a refund keep. */
+    @Test
+    fun `a card charges as its bank does`(): Unit = runBlocking {
+        val nequi = open("Nequi", 3_000_000_00); val gold = card()
+        val down = CardCharging(PlanMethod.CONSTANT_PRINCIPAL); val bank = CardCharging(PlanMethod.FIXED_INSTALLMENT, firstInterestFree = true, 36, 24, 2, interestInOne = true)
+        suspend fun buys(amount: Long, installments: Int, change: (TransactionInput) -> TransactionInput = { it }) =
+            movement(TransactionType.EXPENSE, gold, amount, PaymentMethod.CREDIT_CARD) { change(it.copy(installments = installments)) }.also { ok(ana.transactions.record(it)) }.id
+        suspend fun next(origin: String) = pending(planOf(origin)).minBy { it.dueDate }
+        ok(ana.accounts.setCharging(gold, down))
+        mirrored("it goes down")
+        val laptop = buys(1_200_000_00, 12); buys(90_000_00, 3) { it.copy(interestFree = true) }
+        ok(ana.planned.payInstallment(next(laptop).id, nequi))
+        val ahead = ok(ana.planned.prepay(planOf(laptop), nequi, 100_000_00, PrepayMode.LOWER))
+        ok(ana.transactions.refund(laptop, 70_000_00))
+        mirrored("a purchase paid, paid ahead and refunded")
+        ok(ana.accounts.setCharging(gold, bank, pendingToo = true))
+        mirrored("as the bank does, also what is pending")
+        assertEquals(1, pending(planOf(laptop)).dropLast(1).map { it.installmentMinor }.distinct().size)
+        ok(ana.transactions.delete(ana.db.home().latest(1).single().id)); ok(ana.transactions.delete(ahead))
+        mirrored("the refund and the payment ahead are deleted, and what returns is charged in the new way")
+        val tv = buys(600_000_00, 6); buys(50_000_00, 1) { it.copy(interestInOne = true) }
+        mirrored("a purchase whose first payment has no interest, and one in one installment that has it")
+        ok(ana.transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 400_000_00, sourceAccountId = gold, destinationAccountId = nequi, paymentMethod = PaymentMethod.CASH, installments = 36)))
+        mirrored("a cash advance")
+        assertEquals(0L, next(tv).interestMinor)
+        ok(ana.planned.payInstallment(next(tv).id, nequi))
+        ok(ana.planned.prepay(planOf(tv), nequi, pending(planOf(tv)).sumOf { it.principalMinor!! }, PrepayMode.FEWER))
+        mirrored("everything ahead but the interest that was waiting")
+        val waiting = next(tv)
+        assertEquals(0L to 12_956_40L, waiting.principalMinor to waiting.interestMinor)
+        ok(ana.planned.payInstallment(waiting.id, nequi))
+        mirrored("that interest alone")
+        ok(ana.transactions.delete(ana.db.ledger().installmentTransactions(waiting.id).single { !it.deleted }.id))
+        mirrored("and it is deleted")
+        ok(ana.accounts.setCharging(gold, down, pendingToo = true))
+        mirrored("it goes down again")
+        ok(ana.accounts.update(AccountInput(id = gold, name = "Gold two", description = "", type = AccountType.CREDIT_CARD, currency = "COP", color = "#1A2B3C", creditLimitMinor = 6_000_000_00, interestRate = BigDecimal("1.9999"), rateType = RateType.MV)))
+        mirrored("changing the card keeps how it charges")
+        assertEquals(down, tablet.db.ledger().account(gold)!!.charging)
+    }
+
+    private fun planOf(movement: String) = PlanIds.payment(PlanIds.forTransaction(movement))
 
     @Test
     fun `money lent, borrowed, forgiven and a bank loan`(): Unit = runBlocking {
