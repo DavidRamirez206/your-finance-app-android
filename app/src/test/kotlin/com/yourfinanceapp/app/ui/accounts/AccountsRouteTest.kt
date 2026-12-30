@@ -152,6 +152,8 @@ class AccountsRouteTest : RouteTest() {
         tap("confirm-no")
         assertEquals("Old", stored(unused)!!.name)
         tap("acc-delete")
+        // It asks once it knows that nothing uses the account.
+        node("confirm-yes")
         restore()
         confirm(Action.ACCOUNT_DELETED.done)
         assertNull(stored(unused))
