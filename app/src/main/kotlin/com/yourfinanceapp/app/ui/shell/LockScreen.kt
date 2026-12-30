@@ -25,10 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.auth.SignOutResult
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.UserMessages
@@ -97,7 +96,8 @@ fun LockScreen(state: LockState, onPin: (String) -> Boolean, onFingerprint: () -
     var showWrong by remember { mutableStateOf(false) }
     var left by remember { mutableStateOf(waitLeft()) }
     var forgot by rememberSaveable { mutableStateOf(false) }
-    var renewing by rememberSaveable { mutableStateOf(false) }
+    // Never kept by Android: brought back over another lock, it would let anyone set a new PIN.
+    var renewing by remember { mutableStateOf(false) }
     val length = state.pinLength ?: AppLock.PIN_LONGEST
     val shake = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -185,7 +185,8 @@ fun LockScreen(state: LockState, onPin: (String) -> Boolean, onFingerprint: () -
 private fun ForgotPinSheet(exits: LockExits, onSignedIn: () -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
     val scope = rememberCoroutineScope()
-    var password by rememberSaveable { mutableStateOf("") }
+    // A secret stays in memory: it is never part of what Android keeps of the app (NFR-SEC-005).
+    var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf<Int?>(null) }
     var leaving by rememberSaveable { mutableStateOf(false) }
@@ -198,7 +199,7 @@ private fun ForgotPinSheet(exits: LockExits, onSignedIn: () -> Unit, onDismiss: 
             if (answer == SignInAgain.OK) onSignedIn() else failed = ActionMessages.of(answer)
         }
     }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss, holds = listOf(password.length)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("forgot-pin"),

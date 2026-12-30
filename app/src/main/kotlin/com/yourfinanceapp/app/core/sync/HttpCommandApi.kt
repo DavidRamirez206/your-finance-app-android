@@ -5,7 +5,10 @@ import com.yourfinanceapp.app.core.net.ApiAnswer
 import com.yourfinanceapp.app.core.net.ApiClient
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -30,7 +33,7 @@ class HttpCommandApi(private val api: ApiClient) : CommandApi {
             200 -> CommandResult.Accepted
             422 -> try {
                 val rejection = Json.parseToJsonElement(answer.body).jsonObject
-                val details = (rejection["details"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
+                val details = (rejection["details"] as? JsonObject)?.mapValues { (_, value) -> text(value) }.orEmpty()
                 CommandResult.Rejected(rejection.getValue("ruleId").jsonPrimitive.content, rejection["messageKey"]?.jsonPrimitive?.content, details)
             } catch (e: SerializationException) {
                 CommandResult.TechnicalFailure("unreadable_answer")
@@ -44,6 +47,9 @@ class HttpCommandApi(private val api: ApiClient) : CommandApi {
             else -> CommandResult.TechnicalFailure("http_${answer.code}")
         }
     }
+
+    /** A count, or the names of what uses it. */
+    private fun text(value: JsonElement): String = if (value is JsonArray) value.joinToString(", ") { text(it) } else (value as? JsonPrimitive)?.content ?: value.toString()
 
     companion object {
         const val MALFORMED = "malformed_command"

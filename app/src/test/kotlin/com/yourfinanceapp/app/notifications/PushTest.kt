@@ -12,6 +12,7 @@ import com.yourfinanceapp.app.notifications.domain.IncomingPush
 import com.yourfinanceapp.app.notifications.domain.LocalPush
 import com.yourfinanceapp.app.notifications.domain.PushHandler
 import com.yourfinanceapp.app.notifications.push.PushChannel
+import com.yourfinanceapp.app.notifications.push.ResourceUnsyncedTexts
 import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -184,5 +185,22 @@ class PushTest {
         SystemNotifications(app).show("n-1", "Budget exceeded", "Food went over")
         val shown = shadowOf(manager).allNotifications.single()
         assertEquals("Budget exceeded", shown.extras.getString("android.title"))
+    }
+
+    @Test
+    fun `FR-XCT-009 what shows outside the screens is in the language of the app, not of the phone`() {
+        allow(true)
+        val language = com.yourfinanceapp.app.settings.domain.AppLanguage { com.yourfinanceapp.app.core.LanguageMemo.keep(app, it) }
+        val texts = ResourceUnsyncedTexts(app)
+        // Until the app opens for the first time, the language of the phone.
+        assertEquals("Changes not uploaded", texts.title())
+        language.current = "es"
+        assertEquals("Cambios sin sincronizar", texts.title())
+        assertTrue(texts.refused("BR-ACC-004", null).contains("saldo", ignoreCase = true))
+        PushChannel.create(app)
+        assertEquals("Notificaciones", manager.getNotificationChannel(PushChannel.ID).name)
+        language.current = "en"
+        PushChannel.create(app)
+        assertEquals("Notifications", manager.getNotificationChannel(PushChannel.ID).name)
     }
 }

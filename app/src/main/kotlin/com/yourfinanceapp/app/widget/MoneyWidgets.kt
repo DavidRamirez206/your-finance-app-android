@@ -58,6 +58,8 @@ class MoneyWidgets(
     private val goals: GoalUseCases,
     private val planned: PlannedPaymentUseCases,
     private val lock: DeviceLock,
+    /** FR-AUT-016: the session ended and its data waits here for its user. */
+    private val sessionEnded: () -> Boolean = { false },
 ) {
     val memory = WidgetMemory(context)
     private val manager get() = AppWidgetManager.getInstance(context)
@@ -107,7 +109,7 @@ class MoneyWidgets(
         val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val colors = WidgetColors(preferences.let { ThemeChoice.from(it.theme, it.appearanceMode, it.whiteText, it.darkIconColors, systemDark = dark, reduceMotion = true) })
         return WidgetScene(
-            signedIn = db.profile().get() != null && local != null,
+            signedIn = db.profile().get() != null && local != null && !sessionEnded(),
             locked = lock.enabled, hiddenByApp = hiddenByApp,
             Display(
                 runCatching { NumberFormat.fromCode(preferences.numberFormat) }.getOrDefault(NumberFormat.COMMA_DOT),

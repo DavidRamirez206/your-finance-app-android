@@ -15,6 +15,7 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.Accounts
 import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.ledger.AccountType
+import java.math.BigDecimal
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -22,8 +23,8 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** A pocket as the user fills it: a new one in [accountId], or the one with [id]. */
-data class PocketInput(val accountId: String, val name: String, val color: String, val icon: String, val id: String? = null)
+/** A pocket as the user fills it: a new one in [accountId], or the one with [id]; [incomePercent] is the part of each new income it takes (BR-ACC-035). */
+data class PocketInput(val accountId: String, val name: String, val color: String, val icon: String, val id: String? = null, val incomePercent: BigDecimal? = null)
 
 /** An account and its pockets; [accepts] is whether it can have them at all (BR-ACC-032). */
 data class AccountPockets(val account: AccountEntity, val pockets: List<PocketEntity>, val accepts: Boolean) {
@@ -47,7 +48,7 @@ class PocketUseCases(private val db: AppDatabase, private val outbox: Outbox, pr
         val account = db.ledger().account(input.accountId) ?: gone()
         if (account.disabled) throw RuleStop("BR-ACC-026", "disabled")
         Pockets.checkNew(AccountType.fromCode(account.type), joint(account), db.pockets().of(account.id).size).orStop()
-        val pocket = checked(PocketEntity(id, account.id, input.name, input.color, input.icon))
+        val pocket = checked(PocketEntity(id, account.id, input.name, input.color, input.icon), input.incomePercent)
         db.pockets().upsert(pocket)
         send("CreatePocket", id) { put("accountId", account.id); data(pocket) }
         id
@@ -55,18 +56,19 @@ class PocketUseCases(private val db: AppDatabase, private val outbox: Outbox, pr
 
     suspend fun update(input: PocketInput): RuleResult<String> = write("pockets.update") {
         val current = db.pockets().pocket(input.id!!) ?: gone()
-        val pocket = checked(current.copy(name = input.name, color = input.color, icon = input.icon))
+        val pocket = checked(current.copy(name = input.name, color = input.color, icon = input.icon), input.incomePercent)
         db.pockets().upsert(pocket)
         send("UpdatePocket", pocket.id) { data(pocket) }
         pocket.id
     }
 
-    /** Its money is available again in the account; one a goal saves in stays (BR-GOL-009). */
+    /** Only an empty one: its money goes back to the account first (DEC-279); one a goal saves in stays (BR-GOL-009). */
     suspend fun delete(id: String): RuleResult<String> = write("pockets.delete") {
-        db.pockets().pocket(id) ?: gone()
+        val pocket = db.pockets().pocket(id) ?: gone()
         if (db.pockets().goalOf(id) != null) throw RuleStop(Pockets.RULE, "goal")
+        Pockets.checkDelete(pocket.amountMinor).orStop()
         db.pockets().remove(id)
-        send("DeletePocket", id) {}
+        send("DeletePocket", id) { put("onlyEmpty", true) }
         id
     }
 
@@ -93,15 +95,17 @@ class PocketUseCases(private val db: AppDatabase, private val outbox: Outbox, pr
         return pocket.id
     }
 
-    /** The name, the color and the icon, ready to store. */
-    private suspend fun checked(pocket: PocketEntity): PocketEntity {
-        val name = Pockets.checkName(pocket.name, db.pockets().of(pocket.accountId).filter { it.id != pocket.id }.map { it.name }).orStop()
+    /** The name, the color, the icon and the part of each income, ready to store. */
+    private suspend fun checked(pocket: PocketEntity, incomePercent: BigDecimal?): PocketEntity {
+        val others = db.pockets().of(pocket.accountId).filter { it.id != pocket.id }
+        val name = Pockets.checkName(pocket.name, others.map { it.name }).orStop()
         val color = (Accounts.checkColor(pocket.color) as? RuleResult.Ok)?.value ?: throw RuleStop(Pockets.RULE, "color")
         if (pocket.icon.isBlank()) throw RuleStop(Pockets.RULE, "icon")
-        return pocket.copy(name = name, color = color)
+        val percent = Pockets.checkIncomePercent(incomePercent, others.mapNotNull { it.incomePercent?.let(::BigDecimal) }).orStop()
+        return pocket.copy(name = name, color = color, incomePercent = percent?.toPlainString())
     }
 
-    private fun JsonObjectBuilder.data(pocket: PocketEntity) { put("name", pocket.name); put("color", pocket.color); put("icon", pocket.icon) }
+    private fun JsonObjectBuilder.data(pocket: PocketEntity) { put("name", pocket.name); put("color", pocket.color); put("icon", pocket.icon); put("incomePercent", pocket.incomePercent ?: "0") }
     private suspend fun send(type: String, id: String, data: JsonObjectBuilder.() -> Unit) = outbox.enqueue(type, id, buildJsonObject { put("id", id); data() }, clock.now())
     private fun gone(): Nothing = throw RuleStop("BR-XCT-008", "it no longer exists")
 

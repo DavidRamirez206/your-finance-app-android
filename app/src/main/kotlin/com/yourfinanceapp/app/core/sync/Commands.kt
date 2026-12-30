@@ -4,7 +4,9 @@ import com.yourfinanceapp.app.core.db.OutboxDao
 import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.time.RecordedTime
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 
 /** Answer of the server to one command (ADR-0002). */
@@ -27,9 +29,15 @@ interface CommandApi {
     suspend fun send(command: OutboxEntity, path: String): CommandResult = send(command)
 }
 
-/** The signed-in user's ID token, or null while nobody is signed in (ADR-0010). */
+/**
+ * The signed-in user's ID token, or null while nobody is signed in (ADR-0010). When it cannot be known, such
+ * as without a connection, it fails with an [java.io.IOException]: that is not a session that ended.
+ */
 fun interface TokenSource {
     suspend fun idToken(): String?
+
+    /** A token asked for again after the server refused the last one; null when there is none. */
+    suspend fun renewed(): String? = null
 }
 
 /** Tells the user about uploads that stopped (FR-XCT-007); the notifications feature provides it. */
@@ -44,7 +52,7 @@ interface SyncNotifier {
  */
 class Outbox(private val dao: OutboxDao) {
     suspend fun enqueue(type: String, entityId: String, payload: JsonObject, time: RecordedTime): Long =
-        dao.insert(
+        correctRejected(type, entityId, payload) ?: dao.insert(
             OutboxEntity(
                 commandId = UUID.randomUUID().toString(),
                 type = type,
@@ -54,6 +62,22 @@ class Outbox(private val dao: OutboxDao) {
                 recordedZone = time.zone,
             ),
         )
+
+    /**
+     * BR-XCT-005, FR-XCT-007: something the server refused to create, such as an account whose name another phone
+     * took, is corrected by changing it. The creation takes what the change says and goes again as a new command;
+     * otherwise the change would wait forever behind it. Null when [type] changes nothing that was refused.
+     */
+    private suspend fun correctRejected(type: String, entityId: String, payload: JsonObject): Long? {
+        if (!type.startsWith("Update")) return null
+        val queued = dao.all().filter { it.entityId == entityId }
+        val creation = queued.firstOrNull { it.type == type.replaceFirst("Update", "Create") && it.state == OutboxState.FAILED && it.failureRuleId != null } ?: return null
+        // An earlier change of the same thing said less than this one.
+        queued.filter { it.type == type }.forEach { dao.delete(it.position) }
+        val whole = JsonObject(Json.parseToJsonElement(creation.payload).jsonObject + payload)
+        dao.update(creation.copy(commandId = UUID.randomUUID().toString(), payload = whole.toString(), state = OutboxState.PENDING, attempts = 0, failureRuleId = null, failureMessageKey = null))
+        return creation.position
+    }
 
     /**
      * BR-XCT-005: a [type] command of [entityId] that the server rejected has not changed anything there, so

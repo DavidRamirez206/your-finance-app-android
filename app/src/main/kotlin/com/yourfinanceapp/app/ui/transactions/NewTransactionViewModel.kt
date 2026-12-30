@@ -11,6 +11,8 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.ledger.AccountType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +33,7 @@ class NewTransactionViewModel @Inject constructor(
     private val names: DefaultCategoryNames,
     private val categoryCases: CategoryUseCases,
     private val shopping: com.yourfinanceapp.app.shopping.domain.ShoppingUseCases,
+    private val accounts: com.yourfinanceapp.app.accounts.domain.AccountUseCases,
 ) : ViewModel() {
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
@@ -40,7 +43,9 @@ class NewTransactionViewModel @Inject constructor(
         viewModelScope.keepOptionsFresh(db, _options) { load() }
     }
 
-    private suspend fun load(): TransactionOptions = loadTransactionOptions(db, names, categoryCases)
+    private suspend fun load(): TransactionOptions = loadTransactionOptions(db, names, categoryCases).let { options ->
+        options.copy(accounts = options.accounts.map { if (it.type == AccountType.CREDIT_CARD) it.copy(book = accounts.cardBook(it.id)) else it })
+    }
 
     /** FR-TRX-025: puts the transaction being edited in [form]. */
     suspend fun fill(id: String, form: TransactionForm) {
@@ -59,18 +64,23 @@ class NewTransactionViewModel @Inject constructor(
         onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_EDITED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
     }
 
+    /** FR-ACC-033: what a card remembers from now on, which stays when the movement is taken back. */
+    private suspend fun keep(card: Pair<String, CardCharging>?) { card?.let { (id, charging) -> accounts.setCharging(id, charging) } }
+
     /** BR-TRX-033: a transfer with its cost; [onResult] also gets what taking it back removes. */
-    fun recordTransfer(input: TransactionInput, costMinor: Long, onResult: (SaveResult, List<String>) -> Unit) {
+    fun recordTransfer(input: TransactionInput, costMinor: Long, card: Pair<String, CardCharging>? = null, onResult: (SaveResult, List<String>) -> Unit) {
         viewModelScope.launch {
             val r = transactions.recordTransfer(input, costMinor)
+            if (r is RuleResult.Ok) keep(card)
             onResult(SaveResult(ActionMessages.of(Action.TRANSACTION_RECORDED, r), r is RuleResult.Rejected, r is RuleResult.Ok), (r as? RuleResult.Ok)?.value.orEmpty())
         }
     }
 
     /** The expense is recorded even when the [list] cannot be marked, which a shared one needs a connection for: that is told. */
-    fun record(input: TransactionInput, list: RecordedList? = null, onResult: (SaveResult) -> Unit) {
+    fun record(input: TransactionInput, list: RecordedList? = null, card: Pair<String, CardCharging>? = null, onResult: (SaveResult) -> Unit) {
         viewModelScope.launch {
             val r = transactions.record(input)
+            if (r is RuleResult.Ok) keep(card)
             val unmarked = r is RuleResult.Ok && list != null && shopping.markRecorded(list.id, list.items) is RuleResult.Rejected
             onResult(SaveResult(if (unmarked) R.string.shp_record_unmarked else ActionMessages.of(Action.TRANSACTION_RECORDED, r), r is RuleResult.Rejected, r is RuleResult.Ok))
         }

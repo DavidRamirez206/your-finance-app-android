@@ -67,9 +67,11 @@ class LinkedDebtRouteTest : RouteTest() {
         tap("money-in-account")
         tap("money-in-accounts-$dollars")
         waitFor("the converted amount") { exists("money-in-converted-amount") }
+        declined("money-in-save", "money-in-converted-amount")
         tap("money-in-save")
         confirm(R.string.lnk_done_accept)
         assertEquals("5000", sent("accountAmountMinor"))
+        closed("money-in")
     }
 
     @Test
@@ -145,7 +147,10 @@ class LinkedDebtRouteTest : RouteTest() {
         contact()
         val bank = ready(account("Bank"))
         runBlocking { db.debts().upsert(DebtEntity("d-1", "lent", "cp-luis", bank, "COP", 2_000_000, 2_000_000, "2026-04-30", "active", null, 0, sharedMinor = 2_000_000, sharedTransactionId = "t-1")) }
-        show { DebtDetailRoute("d-1") }
+        val movements = mutableListOf<String>()
+        show { androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.transactions.LocalOpenTransaction provides { id: String -> movements += id }) { DebtDetailRoute("d-1") } }
+        tap("debt-part-expense")
+        assertEquals(listOf("t-1"), movements)
         tap("debt-part-give-up")
         confirm(R.string.part_given_up)
         assertEquals("GiveUpPart", outbox().single().type)
@@ -162,21 +167,28 @@ class LinkedDebtRouteTest : RouteTest() {
         event("e-1", "adjustment", "u-luis")
         event("e-2", "due_date", "u-luis", amount = null, due = "2026-06-30")
         download()
-        show { LinkedDebtsRoute("d-1") }
+        val restore = showRestorable { LinkedDebtsRoute("d-1") }
         tap("linked-yes-e-1")
         confirm(R.string.lnk_done_change)
         tap("linked-no-e-2")
         confirm(R.string.lnk_done_change_no)
         tap("linked-adjust")
         tap("adjust-less")
+        tap("adjust-more")
+        tap("adjust-less")
         amount("adjust-amount", "100")
+        // Android closes the app in the background: the sheet is still open with what was typed.
+        restore()
+        declined("adjust-save", "adjust-sheet")
         tap("adjust-save")
         confirm(R.string.lnk_done_propose)
+        closed("adjust-sheet")
         assertEquals("-10000", sent("amountMinor"))
         tap("linked-due")
-        compose.onNodeWithText("Save").performClick()
-        // The date it already has is not a later one (BR-DBT-005).
-        confirm(R.string.msg_c_due_not_later, error = true)
+        // The calendar starts on the first date later than the one it has (BR-DBT-005).
+        tap("day-save")
+        confirm(R.string.lnk_done_propose)
+        assertEquals("2026-05-01", sent("dueDate"))
     }
 
     @Test
@@ -261,10 +273,11 @@ class LinkedDebtRouteTest : RouteTest() {
         feed.gone("debt_link", "l-1")
         download()
         tap("debt-extend")
-        compose.onNodeWithText("Save").performClick()
-        // The same date is not a later one.
-        waitFor("a refusal") { notices.isNotEmpty() }
-        assertTrue(notices.single().second)
+        // The calendar starts on the first date later than the one it had.
+        val before = java.time.LocalDate.parse(runBlocking { db.debts().debt("d-1")!!.dueDate!! })
+        tap("day-save")
+        confirm(com.yourfinanceapp.app.core.Action.DEBT_EXTENDED.done)
+        assertEquals(before.plusDays(1).toString(), runBlocking { db.debts().debt("d-1")!!.dueDate })
     }
 
     /** Picks an expense category in the open picker. */
@@ -287,17 +300,21 @@ class LinkedDebtRouteTest : RouteTest() {
         val bank = ready(account("Bank"))
         val cash = ready(account("Cash"))
         share()
-        show { PendingShares() }
+        val restore = showRestorable { PendingShares() }
         tap("share-accept-sh-1")
         tap("share-account")
         tap("share-accounts-$cash")
+        restore()
         tap("share-due")
         compose.onNodeWithText("Save").performClick()
         tap("share-category")
         waitFor("the categories") { exists("category-picker") }
         val chosen = category()
+        declined("share-accept-save", "share-accept-save")
+        assertTrue(api.types().isEmpty())
         tap("share-accept-save")
-        told(R.string.share_accepted, error = false)
+        confirm(R.string.share_accepted)
+        closed("share-accept-save")
         assertEquals(listOf("AnswerSplitShare", cash, chosen), listOf(api.types().single(), sent("accountId"), sent("categoryId")))
         assertTrue(cash != bank)
         tap("share-decline-sh-1")
@@ -403,5 +420,28 @@ class LinkedDebtRouteTest : RouteTest() {
         assertTrue(api.types().isEmpty())
         assertEquals("ShareWithPerson", outbox().single().type)
         assertEquals(500_000L, runBlocking { db.debts().partsOf(spent).single().sharedMinor })
+    }
+
+    @Test
+    fun `AC-GRP-008-01 the detail of a split expense says who owes the rest, and each part opens its debt`() {
+        me()
+        contact()
+        val wallet = account("Wallet", balance = 10_000_000)
+        later()
+        val spent = runBlocking { ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000_000, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH))) }
+        val splitting = androidx.compose.runtime.mutableStateOf(true)
+        show {
+            if (splitting.value) SplitWithFriends(spent, 1_000_000, "COP", onDone = { splitting.value = false })
+            else com.yourfinanceapp.app.ui.transactions.TransactionDetail(spent, androidx.lifecycle.viewmodel.compose.viewModel()) { }
+        }
+        tap("split-person-add")
+        tap("split-people-cp-luis")
+        tap("split-save")
+        confirm(R.string.split_done)
+        val debt = runBlocking { db.debts().partsOf(spent).single().id }
+        waitFor("the parts") { exists("transaction-parts") }
+        tap("transaction-part-$debt")
+        waitFor("the debt") { opened.isNotEmpty() }
+        assertEquals(com.yourfinanceapp.app.ui.shell.Route.DebtDetail(debt), opened.last())
     }
 }

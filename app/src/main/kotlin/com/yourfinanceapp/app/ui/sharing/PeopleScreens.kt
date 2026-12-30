@@ -232,14 +232,14 @@ fun FriendPickerSheet(friends: List<FriendEntity>, max: Int, hint: String, api: 
     var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val shown = remember(friends, query) { Search.filter(friends, query) { listOf(it.firstName, it.lastName, it.username) } }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = chosen.isNotEmpty()) {
+    FormSheet(onDismiss, holds = listOf(chosen)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("friend-picker"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.ppl_invite), style = MaterialTheme.typography.titleLarge)
                 Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("friend-picker-search"), icon = "act_search", text = TextSpec.query())
                 if (shown.isEmpty()) Text(stringResource(if (friends.isEmpty()) R.string.ppl_invite_none else R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 360.dp)) {
                     items(shown, key = { it.userId }) { f ->
                         val on = f.userId in chosen
                         val toggle = { if (on) chosen = chosen - f.userId else if (chosen.size < max) chosen = chosen + f.userId }
@@ -264,8 +264,9 @@ fun MemberAlertsSheet(initial: MemberAlerts, currency: String, onSave: (MemberAl
     var maxOn by rememberSaveable { mutableStateOf(initial.maxEnabled) }
     var max by rememberSaveable { mutableStateOf(text(initial.maxThresholdMinor)) }
     val keep = keepLanguage()
-    val value = MemberAlerts(minOn, if (minOn) parseMinor(format, min) else null, maxOn, if (maxOn) parseMinor(format, max) else null)
-    FormSheet(onDismiss, dirty = minOn != initial.minEnabled || maxOn != initial.maxEnabled || min != text(initial.minThresholdMinor) || max != text(initial.maxThresholdMinor)) {
+    // BR-ACC-006: the lowest balance without an amount is zero; the highest one needs it (BR-ACC-007).
+    val value = MemberAlerts(minOn, if (minOn) (if (min.isBlank()) 0 else parseMinor(format, min)) else null, maxOn, if (maxOn) parseMinor(format, max) else null)
+    FormSheet(onDismiss, holds = listOf(minOn, min, maxOn, max)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("alerts-sheet"),
@@ -322,13 +323,11 @@ fun PeopleRoute(kindCode: String, thingId: String, model: PeopleViewModel = view
         onAlerts = { alerting = true },
     ), model.api)
     if (picking && s != null) FriendPickerSheet(s.invitable, s.room, if (kind == ShareKind.ACCOUNT) context.getString(R.string.ppl_invite_account_hint) else context.getString(R.string.ppl_invite_hint), model.api, onDismiss = { picking = false }, onSend = { ids ->
-        picking = false
-        asked = Asked(context.getString(R.string.ppl_invite_confirm), if (kind == ShareKind.ACCOUNT) context.getString(R.string.ppl_invite_account_hint) else "", context.getString(R.string.ppl_invite), destructive = false) { model.invite(ids, shown) }
+        asked = Asked(context.getString(R.string.ppl_invite_confirm), if (kind == ShareKind.ACCOUNT) context.getString(R.string.ppl_invite_account_hint) else "", context.getString(R.string.ppl_invite), destructive = false) { model.invite(ids) { text, error -> shown(text, error); if (!error) picking = false } }
     })
     val alerts = s?.alerts
     if (alerting && alerts != null) MemberAlertsSheet(alerts, s.currency.orEmpty(), onDismiss = { alerting = false }, onSave = { a ->
-        alerting = false
-        asked = Asked(context.getString(R.string.ppl_alerts_confirm), "", context.getString(R.string.action_save), destructive = false) { model.setAlerts(a, shown) }
+        asked = Asked(context.getString(R.string.ppl_alerts_confirm), "", context.getString(R.string.action_save), destructive = false) { model.setAlerts(a) { text, error -> shown(text, error); if (!error) alerting = false } }
     })
     asked?.let { a ->
         ConfirmDialog(a.title, a.body, a.button, stringResource(R.string.action_cancel), onConfirm = { asked = null; a.run() }, onDismiss = { asked = null }, destructive = a.destructive)

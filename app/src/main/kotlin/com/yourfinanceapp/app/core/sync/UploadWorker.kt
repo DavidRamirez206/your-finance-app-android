@@ -12,6 +12,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.yourfinanceapp.app.auth.EndedSession
 import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
 import com.yourfinanceapp.app.notifications.domain.NotificationSync
@@ -29,11 +30,14 @@ class UploadWorker @AssistedInject constructor(
     private val currencies: CurrencyRefresher,
     private val notifications: NotificationSync,
     private val settings: SettingsUseCases,
+    private val ended: EndedSession,
 ) : CoroutineWorker(context, parameters) {
 
     // An unexpected exception (a row the app cannot read, a full disk) is tried again with back-off instead of
     // ending the sync for good.
     override suspend fun doWork(): Result = guarded("sync", Result.retry()) {
+        // BR-AUT-017: the changes wait untouched for their user, who starts a sync by signing in.
+        if (ended.userId.value != null) return@guarded Result.success()
         // DEC-187: a fresh start (the app opened, a new change, the connection back), not a back-off retry,
         // gives a change stopped by technical failures another round of attempts.
         if (runAttemptCount == 0) guardedSuspend("resume stopped uploads", Unit) { uploader.resumeTechnical() }

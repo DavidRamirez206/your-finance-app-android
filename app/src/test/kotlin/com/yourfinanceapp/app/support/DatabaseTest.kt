@@ -16,16 +16,21 @@ import com.yourfinanceapp.app.core.sync.SyncNotifier
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
 import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertIs
 
 /** Answers commands from a script and remembers what was sent. */
@@ -65,14 +70,24 @@ abstract class DatabaseTest {
     protected lateinit var transactions: TransactionUseCases
     protected var deviceNow: Instant = Instant.parse("2026-03-10T15:00:00Z")
 
+    private lateinit var queries: ExecutorService
+
     protected val salary = "cat-salary"
     protected val restaurant = "cat-restaurant"
     protected val groceries = "cat-groceries"
 
-    @Before
-    fun open() {
+    /** Outside the rule of a screen: the database closes when nothing is drawn any more. */
+    @get:Rule(order = -2)
+    val whileOpen: ExternalResource = object : ExternalResource() {
+        override fun before() = open()
+        override fun after() = close()
+    }
+
+    protected fun open() {
+        // As many threads as Room has by itself.
+        queries = Executors.newFixedThreadPool(4)
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java)
-            .allowMainThreadQueries().build()
+            .setQueryExecutor(queries).allowMainThreadQueries().build()
         clock = ServerClock(db.sync(), { deviceNow }, { ZoneId.of("America/Bogota") })
         accounts = AccountUseCases(db, Outbox(db.outbox()), clock)
         transactions = TransactionUseCases(db, Outbox(db.outbox()), clock)
@@ -83,8 +98,12 @@ abstract class DatabaseTest {
         }
     }
 
-    @After
-    fun close() = db.close()
+    /** A query that nobody waits for any more ends before the database closes. */
+    protected fun close() {
+        queries.shutdown()
+        queries.awaitTermination(5, TimeUnit.SECONDS)
+        db.close()
+    }
 
     /** Moves the device clock forward, as time passes between two actions of the user. */
     protected fun later(seconds: Long = 60) {
@@ -108,6 +127,11 @@ abstract class DatabaseTest {
                 ),
             ),
         )
+    }
+
+    /** [card], whose installments go down, as those of every card did before DEC-295. */
+    protected fun goesDown(card: String): String = card.also { id ->
+        runBlocking { db.ledger().updateAccount(db.ledger().account(id)!!.with(CardCharging(PlanMethod.CONSTANT_PRINCIPAL))) }
     }
 
     protected fun tag(name: String): String = "tag-$name".also { id ->

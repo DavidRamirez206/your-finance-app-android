@@ -19,6 +19,8 @@ data class PocketEntity(
     val icon: String,
     val amountMinor: Long = 0,
     val version: Long = 0,
+    /** BR-ACC-035: the part of each new income of the account that goes here, in percent; null when none. */
+    val incomePercent: String? = null,
 )
 
 /** Money put in a pocket, positive, or taken out of it, negative (FR-ACC-028). */
@@ -30,6 +32,9 @@ data class PocketMoveEntity(
     val amountAfterMinor: Long,
     val recordedAt: Long,
     val version: Long = 0,
+    /** BR-ACC-035: the income that made the move and the percentage it had then; null when the user made it. */
+    val transactionId: String? = null,
+    val incomePercent: String? = null,
 )
 
 /** A pocket that saves for a goal; each pocket for at most one (BR-GOL-009). */
@@ -55,11 +60,15 @@ interface PocketDao {
     @Query("select accountId, sum(amountMinor) as amountMinor from pocket group by accountId") suspend fun pocketed(): List<PocketedAccount>
     @Query("select accountId, sum(amountMinor) as amountMinor from pocket group by accountId") fun observePocketed(): Flow<List<PocketedAccount>>
 
+    /** BR-ACC-035: what an income put in the pockets, and what it took back when it changed. */
+    @Query("select * from pocket_move where transactionId = :transactionId") suspend fun movesOfIncome(transactionId: String): List<PocketMoveEntity>
+    /** Pockets that hold part of an income still waiting to be uploaded: their rows from the server would undo it. */
+    @Query("select distinct pocketId from pocket_move where transactionId in (select id from `transaction` where syncState <> 'SYNCED')") suspend fun withWaitingIncomes(): List<String>
+    @Query("delete from pocket_move where pocketId = :pocketId and version = 0 and transactionId is not null") suspend fun deleteUnsyncedIncomeMoves(pocketId: String)
+
     @Query("delete from pocket_move where id = :id") suspend fun deleteMove(id: String)
     @Query("delete from pocket_move where pocketId = :pocketId") suspend fun deleteMovesOf(pocketId: String)
     @Query("delete from pocket where id = :id") suspend fun delete(id: String)
-    @Query("delete from pocket_move where version = 0") suspend fun deleteUnsyncedMoves()
-    @Query("delete from pocket where version = 0") suspend fun deleteUnsynced()
 
     // The pockets of the goals (BR-GOL-009).
     @Query("select pocketId from goal_pocket where goalId = :goalId order by pocketId") suspend fun ofGoal(goalId: String): List<String>

@@ -2,11 +2,11 @@ package com.yourfinanceapp.app.ui.accounts
 
 import com.yourfinanceapp.app.ui.transactions.undone
 import com.yourfinanceapp.rules.RuleResult
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
-import com.yourfinanceapp.app.accounts.domain.CardToPay
+import com.yourfinanceapp.app.core.db.DataChanges
+import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.attempt
 import com.yourfinanceapp.app.core.db.AccountEntity
@@ -83,8 +83,15 @@ class AccountsViewModel @Inject constructor(
 data class AccountTotals(val local: String, val localMinor: Long, val missing: List<String>, val byCurrency: List<Pair<String, Long>>)
 
 
-/** UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; [card] is what a credit card owes (FR-ACC-023). */
-data class AccountDetail(val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val card: CardToPay? = null, val pocketedMinor: Long = 0)
+/**
+ * UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; of a credit card, what it asks for and what it costs,
+ * [book] (FR-ACC-035), the purchase of which its statement has only the interest, when there are others (FR-ACC-043), and what
+ * it was created owing that nobody said how is paid (FR-ACC-038).
+ */
+data class AccountDetail(
+    val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val pocketedMinor: Long = 0, val book: CardBook? = null, val unsaidMinor: Long = 0,
+    val onlyOf: CardPurchase? = null,
+)
 
 @HiltViewModel
 class AccountDetailViewModel @Inject constructor(
@@ -92,6 +99,7 @@ class AccountDetailViewModel @Inject constructor(
     private val accounts: AccountUseCases,
     private val names: DefaultCategoryNames,
     private val transactions: com.yourfinanceapp.app.transactions.domain.TransactionUseCases,
+    private val cardDebts: com.yourfinanceapp.app.accounts.domain.CardDebtUseCases,
 ) : ViewModel() {
     private val _detail = MutableStateFlow<AccountDetail?>(null)
     val detail: StateFlow<AccountDetail?> = _detail.asStateFlow()
@@ -117,13 +125,15 @@ class AccountDetailViewModel @Inject constructor(
         if (watching == accountId) return
         watching = accountId
         viewModelScope.launch {
-            combine(db.ledger().observeAccounts(), db.ledger().observeHistory(), db.pockets().observe(accountId)) { list, history, _ -> list to history }.collectLatest { (list, history) ->
+            combine(db.ledger().observeAccounts(), db.ledger().observeHistory(), db.pockets().observe(accountId), DataChanges.observePlans(db)) { list, history, _, _ -> list to history }.collectLatest { (list, history) ->
                 val account = list.firstOrNull { it.id == accountId }
                 if (account == null) { _gone.value = true; return@collectLatest }
                 val rows = TransactionRows.of(db, names)
                 val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
                     .map { rows.of(it, inAccount = accountId) }
-                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, attempt { accounts.cardToPay(accountId) }.getOrNull(), db.pockets().pocketedMinor(accountId))
+                val book = attempt { accounts.cardBook(accountId) }.getOrNull()
+                val onlyOf = book?.saidLeft?.interestOnly?.takeIf { book.charges.size > 1 }?.let { id -> attempt { db.purchasesOf(accountId, book, names) }.getOrNull()?.firstOrNull { it.charge.id == id } }
+                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, db.pockets().pocketedMinor(accountId), book, attempt { cardDebts.unsaidDebt(accountId) }.getOrNull() ?: 0, onlyOf)
             }
         }
     }

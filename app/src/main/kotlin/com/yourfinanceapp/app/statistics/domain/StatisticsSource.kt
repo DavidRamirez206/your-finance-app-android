@@ -78,6 +78,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
 
     private suspend fun zone(): ZoneId = ZoneId.of(clock.now().zone)
 
+    /** The day of [millis] where the user is. */
+    suspend fun dayOf(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone()).toLocalDate()
+
     /** BR-SET-006: months start on the user's month start day. */
     suspend fun monthStartDay(): Int = db.preferences().get()?.monthStartDay ?: 1
 

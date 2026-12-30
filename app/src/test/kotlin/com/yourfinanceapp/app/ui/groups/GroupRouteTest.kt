@@ -55,9 +55,11 @@ class GroupRouteTest : RouteTest() {
         show { GroupsSectionRoute() }
         tap("group-new")
         type("group-name", "Trip")
+        declined("group-save", "group-sheet")
         tap("group-save")
         assertTrue(api.types().isEmpty())
         confirm(R.string.grp_created)
+        closed("group-sheet")
         assertEquals("Trip", sent("name"))
         assertEquals(1, opened.filterIsInstance<Route.GroupDetail>().size)
     }
@@ -80,8 +82,10 @@ class GroupRouteTest : RouteTest() {
         start()
         tap("group-edit")
         type("group-name", "Our home")
+        declined("group-save", "group-sheet")
         tap("group-save")
         confirm(R.string.grp_updated)
+        closed("group-sheet")
         assertEquals("UpdateGroup" to "Our home", api.types().last() to sent("name"))
         tap("group-delete")
         confirm(R.string.grp_deleted)
@@ -177,10 +181,15 @@ class GroupRouteTest : RouteTest() {
             db.groups().upsertShare(GroupSharedAccountEntity("s-1", "g-home", "u-luis", "a-luis"))
             db.groups().upsertSharedTransaction(SharedTransactionEntity("t-luis", "u-luis", "expense", 300_000, "COP", "a-luis", null, null, null, "Bread", null, 0, false))
         }
-        start()
+        val restore = showRestorable { GroupRoute("g-home") }
         reach("group", "group-account-a-luis")
         tap("group-account-a-luis")
         node("shared-movement-t-luis")
+        // Still open when Android recreates the screen, and closed once it is not shared any more.
+        restore()
+        node("shared-movement-t-luis")
+        runBlocking { db.groups().deleteSharedAccount("a-luis") }
+        closed("shared-account-sheet")
     }
 
     @Test

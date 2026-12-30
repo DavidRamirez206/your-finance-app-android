@@ -230,6 +230,9 @@ interface AccountTraces {
     /** While still signed in: the server forgets this installation and its push token is dropped. */
     suspend fun forgetDevice()
 
+    /** FR-AUT-016: the session ended by itself: no push reaches the phone and none stays shown. */
+    suspend fun silence() = Unit
+
     /** The app lock, the registration kept for the email, the notifications shown and what lives in memory. */
     fun clearLocal()
 
@@ -270,12 +273,19 @@ class SignOut(
         // Room clears only off the main thread; doing it there failed and left the profile in place. The
         // profile going away is what takes the app back to the entry, at once; the screen that asked for this
         // goes with it, so the cleaning runs apart and is finished even if nobody waits for it any more.
-        background.async {
+        clearDevice()
+        return SignOutResult.SignedOut
+    }
+
+    /** Removes everything of the account from the device; false when its data is still here. */
+    suspend fun clearDevice(): Boolean {
+        val cleared = background.async {
             // DEC-222: only the language stays, so the sign-in shows in the one the user reads.
             val language = guardedSuspend("signOut.language", null) { db.preferences().get()?.language }
-            guardedSuspend("signOut.clear", Unit) { db.clearAllTables() }
+            val gone = guardedSuspend("signOut.clear", false) { db.clearAllTables(); true }
             if (language != null) guardedSuspend("signOut.language", Unit) { db.preferences().upsert(PreferencesEntity(language = language)) }
             guarded("signOut.local", Unit) { traces.clearLocal() }
+            gone
         }.await()
         // What may take long goes on after the user is already out.
         background.launch {
@@ -287,7 +297,7 @@ class SignOut(
                 sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
             }
         }
-        return SignOutResult.SignedOut
+        return cleared
     }
 
     companion object {

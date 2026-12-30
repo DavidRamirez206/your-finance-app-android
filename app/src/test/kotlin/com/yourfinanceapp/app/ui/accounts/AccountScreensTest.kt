@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
 import com.yourfinanceapp.app.cards.domain.CardView
@@ -128,7 +129,10 @@ class AccountScreensTest {
         compose.onNodeWithTag("acc-limit").assertDoesNotExist()
         tap("acc-type-credit_card")
         compose.onNodeWithTag("acc-limit").assertExists()
-        compose.onNodeWithTag("acc-advance-rate").assertExists()
+        // DEC-275: the rate waits for its type.
+        compose.onNodeWithTag("acc-rate").assertDoesNotExist()
+        tap("acc-rate-ea")
+        compose.onNodeWithTag("acc-rate").assertExists()
         // DEC-172: loans and mortgages are debts with a bank, not new accounts.
         compose.onNodeWithTag("acc-type-loan").assertDoesNotExist()
         compose.onNodeWithTag("acc-type-mortgage").assertDoesNotExist()
@@ -142,6 +146,13 @@ class AccountScreensTest {
         compose.onNodeWithTag("acc-initial").assertIsNotEnabled()
         assertEquals(AccountType.CREDIT_CARD, form.type)
         compose.onNodeWithTag("acc-delete").assertDoesNotExist()
+        // The term of a loan that already exists is a whole number of months.
+        form.type = AccountType.LOAN
+        compose.waitForIdle()
+        compose.onNodeWithTag("acc-term").performScrollTo().performTextReplacement("3a6")
+        assertEquals("36", form.term)
+        form.type = AccountType.CREDIT_CARD
+        compose.waitForIdle()
         tap("acc-save")
         assertEquals(listOf("save"), calls)
     }
@@ -156,6 +167,7 @@ class AccountScreensTest {
         // DEC-172: a loan or a mortgage is money borrowed from a bank.
         AccountType.entries.map { it.code }.filter { it !in offered }.forEach { compose.onNodeWithTag("acc-type-$it").assertDoesNotExist() }
         tap("acc-type-credit_card")
+        tap("acc-rate-ea")
         compose.onNodeWithText("Confirm the rate and its type with your bank", substring = true, useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Its transactions do not count in statistics", substring = true, useUnmergedTree = true).assertExists()
     }
@@ -168,11 +180,13 @@ class AccountScreensTest {
         // DEC-230: a card asks its cash advance rate; without one, its advances use the interest rate.
         assertNull((form.input() as RuleResult.Ok).value.cashAdvanceRate)
         form.advanceRate = "abc"
-        assertEquals("cash advance rate must be between 1 and 100 with two decimals", (form.input() as RuleResult.Rejected).violation.detail)
+        assertEquals("cash advance rate must be between 1 and 100 with four decimals", (form.input() as RuleResult.Rejected).violation.detail)
         form.advanceRate = "3,1"
         form.minAlert = false; form.minThreshold = "10"
         val input = (form.input() as RuleResult.Ok).value
-        assertEquals(125_050L, input.initialBalanceMinor)
+        // What is typed is what is owed: it is kept as a negative balance.
+        assertEquals(-125_050L, input.initialBalanceMinor)
+        assertTrue(com.yourfinanceapp.rules.account.Accounts.checkInitialBalance(input.type, input.initialBalanceMinor, input.creditLimitMinor) is RuleResult.Ok)
         assertEquals(300_000_000L, input.creditLimitMinor)
         assertEquals("2.5", input.interestRate!!.toPlainString())
         assertEquals("3.1", input.cashAdvanceRate!!.toPlainString())
@@ -187,8 +201,9 @@ class AccountScreensTest {
     @Test
     fun `BR-ACC-008 an account is filled back for editing with its lock`() {
         val form = AccountForm(NumberFormat.COMMA_DOT)
-        form.fill(AccountEntity("a9", "Car", "car", "loan", "loan", "COP", "#000000", 500_000, 400_000, interestRate = "1.25", rateType = "ea", termMonths = 24), locked = true)
+        form.fill(AccountEntity("a9", "Car", "car", "loan", "loan", "COP", "#000000", -500_000, -400_000, interestRate = "1.25", rateType = "ea", termMonths = 24), locked = true)
         assertEquals("5000.00", form.initial)
+        assertEquals(-500_000L, (form.apply { name = "Car" }.input() as RuleResult.Ok).value.initialBalanceMinor)
         assertEquals("1.25", form.rate)
         assertEquals(RateType.EA, form.rateType)
         assertEquals("24", form.term)
@@ -225,16 +240,40 @@ class AccountScreensTest {
         content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
         compose.onNodeWithText("These letters are next to the rate on your statement or contract").assertExists()
         listOf("Effective annual · EA", "Monthly · MV", "Nominal annual · NAMV").forEach { compose.onNodeWithText(it).assertExists() }
-        compose.onNodeWithTag("acc-rate").performTextInput("24")
+        // DEC-275: the rate is asked once it is known how the bank gives it.
+        listOf("acc-rate", "acc-advance-other").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
         tap("acc-rate-namv")
+        compose.onNodeWithTag("acc-rate").performTextInput("24")
         assertEquals(com.yourfinanceapp.rules.interest.RateType.NAMV, form.rateType)
-        compose.onNodeWithText("It is 2,00 % each month", useUnmergedTree = true).assertExists()
-        // 24 % effective each year is 1.81 % each month.
+        compose.onNodeWithText("It is 2 % each month", useUnmergedTree = true).assertExists()
+        // 24 % effective each year is 1.8088 % each month.
         tap("acc-rate-ea")
-        compose.onNodeWithText("It is 1,81 % each month", useUnmergedTree = true).assertExists()
-        // A monthly rate has nothing to convert.
+        compose.onNodeWithText("It is 1,8088 % each month", useUnmergedTree = true).assertExists()
+        // A monthly rate says what it is each year, as the bank does beside it.
         tap("acc-rate-mv")
-        compose.onNodeWithText("each month", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("acc-rate").performTextReplacement("2.1594")
+        compose.onNodeWithText("It is 29,22 % effective annual", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `DEC-275 another rate for the cash advances is asked only when the card has one`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA).apply { type = AccountType.CREDIT_CARD; currency = "COP"; rateType = RateType.EA; rate = "24" }
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
+        compose.onNodeWithTag("acc-advance-rate").assertDoesNotExist()
+        tap("acc-advance-other")
+        compose.onNodeWithTag("acc-advance-rate").performTextInput("29.2230")
+        assertEquals(0, java.math.BigDecimal("29.223").compareTo((form.input() as RuleResult.Ok).value.cashAdvanceRate))
+        tap("acc-advance-other")
+        assertNull((form.input() as RuleResult.Ok).value.cashAdvanceRate)
+        // A card that already has one opens with it.
+        val stored = AccountForm(NumberFormat.DOT_COMMA).apply { fill(AccountEntity("c", "Visa", "visa", "", "credit_card", "COP", "#000000", 0, 0, creditLimitMinor = 1, interestRate = "24.0000", rateType = "ea", cashAdvanceRate = "36.5000", cutoffDay = 15, paymentDay = 5), locked = false) }
+        assertEquals(listOf<Any?>("24", "36,5", true, 15, 5), listOf(stored.rate, stored.advanceRate, stored.otherAdvanceRate, stored.cutoffDay, stored.paymentDay))
+    }
+
+    @Test
+    fun `BR-ACC-034 the calendar opens on the next month that has the day`() {
+        val today = java.time.LocalDate.of(2026, 2, 10)
+        assertEquals(listOf("2026-02-28", "2026-03-31", "2026-02-01"), listOf(28, 31, 1).map { dateWithDay(it, today).toString() })
     }
 
     @Test
@@ -311,6 +350,18 @@ class AccountScreensTest {
         compose.onNodeWithText("An expense of 450.000 COP is missing").assertExists()
         tap("adjust-continue")
         assertEquals(listOf(com.yourfinanceapp.rules.account.BalanceAdjustment(com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, 450_000_00)), asked)
+    }
+
+    @Test
+    fun `AC-ACC-029-03 a loan that owes less is told to record its payment, and nothing is proposed`() {
+        val asked = mutableListOf<com.yourfinanceapp.rules.account.BalanceAdjustment>()
+        content { AdjustBalanceSheet(com.yourfinanceapp.rules.ledger.AccountType.LOAN, -10_000_00, "COP", onAdjust = { asked += it }, onDismiss = {}) }
+        tap("adjust-amount")
+        "9000".forEach { compose.onNodeWithTag("calc-$it", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick) }
+        compose.onNodeWithTag("amount-save", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("If you owe less, record the installment or a payment ahead").assertExists()
+        assertTrue(asked.isEmpty())
     }
 
     @Test

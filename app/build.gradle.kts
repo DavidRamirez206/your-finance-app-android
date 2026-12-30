@@ -88,7 +88,7 @@ android {
         targetSdk = 36
         // The release workflow gives each version its own (README); this one is for the builds of a developer's machine.
         versionCode = setting("YFA_VERSION_CODE", "3").toInt()
-        versionName = "1.0.0"
+        versionName = "1.1.0"
         // ADR-0017: instrumented tests, on a phone or an emulator (see README).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The smoke test's account, from local.properties only (never in the repository).
@@ -204,10 +204,18 @@ android {
         }
     }
 
+    // ADR-0013: the language is chosen in the app, so both travel to every phone, whatever the phone's own language is.
+    bundle {
+        language { enableSplit = false }
+    }
+
     lint {
-        // ADR-0013: every text exists in English and Spanish.
+        // ADR-0013: every text exists in English and Spanish, and reaches every phone.
         error += "MissingTranslation"
         error += "ExtraTranslation"
+        error += "AppBundleLocaleChanges"
+        // The context of every screen is replaced when the language changes (Localized.kt), so its texts are never old.
+        disable += "LocalContextGetResourceValueCall"
     }
 }
 
@@ -222,7 +230,7 @@ ksp {
 
 dependencies {
     // Business rules shared with the backend (ADR-0016); see settings.gradle.kts for where it comes from.
-    implementation("com.yourfinanceapp:rules:0.2.0")
+    implementation("com.yourfinanceapp:rules:0.9.0")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.13.0")
@@ -267,7 +275,7 @@ dependencies {
     testImplementation(kotlin("test-junit"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation(testFixtures("com.yourfinanceapp:rules:0.2.0"))
+    testImplementation(testFixtures("com.yourfinanceapp:rules:0.9.0"))
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.room:room-testing:2.7.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

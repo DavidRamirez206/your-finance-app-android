@@ -406,6 +406,67 @@ class MigrationsTest {
     }
 
     @Test
+    fun `DEC-278 DEC-285 54 to 55 the pockets there were take no part of the incomes, and everything is downloaded again`() {
+        helper.createDatabase(54).apply {
+            execSQL("INSERT INTO `pocket` (id, accountId, name, color, icon, amountMinor, version) VALUES ('p-1', 'a-1', 'Trip', '#2E7D32', 'goal_trip', 100, 7)")
+            execSQL("INSERT INTO `pocket_move` (id, pocketId, deltaMinor, amountAfterMinor, recordedAt, version) VALUES ('m-1', 'p-1', 100, 100, 5, 7)")
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")
+            // The change of a due date kept twice, and one that still waits for the server.
+            for ((id, date, version) in listOf(Triple("c-1", "2026-05-01", 0), Triple("c-2", "2026-05-01", 9), Triple("c-3", "2026-06-01", 0))) {
+                execSQL("INSERT INTO `debt_due_date_change` (id, debtId, previousDueDate, newDueDate, version) VALUES ('$id', 'd-1', '2026-04-01', '$date', $version)")
+            }
+            close()
+        }
+        val v55 = helper.runMigrationsAndValidate(55, Migrations.ALL.toList())
+        v55.prepare("select incomePercent is null, amountMinor, (select transactionId is null and incomePercent is null from pocket_move) from pocket").use { it.step(); assertEquals(listOf(1L, 100L, 1L), (0..2).map { i -> it.getLong(i) }) }
+        v55.prepare("select group_concat(id) from (select id from debt_due_date_change order by id)").use { it.step(); assertEquals("c-2,c-3", it.getText(0)) }
+        // DEC-285: what a refused change left behind goes with the next full download.
+        v55.prepare("select resyncNeeded from sync_state").use { it.step(); assertEquals(1L, it.getLong(0)) }
+        v55.close()
+    }
+
+    @Test
+    fun `DEC-211 55 to 56 when a budget was created stays unknown until it is downloaded again`() {
+        helper.createDatabase(55).apply {
+            execSQL("INSERT INTO `budget` (id, name, period, amountMinor, currency, tendencyAlert, exceededAlert, version) VALUES ('b-1', 'Food', 'monthly', 100, 'COP', 0, 0, 7)")
+            close()
+        }
+        val v56 = helper.runMigrationsAndValidate(56, Migrations.ALL.toList())
+        v56.prepare("select createdAt is null, amountMinor from budget").use { it.step(); assertEquals(1L to 100L, it.getLong(0) to it.getLong(1)) }
+        v56.close()
+    }
+
+    @Test
+    fun `DEC-295 56 to 57 no card says how it charges yet, and every plan keeps its interest from the first payment`() {
+        helper.createDatabase(56).apply {
+            execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, lastSequence, version, syncState, disabled) VALUES ('a-1', 'Visa', 'visa', '', 'credit_card', 'COP', '#000000', 0, -100, 0, 0, 0, 1, 7, 'SYNCED', 0)")
+            execSQL("INSERT INTO `planned_payment` (id, type, name, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, installmentPlanId, nameAuto, reminder, planRate, planMethod, version) VALUES ('p-1', 'expense', 'Visa', 'a-1', 100, 'COP', 'bank_transfer', 'one_time', '2026-04-10', 'i-1', 1, 'none', '0.02', 'constant_principal', 7)")
+            close()
+        }
+        val v57 = helper.runMigrationsAndValidate(57, Migrations.ALL.toList())
+        v57.prepare("select installmentMethod is null, firstInterestFree, advanceInstallments is null, abroadInstallments is null, purchaseInstallments is null, interestInOne, balanceMinor from account").use {
+            it.step(); assertEquals(listOf(1L, 0L, 1L, 1L, 1L, 0L, -100L), (0..6).map { i -> it.getLong(i) })
+        }
+        v57.prepare("select planMethod, planFirstInterestFree from planned_payment").use { it.step(); assertEquals("constant_principal" to 0L, it.getText(0) to it.getLong(1)) }
+        v57.close()
+    }
+
+    @Test
+    fun `DEC-304 DEC-305 57 to 58 nothing is said of the statement of any card, nor since when it has its days`() {
+        helper.createDatabase(57).apply {
+            execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, lastSequence, version, syncState, disabled, firstInterestFree, interestInOne) VALUES ('a-1', 'Visa', 'visa', '', 'credit_card', 'COP', '#000000', 0, -100, 0, 0, 0, 1, 7, 'SYNCED', 0, 1, 0)")
+            execSQL("INSERT INTO `planned_payment` (id, type, name, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, installmentPlanId, nameAuto, reminder, planFirstInterestFree, version) VALUES ('p-1', 'expense', 'Visa', 'a-1', 100, 'COP', 'bank_transfer', 'one_time', '2026-04-10', 'i-1', 1, 'none', 0, 7)")
+            close()
+        }
+        val v58 = helper.runMigrationsAndValidate(58, Migrations.ALL.toList())
+        v58.prepare("select statementOn is null, statementMoreMinor is null, statementLateMinor is null, statementOnly is null, cycleSince is null, firstInterestFree, balanceMinor from account").use {
+            it.step(); assertEquals(listOf(1L, 1L, 1L, 1L, 1L, 1L, -100L), (0..6).map { i -> it.getLong(i) })
+        }
+        v58.prepare("select planStartOn is null, planPrincipalMinor is null, amountMinor from planned_payment").use { it.step(); assertEquals(listOf(1L, 1L, 100L), (0..2).map { i -> it.getLong(i) }) }
+        v58.close()
+    }
+
+    @Test
     fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
         helper.createDatabase(36).apply {
             execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")

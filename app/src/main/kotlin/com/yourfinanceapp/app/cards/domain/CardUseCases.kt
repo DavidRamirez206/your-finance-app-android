@@ -128,6 +128,8 @@ class CardUseCases(private val db: AppDatabase, private val outbox: Outbox, priv
             db.plans().deletePayment(fee.id)
         }
         db.cards().delete(id)
+        db.cards().forgetInMovements()
+        db.cards().forgetInPlans()
         outbox.enqueue("DeleteCard", id, buildJsonObject { put("id", id) }, clock.now())
         RuleResult.ok(id)
     }

@@ -29,17 +29,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
@@ -85,13 +81,14 @@ import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.transactions.domain.HistoryFilters
+import com.yourfinanceapp.rules.ledger.History
 import com.yourfinanceapp.rules.ledger.HistoryPeriod
 import com.yourfinanceapp.rules.ledger.KindFilter
 import com.yourfinanceapp.rules.ledger.RollingPreset
 import com.yourfinanceapp.rules.time.CalendarUnit
+import com.yourfinanceapp.rules.time.PeriodCalculator
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.yourfinanceapp.app.ui.catalog.TagMaker
@@ -106,7 +103,7 @@ class HistoryActions(
 
 /** UI-TRX-001 to UI-TRX-003: search and options, the list, and the filter panel at the bottom. */
 @Composable
-fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: TransactionOptions, actions: HistoryActions) {
+fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: TransactionOptions, actions: HistoryActions, monthStartDay: Int = 1) {
     var searching by rememberSaveable { mutableStateOf(filters.query.isNotEmpty()) }
     Box(Modifier.fillMaxSize().testTag("history")) {
         Column(Modifier.fillMaxSize()) {
@@ -120,7 +117,7 @@ fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: T
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("history-list"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.s, bottom = Spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 if (lines != null && lines.isEmpty()) {
-                    item(key = "empty") { EmptyState("nav_records", stringResource(R.string.history_empty_title), stringResource(R.string.history_empty_body)) }
+                    item(key = "empty") { EmptyState("nav_records", stringResource(R.string.history_empty_title), stringResource(emptyBody(filters))) }
                 }
                 items(lines.orEmpty(), key = { when (it) { is HistoryLine.Recorded -> "t-" + it.row.id; is HistoryLine.Planned -> "p-" + it.id; is HistoryLine.Day -> "d-" + it.first } }) { line ->
                     when (line) {
@@ -130,7 +127,7 @@ fun HistoryScreen(lines: List<HistoryLine>?, filters: HistoryFilters, options: T
                     }
                 }
             }
-            FilterPanel(filters, options, actions.onFilters)
+            FilterPanel(filters, options, actions.onFilters, monthStartDay)
         }
         FloatingActionButton(actions.onNewTransaction, Modifier.align(Alignment.BottomEnd).padding(end = Spacing.l, bottom = 132.dp).testTag("history-new"),
             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
@@ -230,7 +227,7 @@ private fun PlannedItem(line: HistoryLine.Planned, modifier: Modifier) {
  * (or tapped on its handle): the account filter and the other filter. Each change applies at once.
  */
 @Composable
-private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit) {
+private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit, monthStartDay: Int) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var choosingAccounts by rememberSaveable { mutableStateOf(false) }
     val drag = rememberDraggableState { delta -> if (delta < -8) expanded = true else if (delta > 8) expanded = false }
@@ -246,7 +243,7 @@ private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, on
             HorizontalPager(pager, Modifier.fillMaxWidth().height(56.dp).testTag("filter-bars"), contentPadding = PaddingValues(horizontal = Spacing.l), pageSpacing = Spacing.m) { page ->
                 when (page) {
                     0 -> RollingBar(filters.period, onFilters)
-                    1 -> CalendarBar(filters.period, onFilters)
+                    1 -> CalendarBar(filters.period, onFilters, monthStartDay)
                     else -> CustomBar(filters.period, onFilters)
                 }
             }
@@ -269,7 +266,7 @@ private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, on
                     listOf(KindFilter.NONE to R.string.history_kind_none, KindFilter.NO_TRANSFERS to R.string.history_kind_no_transfers, KindFilter.FROM_PLANNED_PAYMENTS to R.string.history_kind_planned)
                         .forEach { (kind, label) -> AppChip(stringResource(label), filters.kind == kind, { onFilters { it.copy(kind = kind) } }, Modifier.testTag("kind-${kind.name.lowercase()}")) }
                 }
-                CalendarBar(filters.period, onFilters)
+                CalendarBar(filters.period, onFilters, monthStartDay)
             }
         }
     }
@@ -291,7 +288,7 @@ private fun RollingBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> Hi
 }
 
 @Composable
-private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit) {
+private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> HistoryFilters) -> Unit, monthStartDay: Int) {
     val current = period as? HistoryPeriod.Calendar
     val unit = current?.unit ?: CalendarUnit.MONTH
     val units = listOf(CalendarUnit.DAY to R.string.period_today, CalendarUnit.WEEK to R.string.period_this_week, CalendarUnit.MONTH to R.string.period_this_month, CalendarUnit.YEAR to R.string.period_this_year)
@@ -302,7 +299,7 @@ private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> H
         var menu by remember { mutableStateOf(false) }
         val keep = keepLanguage()
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            val label = calendarLabel(unit, current?.offset)
+            val label = calendarLabel(unit, current?.offset, monthStartDay)
             QuietButton(label, { menu = true }, Modifier.testTag("calendar-unit"))
             DropdownMenu(menu, { menu = false }) {
                 keep {
@@ -320,24 +317,31 @@ private fun CalendarBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> H
 
 /**
  * DEC-196: the current period by its name ("This month"); an earlier one by its dates: "11 DEC - 2026",
- * "7 - 13 DEC 2026", "NOV - 2026", "2025". Without a calendar period it names the current month.
+ * "7 - 13 DEC 2026", "NOV - 2026", "2025". A month that starts another day than the 1st (BR-SET-004) goes by its first
+ * and last day, as the weeks do. Without a calendar period it names the current month.
  */
 @Composable
-private fun calendarLabel(unit: CalendarUnit, offset: Int?): String {
+private fun calendarLabel(unit: CalendarUnit, offset: Int?, monthStartDay: Int): String {
     val base = stringResource(when (unit) { CalendarUnit.DAY -> R.string.period_today; CalendarUnit.WEEK -> R.string.period_this_week; CalendarUnit.MONTH -> R.string.period_this_month; CalendarUnit.YEAR -> R.string.period_this_year })
     if (offset == null || offset == 0) return base
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    fun month(date: java.time.LocalDate) = java.time.format.DateTimeFormatter.ofPattern("MMM", locale).format(date).replace(".", "").uppercase(locale)
-    val today = java.time.LocalDate.now()
-    return when (unit) {
-        CalendarUnit.DAY -> today.plusDays(offset.toLong()).let { "${it.dayOfMonth} ${month(it)} - ${it.year}" }
-        CalendarUnit.WEEK -> today.plusWeeks(offset.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).let { start ->
-            val end = start.plusDays(6)
-            if (start.month == end.month) "${start.dayOfMonth} - ${end.dayOfMonth} ${month(end)} ${end.year}" else "${start.dayOfMonth} ${month(start)} - ${end.dayOfMonth} ${month(end)} ${end.year}"
-        }
-        CalendarUnit.MONTH -> today.plusMonths(offset.toLong()).let { "${month(it)} - ${it.year}" }
-        CalendarUnit.YEAR -> "${today.year + offset}"
+    fun month(date: LocalDate) = java.time.format.DateTimeFormatter.ofPattern("MMM", locale).format(date).replace(".", "").uppercase(locale)
+    // The same dates the list is filtered by.
+    val (start, end) = History.period(HistoryPeriod.Calendar(unit, offset), LocalDate.now(), PeriodCalculator(monthStartDay)) ?: return base
+    return when {
+        unit == CalendarUnit.DAY -> "${start.dayOfMonth} ${month(start)} - ${start.year}"
+        unit == CalendarUnit.YEAR -> "${start.year}"
+        unit == CalendarUnit.MONTH && start.dayOfMonth == 1 -> "${month(start)} - ${start.year}"
+        start.month == end.month -> "${start.dayOfMonth} - ${end.dayOfMonth} ${month(end)} ${end.year}"
+        else -> "${start.dayOfMonth} ${month(start)} - ${end.dayOfMonth} ${month(end)} ${end.year}"
     }
+}
+
+/** Why the list is empty: nothing recorded, nothing in the period, or nothing under the other filters. */
+private fun emptyBody(filters: HistoryFilters): Int = when {
+    filters.accountIds.isNotEmpty() || filters.kind != KindFilter.NONE || filters.query.isNotBlank() -> R.string.history_empty_body
+    filters.period != HistoryPeriod.All -> R.string.history_empty_period
+    else -> R.string.history_empty_none
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -352,26 +356,13 @@ private fun CustomBar(period: HistoryPeriod, onFilters: ((HistoryFilters) -> His
         SecondaryButton(custom?.end?.let { longDate(it.toString()) } ?: stringResource(R.string.history_to), { picking = "end" }, Modifier.weight(1f).testTag("custom-end"), icon = "act_calendar")
     }
     picking?.let { which ->
-        val initial = (if (which == "start") custom?.start else custom?.end) ?: LocalDate.now()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        val keep = keepLanguage()
-        DatePickerDialog(
-            onDismissRequest = { picking = null },
-            confirmButton = {
-                QuietButton(stringResource(R.string.action_save), {
-                    val chosen = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                    picking = null
-                    if (chosen != null) {
-                        val start = if (which == "start") chosen else custom?.start ?: chosen
-                        val end = if (which == "end") chosen else custom?.end ?: chosen
-                        // BR-TRX-019: a range whose start is after its end is not applied.
-                        if (start.isAfter(end)) notice.show(R.string.msg_c_start_after_end, true)
-                        else onFilters { it.copy(period = HistoryPeriod.Custom(start, end)) }
-                    }
-                }, Modifier.testTag("date-save"))
-            },
-            dismissButton = { QuietButton(stringResource(R.string.action_cancel), { picking = null }) },
-        ) { keep { DatePicker(state) } }
+        com.yourfinanceapp.app.ui.components.DayDialog((if (which == "start") custom?.start else custom?.end) ?: LocalDate.now(), onPick = { chosen ->
+            picking = null
+            val start = if (which == "start") chosen else custom?.start ?: chosen
+            val end = if (which == "end") chosen else custom?.end ?: chosen
+            // BR-TRX-019: a range whose start is after its end is not applied.
+            if (start.isAfter(end)) notice.show(R.string.msg_c_start_after_end, true) else onFilters { it.copy(period = HistoryPeriod.Custom(start, end)) }
+        }, onDismiss = { picking = null })
     }
 }
 
@@ -393,7 +384,7 @@ private const val ALL = "__all__"
 
 /** The transaction's information with "Close" and "Edit"; only note, category and tags when it is not the latest (BR-TRX-011). */
 @Composable
-fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onRepeat: (() -> Unit)? = null, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}, onRefund: (() -> Unit)? = null, onOpen: (String) -> Unit = {}) {
+fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, tags: TagMaker, onReclassify: (String?, String?, List<String>) -> Unit, onDelete: () -> Unit, onClose: () -> Unit, onFullEdit: () -> Unit = {}, onRepeat: (() -> Unit)? = null, onSplit: (() -> Unit)? = null, onPart: (String) -> Unit = {}, onRefund: (() -> Unit)? = null, onDefer: (() -> Unit)? = null, onInstallments: ((String) -> Unit)? = null, onOpen: (String) -> Unit = {}) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var costs by rememberSaveable { mutableStateOf(false) }
@@ -424,7 +415,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                         ConversionDetails(row)
                         row.category?.let { Detail(R.string.trx_category, it) }
                         f.person?.let { Detail(if (row.type == "income") R.string.trx_payer else R.string.trx_payee, it) }
-                        f.method?.let { m -> com.yourfinanceapp.rules.ledger.PaymentMethod.fromCode(m)?.let { Detail(R.string.trx_method, stringResource(methodLabel(it))) } }
+                        f.method?.let { m -> com.yourfinanceapp.rules.ledger.PaymentMethod.fromCode(m)?.let { Detail(R.string.trx_method, listOfNotNull(stringResource(methodLabel(it)), f.debitCard).joinToString(" · ")) } }
                         if (f.installments > 1) Detail(R.string.trx_installments, if (f.interestFree) stringResource(R.string.trx_installments_free, f.installments) else f.installments.toString())
                         if (f.interestInOne) Detail(R.string.trx_installments, stringResource(R.string.trx_installments_with, f.installments))
                         // DEC-190: an income with a gross amount shows it, and its operating costs one by one.
@@ -433,7 +424,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                             SecondaryButton(stringResource(R.string.trx_see_costs, f.operatingCosts.size), { costs = true }, Modifier.fillMaxWidth().testTag("transaction-costs"), icon = "act_info")
                         }
                         if (f.warrantyMonths != null) Detail(R.string.trx_detail_warranty, listOfNotNull(f.warrantyProduct, "${f.warrantyMonths} ${androidx.compose.ui.res.pluralStringResource(R.plurals.rec_months, f.warrantyMonths)}").joinToString(" · "))
-                        originLabel(f.origin)?.let { Detail(R.string.trx_detail_origin, stringResource(it)) }
+                        originLabel(f)?.let { Detail(R.string.trx_detail_origin, stringResource(it)) }
                         if (f.recordedLater == null) Detail(R.string.history_date, com.yourfinanceapp.app.ui.home.dateAndTime(row.recordedAt, row.zone))
                         else {
                             Detail(R.string.history_date, shortDate(row.recordedAt, row.zone))
@@ -451,6 +442,8 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                         f.shared?.let { SharedParts(it, row.currency, onPart) }
                         if (f.refundOf != null) SecondaryButton(stringResource(R.string.trx_refund_see), { onOpen(f.refundOf) }, Modifier.fillMaxWidth().testTag("transaction-refund-of"), icon = "act_search")
                         if (f.refundableMinor > 0 && onRefund != null) SecondaryButton(stringResource(if (f.onCard) R.string.trx_refund_card else R.string.trx_refund), onRefund, Modifier.fillMaxWidth().testTag("transaction-refund"), icon = "act_back")
+                        if (f.deferFrom != null && onDefer != null) SecondaryButton(stringResource(R.string.def_title), onDefer, Modifier.fillMaxWidth().testTag("transaction-defer"), icon = "act_calendar")
+                        if (f.installmentsPayment != null && onInstallments != null) SecondaryButton(stringResource(R.string.trx_see_installments), { onInstallments(f.installmentsPayment) }, Modifier.fillMaxWidth().testTag("transaction-installments"), icon = "act_calendar")
                         if (f.repeatable && onRepeat != null) SecondaryButton(stringResource(R.string.trx_repeat), onRepeat, Modifier.fillMaxWidth().testTag("transaction-repeat"), icon = "act_add")
                         if (opened.facts.splittable && onSplit != null) {
                             SecondaryButton(stringResource(R.string.trx_split), onSplit, Modifier.fillMaxWidth().testTag("transaction-split"), icon = "nav_group_sharing")
@@ -469,7 +462,9 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
         ReclassifyDialog(opened, options, tags, onSave = { note, category, chosen -> editing = false; onReclassify(note, category, chosen) }, onCancel = { editing = false })
     }
     if (deleting) {
-        ConfirmDialog(stringResource(R.string.history_delete_title), stringResource(R.string.history_delete_body), stringResource(R.string.history_delete), stringResource(R.string.action_cancel),
+        // BR-PLN-013, BR-ACC-029, BR-ACC-045: what goes with it, and what returns.
+        val body = if (opened.facts.origin == "installment") R.string.history_delete_payment_body else R.string.history_delete_body
+        ConfirmDialog(stringResource(R.string.history_delete_title), stringResource(body), stringResource(R.string.history_delete), stringResource(R.string.action_cancel),
             onConfirm = { deleting = false; onDelete() }, onDismiss = { deleting = false }, destructive = true)
     }
 }
@@ -507,9 +502,9 @@ private fun typeLabel(type: String): Int = when (type) {
     else -> R.string.trx_expense
 }
 
-private fun originLabel(origin: String): Int? = when (origin) {
+private fun originLabel(facts: TransactionFacts): Int? = when (facts.origin) {
     "planned_payment" -> R.string.trx_origin_planned
-    "installment" -> R.string.trx_origin_installment
+    "installment" -> if (facts.ofCardPayment) R.string.trx_origin_card else R.string.trx_origin_installment
     "debt" -> R.string.trx_origin_debt
     "card_cashback" -> R.string.trx_card_cashback_name
     else -> null
@@ -533,13 +528,13 @@ private fun ReclassifyDialog(opened: OpenedTransaction, options: TransactionOpti
     var confirming by rememberSaveable { mutableStateOf(false) }
     val keep = keepLanguage()
     val type = opened.row.type
-    ModalBottomSheet(onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onCancel, holds = listOf(note, category, chosen)) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().testTag("reclassify-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.history_edit_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 AppTextField(note, { note = it }, stringResource(R.string.trx_note), Modifier.fillMaxWidth().testTag("reclassify-note"), singleLine = false, text = com.yourfinanceapp.app.ui.components.TextSpec.note())
                 if (opened.categoryId != null) {
-                    SecondaryButton(options.categories.firstOrNull { it.id == category }?.path ?: stringResource(R.string.trx_category), { choosing = true }, Modifier.fillMaxWidth().testTag("reclassify-category"))
+                    SecondaryButton(options.category(category)?.path ?: stringResource(R.string.trx_category), { choosing = true }, Modifier.fillMaxWidth().testTag("reclassify-category"))
                 }
                 com.yourfinanceapp.app.ui.catalog.TagsField(stringResource(R.string.trx_tags), options.tags, chosen, { chosen = it }, tags)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -569,14 +564,14 @@ fun HistoryRoute(fromAccount: String? = null, model: HistoryViewModel = viewMode
     val lines by model.lines.collectAsState()
     val filters by model.filters.collectAsState()
     val options by model.options.collectAsState()
+    val monthStartDay by model.monthStartDay.collectAsState()
     val navigator = LocalNavigator.current
-    val notice = LocalNotice.current
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     HistoryScreen(lines, filters, options, HistoryActions(
         onFilters = model::update,
         onOpen = { opened = it },
         onNewTransaction = { navigator.open(Route.NewTransaction(fromAccount)) },
-    ))
+    ), monthStartDay)
     TransactionDetail(opened, model) { opened = null }
 }
 

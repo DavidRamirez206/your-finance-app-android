@@ -118,7 +118,7 @@ class SplitScreensTest {
     fun `DEC-138 accepting asks for the account and the due date`() {
         val accepted = mutableListOf<Any>()
         val options = com.yourfinanceapp.app.ui.transactions.TransactionOptions(categories = listOf(com.yourfinanceapp.app.ui.transactions.CategoryOption("c-food", "Food", com.yourfinanceapp.rules.ledger.TransactionType.EXPENSE, "nav_spending")), loaded = true)
-        val accounts = listOf(com.yourfinanceapp.app.core.db.AccountEntity(id = "a1", name = "Wallet", nameKey = "wallet", description = "", type = "cash", currency = "COP", color = "#2e7d32", initialBalanceMinor = 0, balanceMinor = 0))
+        val accounts = listOf(com.yourfinanceapp.app.ui.transactions.AccountOption("a1", "Wallet", com.yourfinanceapp.rules.ledger.AccountType.CASH, "COP", "#2E7D32", 500_000_00))
         content { AcceptShareSheet(PendingShareRow("sh-1", 50_000_00, "COP", "u-luis", "Luis"), accounts, options, onAccept = { a, d, c -> accepted.addAll(listOf(a, d, c)) }, onDismiss = {}) }
         compose.onNodeWithText("Account: Wallet").assertExists()
         // BR-GRP-006: it is an expense of theirs, so it waits for the category.

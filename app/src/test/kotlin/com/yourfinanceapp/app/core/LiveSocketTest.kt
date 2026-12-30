@@ -103,6 +103,14 @@ class LiveSocketTest {
         Thread.sleep(200)
         socket.stop()
         assertEquals(0, server.requestCount)
+        // AC-AUT-016-06: no connection to renew the session is one more reason to wait, never a crash.
+        var asked = 0
+        val offline = LiveSocket(OkHttpClient(), ApiEndpoint(server.url("").toString().trimEnd('/')), { asked++; throw java.io.IOException("offline") }, scope, Random(1)) { }
+        offline.start()
+        Thread.sleep(200)
+        offline.stop()
+        assertEquals(1, asked)
+        assertEquals(0, server.requestCount)
         val broken = LiveSocket(OkHttpClient(), ApiEndpoint("not a url"), { "t" }, scope, Random(1)) { }
         broken.start()
         Thread.sleep(200)

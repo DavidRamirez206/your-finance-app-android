@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.yourfinanceapp.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,7 +63,7 @@ fun inkOn(color: String): TextStyle {
 
 /**
  * DEC-160: the color picker. The theme's 20 swatches, and a free choice (saturation and value square plus a
- * hue bar); the sample shows live the text color the rule gives.
+ * hue bar, or its code typed); the sample shows live the text color the rule gives.
  */
 @Composable
 fun ColorPicker(selected: String, onSelect: (String) -> Unit, sampleText: String, modifier: Modifier = Modifier) {
@@ -70,17 +74,22 @@ fun ColorPicker(selected: String, onSelect: (String) -> Unit, sampleText: String
         }
         EvenGrid(Palettes.of(theme.feminine), cell = 40.dp, gap = 8.dp) { color ->
             val chosen = color.hex.equals(selected, ignoreCase = true)
+            // NFR-A11Y-001: told apart by its place, not by the sample letters.
+            val named = stringResource(R.string.color_named, Palettes.of(theme.feminine).indexOf(color) + 1)
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(hex(color.hex))
                     .border(if (chosen) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                    .clickable { onSelect(color.hex) },
+                    .clickable { onSelect(color.hex) }.semantics { contentDescription = named; this.selected = chosen }.testTag("color-${color.key}"),
                 contentAlignment = Alignment.Center,
-            ) { Text("Aa", style = MaterialTheme.typography.labelMedium.merge(inkOn(color.hex))) }
+            ) { Text("Aa", Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.labelMedium.merge(inkOn(color.hex))) }
         }
         // The colors of the theme come first; any other is one touch away.
         var free by rememberSaveable { mutableStateOf(false) }
         QuietButton(stringResource(if (free) R.string.color_less else R.string.color_other), { free = !free }, Modifier.testTag("color-other"))
-        if (free) FreeColor(selected, onSelect)
+        if (free) {
+            FreeColor(selected, onSelect)
+            ColorCode(selected, onSelect)
+        }
     }
 }
 

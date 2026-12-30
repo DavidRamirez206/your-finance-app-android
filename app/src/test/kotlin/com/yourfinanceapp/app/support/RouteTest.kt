@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertTrue
 import com.yourfinanceapp.app.accounts.data.JointAccountApi
 import com.yourfinanceapp.app.accounts.data.MemberAlerts
 import com.yourfinanceapp.app.accounts.domain.JointAccountUseCases
@@ -116,15 +117,31 @@ import com.yourfinanceapp.app.ui.transactions.HistoryViewModel
 import com.yourfinanceapp.app.ui.transactions.NewTransactionViewModel
 import com.yourfinanceapp.rules.money.NumberFormat
 import java.time.LocalDate
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertEquals
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestDispatcher
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Rule
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+
+/**
+ * Where the screen of a test is drawn: at once, as Compose does it by default, but what another thread brings, a query of the
+ * database, waits for the main one, as in a phone. The default draws the screen in that other thread. Compose only takes a
+ * [TestDispatcher], whose constructor is not public.
+ */
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+private class OnMain(override val scheduler: TestCoroutineScheduler = TestCoroutineScheduler()) : TestDispatcher() {
+    private val queue = StandardTestDispatcher(scheduler)
+    override fun isDispatchNeeded(context: CoroutineContext) = Looper.myLooper() != Looper.getMainLooper()
+    override fun dispatch(context: CoroutineContext, block: Runnable) = queue.dispatch(context, block)
+}
 
 private val BOGOTA: java.time.ZoneId = java.time.ZoneId.of("America/Bogota")
 
@@ -135,7 +152,7 @@ private val BOGOTA: java.time.ZoneId = java.time.ZoneId.of("America/Bogota")
 @Config(qualifiers = "w411dp-h891dp")
 abstract class RouteTest : SharedThingsTest() {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createComposeRule(OnMain())
 
     /** What the user was told: the text and whether it was an error. */
     protected val notices = mutableListOf<Pair<Int, Boolean>>()
@@ -158,6 +175,28 @@ abstract class RouteTest : SharedThingsTest() {
         override suspend fun remove(kind: String, thingId: String, userId: String) = answer("remove $kind $thingId $userId", Unit)
     }
 
+    /** The friends area of the server: who is found and how the user stands with them; [problem] answers every call while there is one. */
+    protected class PlayedSocial : com.yourfinanceapp.app.social.data.SocialApi {
+        val calls = mutableListOf<String>()
+        var problem: SocialAnswer<Nothing>? = null
+        var pages: List<List<com.yourfinanceapp.app.social.data.PublicProfile>> = emptyList()
+        var relation = "none"
+        fun person(id: String, first: String) = com.yourfinanceapp.app.social.data.PublicProfile(id, "${first.lowercase()}.x", first, "Gómez", "avatar_fox", null)
+        private fun <T> answer(call: String, value: T): SocialAnswer<T> { calls += call; return problem ?: SocialAnswer.Done(value) }
+        override suspend fun search(query: String, page: Int) = answer("search $query $page", com.yourfinanceapp.app.social.data.UserPage(pages.getOrElse(page) { emptyList() }, page < pages.size - 1))
+        override suspend fun profile(userId: String) = answer("profile $userId", com.yourfinanceapp.app.social.data.ProfileView(person(userId, "Luis"), relation, "req-1"))
+        override suspend fun sendRequest(userId: String) = answer("send $userId", "req-1").also { if (problem == null) relation = "request_sent" }
+        override suspend fun answer(requestId: String, accept: Boolean) = answer("answer $requestId $accept", Unit)
+        override suspend fun cancel(requestId: String) = answer("cancel $requestId", Unit)
+        override suspend fun unfriend(userId: String) = answer("unfriend $userId", Unit)
+        override suspend fun block(userId: String) = answer("block $userId", Unit)
+        override suspend fun unblock(userId: String) = answer("unblock $userId", Unit)
+        override suspend fun report(userId: String, reason: String, text: String?) = answer("report $userId $reason", Unit)
+    }
+
+    protected val socialApi = PlayedSocial()
+    private val friends by lazy { com.yourfinanceapp.app.social.domain.SocialUseCases(db, socialApi, { isOnline }) { } }
+
     protected val sharingApi = PlayedSharing()
     protected val alertsSent = mutableListOf<Pair<String, MemberAlerts>>()
     protected var contactAnswer: LinkAnswer = LinkAnswer.Linked("luis.x")
@@ -172,6 +211,7 @@ abstract class RouteTest : SharedThingsTest() {
     protected val pockets by lazy { PocketUseCases(db, Outbox(db.outbox()), clock) }
     protected val shopping by lazy { ShoppingUseCases(db, Outbox(db.outbox()), clock, online) { isOnline } }
     protected val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
+    protected val challenges by lazy { com.yourfinanceapp.app.goals.domain.ChallengeUseCases(db, online, com.yourfinanceapp.app.sharing.domain.SharingUseCases(db, sharingApi, { isOnline }) { }, clock) }
     protected val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), source) }
     private val plans by lazy { SharedPlanUseCases(db, online, planned) }
 
@@ -204,6 +244,7 @@ abstract class RouteTest : SharedThingsTest() {
             override suspend fun refreshRates() = providerAnswers
         })
     }
+    protected val cardDebts by lazy { com.yourfinanceapp.app.accounts.domain.CardDebtUseCases(db, Outbox(db.outbox()), clock, names) }
     private val currencies by lazy { CurrencyUseCases(db, api, refresher, clock) { refreshes++ } }
 
     /** Currencies of the user besides the local one, with their rate of today in units per USD; null leaves one without any. */
@@ -229,16 +270,24 @@ abstract class RouteTest : SharedThingsTest() {
         ShoppingViewModel::class.java -> ShoppingViewModel(db, shopping)
         EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
         EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories)
-        EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts, cards)
-        AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names, transactions)
+        com.yourfinanceapp.app.ui.planned.PlannedListViewModel::class.java -> com.yourfinanceapp.app.ui.planned.PlannedListViewModel(db, planned)
+        EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts, cards, cardDebts)
+        AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names, transactions, cardDebts)
         CardsViewModel::class.java -> CardsViewModel(db, cards)
+        com.yourfinanceapp.app.ui.accounts.CardChargingViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardChargingViewModel(db, accounts)
+        com.yourfinanceapp.app.ui.accounts.CardPurchasesViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardPurchasesViewModel(db, accounts, names, cardDebts)
+        com.yourfinanceapp.app.ui.accounts.PayCardViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.PayCardViewModel(db, accounts, transactions, names)
+        com.yourfinanceapp.app.ui.accounts.CardDebtViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardDebtViewModel(cardDebts)
         PocketsViewModel::class.java -> PocketsViewModel(db, pockets)
         NewPersonViewModel::class.java -> NewPersonViewModel(people)
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
         NewCategoryViewModel::class.java -> NewCategoryViewModel(categories)
-        NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories, shopping)
+        NewTransactionViewModel::class.java -> NewTransactionViewModel(db, transactions, names, categories, shopping, accounts)
+        com.yourfinanceapp.app.ui.planning.BudgetsViewModel::class.java -> com.yourfinanceapp.app.ui.planning.BudgetsViewModel(db, budgets)
+        com.yourfinanceapp.app.ui.planning.ChallengesViewModel::class.java -> com.yourfinanceapp.app.ui.planning.ChallengesViewModel(db, challenges, goals, http)
+        com.yourfinanceapp.app.ui.planning.GoalsViewModel::class.java -> com.yourfinanceapp.app.ui.planning.GoalsViewModel(db, goals)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
-        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories, shared)
+        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories, shared, cardDebts)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories, NetDebtUseCases(db, debts, linkedDebts))
         DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts, shared, names, categories)
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts, advisor)
@@ -252,6 +301,9 @@ abstract class RouteTest : SharedThingsTest() {
         )
         StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice(),
             SettingsUseCases(db, Outbox(db.outbox()), clock, AppLanguage(), names), advisor)
+        com.yourfinanceapp.app.ui.social.FriendsViewModel::class.java ->
+            com.yourfinanceapp.app.ui.social.FriendsViewModel(friends, com.yourfinanceapp.app.sharing.domain.SharingUseCases(db, sharingApi, { isOnline }) { }, http)
+        com.yourfinanceapp.app.ui.social.UserProfileViewModel::class.java -> com.yourfinanceapp.app.ui.social.UserProfileViewModel(friends, db, http)
         SharedPlanViewModel::class.java -> SharedPlanViewModel(db, plans, names, categories)
         else -> error("no model for ${type.name}")
     }
@@ -267,8 +319,7 @@ abstract class RouteTest : SharedThingsTest() {
         }
     }
 
-    /** The screen is left before the database closes, as in the app: its view models stop reading. */
-    /** The queries of the screen end before the database closes: a cancelled one may still be reading. */
+    /** The view models of the screen stop reading, as when it is left in the app: a cancelled query may still be going on. */
     @After
     fun leave() {
         val running = models.map { it.viewModelScope.coroutineContext.job }
@@ -285,7 +336,17 @@ abstract class RouteTest : SharedThingsTest() {
         override fun back() { backs++ }
     }
 
-    protected fun show(hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent {
+    protected fun show(hide: Boolean = false, body: @Composable () -> Unit) = compose.setContent { Framed(hide, body) }
+
+    /** Like [show]; the answer closes the app in the background and brings it back, as Android does when it needs memory. */
+    protected fun showRestorable(body: @Composable () -> Unit): () -> Unit {
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        tester.setContent { Framed(hide = false, body) }
+        return { tester.emulateSavedInstanceStateRestore(); compose.waitForIdle() }
+    }
+
+    @Composable
+    private fun Framed(hide: Boolean, body: @Composable () -> Unit) {
         Localized("en") {
             CompositionLocalProvider(
                 LocalViewModelStoreOwner provides owner, LocalNavigator provides navigator, LocalNotice provides object : Notice {
@@ -343,6 +404,15 @@ abstract class RouteTest : SharedThingsTest() {
         node(list)
         waitFor("'$tag' in '$list'") { runCatching { compose.onNodeWithTag(list).performScrollToNode(hasTestTag(tag)) }.isSuccess }
     }
+
+    /** Saves and says no to the question: the [sheet] is still there with what it had, ready to save again. */
+    protected fun declined(save: String, sheet: String) {
+        tap(save)
+        tap("confirm-no")
+        assertTrue(exists(sheet), "'$sheet' closed")
+    }
+
+    protected fun closed(sheet: String) = waitFor("'$sheet' to close") { !exists(sheet) }
 
     /** Answers the question that is open and waits for what the user is told. */
     protected fun confirm(text: Int, error: Boolean = false) {

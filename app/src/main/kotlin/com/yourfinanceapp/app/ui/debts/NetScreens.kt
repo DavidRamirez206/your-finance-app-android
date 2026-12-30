@@ -89,7 +89,7 @@ private fun NetSheet(entry: NetWithPerson, accounts: List<AccountOption>, model:
         net.netMinor > 0 -> stringResource(R.string.net_what_receive, entry.name, difference)
         else -> stringResource(R.string.net_what_pay, entry.name, difference)
     }
-    FormSheet(onClose, dirty = false) {
+    FormSheet(onClose, holds = listOf(paid, picked)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("net-sheet"),

@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.common.Notice
 import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.AppTheme
@@ -58,6 +60,23 @@ class OtherSettingsTest {
     }
 
     @Test
+    fun `UI-SET-001 every option opens its own screen`() {
+        val opened = mutableListOf<Route>()
+        content { SettingsScreen(onOpen = { opened += it }) }
+        val options = GENERAL + OTHER
+        options.forEach { tap(it.tag) }
+        assertEquals(options.map { it.route }, opened)
+        assertEquals(options.size, opened.distinct().size)
+        assertTrue(opened.containsAll(listOf(Route.Profile, Route.AppearanceSettings, Route.Rates, Route.Privacy, Route.PendingChanges)))
+    }
+
+    @Test
+    fun `UI-SET-001 every option of the settings has an icon of its own`() {
+        val icons = (GENERAL + OTHER).map { it.icon }
+        assertEquals(icons.distinct(), icons)
+    }
+
+    @Test
     fun `FR-SET-004 FR-SET-005 UI-SET-002 AC-XCT-002-03 the number format applies at once, the month start day is offered`() {
         content { AdvancedSettingsScreen(NumberFormat.COMMA_DOT, 1, onFormat = { calls += it.code }, onDay = { calls += "day:$it" }) }
         compose.onNodeWithText("123.456,78").assertExists()
@@ -81,12 +100,11 @@ class OtherSettingsTest {
         tap("pin-save")
         tap("confirm-no")
         assertEquals(listOf("invalid"), calls)
-        tap("set-lock")
-        compose.onNodeWithTag("pin").performTextInput("5678")
-        compose.onNodeWithTag("pin-again").performTextInput("5678")
+        // Saying no keeps the PIN typed.
         tap("pin-save")
         tap("confirm-yes")
-        assertEquals(listOf("invalid", "on:5678:5678:false"), calls)
+        assertEquals(listOf("invalid", "on:1234:1234:false"), calls)
+        compose.onNodeWithTag("pin-sheet").assertDoesNotExist()
     }
 
     @Test
@@ -243,5 +261,79 @@ class OtherSettingsTest {
         // They are still seen, but the phone is the one that adds them.
         compose.onNode(androidx.compose.ui.test.hasTestTag("widget-summary") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
         compose.onNodeWithTag("widget-by-hand").assertExists()
+    }
+
+    @Test
+    fun `BR-XCT-017 a link of About opens, and when no app of the phone can, the user is told`() {
+        val links = mutableListOf<String>()
+        var opens = true
+        val handler = object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) { if (opens) links += uri else throw IllegalArgumentException("no app") }
+        }
+        content {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides handler) { AboutScreen("1.0", "", onUnopened = { calls += "unopened" }) }
+        }
+        ABOUT_LINKS.indices.forEach { tap("about-link-$it") }
+        assertEquals(ABOUT_LINKS.map { it.second }, links)
+        assertEquals(emptyList<String>(), calls)
+        opens = false
+        tap("about-link-0")
+        assertEquals(listOf("unopened"), calls)
+    }
+
+    @Test
+    fun `FR-SET-007 each document opens in the language of the app, also when it changes while reading`() {
+        val language = androidx.compose.runtime.mutableStateOf("es")
+        val document = androidx.compose.runtime.mutableStateOf("terms")
+        compose.setContent { Localized(language.value) { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { LegalRoute(document.value) } } }
+        compose.onNodeWithText("Términos de uso de YourFinanceApp").assertExists()
+        language.value = "en"
+        compose.onNodeWithText("YourFinanceApp terms of use").assertExists()
+        document.value = "privacy"
+        compose.onNodeWithText("YourFinanceApp personal data processing policy").assertExists()
+        language.value = "es"
+        compose.onNodeWithText("Política de tratamiento de datos personales de YourFinanceApp").assertExists()
+    }
+
+    @Test
+    fun `AC-SET-011-01 touching the contact copies its address and says so`() {
+        content { androidx.compose.runtime.CompositionLocalProvider(LocalNotice provides Notice { text, error, _ -> calls += "$text $error" }) { AboutRoute() } }
+        tap("about-contact")
+        val clipboard = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals("baradails2627@gmail.com", clipboard.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals(listOf("${com.yourfinanceapp.app.R.string.legal_contact_copied} false"), calls)
+    }
+
+    @Test
+    fun `FR-SET-011 the credits show and hide with the same button`() {
+        content { AboutScreen("1.0", "Icons by Tabler") }
+        compose.onNodeWithText("Icons by Tabler").assertDoesNotExist()
+        tap("about-credits")
+        compose.onNodeWithText("Icons by Tabler").assertExists()
+        tap("about-credits")
+        compose.onNodeWithText("Icons by Tabler").assertDoesNotExist()
+    }
+
+    @Test
+    fun `FR-SET-001 the mode is chosen at once, and touching the chosen one changes nothing`() {
+        var mode by androidx.compose.runtime.mutableStateOf(com.yourfinanceapp.rules.settings.AppearanceMode.AUTOMATIC)
+        content { AppearanceSettingsScreen(mode, sounds = true, onMode = { mode = it; calls += it.code }, onSounds = { calls += "sounds $it" }) }
+        compose.onNodeWithTag("mode-automatic").assertIsSelected()
+        tap("mode-automatic")
+        assertEquals(emptyList<String>(), calls)
+        tap("mode-dark")
+        compose.onNodeWithTag("mode-dark").assertIsSelected()
+        compose.onNodeWithTag("mode-automatic").assertIsNotSelected()
+        tap("mode-light")
+        tap("appearance-sounds")
+        assertEquals(listOf("dark", "light", "sounds false"), calls)
+    }
+
+    @Test
+    fun `DEC-181 touching the chosen variant changes nothing`() {
+        val lila = com.yourfinanceapp.rules.settings.DarkIconColors.LILAC_HEAVEN
+        content { FeminineThemeCard(feminine = true, dark = false, variant = lila, whiteText = false, onFeminine = {}, onVariant = { calls += it.code }, onWhiteText = {}) }
+        tap("variant-${lila.code}")
+        assertEquals(emptyList<String>(), calls)
     }
 }

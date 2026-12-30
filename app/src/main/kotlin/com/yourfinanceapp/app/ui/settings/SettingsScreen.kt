@@ -34,12 +34,12 @@ val GENERAL = listOf(
     SettingsOption("nav_accounts", R.string.menu_accounts, R.string.set_accounts_hint, Route.Accounts, "settings-accounts"),
     SettingsOption("cat_other_box", R.string.set_categories, R.string.set_categories_hint, Route.Categories, "settings-categories"),
     SettingsOption("act_tag", R.string.set_tags, R.string.set_tags_hint, Route.Tags, "settings-tags"),
-    SettingsOption("nav_profile", R.string.set_people, R.string.set_people_hint, Route.People, "settings-people"),
+    SettingsOption("act_invite", R.string.set_people, R.string.set_people_hint, Route.People, "settings-people"),
 )
 
 /** UI-SET-001, section "Other settings". */
 val OTHER = listOf(
-    SettingsOption("nav_settings", R.string.set_appearance, R.string.set_appearance_hint, Route.AppearanceSettings, "settings-appearance"),
+    SettingsOption("nav_appearance", R.string.set_appearance, R.string.set_appearance_hint, Route.AppearanceSettings, "settings-appearance"),
     SettingsOption("act_currency", R.string.rates_title, R.string.rates_settings_hint, Route.Rates, "settings-rates"),
     SettingsOption("nav_notifications", R.string.not_settings_title, R.string.set_notifications_hint, Route.NotificationSettings, "settings-notifications"),
     SettingsOption("act_lock", R.string.set_security, R.string.set_security_hint, Route.SecuritySettings, "settings-security"),

@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.goals.domain
 
 import androidx.room.withTransaction
+import com.yourfinanceapp.app.core.db.checkEnabled
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.GoalAccountEntity
@@ -87,8 +88,9 @@ class GoalUseCases(
 
     /** BR-GOL-002: the user's own savings accounts that no other goal holds, offered when linking to [goalId]. */
     suspend fun linkableAccounts(goalId: String?): List<AccountEntity> {
-        // DEC-195: a disabled account cannot be linked.
-        val own = db.planning().accounts().filter { it.ownerId == null && !it.disabled }
+        // DEC-195: a disabled account cannot be linked; one the goal had before closing stays, and is named.
+        val linked = goalId?.let { db.planning().goalAccounts(it) }.orEmpty()
+        val own = db.planning().accounts().filter { it.ownerId == null && (!it.disabled || it.id in linked) }
         val offered = Goals.linkableAccounts(own.map { candidate(it) }, goalId.orEmpty()).map { it.id }.toSet()
         return own.filter { it.id in offered }.sortedBy { it.nameKey }
     }
@@ -171,6 +173,8 @@ class GoalUseCases(
             }
             if (input.icon.isBlank()) return@withTransaction RuleResult.rejected(RULE, "icon")
             val accounts = input.accountIds.distinct()
+            // DEC-195: a closed account is not chosen; one it had before closing stays.
+            (db.ledger().checkEnabled(*(accounts - db.planning().goalAccounts(id).toSet()).toTypedArray()) as? RuleResult.Rejected)?.let { return@withTransaction it }
             for (accountId in accounts) {
                 val account = db.groups().ownAccount(accountId) ?: return@withTransaction GONE
                 (Goals.checkLink(candidate(account), id) as? RuleResult.Rejected)?.let { return@withTransaction it }

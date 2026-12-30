@@ -36,6 +36,9 @@ class NetRouteTest : RouteTest() {
         tap("net-account-$wallet")
         tap("net-cross")
         waitFor("what cancels out") { shown("Nobody pays", substring = true) }
+        tap("net-all")
+        waitFor("the payment again") { shown("Luis pays you", substring = true) }
+        tap("net-cross")
         tap("net-save")
         confirm(R.string.net_done)
         assertEquals(5_000_00L to 0L, left("d-lent") to left("d-borrowed"))

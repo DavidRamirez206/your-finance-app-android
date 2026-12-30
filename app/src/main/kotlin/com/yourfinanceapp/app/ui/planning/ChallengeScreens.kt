@@ -49,6 +49,7 @@ import com.yourfinanceapp.app.goals.domain.ChallengeView
 import com.yourfinanceapp.app.goals.domain.GoalUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
@@ -61,7 +62,6 @@ import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SheetRow
-import com.yourfinanceapp.app.ui.debts.DueDateDialog
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -200,7 +200,7 @@ fun NewChallengeSheet(goals: List<GoalChoice>, friends: List<FriendEntity>, toda
     var goal by rememberSaveable { mutableStateOf(goals.firstOrNull()?.id) }
     var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
-    FormSheet(onDismiss, dirty = name.isNotEmpty() || chosen.isNotEmpty()) {
+    FormSheet(onDismiss, holds = listOf(name, endsOn, goal, chosen)) {
         keep {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("new-challenge")) {
                 Text(stringResource(R.string.chl_new), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -234,7 +234,9 @@ fun NewChallengeSheet(goals: List<GoalChoice>, friends: List<FriendEntity>, toda
         }
     }
     when (choosing) {
-        "date" -> DueDateDialog(endsOn, onPick = { endsOn = it; choosing = null }, onDismiss = { choosing = null })
+        "date" -> DayDialog(endsOn, onPick = { endsOn = it; choosing = null }, onDismiss = { choosing = null },
+            // BR-GOL-007.
+            from = today.plusDays(Challenges.MIN_DAYS), to = today.plusMonths(Challenges.MAX_MONTHS))
         "goal" -> GoalPicker(goals, goal, onPick = { goal = it; choosing = null }, onDismiss = { choosing = null })
     }
 }
@@ -251,15 +253,17 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
     val show: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
     var form by remember { mutableStateOf<Triple<List<GoalChoice>, List<FriendEntity>, LocalDate>?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
-    var accepting by remember { mutableStateOf<InvitationEntity?>(null) }
-    var needGoal by remember { mutableStateOf(false) }
+    var acceptingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val accepting = invitations.firstOrNull { it.id == acceptingId }
+    var needGoal by rememberSaveable { mutableStateOf(false) }
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     var confirm by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(creating, accepting) { if (creating || accepting != null) model.load { g, f, t -> form = Triple(g, f, t) } }
+    LaunchedEffect(creating, acceptingId) { if (creating || acceptingId != null) model.load { g, f, t -> form = Triple(g, f, t) } }
     ChallengesScreen(views, invitations, ChallengeActions(
-        onNew = { creating = true },
-        onAccept = { accepting = it },
+        // The goals are read again each time: one used in a challenge just created is not free any more.
+        onNew = { form = null; creating = true },
+        onAccept = { form = null; acceptingId = it.id },
         onDecline = { inv -> confirm = R.string.chl_confirm_decline to { model.decline(inv, show) } },
         onRename = { renaming = it.challenge.id },
         onCancel = { v -> confirm = R.string.chl_confirm_cancel to { model.cancel(v.challenge.id, show) } },
@@ -276,13 +280,13 @@ fun ChallengesRoute(model: ChallengesViewModel = viewModel()) {
     }
     accepting?.let { inv ->
         if (loaded != null) {
-            if (loaded.first.isEmpty()) { needGoal = true; accepting = null }
-            else GoalPicker(loaded.first, null, onPick = { goal -> accepting = null; confirm = R.string.chl_confirm_join to { model.join(inv, goal, show) } }, onDismiss = { accepting = null })
+            if (loaded.first.isEmpty()) { needGoal = true; acceptingId = null }
+            else GoalPicker(loaded.first, null, onPick = { goal -> acceptingId = null; confirm = R.string.chl_confirm_join to { model.join(inv, goal, show) } }, onDismiss = { acceptingId = null })
         }
     }
     views.orEmpty().firstOrNull { it.challenge.id == renaming }?.let { v ->
         var name by rememberSaveable(v.challenge.id) { mutableStateOf(v.challenge.name) }
-        FormSheet({ renaming = null }, dirty = name != v.challenge.name) {
+        FormSheet({ renaming = null }, holds = listOf(name)) {
             keepLanguage()({
                 Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     AppTextField(name, { name = it }, stringResource(R.string.acc_name), Modifier.fillMaxWidth().testTag("challenge-rename-name"),

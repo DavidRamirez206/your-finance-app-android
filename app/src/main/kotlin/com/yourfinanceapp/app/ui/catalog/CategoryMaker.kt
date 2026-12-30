@@ -57,7 +57,7 @@ fun NewCategory(
     val form = rememberForm { CategoryForm(parentId = parent?.id, type = parent?.type?.code ?: type.code, both = parent?.both == true).apply { name = typed } }
     var asking by remember { mutableStateOf(false) }
     val keep = keepLanguage()
-    FormSheet(onClose, dirty = form.name != typed || form.icon != CategoryForm.NEW_ICON) {
+    FormSheet(onClose, holds = listOf(form.name, form.icon, form.nature, form.type, form.both)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("new-category"),

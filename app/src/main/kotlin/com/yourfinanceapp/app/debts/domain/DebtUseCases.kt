@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.debts.domain
 
+import com.yourfinanceapp.app.core.db.checkEnabled
 import com.yourfinanceapp.app.core.db.insertTransaction
 import com.yourfinanceapp.app.core.db.updateTransaction
 import androidx.room.withTransaction
@@ -164,6 +165,7 @@ class DebtUseCases(
 
     private suspend fun create(input: DebtInput, now: RecordedTime): String {
         val account = account(input.accountId)
+        db.ledger().checkEnabled(account.id).orStop()
         val bankLoan = input.source == DebtSource.BANK_LOAN
         if (input.source == DebtSource.CREDIT_CARD) throw RuleStop("BR-DBT-009", "source")
         val party = input.counterpartyId?.let { db.counterparties().counterparty(it) }
@@ -197,7 +199,7 @@ class DebtUseCases(
         if (schedule != null) {
             com.yourfinanceapp.app.planned.domain.InstallmentSchedules(db, com.yourfinanceapp.app.categories.domain.DefaultCategoryNames { null })
                 .writeForDebt(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(if (input.existed) input.id else input.transactionId), account, party!!.firstName, schedule,
-                    com.yourfinanceapp.rules.interest.Rates.monthly(input.interestRate!!, input.rateType!!))
+                    com.yourfinanceapp.rules.interest.Rates.monthly(input.interestRate!!, input.rateType!!), today(now))
         }
         outbox.enqueue(
             "CreateDebt", if (input.existed) input.id else input.transactionId,
@@ -255,8 +257,10 @@ class DebtUseCases(
                 }
         }
         val account = account(input.accountId)
-        val accountAmount = accountAmount(debt.currency, account, input.amountMinor, input.accountAmountMinor)
         val kind = DebtKind.fromCode(debt.kind)
+        // Lending more from a credit card is a cash advance too, as when the debt is created.
+        if (kind == DebtKind.LENT && input.action == DebtAction.INCREASE && account.type == AccountType.CREDIT_CARD.code) throw RuleStop("BR-DBT-009", "credit_card")
+        val accountAmount = accountAmount(debt.currency, account, input.amountMinor, input.accountAmountMinor)
         val movement = if (input.action == DebtAction.REPAY) DebtMovement.REPAY else DebtMovement.INCREASE
         val time = movement(input.transactionId, debt.id, account, Debts.accountDelta(kind, movement, accountAmount), debt.counterpartyId, input.note, input.tagIds, now,
             OriginalAmount.of(input.amountMinor, debt.currency))
@@ -361,10 +365,9 @@ class DebtUseCases(
             db.debts().deleteRecord(record.id)
             val reverted = Debts.revertRecord(DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status)), DebtAction.fromCode(record.action), record.amountMinor)
             db.debts().upsert(debt.copy(outstandingMinor = reverted.outstandingMinor, status = reverted.status.code))
-            // BR-ACC-029: one that paid installments of a bank loan ahead gives them back, with its due date.
-            com.yourfinanceapp.rules.interest.PrepaidPlan.decode(stored.prepaidPlan)?.let { com.yourfinanceapp.app.planned.domain.PendingInstallments(db).restore(it) }
-            // BR-PLN-013: one that paid an installment, without interest or insurance after it, leaves it pending again.
-            db.plans().occurrenceOfTransaction(transactionId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
+            // BR-ACC-029, BR-PLN-013: one that paid installments of a bank loan ahead gives them back, with its due date; one that
+            // paid an installment, without interest or insurance after it, leaves it pending again.
+            com.yourfinanceapp.app.planned.domain.PendingInstallments(db).giveBack(stored)
         } else {
             forget(debt)
         }
@@ -424,6 +427,7 @@ class DebtUseCases(
         now: RecordedTime,
         inDebt: OriginalAmount?,
     ): RecordedTime {
+        Debts.checkArrives(AccountType.fromCode(account.type), delta).orStop()
         val cleanNote = TextLimits.checkOptional(note, TextLimits.NOTE, "BR-XCT-004").orStop()
         val tags = tagIds.distinct()
         if (tags.isNotEmpty() && db.ledger().tagsFound(tags) != tags.size) throw RuleStop("BR-XCT-008", "a tag no longer exists")

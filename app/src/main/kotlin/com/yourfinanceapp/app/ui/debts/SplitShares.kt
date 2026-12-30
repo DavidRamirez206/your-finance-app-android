@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,21 +32,21 @@ import com.yourfinanceapp.app.ui.transactions.TransactionOptions
 import com.yourfinanceapp.app.ui.transactions.loadTransactionOptions
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.app.core.UserMessages
-import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.ui.transactions.AccountOption
+import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PendingShareRow
 import com.yourfinanceapp.app.groups.domain.GroupUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.home.longDate
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -80,10 +81,11 @@ class SplitSharesViewModel @Inject constructor(
     val options: StateFlow<TransactionOptions> = flow { emit(loadTransactionOptions(db, names, categories)) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionOptions())
 
     val pending: StateFlow<List<PendingShareRow>> = flow { emitAll(db.groups().observePendingShares(db.profile().myId())) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val accounts: StateFlow<List<AccountEntity>> = db.ledger().observeAccounts()
+    /** Null until they are read. */
+    val accounts: StateFlow<List<AccountOption>?> = db.ledger().observeAccounts()
         // The debt is the user's alone: it is paid from an account of their own, open and not joint.
-        .map { all -> all.filter { it.ownerId == null && !it.disabled && !db.sharing().isJoint(it.id) && !com.yourfinanceapp.rules.ledger.AccountType.fromCode(it.type).isDebt } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .map { loadAccountOptions(db).filter { it.mine && !it.joint && !it.type.isDebt } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** An answer is on its way: the buttons wait, so a second touch sends nothing. */
     val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -112,23 +114,32 @@ fun PendingShares(model: SplitSharesViewModel = viewModel()) {
     val accounts by model.accounts.collectAsState()
     val options by model.options.collectAsState()
     val notice = LocalNotice.current
-    var accepting by remember { mutableStateOf<PendingShareRow?>(null) }
-    var declining by remember { mutableStateOf<PendingShareRow?>(null) }
-    var needAccount by remember { mutableStateOf(false) }
+    // By id: the sheet and the question are still there when Android recreates the screen, while the share waits.
+    var acceptingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var decliningId by rememberSaveable { mutableStateOf<String?>(null) }
+    val accepting = pending.firstOrNull { it.shareId == acceptingId }
+    val declining = pending.firstOrNull { it.shareId == decliningId }
+    // Asked before it is accepted (BR-XCT-010); the sheet stays under the question.
+    var answer by remember { mutableStateOf<Triple<String, LocalDate, String>?>(null) }
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val busy by model.busy.collectAsState()
     // DEC-209: the debt of a share is paid from one of the user's accounts; without one, creating it is offered.
-    PendingSharesCard(pending, onAccept = { if (accounts.isEmpty()) needAccount = true else accepting = it }, onDecline = { declining = it }, enabled = !busy)
-    if (needAccount) NeedAccountDialog(onCreate = { needAccount = false; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) }, onDismiss = { needAccount = false })
-    accepting?.let { share ->
-        AcceptShareSheet(share, accounts, options, onAccept = { account, due, category ->
-            accepting = null
-            model.accept(share.shareId, account, due, category) { text, error -> notice.show(text, error) }
-        }, onDismiss = { accepting = null })
+    PendingSharesCard(pending, onAccept = { acceptingId = it.shareId }, onDecline = { decliningId = it.shareId }, enabled = !busy)
+    // Touched before the accounts were read, it waits for them instead of saying that there are none.
+    val own = accounts
+    if (own != null) accepting?.let { share ->
+        if (own.isEmpty()) NeedAccountDialog(onCreate = { acceptingId = null; navigator.open(com.yourfinanceapp.app.ui.shell.Route.EditAccount()) }, onDismiss = { acceptingId = null })
+        else AcceptShareSheet(share, own, options, onAccept = { account, due, category ->
+            answer = Triple(account, due, category)
+        }, onDismiss = { acceptingId = null })
+        answer?.let { (account, due, category) ->
+            ConfirmDialog(stringResource(R.string.share_accept_confirm), stringResource(R.string.share_accept_body), stringResource(R.string.share_accept), stringResource(R.string.action_cancel),
+                onConfirm = { answer = null; model.accept(share.shareId, account, due, category) { text, error -> notice.show(text, error); if (!error) acceptingId = null } }, onDismiss = { answer = null })
+        }
     }
     declining?.let { share ->
         ConfirmDialog(stringResource(R.string.share_decline_confirm), stringResource(R.string.share_decline_body), stringResource(R.string.share_decline), stringResource(R.string.action_cancel),
-            onConfirm = { declining = null; model.decline(share.shareId) { text, error -> notice.show(text, error) } }, onDismiss = { declining = null }, destructive = true)
+            onConfirm = { decliningId = null; model.decline(share.shareId) { text, error -> notice.show(text, error) } }, onDismiss = { decliningId = null }, destructive = true)
     }
 }
 
@@ -153,13 +164,13 @@ fun PendingSharesCard(shares: List<PendingShareRow>, onAccept: (PendingShareRow)
 
 /** DEC-138, BR-GRP-006: accepting asks what the share was for, one of the user's accounts and the due date of the debt. */
 @Composable
-fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountEntity>, options: TransactionOptions, onAccept: (String, LocalDate, String) -> Unit, onDismiss: () -> Unit) {
+fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountOption>, options: TransactionOptions, onAccept: (String, LocalDate, String) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    var account by remember { mutableStateOf(accounts.firstOrNull()?.id) }
-    var due by remember { mutableStateOf(LocalDate.now().plusDays(30)) }
-    var category by remember { mutableStateOf<String?>(null) }
-    var choosing by remember { mutableStateOf<String?>(null) }
-    FormSheet(onDismiss, dirty = false) {
+    var account by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id) }
+    var due by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(30)) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    FormSheet(onDismiss, holds = listOf(account, due, category)) {
         keep {
             Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.share_accept_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -176,9 +187,10 @@ fun AcceptShareSheet(share: PendingShareRow, accounts: List<AccountEntity>, opti
     }
     when (choosing) {
         "category" -> CategoryPickerSheet(options, TransactionType.EXPENSE, category, onPick = { category = it; choosing = null }, onDismiss = { choosing = null })
-        "account" -> SearchSheet(stringResource(R.string.trx_account), accounts.map { SheetRow(it.id, it.name, it.currency, "nav_accounts", selected = it.id == account) },
+        "account" -> com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.trx_account), accounts, account,
             onPick = { account = it; choosing = null }, onDismiss = { choosing = null }, tag = "share-accounts")
-        "due" -> DueDateDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
+        // BR-DBT-005.
+        "due" -> DayDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null }, from = LocalDate.now())
     }
 }
 

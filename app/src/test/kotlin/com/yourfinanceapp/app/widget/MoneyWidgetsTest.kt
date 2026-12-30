@@ -66,7 +66,8 @@ class MoneyWidgetsTest : SharedThingsTest() {
     private val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), source) }
     private val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, DeviceRates(db), online) }
     private val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions, online) }
-    private val widgets by lazy { MoneyWidgets(context, db, StatisticsUseCases(source), budgets, goals, planned, lock) }
+    private val widgets by lazy { MoneyWidgets(context, db, StatisticsUseCases(source), budgets, goals, planned, lock) { sessionEnded } }
+    private var sessionEnded = false
 
     private fun drawn(views: RemoteViews): View = views.apply(context, FrameLayout(context))
     private fun View.text(id: Int) = findViewById<TextView>(id).text.toString()
@@ -135,6 +136,14 @@ class MoneyWidgetsTest : SharedThingsTest() {
     fun `AC-HOM-015-03 without a session it asks to sign in`() = runBlocking {
         val shown = summary()
         assertEquals("Sign in to see your money here", shown.text(R.id.widget_message))
+        WidgetKind.entries.forEach { kind -> assertEquals(true to false, shown(kind).let { it.visible(R.id.widget_message) to it.visible(R.id.widget_body) }, kind.name) }
+    }
+
+    @Test
+    fun `AC-AUT-016-01 an ended session hides the figures although its data waits on the phone`() = runBlocking {
+        month()
+        assertEquals(true, widgets.scene().signedIn)
+        sessionEnded = true
         WidgetKind.entries.forEach { kind -> assertEquals(true to false, shown(kind).let { it.visible(R.id.widget_message) to it.visible(R.id.widget_body) }, kind.name) }
     }
 

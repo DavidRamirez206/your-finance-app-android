@@ -8,6 +8,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.statistics.Balances
 import com.yourfinanceapp.rules.statistics.ComparisonView
 import com.yourfinanceapp.rules.statistics.CardUtilization
+import com.yourfinanceapp.rules.statistics.StatTransaction
 import com.yourfinanceapp.rules.statistics.SubPeriods
 import com.yourfinanceapp.rules.statistics.CashFlow
 import com.yourfinanceapp.rules.statistics.CashStatement
@@ -107,6 +108,13 @@ class StatisticsUseCases(private val source: StatisticsSource) {
 
     suspend fun expensesByTag(option: PeriodOption): List<KeyAmount> = Flows.expensesByTag(source.transactions(), period(option))
 
+    /** BR-STA-013: the five largest expenses of the period, each with what it was worth in the local currency. */
+    suspend fun topExpenses(option: PeriodOption): List<Pair<StatTransaction, Long>> {
+        val transactions = source.transactions()
+        val byId = transactions.associateBy { it.id }
+        return Flows.topExpenses(transactions, period(option)).mapNotNull { top -> byId[top.key]?.let { it to top.amountMinor } }
+    }
+
     /** FR-STA-024: where the income of the period came from: by category, by who paid it or by tag. */
     suspend fun incomeBySource(option: PeriodOption, view: IncomeView): List<KeyAmount> = Flows.incomeBySource(source.transactions(), period(option), view)
 
@@ -123,6 +131,12 @@ class StatisticsUseCases(private val source: StatisticsSource) {
 
     /** FR-STA-014. */
     suspend fun expensesByNature(option: PeriodOption): Map<Nature, Long> = Flows.expensesByNature(source.transactions(), period(option))
+
+    /** FR-STA-014: the expenses of [nature], or all of them without one: in each part of the period and by main category. */
+    suspend fun spendingOf(nature: Nature?, option: PeriodOption): Pair<List<Pair<Period, Long>>, List<KeyAmount>> {
+        val transactions = source.transactions().filter { nature == null || it.nature == nature }
+        return Flows.trend(transactions, period(option), source.calculator()).map { (part, flow) -> part to flow.expensesMinor } to Flows.expensesByCategory(transactions, period(option))
+    }
 
     /** FR-STA-026: the small expenses of the period, with the limit the user chose or the suggested one. */
     suspend fun smallExpenses(option: PeriodOption): SmallExpensesView {

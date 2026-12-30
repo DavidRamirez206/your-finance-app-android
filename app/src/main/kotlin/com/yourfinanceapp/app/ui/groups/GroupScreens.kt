@@ -17,9 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -110,7 +108,7 @@ fun GroupSheet(initial: GroupEntity?, onSave: (String, String) -> Unit, onDismis
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var color by rememberSaveable { mutableStateOf(initial?.color ?: FIRST_COLOR) }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = name != initial?.name.orEmpty() || color != (initial?.color ?: FIRST_COLOR)) {
+    FormSheet(onDismiss, holds = listOf(name, color)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("group-sheet"),
@@ -137,11 +135,11 @@ fun GroupsSectionRoute(model: GroupsViewModel = viewModel()) {
     var confirming by remember { mutableStateOf<Pair<String, String>?>(null) }
     GroupsSection(groups, onOpen = { navigator.open(Route.GroupDetail(it)) }, onNew = { creating = true }, busy = busy)
     if (creating) GroupSheet(null, onSave = { name, color ->
-        model.check(name, color) { refused -> if (refused != null) notice.show(refused, true) else { creating = false; confirming = name to color } }
+        model.check(name, color) { refused -> if (refused != null) notice.show(refused, true) else confirming = name to color }
     }, onDismiss = { creating = false })
     confirming?.let { (name, color) ->
         ConfirmDialog(stringResource(R.string.grp_confirm_new), stringResource(R.string.grp_confirm_new_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.create(name, color) { text, id -> notice.show(text, id == null); if (id != null) navigator.open(Route.GroupDetail(id)) } },
+            onConfirm = { confirming = null; model.create(name, color) { text, id -> notice.show(text, id == null); if (id != null) { creating = false; navigator.open(Route.GroupDetail(id)) } } },
             onDismiss = { confirming = null })
     }
 }
@@ -311,7 +309,7 @@ fun groupEventText(entry: GroupActivityEntity, state: GroupState): String {
 fun SharedAccountSheet(account: SharedAccountEntity, owner: String, movements: List<GroupExpense>, onDismiss: () -> Unit) {
     val display = LocalDisplay.current
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().testTag("shared-account-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(account.name, style = MaterialTheme.typography.titleLarge)
@@ -353,20 +351,20 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
     var editing by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     var attaching by rememberSaveable { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<Pair<SharedAccountEntity, List<GroupExpense>>?>(null) }
-    var openAccount by remember { mutableStateOf<SharedAccountEntity?>(null) }
+    var viewing by rememberSaveable { mutableStateOf<String?>(null) }
+    var movements by remember { mutableStateOf<List<GroupExpense>?>(null) }
     // Its id, amount and currency: what the split needs, kept when the phone turns.
     var splitting by rememberSaveable { mutableStateOf<Triple<String, Long, String>?>(null) }
     val shown: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
     fun text(id: Int, vararg args: Any) = context.getString(id, *args)
-    LaunchedEffect(openAccount) { viewing = openAccount?.let { it to model.movements(it.id) } }
+    LaunchedEffect(viewing, state) { movements = viewing?.let { model.movements(it) } }
     val s = state
     GroupScreen(s, busy, GroupActions(
         onEdit = { editing = true },
         onDelete = { asked = Asked(text(R.string.grp_confirm_delete), text(R.string.grp_confirm_delete_body), text(R.string.grp_delete), true) { model.delete(shown) } },
         onShare = { if (s?.shareable.isNullOrEmpty()) notice.show(R.string.grp_share_none, true) else sharing = true },
         onStopSharing = { a -> asked = Asked(text(R.string.grp_unshare_confirm, a.name), text(R.string.grp_unshare_body), text(R.string.grp_unshare), true) { model.stopSharing(a.id, shown) } },
-        onOpenAccount = { openAccount = it },
+        onOpenAccount = { viewing = it.id },
         onNewBudget = { navigator.open(Route.EditGroupBudget(groupId)) },
         onOpenBudget = { navigator.open(Route.EditGroupBudget(groupId, it.id)) },
         onAttach = { if (s?.attachable.isNullOrEmpty()) notice.show(R.string.grp_attach_none, true) else attaching = true },
@@ -381,7 +379,7 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
     if (editing) GroupSheet(s.group, onSave = { name, color ->
         model.checkUpdate(name, color) { refused ->
             if (refused != null) notice.show(refused, true)
-            else { editing = false; asked = Asked(text(R.string.grp_confirm_edit), text(R.string.grp_confirm_edit_body), text(R.string.action_save), false) { model.update(name, color, shown) } }
+            else asked = Asked(text(R.string.grp_confirm_edit), text(R.string.grp_confirm_edit_body), text(R.string.action_save), false) { model.update(name, color) { t, error -> shown(t, error); if (!error) editing = false } }
         }
     }, onDismiss = { editing = false })
     if (sharing) SearchSheet(stringResource(R.string.grp_share_account), s.shareable.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type)) }, onPick = { id ->
@@ -395,7 +393,10 @@ fun GroupRoute(groupId: String, model: GroupViewModel = viewModel(key = "group-$
         attaching = false
         asked = Asked(text(R.string.grp_attach_confirm), text(R.string.grp_attach_body), text(R.string.grp_attach), false) { model.attach(id, shown) }
     }, onDismiss = { attaching = false }, tag = "group-attach-list")
-    viewing?.let { (account, movements) -> SharedAccountSheet(account, s.names[account.ownerId].orEmpty(), movements, onDismiss = { viewing = null; openAccount = null }) }
+    // While its owner shares it.
+    s.others.firstOrNull { it.id == viewing }?.let { account ->
+        movements?.let { SharedAccountSheet(account, s.names[account.ownerId].orEmpty(), it, onDismiss = { viewing = null }) }
+    }
     splitting?.let { (expense, amount, currency) -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(expense, amount, currency, onDone = { splitting = null }, groupId = groupId) }
     asked?.let { a ->
         ConfirmDialog(a.title, a.body, a.button, stringResource(R.string.action_cancel), onConfirm = { asked = null; a.run() }, onDismiss = { asked = null }, destructive = a.destructive)

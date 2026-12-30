@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +51,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.platform.LocalContext
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.common.LocalNoticeHost
 import com.yourfinanceapp.app.ui.common.Navigator
 import com.yourfinanceapp.app.ui.common.Notice
 import androidx.compose.runtime.getValue
@@ -224,7 +226,7 @@ private fun ShellContent(
         // Only the menu button opens it: a horizontal swipe on a screen never pulls it out; once open, a swipe closes it.
         gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            SideMenu(state, actions, current) { route ->
+            SideMenu(state, actions, current, drawer) { route ->
                 replace(Navigation.fromMenu(route))
                 scope.launch { drawer.close() }
             }
@@ -274,7 +276,7 @@ private fun ShellContent(
                 predictivePopTransitionSpec = { backward(reduce) },
                 entryProvider = { key ->
                     NavEntry(key) {
-                        CompositionLocalProvider(LocalNavigator provides navigator, LocalNotice provides notice) {
+                        CompositionLocalProvider(LocalNavigator provides navigator, LocalNotice provides notice, LocalNoticeHost provides snackbar) {
                             screenHost { screen(key as Route) }
                         }
                     }
@@ -298,9 +300,10 @@ private fun backward(reduce: Boolean): ContentTransform =
 
 /** UI-XCT-003: profile on top, then every option with its icon, the two switches, and Settings. */
 @Composable
-private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, onOpen: (Route) -> Unit) {
+private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, drawer: DrawerState, onOpen: (Route) -> Unit) {
     var statisticsOpen by rememberSaveable { mutableStateOf(current is Route.Statistics) }
-    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
+    // Given its state, the open menu is what the phone's back closes, not the app.
+    ModalDrawerSheet(drawer, drawerContainerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.l)) {
             Row(Modifier.padding(Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {

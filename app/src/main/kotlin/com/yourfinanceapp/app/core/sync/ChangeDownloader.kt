@@ -100,7 +100,10 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
         val reloading = db.withTransaction {
             val state = db.sync().get() ?: SyncStateEntity()
             val reload = state.resyncNeeded && db.outbox().count() == 0
-            if (reload) db.sync().save(state.copy(cursor = 0, generation = state.generation + 1))
+            if (reload) {
+                db.reload().nothingWaits()
+                db.sync().save(state.copy(cursor = 0, generation = state.generation + 1))
+            }
             reload
         }
         while (true) {
@@ -112,21 +115,15 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
             if (!page.more) break
         }
+        db.sharing().deleteMembersOfUnshared()
+        db.ledger().orderSameInstant()
         if (reloading) {
             db.withTransaction {
                 // If the user changed something meanwhile, the clean-up waits for the next quiet moment.
                 if (db.outbox().count() > 0) return@withTransaction
                 val state = db.sync().get() ?: SyncStateEntity()
                 db.ledger().deleteStaleEntries(state.generation)
-                db.ledger().deleteUnsyncedTransactions()
-                db.ledger().deleteUnsyncedAccounts()
-                db.cards().deleteUnsynced()
-                db.pockets().deleteUnsyncedMoves()
-                db.pockets().deleteUnsynced()
-                db.ledger().deleteOrphanTags()
-                db.plans().deleteUnsyncedPayments()
-                db.plans().deleteUnsyncedOccurrences()
-                db.plans().deleteOrphanTags()
+                db.reload().deleteOnlyHere()
                 db.sync().save(state.copy(resyncNeeded = false))
             }
         }
@@ -139,6 +136,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
         val plans = db.plans()
         // Their balance holds changes the server has not seen: it comes again when those are accepted.
         val waiting = ledger.accountsWithWaitingChanges().toSet()
+        val waitingPockets = db.pockets().withWaitingIncomes().toSet() + busy
         val waitingDebts = db.debts().debtsWithWaitingMovements().toSet() + busy
         // In version order, rows and deletions together: a row deleted and created again with the same id stays.
         val steps = page.changes.map { it.version to it as Any } + page.tombstones.map { it.version to it as Any }
@@ -199,9 +197,11 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                     "credit_limit_change" -> db.creditLimits().upsert(
                         CreditLimitChangeEntity(row.text("id")!!, row.text("account_id")!!, row.number("limit_minor")!!, row.instant("effective_at"), change.version),
                     )
-                    "debt_due_date_change" -> db.debts().upsertDueDateChange(
-                        DebtDueDateChangeEntity(row.text("id")!!, row.text("debt_id")!!, row.text("previous_due_date")!!, row.text("new_due_date")!!, change.version),
-                    )
+                    "debt_due_date_change" -> {
+                        val moved = DebtDueDateChangeEntity(row.text("id")!!, row.text("debt_id")!!, row.text("previous_due_date")!!, row.text("new_due_date")!!, change.version)
+                        db.debts().deleteUnsyncedDueDateChange(moved.debtId, moved.newDueDate)
+                        db.debts().upsertDueDateChange(moved)
+                    }
                     "tag" -> ledger.upsertTag(TagEntity(row.text("id")!!, row.text("name")!!, TextKey.of(row.text("name")!!), row.text("color")!!, change.version))
                     "account" -> {
                         val id = row.text("id")!!
@@ -223,6 +223,11 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 // ADR-0027: a joint account of someone else, used like the user's own.
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
                                 createdAt = row.text("created_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
+                                installmentMethod = row.text("installment_method"), firstInterestFree = row.flag("first_interest_free"), interestInOne = row.flag("interest_in_one"),
+                                advanceInstallments = row.number("advance_installments")?.toInt(), abroadInstallments = row.number("abroad_installments")?.toInt(),
+                                purchaseInstallments = row.number("purchase_installments")?.toInt(),
+                                statementOn = row.text("statement_on"), statementMoreMinor = row.number("statement_more_minor"),
+                                statementLateMinor = row.number("statement_late_minor"), statementOnly = row.text("statement_only"), cycleSince = row.text("cycle_since"),
                             ),
                         )
                     }
@@ -233,14 +238,16 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                     }
                     "pocket" -> {
                         val id = row.text("id")!!
-                        if (id in busy) continue
-                        db.pockets().upsert(PocketEntity(id, row.text("account_id")!!, row.text("name")!!, row.text("color")!!, row.text("icon")!!, row.number("amount_minor")!!, change.version))
+                        if (id in waitingPockets) continue
+                        // What this device put in it from an income is now what the server says.
+                        db.pockets().deleteUnsyncedIncomeMoves(id)
+                        db.pockets().upsert(PocketEntity(id, row.text("account_id")!!, row.text("name")!!, row.text("color")!!, row.text("icon")!!, row.number("amount_minor")!!, change.version, row.text("income_percent")))
                     }
                     "pocket_move" -> {
                         val pocketId = row.text("pocket_id")!!
                         // One the user is deleting here takes its history with it.
                         if (pocketId in busy && db.pockets().pocket(pocketId) == null) continue
-                        db.pockets().addMove(PocketMoveEntity(row.text("id")!!, pocketId, row.number("delta_minor")!!, row.number("amount_after_minor")!!, row.instant("recorded_at"), change.version))
+                        db.pockets().addMove(PocketMoveEntity(row.text("id")!!, pocketId, row.number("delta_minor")!!, row.number("amount_after_minor")!!, row.instant("recorded_at"), change.version, row.text("transaction_id"), row.text("income_percent")))
                     }
                     "transaction" -> {
                         val id = row.text("id")!!
@@ -262,7 +269,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 authorName = row.text("author_name"), rejectedRepayment = row.flag("rejected_repayment"),
                                 originalAmountMinor = row.number("original_amount_minor"), originalCurrency = row.text("original_currency")?.trim(),
                                 prepaidPlan = row.text("prepaid_plan"), occurredOn = row.text("occurred_on"),
-                                refundedMinor = row.number("refunded_minor") ?: 0, interestFree = row.flag("interest_free"), interestInOne = row.flag("interest_in_one"),
+                                refundedMinor = row.number("refunded_minor") ?: 0, interestFree = row.flag("interest_free"), interestInOne = row.flag("interest_in_one"), debitCardId = row.text("debit_card_id"),
                             ),
                         )
                         ledger.deleteTags(id)
@@ -316,8 +323,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 recCount = row.number("rec_count")?.toInt(), version = change.version,
                                 split = row.text("split"), perPerson = row["per_person"]?.takeIf { it !is JsonNull }?.toString(),
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
-                                planRate = row.text("plan_rate"), planMethod = row.text("plan_method"), cardId = row.text("card_id"),
-                                destinationAccountId = row.text("destination_account_id"),
+                                planRate = row.text("plan_rate"), planMethod = row.text("plan_method"), planFirstInterestFree = row.flag("plan_first_interest_free"), cardId = row.text("card_id"),
+                                destinationAccountId = row.text("destination_account_id"), debitCardId = row.text("debit_card_id"),
+                                planStartOn = row.text("plan_start_on"), planPrincipalMinor = row.number("plan_principal_minor"),
                             ),
                         )
                         plans.deleteTags(id)
@@ -464,6 +472,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                 db.pockets().removeOf(gone.id)
                 // A joint account the user left: what the others recorded in it goes too (BR-ACC-025).
                 ledger.deleteOthersTransactionsOf(gone.id)
+                db.reload().deleteTransactionTags()
+                db.reload().deleteOperatingCosts()
                 leftThing("account", gone.id)
             }
             "card" -> db.cards().delete(gone.id)
@@ -472,6 +482,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             // Only after the user deleted all data (FR-SET-009).
             "transaction" -> {
                 ledger.deleteTags(gone.id)
+                ledger.deleteOperatingCosts(gone.id)
                 ledger.deleteEntriesOfTransaction(gone.id)
                 ledger.deleteTransactionRow(gone.id)
             }

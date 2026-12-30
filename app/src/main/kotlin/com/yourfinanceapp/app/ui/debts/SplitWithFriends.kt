@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.debts
 
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AppTextField
 import com.yourfinanceapp.app.ui.components.AppIcon
 import androidx.compose.ui.unit.dp
@@ -168,7 +169,7 @@ fun SplitWithFriendsSheet(
     var due by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(DAYS_TO_PAY)) }
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     val count = chosen.value.size + persons.size
-    FormSheet(onDismiss, dirty = count > 0) {
+    FormSheet(onDismiss, holds = listOf(chosen.value, mode, values, persons, due)) {
         keep {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.m), modifier = Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("split-friends")) {
                 Text(stringResource(R.string.split_with_friends), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -235,11 +236,12 @@ fun SplitWithFriendsSheet(
         }
     }
     when (choosing) {
-        "person" -> SearchSheet(stringResource(R.string.dbt_choose_person), people.filter { it.saved && it.id !in persons }.map { SheetRow(it.id, it.name, icon = "nav_profile") },
+        "person" -> SearchSheet(stringResource(R.string.split_add_person), people.filter { it.saved && it.id !in persons }.map { SheetRow(it.id, it.name, icon = "nav_profile") },
             onPick = { persons = persons + it; choosing = null }, onDismiss = { choosing = null }, tag = "split-people",
-            footer = { SecondaryButton(stringResource(R.string.cpt_new_title), { choosing = "new" }, Modifier.fillMaxWidth().testTag("split-person-new"), icon = "act_add") })
-        "new" -> maker?.let { NewPerson(it, onCreated = { id -> persons = persons + id }, onClose = { choosing = null }) }
-        "due" -> DueDateDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null })
+            footer = { SecondaryButton(stringResource(R.string.cpt_new_split), { choosing = "new" }, Modifier.fillMaxWidth().testTag("split-person-new"), icon = "act_add") })
+        "new" -> maker?.let { NewPerson(it, onlyPeople = true, onCreated = { id -> persons = persons + id }, onClose = { choosing = null }) }
+        // BR-DBT-005.
+        "due" -> DayDialog(due, onPick = { due = it; choosing = null }, onDismiss = { choosing = null }, from = LocalDate.now())
     }
 }
 

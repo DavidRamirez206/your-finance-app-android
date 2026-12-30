@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,7 +28,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
-import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.ui.transactions.AccountOption
+import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.DataChanges
 import com.yourfinanceapp.app.core.db.DebtEntity
@@ -35,9 +38,9 @@ import com.yourfinanceapp.app.core.db.DebtLinkEventEntity
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.debts.domain.LinkedDebtUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
-import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AmountField
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
@@ -45,9 +48,7 @@ import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.currencies.ExchangeNote
 import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.home.longDate
@@ -55,7 +56,6 @@ import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.social.answerText
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
-import com.yourfinanceapp.rules.ledger.AccountType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -86,7 +86,7 @@ data class LinkedDebt(
     fun mine(e: DebtLinkEventEntity): Boolean = e.state == "pending" && e.authorId != me
 }
 
-data class LinkedDebtsState(val debts: List<LinkedDebt> = emptyList(), val accounts: List<AccountEntity> = emptyList())
+data class LinkedDebtsState(val debts: List<LinkedDebt> = emptyList(), val accounts: List<AccountOption> = emptyList())
 
 /** Reads the linked debts, and the user's own accounts their money can enter. */
 suspend fun linkedDebtsOf(db: AppDatabase): LinkedDebtsState {
@@ -99,7 +99,7 @@ suspend fun linkedDebtsOf(db: AppDatabase): LinkedDebtsState {
             ?: debt?.let { db.counterparties().counterparty(it.counterpartyId) }?.let { "${it.firstName} ${it.lastName}" }
         LinkedDebt(l, me, name?.trim(), debt, db.links().observeEvents(l.id).first())
     }
-    return LinkedDebtsState(debts, db.ledger().observeAccountsOnce().filter { it.ownerId == null && !it.disabled && !db.sharing().isJoint(it.id) && !AccountType.fromCode(it.type).isDebt })
+    return LinkedDebtsState(debts, loadAccountOptions(db).filter { it.mine && !it.joint && !it.type.isDebt })
 }
 
 /** Every step between the two people of a linked debt goes online (BR-DBT-014). */
@@ -222,7 +222,7 @@ fun LinkedDebtCard(d: LinkedDebt, busy: Boolean, actions: LinkedActions) {
 
 /** Where the money of an accepted debt or a confirmed repayment enters, or [leaves]; in an account of another currency, what it is there (DEC-227). */
 @Composable
-fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: List<AccountEntity>, onSave: (String, Long?) -> Unit, onDismiss: () -> Unit, leaves: Boolean = false) {
+fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: List<AccountOption>, onSave: (String, Long?) -> Unit, onDismiss: () -> Unit, leaves: Boolean = false) {
     val display = LocalDisplay.current
     var accountId by rememberSaveable { mutableStateOf(accounts.firstOrNull { it.currency == currency }?.id) }
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -230,9 +230,9 @@ fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: L
     val exchange = rememberExchange(currency, account?.currency)
     val enters = exchange?.record(amountMinor)
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = false) {
+    FormSheet(onDismiss, holds = listOf(accountId)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("money-in"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("money-in"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 Text(display.shown(amountMinor, currency), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(if (leaves) R.string.lnk_pay_hint else R.string.lnk_accept_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -243,7 +243,7 @@ fun MoneyInSheet(title: String, amountMinor: Long, currency: String, accounts: L
             }
         }
     }
-    if (choosing) SearchSheet(stringResource(R.string.trx_account), accounts.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type), selected = it.id == accountId) },
+    if (choosing) com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.trx_account), accounts, accountId,
         onPick = { accountId = it; choosing = false }, onDismiss = { choosing = false }, tag = "money-in-accounts")
 }
 
@@ -255,9 +255,9 @@ fun AdjustSheet(currency: String, onSave: (Long) -> Unit, onDismiss: () -> Unit)
     var more by rememberSaveable { mutableStateOf(true) }
     val typed = parseMinor(format, amount)?.takeIf { it > 0 }
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = amount.isNotBlank()) {
+    FormSheet(onDismiss, holds = listOf(amount, more)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("adjust-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().imePadding().testTag("adjust-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.lnk_propose_amount), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.lnk_propose_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -281,46 +281,52 @@ fun LinkedDebtsRoute(debtId: String? = null, model: LinkedDebtsViewModel = viewM
     val notice = LocalNotice.current
     val context = LocalContext.current
     val shown: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
+    // The sheet stays under the question: declining it, or a refusal, loses nothing chosen or typed.
+    fun closing(close: () -> Unit): (Int, Boolean) -> Unit = { text, error -> shown(text, error); if (!error) close() }
     var ask by remember { mutableStateOf<Ask?>(null) }
-    var accepting by remember { mutableStateOf<LinkedDebt?>(null) }
-    var receiving by remember { mutableStateOf<Pair<LinkedDebt, DebtLinkEventEntity>?>(null) }
-    var adjusting by remember { mutableStateOf<LinkedDebt?>(null) }
-    var moving by remember { mutableStateOf<LinkedDebt?>(null) }
+    // By id: what is open is still there when Android recreates the screen, while its debt is.
+    var acceptingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var receivingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var adjustingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var movingId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun linked(id: String?) = state.debts.firstOrNull { it.link.id == id }
+    val receiving = state.debts.firstNotNullOfOrNull { d -> d.events.firstOrNull { it.id == receivingId }?.let { d to it } }
     val actions = LinkedActions(
-        onAccept = { if (state.accounts.isEmpty()) notice.show(R.string.spl_source_empty, true) else accepting = it },
+        onAccept = { if (state.accounts.isEmpty()) notice.show(R.string.spl_source_empty, true) else acceptingId = it.link.id },
         onDecline = { d -> ask = Ask(R.string.lnk_decline_confirm, R.string.lnk_decline_body, R.string.lnk_decline, true) { model.decline(d.link.id, shown) } },
-        onReceive = { d, e -> if (state.accounts.isEmpty()) notice.show(R.string.spl_source_empty, true) else receiving = d to e },
+        onReceive = { d, e -> if (state.accounts.isEmpty()) notice.show(R.string.spl_source_empty, true) else receivingId = e.id },
         onReject = { e -> ask = Ask(R.string.lnk_reject_confirm, R.string.lnk_reject_body, R.string.lnk_not_received, true) { model.reject(e.id, shown) } },
         onChange = { e, yes ->
             ask = if (yes) Ask(R.string.lnk_change_accept, R.string.lnk_change_accept_body, R.string.lnk_accept, false) { model.answer(e.id, true, shown) }
             else Ask(R.string.lnk_change_decline, R.string.lnk_change_decline_body, R.string.lnk_decline, true) { model.answer(e.id, false, shown) }
         },
-        onAdjust = { adjusting = it }, onDue = { moving = it },
+        onAdjust = { adjustingId = it.link.id }, onDue = { movingId = it.link.id },
     )
     if (debtId == null) LinkedInbox(state.debts, busy, actions)
     else state.debts.firstOrNull { it.debt?.id == debtId }?.let { LinkedDebtCard(it, busy, actions) }
-    accepting?.let { d ->
+    linked(acceptingId)?.let { d ->
         MoneyInSheet(context.getString(R.string.lnk_accept_title), d.link.amountMinor, d.link.currency, state.accounts, onSave = { account, minor ->
-            accepting = null; ask = Ask(R.string.lnk_accept_confirm, R.string.lnk_accept_confirm_body, R.string.lnk_accept, false) { model.accept(d.link.id, account, minor, shown) }
-        }, onDismiss = { accepting = null })
+            ask = Ask(R.string.lnk_accept_confirm, R.string.lnk_accept_confirm_body, R.string.lnk_accept, false) { model.accept(d.link.id, account, minor, closing { acceptingId = null }) }
+        }, onDismiss = { acceptingId = null })
     }
     receiving?.let { (d, e) ->
         MoneyInSheet(context.getString(if (d.lender) R.string.lnk_receive_title else R.string.lnk_pay_title), e.amountMinor ?: 0, d.link.currency, state.accounts, onSave = { account, minor ->
-            receiving = null
             ask = Ask(R.string.lnk_receive_confirm, if (d.lender) R.string.lnk_receive_confirm_body else R.string.lnk_pay_confirm_body, if (d.lender) R.string.lnk_received else R.string.lnk_paid, false) {
-                model.receive(e.id, account, minor, shown)
+                model.receive(e.id, account, minor, closing { receivingId = null })
             }
-        }, onDismiss = { receiving = null }, leaves = !d.lender)
+        }, onDismiss = { receivingId = null }, leaves = !d.lender)
     }
-    adjusting?.let { d ->
+    linked(adjustingId)?.let { d ->
         AdjustSheet(d.link.currency, onSave = { delta ->
-            adjusting = null; ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.adjust(d.link.id, delta, shown) }
-        }, onDismiss = { adjusting = null })
+            ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.adjust(d.link.id, delta, closing { adjustingId = null }) }
+        }, onDismiss = { adjustingId = null })
     }
-    moving?.let { d ->
-        DueDateDialog(LocalDate.parse(d.debt?.dueDate ?: d.link.dueDate), onPick = { date ->
-            moving = null; ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.moveDue(d.link.id, date, shown) }
-        }, onDismiss = { moving = null })
+    linked(movingId)?.let { d ->
+        // BR-DBT-005: later than the one it has.
+        val earliest = LocalDate.parse(d.debt?.dueDate ?: d.link.dueDate).plusDays(1)
+        DayDialog(earliest, from = earliest, onPick = { date ->
+            movingId = null; ask = Ask(R.string.lnk_propose_confirm, R.string.lnk_propose_hint, R.string.lnk_propose, false) { model.moveDue(d.link.id, date, shown) }
+        }, onDismiss = { movingId = null })
     }
     ask?.let { a ->
         ConfirmDialog(stringResource(a.title), stringResource(a.body), stringResource(a.button), stringResource(R.string.action_cancel), onConfirm = { ask = null; a.run() }, onDismiss = { ask = null }, destructive = a.destructive)

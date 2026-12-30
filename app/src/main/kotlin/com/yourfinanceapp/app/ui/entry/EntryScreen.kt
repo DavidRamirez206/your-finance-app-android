@@ -41,9 +41,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +63,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.SheetRow
+import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.auth.GoogleSignInResult
 import com.yourfinanceapp.app.ui.components.AppChip
 import com.yourfinanceapp.app.ui.components.AppIcon
@@ -87,6 +88,8 @@ fun EntryScreen(
     model: EntryModel,
     language: String,
     chooseGoogleAccount: suspend () -> GoogleSignInResult,
+    /** FR-AUT-016: the session ended by itself with this many changes waiting; null when nobody was signed in. */
+    waitingChanges: Int? = null,
     onError: () -> Unit = {},
 ) {
     BackHandler(enabled = model.step != EntryStep.SignIn && model.step != EntryStep.Preparing) { model.back() }
@@ -115,7 +118,7 @@ fun EntryScreen(
             ) {
                 Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
                     when (step) {
-                        EntryStep.SignIn -> SignIn(model, chooseGoogleAccount)
+                        EntryStep.SignIn -> SignIn(model, waitingChanges, chooseGoogleAccount)
                         is EntryStep.Register -> Register(model, step.page, language)
                         EntryStep.Verify -> Verify(model)
                         EntryStep.Recover -> Recover(model)
@@ -211,7 +214,7 @@ private fun Busy(model: EntryModel, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SignIn(model: EntryModel, chooseGoogleAccount: suspend () -> GoogleSignInResult) {
+private fun SignIn(model: EntryModel, waitingChanges: Int?, chooseGoogleAccount: suspend () -> GoogleSignInResult) {
     var google by remember { mutableStateOf(false) }
     LaunchedEffect(google) {
         if (google) {
@@ -220,6 +223,18 @@ private fun SignIn(model: EntryModel, chooseGoogleAccount: suspend () -> GoogleS
         }
     }
     Header(stringResource(R.string.app_name), stringResource(R.string.entry_sign_in_subtitle))
+    waitingChanges?.let { waiting ->
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant).padding(Spacing.m).testTag("session-ended"),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon("act_info", null, size = 22.dp, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                if (waiting == 0) stringResource(R.string.entry_session_ended) else pluralStringResource(R.plurals.entry_session_ended_waiting, waiting, waiting),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     Message(model)
     AppTextField(model.email, { model.email = it; model.clear(EntryField.EMAIL) }, stringResource(R.string.entry_email), Modifier.testTag("email"), error = errorOf(model, EntryField.EMAIL), keyboard = KeyboardType.Email, text = com.yourfinanceapp.app.ui.components.TextSpec.email())
     AppTextField(model.password, { model.password = it; model.clear(EntryField.PASSWORD) }, stringResource(R.string.entry_password), Modifier.testTag("password"), error = errorOf(model, EntryField.PASSWORD), password = true, text = com.yourfinanceapp.app.ui.components.TextSpec.secret())
@@ -311,12 +326,12 @@ private fun Place(model: EntryModel, language: String) {
         }
     }
     when (picking) {
-        "country" -> Picker(
-            stringResource(R.string.entry_country), countries.map { Triple(it.code, it.name, it.code) },
+        "country" -> SearchSheet(
+            stringResource(R.string.entry_country), countries.map { SheetRow(it.code, it.name, it.code, selected = it.code == model.country) }, tag = "pick",
             onPick = { model.chooseCountry(it); picking = null }, onDismiss = { picking = null },
         )
-        "currency" -> Picker(
-            stringResource(R.string.entry_local_currency), OfferedCurrencies.all.map { Triple(it.code, it.name(language), "${it.code} ${it.symbol}") },
+        "currency" -> SearchSheet(
+            stringResource(R.string.entry_local_currency), OfferedCurrencies.all.map { SheetRow(it.code, it.name(language), "${it.code} ${it.symbol}", selected = it.code == model.currency) }, tag = "pick",
             onPick = { model.currency = it; model.clear(EntryField.CURRENCY); picking = null }, onDismiss = { picking = null },
         )
     }
@@ -341,36 +356,6 @@ private fun PickerField(label: String, value: String, tag: String, error: String
         }
         error?.let { Text(it, Modifier.padding(start = Spacing.l, top = Spacing.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     }
-}
-
-/** A searchable list in a sheet: rows of (code, name, detail); the search follows FR-XCT search (DEC-092). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Picker(title: String, rows: List<Triple<String, String, String>>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(rows, query) { Search.filter(rows, query) { listOf(it.first, it.second, it.third) } }
-    val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { keep {
-        Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.testTag("picker-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
-            if (shown.isEmpty()) {
-                Text(stringResource(R.string.search_none), Modifier.padding(vertical = Spacing.m), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            LazyColumn(Modifier.fillMaxWidth().testTag("picker-list")) {
-                items(shown, key = { it.first }) { (code, name, detail) ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onPick(code) }
-                            .padding(horizontal = Spacing.s, vertical = Spacing.m).testTag("pick-$code"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    } }
 }
 
 /** UI-AUT-002: verify the email, check spam, resend. */

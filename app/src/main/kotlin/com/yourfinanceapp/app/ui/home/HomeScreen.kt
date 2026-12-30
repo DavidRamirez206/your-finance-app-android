@@ -1,5 +1,7 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.gestures.scrollBy
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,11 +55,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalDisplay
@@ -143,6 +145,7 @@ class HomeActions(
     val onAllAccounts: () -> Unit = {},
     val onComparison: (com.yourfinanceapp.rules.statistics.ComparisonView) -> Unit = {},
     val onIncomeView: (com.yourfinanceapp.rules.statistics.IncomeView) -> Unit = {},
+    val onNature: (com.yourfinanceapp.rules.statistics.Nature?) -> Unit = {},
     /** FR-STA-025: turns the detailed cash flow on or off, here and in the statistics area. */
     val onDetailed: (Boolean) -> Unit = {},
     /** FR-HOM-013: shares the card as the image it draws, so hidden amounts stay hidden (BR-XCT-011). */
@@ -473,14 +476,19 @@ private fun AddAccountChip(onClick: () -> Unit, modifier: Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountChooser(state: HomeState, actions: HomeActions, onDismiss: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val types = AccountType.entries.associate { it.code to stringResource(Labels.accountType(it)) }
+    val found = remember(state.ownAccounts, query, types) { com.yourfinanceapp.rules.text.Search.filter(state.ownAccounts, query) { listOf(it.name, types[it.type].orEmpty()) } }
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
-            Column(Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Column(Modifier.padding(horizontal = Spacing.l).imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(stringResource(R.string.home_choose_accounts), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.home_choose_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val shown = state.accounts.map { it.id }.toSet()
-                state.ownAccounts.forEach { account ->
+                AppTextField(query, { query = it }, stringResource(R.string.entry_search), Modifier.fillMaxWidth().testTag("choose-search"), icon = "act_search", text = com.yourfinanceapp.app.ui.components.TextSpec.query())
+                if (found.isEmpty()) EmptyLine(R.string.search_none)
+                LazyColumn(Modifier.fillMaxWidth().testTag("account-choices"), contentPadding = PaddingValues(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.s)) { items(found, key = { it.id }) { account ->
                     val on = account.id in shown
                     // DEC-195: a disabled account cannot be chosen for the home.
                     Row(
@@ -500,7 +508,7 @@ private fun AccountChooser(state: HomeState, actions: HomeActions, onDismiss: ()
                         Spacer(Modifier.width(Spacing.l))
                         Checkbox(on && !account.disabled, null, enabled = !account.disabled)
                     }
-                }
+                } }
             }
         }
     }
@@ -542,7 +550,7 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
             is HomeCard.Latest -> LatestContent(card)
             is HomeCard.Upcoming -> UpcomingContent(card)
             is HomeCard.Statistic -> card.content?.let {
-                com.yourfinanceapp.app.ui.statistics.StatCardBody(it, com.yourfinanceapp.app.ui.statistics.StatisticsActions(onComparison = actions.onComparison, onByTag = actions.onByTag, onIncomeView = actions.onIncomeView, onDetailed = actions.onDetailed))
+                com.yourfinanceapp.app.ui.statistics.StatCardBody(it, com.yourfinanceapp.app.ui.statistics.StatisticsActions(onComparison = actions.onComparison, onByTag = actions.onByTag, onIncomeView = actions.onIncomeView, onNature = actions.onNature, onDetailed = actions.onDetailed))
             }
                 ?: Text(stringResource(R.string.sta_no_data), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -561,12 +569,14 @@ private fun MovableCard(card: HomeCard, index: Int, count: Int, actions: HomeAct
 private fun SpendingContent(card: HomeCard.Spending) {
     if (card.slices.isEmpty()) return EmptyLine(R.string.home_spending_empty)
     val display = LocalDisplay.current
-    val total = card.slices.sumOf { it.amountMinor }.coerceAtLeast(1)
+    // BR-TRX-031: what came back of an expense may leave its category at zero, or below: it takes no room in the bar.
+    val parts = card.slices.map { it.amountMinor.coerceAtLeast(0) }
+    val total = parts.sum().coerceAtLeast(1)
     val palette = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.outline)
     // A single bar split by category, then the top five with their amounts.
     Row(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape)) {
-        card.slices.take(5).forEachIndexed { i, slice -> Box(Modifier.weight(slice.amountMinor.toFloat() / total).fillMaxSize().background(palette[i % palette.size])) }
-        val rest = card.slices.drop(5).sumOf { it.amountMinor }
+        parts.take(5).forEachIndexed { i, part -> if (part > 0) Box(Modifier.weight(part.toFloat() / total).fillMaxSize().background(palette[i % palette.size])) }
+        val rest = parts.drop(5).sum()
         if (rest > 0) Box(Modifier.weight(rest.toFloat() / total).fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
     }
     card.slices.take(5).forEachIndexed { i, slice ->
@@ -618,6 +628,7 @@ fun rowTitle(row: TransactionRow): String {
         row.type == "transfer" -> stringResource(R.string.trx_transfer)
         row.back == "card_cashback" -> stringResource(R.string.trx_card_cashback_name)
         row.back != null -> stringResource(if (row.back == "cashback") R.string.trx_cashback_of else R.string.trx_refund_of, row.category.orEmpty())
+        row.lateInterest -> stringResource(R.string.trx_late_interest)
         row.category != null -> row.category
         row.debt == null -> stringResource(R.string.trx_debt)
         row.debt.lent -> stringResource(if (income) R.string.trx_debt_paid_me else R.string.trx_debt_lent, row.debt.person)
@@ -705,9 +716,9 @@ private fun CardSettingsSheet(card: HomeCard, onSave: (PeriodOption) -> Unit, on
     var chosen by rememberSaveable { mutableStateOf(card.period ?: card.kind.defaultPeriod) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss, holds = listOf(chosen)) {
         keep {
-            Column(Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.home_card_settings), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.home_period), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 card.kind.periods.options.chunked(2).forEach { pair ->
@@ -746,7 +757,7 @@ private fun CatalogSheet(addable: List<CardKind>, onPick: (CardKind) -> Unit, on
     val explanations = addable.associateWith { stringResource(com.yourfinanceapp.app.ui.statistics.explanation(it)) }
     val samples = sampleLabels()
     val shown = remember(addable, query, titles) { com.yourfinanceapp.rules.text.Search.filter(addable, query) { listOf(titles.getValue(it), explanations.getValue(it)) } }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(stringResource(R.string.home_add_cards), style = MaterialTheme.typography.titleLarge)

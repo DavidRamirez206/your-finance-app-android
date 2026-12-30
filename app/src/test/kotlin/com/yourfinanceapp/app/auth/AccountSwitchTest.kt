@@ -116,6 +116,20 @@ class AccountSwitchTest : SharedThingsTest() {
     }
 
     @Test
+    fun `DEC-159 signing out leaves neither photos nor shared pictures on the phone`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val files = listOf("photos/profile-photo_u-luis_3.webp", "shared/card.png", "shared/camera.jpg").map { java.io.File(context.cacheDir, it).apply { parentFile!!.mkdirs(); writeText("x") } }
+        val memo = object : DeviceMemo {
+            override fun installationId() = "install-1"
+            override fun lastRegistration(): String? = null
+            override fun rememberRegistration(value: String) = Unit
+        }
+        val api = ApiClient(OkHttpClient(), ApiEndpoint("http://localhost"), { null }, clock)
+        DeviceAccountTraces(api, memo, Token(), DeviceLock(Memory(), { false }), MemoryAuthStore(), Shade(), emptyList(), context).clearLocal()
+        assertEquals(emptyList(), files.filter { it.exists() })
+    }
+
+    @Test
     fun `DEC-159 a step that fails does not keep the session open nor the data`() = runBlocking {
         me("ana")
         account("Wallet")

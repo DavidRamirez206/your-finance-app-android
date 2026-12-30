@@ -31,14 +31,18 @@ class FakeEntryBackend : EntryBackend {
     override suspend fun register(input: Registration, numberFormat: String) = registerAnswer.also { registered = input; format = numberFormat; calls += "register" }
     override fun resendCheck() = ResendCheck(retryAt == null, retryAt)
     override suspend fun resend() = resendAnswer.also { calls += "resend" }
-    override suspend fun verified() = verifiedAnswer.also { calls += "verified" }
+    /** While it is there, the answer to "verified" is on its way. */
+    var onItsWay: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun verified(): PasswordAuthState { onItsWay?.await(); return verifiedAnswer.also { calls += "verified" } }
     override suspend fun completeProfile(firstName: String, lastName: String, country: String, localCurrency: String, numberFormat: String) =
         completeAnswer.also { format = numberFormat; calls += "complete $firstName $lastName $country $localCurrency" }
     override suspend fun google(chooseAccount: suspend () -> GoogleSignInResult) = googleAnswer.also { chooseAccount(); calls += "google" }
     override suspend fun recover(email: String) = recoverAnswer.also { calls += "recover $email" }
     override suspend fun setLanguage(code: String) { calls += "language $code" }
     override fun signedInEmail() = email
-    override fun signedIn() { calls += "signedIn" }
+    var enters = true
+    override suspend fun signedIn(userId: String) = enters.also { calls += "signedIn"; entered = userId }
+    var entered: String? = null
     override fun signOut() { calls += "signOut" }
     override fun now(): Instant = Instant.parse("2026-12-09T12:00:00Z")
 }

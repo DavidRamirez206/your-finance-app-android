@@ -95,6 +95,14 @@ class ApiClient(
     private suspend fun attempt(path: String, body: RequestBody?, method: String): ApiAnswer {
         if (!endpoint.usable()) return ApiAnswer(ApiAnswer.NETWORK, "")
         val token = tokens.idToken() ?: return ApiAnswer(ApiAnswer.SIGNED_OUT, "")
+        val answer = send(path, body, method, token)
+        if (answer.code != UNAUTHORIZED) return answer
+        // FR-AUT-016: the server refuses an ended session at once, while the token kept here still looks good for
+        // up to an hour. Asking for another one tells which it is; a good one sends the same call once more.
+        return tokens.renewed()?.let { send(path, body, method, it) } ?: answer
+    }
+
+    private suspend fun send(path: String, body: RequestBody?, method: String, token: String): ApiAnswer {
         // An address that is not a URL is a failed call, never an exception.
         val url = (endpoint.url() + path).toHttpUrlOrNull() ?: return ApiAnswer(ApiAnswer.NETWORK, "")
         val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
@@ -126,6 +134,7 @@ class ApiClient(
 
     companion object {
         const val SERVER_TIME = "Server-Time"
+        private const val UNAUTHORIZED = 401
         private val JSON = "application/json".toMediaType()
     }
 }

@@ -150,11 +150,11 @@ fun SecuritySettingsScreen(
     lockOn: Boolean, offersFingerprint: Boolean, onTurnOn: (String, String, Boolean) -> Unit, onTurnOff: () -> Unit, onInvalidPin: (Int) -> Unit,
     lockAfter: LockAfter = LockAfter.DEFAULT, onLockAfter: (LockAfter) -> Unit = {},
 ) {
-    var choosingAfter by remember { mutableStateOf<LockAfter?>(null) }
+    var choosingAfter by rememberSaveable { mutableStateOf<LockAfter?>(null) }
     var setting by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
-    Column(Modifier.fillMaxSize().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("security-settings"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("security-settings"), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
         AppCard(Modifier.fillMaxWidth()) {
             SwitchRow(stringResource(R.string.set_lock), lockOn, { if (it) setting = true else removing = true }, Modifier.testTag("set-lock"), description = stringResource(R.string.set_lock_hint), icon = "act_lock")
         }
@@ -178,12 +178,12 @@ fun SecuritySettingsScreen(
         // BR-SET-005 first, so the confirmation is only asked for a PIN that can be saved.
         when (val r = AppLock.checkPin(pin, again)) {
             is RuleResult.Rejected -> onInvalidPin(UserMessages.refusal(r.violation.ruleId, r.violation.detail))
-            is RuleResult.Ok -> { setting = false; pending = Triple(pin, again, finger) }
+            is RuleResult.Ok -> pending = Triple(pin, again, finger)
         }
     }, onDismiss = { setting = false })
     pending?.let { (pin, again, finger) ->
         ConfirmDialog(stringResource(R.string.set_lock_on_confirm), stringResource(R.string.set_lock_hint), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { pending = null; onTurnOn(pin, again, finger) }, onDismiss = { pending = null })
+            onConfirm = { pending = null; setting = false; onTurnOn(pin, again, finger) }, onDismiss = { pending = null })
     }
     if (removing) ConfirmDialog(stringResource(R.string.set_lock_off_confirm), stringResource(R.string.set_lock_off_body), stringResource(R.string.set_lock_off), stringResource(R.string.action_cancel),
         onConfirm = { removing = false; onTurnOff() }, onDismiss = { removing = false }, destructive = true)
@@ -199,12 +199,13 @@ fun lockAfterLabel(option: LockAfter): Int = when (option) {
 @Composable
 fun PinSheet(offersFingerprint: Boolean, onSave: (String, String, Boolean) -> Unit, onDismiss: () -> Unit, error: Int? = null) {
     val keep = keepLanguage()
-    var pin by rememberSaveable { mutableStateOf("") }
-    var again by rememberSaveable { mutableStateOf("") }
-    var fingerprint by rememberSaveable { mutableStateOf(offersFingerprint) }
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = pin.isNotEmpty() || again.isNotEmpty()) {
+    // A secret stays in memory: it is never part of what Android keeps of the app (NFR-SEC-005).
+    var pin by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var fingerprint by rememberSaveable { mutableStateOf(false) }
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(pin.length, again.length, fingerprint)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pin-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.set_pin_title), style = MaterialTheme.typography.titleLarge)
                 AppTextField(pin, { if (it.length <= AppLock.PIN_LENGTH && it.all(Char::isDigit)) pin = it }, stringResource(R.string.set_pin), Modifier.testTag("pin"), password = true, keyboard = KeyboardType.NumberPassword)
                 AppTextField(again, { if (it.length <= AppLock.PIN_LENGTH && it.all(Char::isDigit)) again = it }, stringResource(R.string.set_pin_again), Modifier.testTag("pin-again"), error = error?.let { stringResource(it) }, password = true, keyboard = KeyboardType.NumberPassword)
@@ -227,7 +228,7 @@ val ABOUT_LINKS = listOf(
 
 /** FR-SET-011: what the app is, its version, and the credits of what it bundles. */
 @Composable
-fun AboutScreen(version: String, credits: String, onLegal: (String) -> Unit = {}, onContact: (String) -> Unit = {}) {
+fun AboutScreen(version: String, credits: String, onLegal: (String) -> Unit = {}, onContact: (String) -> Unit = {}, /** No app of the phone opens a link. */ onUnopened: () -> Unit = {}) {
     var showing by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("about"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         AppCard(Modifier.fillMaxWidth()) {
@@ -243,7 +244,7 @@ fun AboutScreen(version: String, credits: String, onLegal: (String) -> Unit = {}
             Text(stringResource(R.string.about_code_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ABOUT_LINKS.forEachIndexed { i, (label, url) ->
                 com.yourfinanceapp.app.ui.components.ListRow(stringResource(label), Modifier.testTag("about-link-$i"), subtitle = url.removePrefix("https://"),
-                    onClick = { runCatching { links.openUri(url) } })
+                    onClick = { runCatching { links.openUri(url) }.onFailure { onUnopened() } })
             }
         }
         // FR-SET-007, FR-SET-011: the legal documents and the contact.
@@ -277,7 +278,7 @@ internal fun report(): (RuleResult<*>) -> Unit {
 fun AdvancedSettingsRoute(model: OtherSettingsViewModel = viewModel()) {
     val prefs by model.preferences.collectAsState()
     val show = report()
-    var day by remember { mutableIntStateOf(0) }
+    var day by rememberSaveable { mutableIntStateOf(0) }
     val p = prefs ?: return
     AdvancedSettingsScreen(NumberFormat.fromCode(p.numberFormat), p.monthStartDay, onFormat = { model.numberFormat(it, show) }, onDay = { day = it })
     if (day != 0) ConfirmDialog(stringResource(R.string.set_month_start_confirm, day), stringResource(R.string.set_month_start_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
@@ -304,7 +305,7 @@ fun AboutRoute() {
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val notice = LocalNotice.current
     // The contact is copied, to paste in any email app.
-    AboutScreen(BuildConfig.VERSION_NAME, credits, onLegal = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.Legal(it)) }, onContact = { mail ->
+    AboutScreen(BuildConfig.VERSION_NAME, credits, onLegal = { navigator.open(com.yourfinanceapp.app.ui.shell.Route.Legal(it)) }, onUnopened = { notice.show(R.string.about_link_failed, true) }, onContact = { mail ->
         val copied = runCatching {
             val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("email", mail))
@@ -378,7 +379,7 @@ fun AppearanceSettingsScreen(
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.s)) {
                 listOf(com.yourfinanceapp.rules.settings.AppearanceMode.LIGHT to R.string.set_mode_light, com.yourfinanceapp.rules.settings.AppearanceMode.DARK to R.string.set_mode_dark,
                     com.yourfinanceapp.rules.settings.AppearanceMode.AUTOMATIC to R.string.set_mode_automatic).forEach { (m, label) ->
-                    AppChip(stringResource(label), mode == m, { onMode(m) }, Modifier.testTag("mode-${m.code}"))
+                    AppChip(stringResource(label), mode == m, { if (mode != m) onMode(m) }, Modifier.testTag("mode-${m.code}"))
                 }
             }
         }

@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -158,7 +158,7 @@ fun AmountKeypadSheet(initial: String, label: String, format: NumberFormat, onSa
     val hasOperator = text.any { it in "+−×÷()" }
     FormSheet(onDismiss, dirty = text != initial) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().testTag("amount-keypad"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().testTag("amount-keypad"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(label, style = MaterialTheme.typography.titleMedium)
                 Text(AmountGrouping.group(text, format).ifEmpty { "0" }, Modifier.fillMaxWidth().testTag("amount-keypad-text"), style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)

@@ -122,7 +122,8 @@ class FriendsViewModel @Inject constructor(private val social: SocialUseCases, p
     val invitations: StateFlow<List<InvitationEntity>> = sharing.received().map { all -> all.filter { it.incoming && it.state == "pending" } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val typed = MutableStateFlow("")
+    /** Every change of what is typed, also one that goes back to what was already searched. */
+    private val typed = kotlinx.coroutines.flow.MutableSharedFlow<String>(replay = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
     val search = MutableStateFlow(SearchState())
     private var page = 0
 
@@ -139,12 +140,16 @@ class FriendsViewModel @Inject constructor(private val social: SocialUseCases, p
         }
     }
 
-    fun type(query: String) { search.value = search.value.copy(query = query); typed.value = query }
+    /** The search is on its way from the first letter: nobody is said to be missing before the answer. */
+    fun type(query: String) {
+        search.value = search.value.copy(query = query, loading = query.isNotBlank(), problem = null)
+        typed.tryEmit(query)
+    }
 
     /** BR-SOC-001: the next 20. */
     fun more() = viewModelScope.launch {
         val query = search.value.query
-        search.value = search.value.copy(loading = true)
+        search.value = search.value.copy(loading = true, problem = null)
         show(query, social.search(query, page + 1), append = true)
     }
 
@@ -154,9 +159,11 @@ class FriendsViewModel @Inject constructor(private val social: SocialUseCases, p
             is SocialAnswer.Done -> {
                 if (append) page++
                 val found = answer.value.users.map { it.person() }
-                SearchState(query, if (append) search.value.people + found else found, answer.value.more)
+                // Someone who signed up between two pages moves the rest: nobody appears twice.
+                SearchState(query, if (append) (search.value.people + found).distinctBy { it.userId } else found, answer.value.more)
             }
-            else -> search.value.copy(loading = false, problem = SocialMessages.problem(answer))
+            // Those found so far stay when the next page fails; a new search that fails leaves none of the one before.
+            else -> search.value.copy(people = if (append) search.value.people else emptyList(), more = append, loading = false, problem = SocialMessages.problem(answer))
         }
     }
 
@@ -247,6 +254,7 @@ fun FriendsScreen(search: SearchState, lists: FriendsLists, actions: FriendsActi
                 Text(stringResource(R.string.soc_search_none), Modifier.padding(vertical = Spacing.m).testTag("search-none"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (search.loading) item(key = "loading") { Box(Modifier.fillMaxWidth().padding(Spacing.m), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            else if (search.problem != null && !search.more) item(key = "retry") { SecondaryButton(stringResource(R.string.soc_retry), { actions.onType(search.query) }, Modifier.testTag("search-retry")) }
             else if (search.more) item(key = "more") { QuietButton(stringResource(R.string.soc_more), actions.onMore, Modifier.fillMaxWidth().testTag("search-more")) }
             return@LazyColumn
         }
@@ -312,6 +320,9 @@ fun FriendsRoute(model: FriendsViewModel = viewModel()) {
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     val search by model.search.collectAsState()
+    // What was typed is searched again when Android closed the app meanwhile.
+    var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { if (query.isNotEmpty() && search.query != query) model.type(query) }
     val lists = FriendsLists(
         model.friends.collectAsState().value, model.received.collectAsState().value, model.sent.collectAsState().value,
         model.invitations.collectAsState().value, model.blocked.collectAsState().value, model.busy.collectAsState().value != null,
@@ -319,7 +330,7 @@ fun FriendsRoute(model: FriendsViewModel = viewModel()) {
     var confirm by remember { mutableStateOf<Pending?>(null) }
     val shown: (Int, Boolean) -> Unit = { text, error -> notice.show(text, error) }
     FriendsScreen(search, lists, FriendsActions(
-        onType = model::type, onMore = { model.more() },
+        onType = { query = it; model.type(it) }, onMore = { model.more() },
         onOpen = { navigator.open(Route.UserProfile(it.userId)) },
         onAccept = { r -> confirm = Pending(R.string.soc_confirm_accept, R.string.share_accept, false) { model.accept(r.id, shown) } },
         onDecline = { r -> confirm = Pending(R.string.soc_confirm_decline, R.string.share_decline, true) { model.decline(r.id, shown) } },
@@ -540,12 +551,15 @@ fun reasonLabel(reason: ReportReason): Int = when (reason) {
 @Composable
 fun UserProfileRoute(userId: String, model: UserProfileViewModel = viewModel(key = "profile-$userId")) {
     val notice = LocalNotice.current
+    val navigator = LocalNavigator.current
+    // BR-SOC-005: a blocked person has no profile to see, so it is left.
+    val told: (SocialAction) -> (Int, Boolean) -> Unit = { action -> { text, error -> notice.show(text, error); if (action == SocialAction.BLOCK && !error) navigator.back() } }
     val view by model.view.collectAsState()
     val problem by model.problem.collectAsState()
     LaunchedEffect(userId) { model.load(userId) }
     var confirming by remember { mutableStateOf<SocialAction?>(null) }
     var reporting by rememberSaveable { mutableStateOf(false) }
-    var offerBlock by remember { mutableStateOf(false) }
+    var offerBlock by rememberSaveable { mutableStateOf(false) }
     val together by model.together.collectAsState()
     val busy by model.busy.collectAsState()
     UserProfileScreen(view, problem, ProfileActions(onAction = { confirming = it }, onReport = { reporting = true }, onRetry = { model.load(userId) }), model.api, together, busy)
@@ -565,7 +579,7 @@ fun UserProfileRoute(userId: String, model: UserProfileViewModel = viewModel(key
             else -> ""
         }
         ConfirmDialog(stringResource(title), body, stringResource(button), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.act(action, userId) { t, e -> notice.show(t, e) } }, onDismiss = { confirming = null }, destructive = destructive)
+            onConfirm = { confirming = null; model.act(action, userId, told(action)) }, onDismiss = { confirming = null }, destructive = destructive)
     }
     if (reporting) ReportSheet(onSend = { reason, text ->
         model.report(userId, reason, text.ifBlank { null }) { t, e ->
@@ -575,5 +589,5 @@ fun UserProfileRoute(userId: String, model: UserProfileViewModel = viewModel(key
     }, onDismiss = { reporting = false })
     // FR-SOC-007: after a report, blocking is offered.
     if (offerBlock) ConfirmDialog(stringResource(R.string.soc_confirm_block), stringResource(R.string.soc_confirm_block_body), stringResource(R.string.soc_block), stringResource(R.string.soc_not_now),
-        onConfirm = { offerBlock = false; model.act(SocialAction.BLOCK, userId) { t, e -> notice.show(t, e) } }, onDismiss = { offerBlock = false }, destructive = true)
+        onConfirm = { offerBlock = false; model.act(SocialAction.BLOCK, userId, told(SocialAction.BLOCK)) }, onDismiss = { offerBlock = false }, destructive = true)
 }

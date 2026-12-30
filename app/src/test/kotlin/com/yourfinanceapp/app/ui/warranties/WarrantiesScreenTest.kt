@@ -44,4 +44,11 @@ class WarrantiesScreenTest {
         show(emptyList())
         compose.onNodeWithText("No warranties").assertExists()
     }
+
+    @Test
+    fun `FR-WAR-002 the day it ends it is still active and says so`() {
+        show(listOf(WarrantyRow("t1", "Phone", null, LocalDate.of(2026, 12, 14), 0, true)))
+        compose.onNodeWithText("Active").assertExists()
+        compose.onNodeWithText("Last day").assertExists()
+    }
 }

@@ -3,7 +3,12 @@ package com.yourfinanceapp.app.core.db
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.yourfinanceapp.rules.account.Billed
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.category.Categories
+import com.yourfinanceapp.rules.interest.PlanMethod
+import com.yourfinanceapp.rules.interest.PlanTerms
 import com.yourfinanceapp.rules.ledger.TransactionType
 
 /** Where a local row stands against the server (ADR-0002). */
@@ -49,11 +54,39 @@ data class AccountEntity(
     /** BR-ACC-034: the days a credit card is cut and paid on; both or none. */
     val cutoffDay: Int? = null,
     val paymentDay: Int? = null,
+    /** BR-ACC-037: how a credit card charges; read and written as [charging]. */
+    val installmentMethod: String? = null,
+    val firstInterestFree: Boolean = false,
+    val advanceInstallments: Int? = null,
+    val abroadInstallments: Int? = null,
+    val purchaseInstallments: Int? = null,
+    val interestInOne: Boolean = false,
+    /** BR-ACC-047: what the user said that the statement of a credit card asks for; read and written as [statement]. */
+    val statementOn: String? = null,
+    val statementMoreMinor: Long? = null,
+    val statementLateMinor: Long? = null,
+    val statementOnly: String? = null,
+    /** BR-ACC-034: ISO date since when a credit card has its days; null without them, and until it is downloaded. */
+    val cycleSince: String? = null,
 ) {
     /** DEC-195: a disabled account shows in the gray of an inactive streak and keeps its own color for later. */
     val shownColor: String get() = if (disabled) DISABLED_GRAY else color
 
     val cycle: com.yourfinanceapp.rules.account.CardCycle? get() = com.yourfinanceapp.rules.account.CardCycle.of(cutoffDay, paymentDay)
+
+    val charging: CardCharging get() = CardCharging(PlanMethod.fromCode(installmentMethod), firstInterestFree, advanceInstallments, abroadInstallments, purchaseInstallments, interestInOne)
+
+    val statement: CardStatement? get() = statementOn?.let { CardStatement(java.time.LocalDate.parse(it), Billed(statementMoreMinor ?: 0, statementOnly, statementLateMinor ?: 0)) }
+
+    fun with(statement: CardStatement?): AccountEntity = copy(
+        statementOn = statement?.on?.toString(), statementMoreMinor = statement?.billed?.moreInterestMinor, statementLateMinor = statement?.billed?.lateInterestMinor,
+        statementOnly = statement?.billed?.interestOnly,
+    )
+
+    fun with(charging: CardCharging): AccountEntity = copy(
+        installmentMethod = charging.method?.code, firstInterestFree = charging.firstInterestFree, advanceInstallments = charging.advanceInstallments,
+        abroadInstallments = charging.abroadInstallments, purchaseInstallments = charging.purchaseInstallments, interestInOne = charging.interestInOne,
+    )
 
     companion object {
         const val DISABLED_GRAY = "#8A8A8A"
@@ -230,6 +263,8 @@ data class TransactionEntity(
     val interestFree: Boolean = false,
     /** BR-TRX-032: paid in one installment, with a month of interest and a plan of its own. */
     val interestInOne: Boolean = false,
+    /** BR-TRX-028: the debit card it was paid with, when it is known; it may no longer exist. */
+    val debitCardId: String? = null,
     /** When it happened, for the history, the statistics and the rates; kept by the DAO writes. [recordedAt] still says which one is the latest. */
     val happenedAt: Long = recordedAt,
 )
@@ -288,11 +323,20 @@ data class PlannedPaymentEntity(
     /** Of an installment plan, the monthly rate and the method it was made with (BR-ACC-029); null until they are downloaded. */
     val planRate: String? = null,
     val planMethod: String? = null,
+    val planFirstInterestFree: Boolean = false,
+    /** Of an installment plan, the ISO date on which something was put in installments and how much (BR-ACC-038); null until they are downloaded. */
+    val planStartOn: String? = null,
+    val planPrincipalMinor: Long? = null,
     /** BR-ACC-030: the card it is the handling fee of; null for any other planned payment. */
     val cardId: String? = null,
     /** BR-PLN-019: where a planned transfer goes; [accountId] is where it leaves from. */
     val destinationAccountId: String? = null,
-)
+    /** BR-TRX-028: the debit card it is paid with. */
+    val debitCardId: String? = null,
+) {
+    /** How its plan is charged (BR-ACC-013, BR-ACC-014); null for any other planned payment, and until it is downloaded. */
+    val terms: PlanTerms? get() = PlanMethod.fromCode(planMethod)?.let { method -> planRate?.let { PlanTerms(java.math.BigDecimal(it), method, planFirstInterestFree) } }
+}
 
 @Entity(tableName = "planned_payment_tag", primaryKeys = ["plannedPaymentId", "tagId"])
 data class PlannedPaymentTagEntity(val plannedPaymentId: String, val tagId: String)

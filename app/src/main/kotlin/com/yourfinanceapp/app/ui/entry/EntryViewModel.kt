@@ -1,6 +1,10 @@
 package com.yourfinanceapp.app.ui.entry
 
 import android.content.Context
+import android.os.Bundle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.auth.FirebaseIdentity
@@ -9,6 +13,8 @@ import com.yourfinanceapp.app.auth.GoogleSignInResult
 import com.yourfinanceapp.app.auth.PasswordAuth
 import com.yourfinanceapp.app.auth.PasswordAuthState
 import com.yourfinanceapp.app.auth.PasswordRecovery
+import com.yourfinanceapp.app.auth.SessionKeeper
+import com.yourfinanceapp.app.core.sync.LiveSocket
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
 import com.yourfinanceapp.rules.auth.Registration
@@ -27,6 +33,9 @@ class EntryViewModel @Inject constructor(
     google: GoogleSignInFlow,
     recovery: PasswordRecovery,
     settings: SettingsUseCases,
+    session: SessionKeeper,
+    socket: LiveSocket,
+    saved: SavedStateHandle,
 ) : ViewModel() {
     val model = EntryModel(
         object : EntryBackend {
@@ -44,11 +53,26 @@ class EntryViewModel @Inject constructor(
                 settings.setLanguageBeforeSignIn(code)
             }
             override fun signedInEmail(): String? = identity.current()?.email
-            override fun signedIn() = UploadWorker.schedule(context)
+            override suspend fun signedIn(userId: String): Boolean {
+                if (!session.entered(userId)) return false
+                UploadWorker.schedule(context)
+                // Forgetting a previous account closed it; it opens again only when the app comes back to the foreground.
+                if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) socket.start()
+                return true
+            }
             override fun signOut() = identity.signOut()
             override fun now(): Instant = Instant.now()
         },
         viewModelScope,
         context.resources.configuration.locales[0].country,
+        saved.get<Bundle>(KEPT)?.getStringArrayList(KEPT),
     )
+
+    init {
+        saved.setSavedStateProvider(KEPT) { Bundle().apply { putStringArrayList(KEPT, ArrayList(model.keep())) } }
+    }
+
+    private companion object {
+        const val KEPT = "entry"
+    }
 }

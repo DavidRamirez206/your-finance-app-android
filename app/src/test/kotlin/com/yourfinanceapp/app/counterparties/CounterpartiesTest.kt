@@ -84,11 +84,16 @@ class CounterpartiesTest : DatabaseTest() {
     }
 
     @Test
-    fun `AC-CPT-001-02 last name required`() = runBlocking {
+    fun `AC-CPT-001-02 a person without a last name`() = runBlocking {
         val before = outbox().size
-        assertEquals("BR-CPT-001", rule(counterparties.create("Ana", "")))
-        assertEquals(emptyList(), names())
+        assertEquals("BR-CPT-001", rule(counterparties.create(" ", "Pérez")))
         assertEquals(before, outbox().size)
+        val ana = ok(counterparties.create("Ana", ""))
+        create("Zoe", "Álvarez"); create("Luis", "Gómez")
+        assertEquals("person" to "", db.counterparties().counterparty(ana)!!.let { it.kind to it.lastName })
+        // Listed by the name it has, among the last names of the others.
+        assertEquals(listOf("Zoe", "Ana", "Luis"), counterparties.observe().first().map { it.firstName })
+        assertEquals(listOf("Ana"), counterparties.observe("an").first().map { it.firstName })
     }
 
     @Test

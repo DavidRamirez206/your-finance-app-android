@@ -118,4 +118,13 @@ class GuideScreensTest {
         tap("lesson-net_worth")
         compose.onNodeWithTag("lesson-open-net_worth", useUnmergedTree = true).assertDoesNotExist()
     }
+
+    @Test
+    fun `BR-SET-001 turning the phone keeps the idea that was open`() {
+        val turned = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        turned.setContent { Localized("en") { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { LearnScreen(onOpen = {}) } } }
+        tap("lesson-net_worth")
+        turned.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("lesson-open-net_worth", useUnmergedTree = true).assertExists()
+    }
 }

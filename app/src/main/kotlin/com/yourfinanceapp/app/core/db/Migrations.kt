@@ -186,6 +186,42 @@ object Migrations {
             53, 54, "ALTER TABLE `occurrence` ADD COLUMN `insuranceMinor` INTEGER NOT NULL DEFAULT 0",
             "UPDATE `sync_state` SET `resyncNeeded` = 1",
         ),
+        // DEC-278: the part of each new income that goes to a pocket.
+        migration(
+            54, 55, "ALTER TABLE `pocket` ADD COLUMN `incomePercent` TEXT", "ALTER TABLE `pocket_move` ADD COLUMN `transactionId` TEXT",
+            "ALTER TABLE `pocket_move` ADD COLUMN `incomePercent` TEXT",
+            // DEC-280: the debit card that pays.
+            "ALTER TABLE `transaction` ADD COLUMN `debitCardId` TEXT", "ALTER TABLE `planned_payment` ADD COLUMN `debitCardId` TEXT",
+            // The changes of date that were kept twice: the one made here and the one the server answered.
+            "DELETE FROM `debt_due_date_change` WHERE version = 0 AND EXISTS (SELECT 1 FROM `debt_due_date_change` s WHERE s.debtId = `debt_due_date_change`.debtId AND s.newDueDate = `debt_due_date_change`.newDueDate AND s.version > 0)",
+            // What was given up could leave rows behind and balances of its own: everything is downloaded again.
+            "UPDATE `sync_state` SET `resyncNeeded` = 1",
+        ),
+        // DEC-211: when a budget was created.
+        migration(55, 56, "ALTER TABLE `budget` ADD COLUMN `createdAt` INTEGER"),
+        // DEC-295: how a credit card charges, and how each plan does.
+        migration(
+            56, 57,
+            "ALTER TABLE `account` ADD COLUMN `installmentMethod` TEXT",
+            "ALTER TABLE `account` ADD COLUMN `firstInterestFree` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `account` ADD COLUMN `advanceInstallments` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `abroadInstallments` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `purchaseInstallments` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `interestInOne` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `planned_payment` ADD COLUMN `planFirstInterestFree` INTEGER NOT NULL DEFAULT 0",
+        ),
+        // DEC-304: what the user said that the statement of a credit card asks for.
+        migration(
+            57, 58,
+            "ALTER TABLE `account` ADD COLUMN `statementOn` TEXT",
+            "ALTER TABLE `account` ADD COLUMN `statementMoreMinor` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `statementLateMinor` INTEGER",
+            "ALTER TABLE `account` ADD COLUMN `statementOnly` TEXT",
+            // DEC-305: what a card asks for on each date; what the server has arrives with the next synchronization, which downloads everything.
+            "ALTER TABLE `account` ADD COLUMN `cycleSince` TEXT",
+            "ALTER TABLE `planned_payment` ADD COLUMN `planStartOn` TEXT",
+            "ALTER TABLE `planned_payment` ADD COLUMN `planPrincipalMinor` INTEGER",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

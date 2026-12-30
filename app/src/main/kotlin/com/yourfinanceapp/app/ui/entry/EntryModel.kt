@@ -17,7 +17,10 @@ import com.yourfinanceapp.rules.auth.ResendCheck
 import com.yourfinanceapp.rules.currency.OfferedCurrencies
 import com.yourfinanceapp.rules.text.TextLimits
 import java.time.Instant
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** What the entry screens need from the authentication layer; the app gives the real one, tests a fake. */
@@ -35,8 +38,11 @@ interface EntryBackend {
     suspend fun setLanguage(code: String)
     fun signedInEmail(): String?
 
-    /** Signed in with a profile: the first sync brings the user's data, and the app opens when it arrives. */
-    fun signedIn()
+    /**
+     * [userId] signed in with a profile: the first sync brings the user's data, and the app opens when it arrives.
+     * False when the data of another account could not be removed from the phone (BR-AUT-017).
+     */
+    suspend fun signedIn(userId: String): Boolean
     fun signOut()
     fun now(): Instant
 }
@@ -67,7 +73,7 @@ data class EntryMessage(@StringRes val text: Int, val error: Boolean, val field:
  * The entry flow: sign in, register in three steps (DEC-163), verify the email, recover the password, and
  * complete the profile. What is typed survives language and theme changes, since it lives here.
  */
-class EntryModel(private val backend: EntryBackend, private val scope: CoroutineScope, deviceCountry: String?) {
+class EntryModel(private val backend: EntryBackend, private val scope: CoroutineScope, deviceCountry: String?, kept: List<String>? = null) {
     var step by mutableStateOf<EntryStep>(EntryStep.SignIn)
         private set
     var busy by mutableStateOf(false)
@@ -97,8 +103,31 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
     /** The email the verification was sent to. */
     val verifyingEmail: String get() = backend.signedInEmail() ?: email
 
+    private var job: Job? = null
+
     init {
-        run { backend.resume()?.let(::show) }
+        kept?.let(::restore)
+        run { backend.resume()?.let { show(it) } }
+    }
+
+    /**
+     * What Android keeps when it closes the app in the background, as plain texts (BR-SET-001): where the user was
+     * and what was typed. Never a password (NFR-SEC-005): a registration comes back at the step that asks for it.
+     */
+    fun keep(): List<String> = listOf(
+        when (val current = step) { is EntryStep.Register -> current.page.toString(); EntryStep.Recover -> RECOVER; else -> "" },
+        firstName, lastName, email, country, currency, numberFormat.code,
+    )
+
+    private fun restore(kept: List<String>) {
+        if (kept.size != KEPT) return
+        step = when (kept[0]) { "" -> EntryStep.SignIn; RECOVER -> EntryStep.Recover; else -> EntryStep.Register(kept[0].toInt().coerceAtMost(PASSWORD_PAGE)) }
+        firstName = kept[1]
+        lastName = kept[2]
+        email = kept[3]
+        country = kept[4]
+        currency = kept[5]
+        numberFormat = com.yourfinanceapp.rules.money.NumberFormat.fromCode(kept[6])
     }
 
     /** DEC-163: choosing a country suggests its currency when the app offers it. */
@@ -117,7 +146,7 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
 
     fun go(to: EntryStep) {
         message = null
-        if (to == EntryStep.SignIn) password = ""
+        if (to == EntryStep.SignIn) { password = ""; confirmation = "" }
         step = to
     }
 
@@ -179,7 +208,8 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
             }
             else -> Unit
         }
-        ActionMessages.of(state)?.let { message = EntryMessage(it, error = state !is SignInState.SignedIn && state !is SignInState.NeedsProfile) }
+        // A sign-in that could not go on has already said why.
+        if (message?.error != true) ActionMessages.of(state)?.let { message = EntryMessage(it, error = state !is SignInState.SignedIn && state !is SignInState.NeedsProfile) }
     }
 
     /** FR-AUT-005: the same answer whether or not the email has an account (BR-AUT-015). */
@@ -190,17 +220,34 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
         }
     }
 
+    /** DEC-159: after signing out, what the previous user typed is not there for the next one. */
+    fun forget() {
+        go(EntryStep.SignIn)
+        firstName = ""
+        lastName = ""
+        email = ""
+    }
+
     /** Leaves a verification or a profile completion: signs out and starts again. */
     fun useAnotherAccount() {
+        // An answer still on its way belongs to the account being left: it must not open the app.
+        job?.cancel()
+        job = null
+        busy = false
         backend.signOut()
         go(EntryStep.SignIn)
     }
 
-    private fun show(state: PasswordAuthState) {
+    private suspend fun show(state: PasswordAuthState) {
         when (state) {
             is PasswordAuthState.SignedIn -> {
                 step = EntryStep.Preparing
-                backend.signedIn()
+                if (!backend.signedIn(state.profile.id)) {
+                    backend.signOut()
+                    step = EntryStep.SignIn
+                    message = EntryMessage(R.string.entry_previous_data, error = true)
+                    return
+                }
             }
             PasswordAuthState.VerificationSent, PasswordAuthState.NotVerified, is PasswordAuthState.TryLater -> {
                 step = EntryStep.Verify
@@ -270,16 +317,22 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
         if (busy) return
         busy = true
         message = null
-        scope.launch {
+        val mine = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 block()
             } finally {
-                busy = false
+                if (job === coroutineContext[Job]) busy = false
             }
         }
+        job = mine
+        mine.start()
     }
 
     companion object {
+        private const val RECOVER = "recover"
+        private const val KEPT = 7
+        private const val PASSWORD_PAGE = 1
+
         fun fieldOf(name: String): EntryField? = when (name) {
             "firstName" -> EntryField.FIRST_NAME
             "lastName" -> EntryField.LAST_NAME

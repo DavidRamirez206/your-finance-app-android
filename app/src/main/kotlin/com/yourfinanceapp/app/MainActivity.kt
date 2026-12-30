@@ -37,6 +37,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.auth.SignOut
 import com.yourfinanceapp.app.settings.domain.AccountDeletion
@@ -73,6 +74,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var recovery: LockRecovery
     @Inject lateinit var signOut: SignOut
     @Inject lateinit var deletion: AccountDeletion
+    @Inject lateinit var endedSession: com.yourfinanceapp.app.auth.EndedSession
     @Inject lateinit var streakReporter: com.yourfinanceapp.app.streaks.domain.StreakReporter
     @Inject lateinit var online: com.yourfinanceapp.app.core.sync.OnlineCommands
     @Inject lateinit var goals: com.yourfinanceapp.app.goals.domain.GoalUseCases
@@ -104,7 +106,7 @@ class MainActivity : FragmentActivity() {
         // A change saved on this phone goes up at once when there is a connection: each new command in the
         // queue starts the upload (the counting is after the commit, so the upload always finds it).
         lifecycleScope.launch {
-            com.yourfinanceapp.app.core.sync.UploadOnChange.watch(db.outbox().observeCount()) {
+            com.yourfinanceapp.app.core.sync.UploadOnChange.watch(db.outbox().observeToSend()) {
                 com.yourfinanceapp.app.core.guarded("upload on change", Unit) { UploadWorker.schedule(this@MainActivity) }
             }
         }
@@ -151,12 +153,22 @@ class MainActivity : FragmentActivity() {
         // Until the database answers it is not known whether anyone is signed in: nothing is decided and only the
         // window's background shows, so a restored app neither flashes the entry nor forgets its screens.
         val (prefs, profile, unread, localCurrency) = stored ?: return
+        // FR-AUT-016: the data of an ended session stays on the phone, behind the sign-in, until its user is back.
+        val ended = endedSession.userId.collectAsState().value != null
+        val signedIn = profile != null && !ended
+        val waiting by remember(db) { db.outbox().observeCount() }.collectAsState(0)
+        // The email of the account that has to come back is already written.
+        LaunchedEffect(ended) {
+            if (ended && entry.model.email.isBlank()) entry.model.email = profile?.email.orEmpty()
+            // The same user still has the PIN to give; for another one the lock of the previous user is gone.
+            if (!ended) locked.value = lock.locked
+        }
         // A sign-out shows the entry from its first step, never the step it was left on (such as "Preparing").
         var hadProfile by remember { mutableStateOf(false) }
         // FR-NOT-004: since Android 13 nothing is shown without this permission, pushes included; asked once signed in.
         val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
-        LaunchedEffect(profile == null) {
-            if (profile != null) {
+        LaunchedEffect(signedIn) {
+            if (signedIn) {
                 hadProfile = true
                 if (com.yourfinanceapp.app.notifications.push.NotifyPermission.needed(this@MainActivity)) {
                     com.yourfinanceapp.app.core.guarded("notify permission", Unit) { askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
@@ -166,7 +178,8 @@ class MainActivity : FragmentActivity() {
             }
             else if (hadProfile) {
                 hadProfile = false
-                entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn)
+                // An ended session waits for its own user, whose email is already written.
+                if (ended) entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn) else entry.model.forget()
                 // DEC-222: a deletion ends the session, so the sign-in is where it is told.
                 deletion.takeDeleted()?.let { entry.model.tell(if (it == DeletionScope.DATA) R.string.msg_done_set_data_deleted else R.string.msg_done_set_profile_deleted) }
             }
@@ -182,7 +195,6 @@ class MainActivity : FragmentActivity() {
         val scope = rememberCoroutineScope()
         // 5.2: the screens the user was on survive the lock (it only covers them); signing out starts again at home.
         val backStack = rememberNavBackStack(Route.Home)
-        val signedIn = profile != null
         // BR-SET-001: and so does what was being typed on them.
         val shown = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         // FR-NOT-004: a touched notification opens what it is about, once the app is unlocked and signed in.
@@ -225,6 +237,12 @@ class MainActivity : FragmentActivity() {
             AppTheme(choice) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     when {
+                        ended -> EntryScreen(
+                            entry.model, prefs.language,
+                            chooseGoogleAccount = { identity.signInWithGoogle(this@MainActivity) },
+                            waitingChanges = waiting.takeIf { profile != null },
+                            onError = { feedback.play(SoundEvent.ERROR) },
+                        )
                         locked.value -> LockScreen(
                             LockState(fingerprint = lock.fingerprintAllowed, needsSignIn = lock.needsSignIn, pinLength = lock.pinLength),
                             onPin = { pin -> lock.unlock(pin).also { if (it) locked.value = false } },
@@ -290,9 +308,10 @@ class MainActivity : FragmentActivity() {
                 locked.value = lock.locked
             }
         })
+        val texts = inAppLanguage()
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(getString(R.string.lock_fingerprint_title))
-            .setNegativeButtonText(getString(R.string.lock_use_pin))
+            .setTitle(texts.getString(R.string.lock_fingerprint_title))
+            .setNegativeButtonText(texts.getString(R.string.lock_use_pin))
             .build()
         runCatching { prompt.authenticate(info) }
     }

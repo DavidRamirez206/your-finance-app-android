@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.ui.accounts
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -64,14 +66,18 @@ import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.IconBadge
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
+import com.yourfinanceapp.app.ui.components.RateInput
 import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.components.TextSpec
 import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.Pockets
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
@@ -133,12 +139,23 @@ fun PocketsCard(state: AccountPockets, onOpen: (PocketEntity) -> Unit, onNew: ()
             ) {
                 PocketBadge(pocket.icon, pocket.color)
                 Spacer(Modifier.width(Spacing.m))
-                Text(pocket.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f)) {
+                    Text(pocket.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IncomeShare(pocket, "pocket-share-${pocket.id}")
+                }
                 Money(pocket.amountMinor, currency, style = MaterialTheme.typography.titleSmall)
             }
         }
     }
     if (!state.account.disabled) SecondaryButton(stringResource(R.string.pck_new), onNew, Modifier.fillMaxWidth().testTag("pocket-new"), icon = "act_add")
+}
+
+/** BR-ACC-035: how much of each new income goes to the pocket, when it takes a part. */
+@Composable
+private fun IncomeShare(pocket: PocketEntity, tag: String) {
+    val percent = pocket.incomePercent ?: return
+    Text(stringResource(R.string.pck_share_of_each, RateInput.text(BigDecimal(percent), LocalDisplay.current.format)), Modifier.testTag(tag),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -162,7 +179,7 @@ fun PocketsRoute(accountId: String, model: PocketsViewModel = viewModel()) {
     PocketsCard(account, onOpen = { openId = it.id }, onNew = { creating = true })
     // A pocket that is gone, here or on another device, closes its detail.
     account.pockets.firstOrNull { it.id == openId }?.let { PocketDetailSheet(it, account, model) { openId = null } }
-    if (creating) PocketFormSheet(accountId, null, model) { creating = false }
+    if (creating) PocketFormSheet(account, null, model) { creating = false }
 }
 
 @Composable
@@ -181,16 +198,25 @@ private fun Sheet(tag: String, dirty: Boolean, onDismiss: () -> Unit, content: @
     }
 }
 
-/** FR-ACC-027: the name, the color and the icon of a pocket; a new one without [pocket]. */
+/** FR-ACC-027, FR-ACC-031: the name, the color and the icon of a pocket, and the part of each income it takes; a new one without [pocket]. */
 @Composable
-private fun PocketFormSheet(accountId: String, pocket: PocketEntity?, model: PocketsViewModel, onClose: () -> Unit) {
+private fun PocketFormSheet(state: AccountPockets, pocket: PocketEntity?, model: PocketsViewModel, onClose: () -> Unit) {
     val notice = LocalNotice.current
     var name by rememberSaveable { mutableStateOf(pocket?.name.orEmpty()) }
-    var color by rememberSaveable { mutableStateOf(pocket?.color ?: "#2e7d32") }
-    var icon by rememberSaveable { mutableStateOf(pocket?.icon ?: "cat_finance_savings") }
+    var color by rememberSaveable { mutableStateOf(pocket?.color ?: NEW_COLOR) }
+    var icon by rememberSaveable { mutableStateOf(pocket?.icon ?: NEW_ICON) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var asking by remember { mutableStateOf<PocketInput?>(null) }
-    val dirty = if (pocket == null) name.isNotBlank() else name != pocket.name || color != pocket.color || icon != pocket.icon
+    val format = LocalDisplay.current.format
+    val before = pocket?.incomePercent?.let { RateInput.text(BigDecimal(it), format) }
+    var shares by rememberSaveable { mutableStateOf(before != null) }
+    var percent by rememberSaveable { mutableStateOf(before.orEmpty()) }
+    val taken = state.pockets.filter { it.id != pocket?.id }.mapNotNull { it.incomePercent?.let(::BigDecimal) }
+    val free = BigDecimal(100) - taken.fold(BigDecimal.ZERO, BigDecimal::add)
+    val typed = RateInput.value(percent, format)
+    val refused = if (percent.isEmpty()) null else typed?.let { Pockets.checkIncomePercent(it, taken) as? RuleResult.Rejected }
+    val changedShare = (if (shares) percent else "") != before.orEmpty()
+    val dirty = changedShare || name != pocket?.name.orEmpty() || color != (pocket?.color ?: NEW_COLOR) || icon != (pocket?.icon ?: NEW_ICON)
     Sheet("pocket-form", dirty, onClose) {
         Text(stringResource(if (pocket == null) R.string.pck_new else R.string.pck_edit), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.pck_what), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -202,9 +228,22 @@ private fun PocketFormSheet(accountId: String, pocket: PocketEntity?, model: Poc
         }
         Text(stringResource(R.string.acc_color), style = MaterialTheme.typography.labelLarge)
         ColorPicker(color, { color = it }, name.ifBlank { stringResource(R.string.acc_name) })
+        SwitchRow(stringResource(R.string.pck_share), shares, { shares = it }, Modifier.testTag("pocket-share"), description = stringResource(R.string.pck_share_what))
+        if (shares) {
+            // The usual parts, so nothing has to be typed; what other pockets already take is not offered.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                USUAL_PARTS.filter { BigDecimal(it) <= free }.forEach { AppChip("$it %", percent == it.toString(), { percent = it.toString() }, Modifier.testTag("pocket-share-$it")) }
+            }
+            AppTextField(
+                percent, { percent = RateInput.clean(it, format, Pockets.PERCENT_DECIMALS) }, stringResource(R.string.pck_share_percent), Modifier.fillMaxWidth().testTag("pocket-percent"), keyboard = KeyboardType.Decimal, suffix = "%",
+                hint = stringResource(R.string.pck_share_hint, RateInput.text(free, format)),
+                error = refused?.let { stringResource(if (it.violation.detail == "total") R.string.msg_pck_percent_total else R.string.msg_pck_percent) },
+            )
+        }
         PrimaryButton(stringResource(R.string.action_save), {
-            val input = PocketInput(accountId, name, color, icon, pocket?.id)
-            model.check(input) { refused -> if (refused != null) notice.show(refused.text, true) else asking = input }
+            val input = PocketInput(state.account.id, name, color, icon, pocket?.id, if (shares) typed else null)
+            if (shares && (typed == null || typed.signum() == 0)) notice.show(R.string.msg_pck_percent, true)
+            else model.check(input) { refused -> if (refused != null) notice.show(refused.text, true) else asking = input }
         }, Modifier.fillMaxWidth().testTag("pocket-save"), icon = "act_save")
     }
     if (picking) IconPickerSheet(icon, onPick = { icon = it; picking = false }, onDismiss = { picking = false })
@@ -244,6 +283,7 @@ private fun PocketDetailSheet(pocket: PocketEntity, state: AccountPockets, model
             Column(Modifier.weight(1f)) {
                 Text(pocket.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Money(pocket.amountMinor, currency, Modifier.testTag("pocket-amount"), style = MaterialTheme.typography.headlineSmall)
+                IncomeShare(pocket, "pocket-share-of")
             }
         }
         goal?.let { Text(stringResource(R.string.pck_saves_for, it), Modifier.testTag("pocket-goal"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -256,7 +296,8 @@ private fun PocketDetailSheet(pocket: PocketEntity, state: AccountPockets, model
         val problem = if (typed != null && typed > most) stringResource(if (putIn) R.string.msg_pck_not_available else R.string.msg_pck_not_in_pocket) else null
         AmountField(amount, { amount = it }, stringResource(R.string.pln_amount), Modifier.fillMaxWidth().testTag("pocket-typed"),
             hint = stringResource(if (putIn) R.string.pck_put_hint else R.string.pck_take_hint, display.shown(most, currency)), error = problem, currency = currency)
-        if (!putIn) QuietButton(stringResource(R.string.pck_all), { amount = display.format.format(most).replace(display.format.thousands.toString(), "") }, Modifier.testTag("pocket-all"))
+        fun all(minor: Long) { amount = display.format.format(minor).replace(display.format.thousands.toString(), "") }
+        if (!putIn) QuietButton(stringResource(R.string.pck_all), { all(most) }, Modifier.testTag("pocket-all"))
         PrimaryButton(stringResource(if (putIn) R.string.pck_put else R.string.pck_take), {
             if (typed == null) notice.show(R.string.msg_c_amount_malformed, true)
             else model.checkMove(pocket.id, typed, putIn) { refused -> if (refused != null) notice.show(refused.text, true) else asking = PocketMove(typed, putIn) }
@@ -267,7 +308,12 @@ private fun PocketDetailSheet(pocket: PocketEntity, state: AccountPockets, model
         history.orEmpty().take(shown).forEach { move ->
             Row(Modifier.fillMaxWidth().testTag("pocket-move-${move.id}"), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(if (move.deltaMinor > 0) R.string.pck_put_in else R.string.pck_taken_out), style = MaterialTheme.typography.bodyMedium)
+                    val what = when {
+                        move.transactionId == null -> if (move.deltaMinor > 0) R.string.pck_put_in else R.string.pck_taken_out
+                        move.deltaMinor > 0 -> R.string.pck_from_income
+                        else -> R.string.pck_income_changed
+                    }
+                    Text(stringResource(what), style = MaterialTheme.typography.bodyMedium)
                     Text(longDate(Instant.ofEpochMilli(move.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Money(move.deltaMinor, currency, style = MaterialTheme.typography.bodyMedium)
@@ -276,11 +322,19 @@ private fun PocketDetailSheet(pocket: PocketEntity, state: AccountPockets, model
         if (history.orEmpty().size > shown) QuietButton(stringResource(R.string.home_show_more), { shown += PAGE }, Modifier.testTag("pocket-more"))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             SecondaryButton(stringResource(R.string.action_edit), { editing = true }, Modifier.weight(1f).testTag("pocket-edit"), icon = "act_edit")
-            SecondaryButton(stringResource(R.string.action_delete), { model.checkDelete(pocket.id) { refused -> if (refused != null) notice.show(refused.text, true) else deleting = true } },
+            SecondaryButton(stringResource(R.string.action_delete), {
+                model.checkDelete(pocket.id) { refused ->
+                    if (refused == null) deleting = true else {
+                        notice.show(refused.text, true)
+                        // DEC-279: what it holds goes back to the account first; it is left ready to be taken out.
+                        if (pocket.amountMinor > 0 && goal == null) { taking = true; all(pocket.amountMinor) }
+                    }
+                }
+            },
                 Modifier.weight(1f).testTag("pocket-delete"), icon = "act_delete")
         }
     }
-    if (editing) PocketFormSheet(state.account.id, pocket, model) { editing = false }
+    if (editing) PocketFormSheet(state, pocket, model) { editing = false }
     asking?.let { move ->
         val figure = display.shown(move.minor, currency)
         ConfirmDialog(
@@ -298,3 +352,8 @@ private fun PocketDetailSheet(pocket: PocketEntity, state: AccountPockets, model
 }
 
 private const val PAGE = 10
+private const val NEW_COLOR = "#2e7d32"
+private const val NEW_ICON = "cat_finance_savings"
+
+/** The parts of an income offered to choose, in percent. */
+private val USUAL_PARTS = listOf(5, 10, 20, 30, 50)

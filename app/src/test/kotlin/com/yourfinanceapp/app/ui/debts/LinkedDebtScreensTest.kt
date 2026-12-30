@@ -9,7 +9,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
-import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.DebtEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEventEntity
@@ -136,7 +135,7 @@ class LinkedDebtScreensTest {
 
     @Test
     fun `DEC-143 the money enters the account in the debt's currency without asking another amount`() {
-        val accounts = listOf(AccountEntity("a-cop", "Bank", "bank", "", "cash", "COP", "#2E7D32", 0, 0))
+        val accounts = listOf(com.yourfinanceapp.app.ui.transactions.AccountOption("a-cop", "Bank", com.yourfinanceapp.rules.ledger.AccountType.CASH, "COP", "#2E7D32", 0))
         content { MoneyInSheet("Accept the debt", 20_000_000, "COP", accounts, onSave = { id, minor -> calls += "$id $minor" }, onDismiss = {}) }
         compose.onNodeWithTag("money-in-converted").assertDoesNotExist()
         tap("money-in-save")

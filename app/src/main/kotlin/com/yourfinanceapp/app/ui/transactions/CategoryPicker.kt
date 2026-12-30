@@ -16,9 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.catalog.NewCategory
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.AppTextField
@@ -63,8 +62,10 @@ fun CategoryPickerSheet(
     val offered = remember(options, type) { options.categories.filter { it.serves(type) } }
     val byId = remember(offered) { offered.associateBy { it.id } }
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
+            // The phone's back goes to the list above first, as the arrow does.
+            androidx.activity.compose.BackHandler(enabled = parent != null) { parent = null }
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("category-picker"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (parent != null) IconButton({ parent = null }, Modifier.testTag("category-picker-back")) { AppIcon("act_back", stringResource(R.string.action_back)) }

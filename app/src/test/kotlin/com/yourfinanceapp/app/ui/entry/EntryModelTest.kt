@@ -120,7 +120,21 @@ class EntryModelTest {
         m.signIn()
         assertEquals(EntryStep.Preparing, m.step)
         assertTrue("signedIn" in backend.calls)
+        assertEquals("u1", backend.entered)
         assertFalse(m.back())
+    }
+
+    @Test
+    fun `AC-AUT-016-03 nobody enters when the previous account's data could not be removed`() {
+        backend.enters = false
+        backend.signInAnswer = PasswordAuthState.SignedIn(ANA)
+        val m = model()
+        m.email = "ana@example.com"; m.password = "secreto12"
+        m.signIn()
+        assertEquals(EntryStep.SignIn, m.step)
+        assertEquals(R.string.entry_previous_data, m.message!!.text)
+        assertTrue(m.message!!.error)
+        assertEquals("signOut", backend.calls.last())
     }
 
     @Test
@@ -267,5 +281,53 @@ class EntryModelTest {
         m.confirmation = "secreto12"; m.next()
         m.chooseCountry(""); m.next(); assertEquals(R.string.entry_country_missing, said())
         m.chooseCountry("PE"); m.next(); assertEquals(R.string.entry_currency_missing, said())
+    }
+
+    @Test
+    fun `BR-SET-001 NFR-SEC-005 a registration Android closed comes back with what was typed, except the password`() {
+        val m = model()
+        m.fillRegistration()
+        m.chooseCountry("ES")
+        m.numberFormat = com.yourfinanceapp.rules.money.NumberFormat.DOT_COMMA
+        val kept = m.keep()
+        assertTrue(kept.none { "secreto12" in it })
+        val back = EntryModel(backend, CoroutineScope(UnconfinedTestDispatcher()), "CO", kept)
+        // The password has to be given again, so it is at that step.
+        assertEquals(EntryStep.Register(1), back.step)
+        assertEquals(listOf("Ana", "Pérez", "ana@example.com", "ES", "EUR", "dot_comma", ""),
+            listOf(back.firstName, back.lastName, back.email, back.country, back.currency, back.numberFormat.code, back.password))
+        m.go(EntryStep.Recover)
+        assertEquals(EntryStep.Recover, EntryModel(backend, CoroutineScope(UnconfinedTestDispatcher()), "CO", m.keep()).step)
+        // Whoever is waiting for the verification is taken there by the account, not by what was kept.
+        backend.resumed = PasswordAuthState.NotVerified
+        assertEquals(EntryStep.Verify, EntryModel(backend, CoroutineScope(UnconfinedTestDispatcher()), "CO", kept).step)
+    }
+
+    @Test
+    fun `UI-AUT-002 leaving while the verification is being checked never opens the account left`() {
+        backend.resumed = PasswordAuthState.NotVerified
+        val m = model()
+        backend.verifiedAnswer = PasswordAuthState.SignedIn(ANA)
+        backend.onItsWay = kotlinx.coroutines.CompletableDeferred()
+        m.verified()
+        assertTrue(m.busy)
+        assertTrue(m.back())
+        assertFalse(m.busy)
+        backend.onItsWay!!.complete(Unit)
+        assertEquals(EntryStep.SignIn, m.step)
+        assertNull(backend.entered)
+        // Another account can sign in at once.
+        m.email = "luis@example.com"; m.password = "secreto12"; m.signIn()
+        assertTrue("signIn luis@example.com" in backend.calls)
+        assertFalse(m.busy)
+    }
+
+    @Test
+    fun `DEC-159 after signing out nothing the previous user typed is left`() {
+        val m = model()
+        m.fillRegistration()
+        m.forget()
+        assertEquals(EntryStep.SignIn, m.step)
+        assertEquals(List(5) { "" }, listOf(m.firstName, m.lastName, m.email, m.password, m.confirmation))
     }
 }

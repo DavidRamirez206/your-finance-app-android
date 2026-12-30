@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.yourfinanceapp.app.ui.components.FormSheet
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +58,7 @@ fun WarrantyDialog(months: String, product: String, onAccept: (Int, String) -> U
     val keep = keepLanguage()
     FormSheet(onCancel, dirty = chosen != (months.toIntOrNull() ?: 12) || name != product) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("warranty-dialog"),
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().padding(bottom = Spacing.l).testTag("warranty-dialog"),
                 verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.war_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.war_dialog_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

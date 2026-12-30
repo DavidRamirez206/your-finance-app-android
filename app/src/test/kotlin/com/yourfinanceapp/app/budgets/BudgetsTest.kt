@@ -72,6 +72,22 @@ class BudgetsTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-BUD-008-03 a month that ended before the budget was created is no achievement of it`() = runBlocking {
+        me()
+        val wallet = account("Wallet", balance = 900_000_000)
+        spend(wallet, 38_000_000)
+        later(35L * 24 * 3600)
+        val food = ok(budgets.create(input("Food", 40_000_000, groceries)))
+        assertNull(budgets.status(food)!!.kept)
+        // Changing it does not make it newer nor older.
+        ok(budgets.update(food, input("Food", 45_000_000, groceries)))
+        assertNull(budgets.status(food)!!.kept)
+        spend(wallet, 10_000_000)
+        later(35L * 24 * 3600)
+        assertEquals(10_000_000L, budgets.status(food)!!.kept!!.spentMinor)
+    }
+
+    @Test
     fun `AC-BUD-001-03 a one-time budget ends on or after its start, and the data are checked`() = runBlocking {
         me()
         val once = input().copy(period = BudgetPeriod.ONE_TIME, startDate = LocalDate.parse("2026-06-10"), endDate = LocalDate.parse("2026-06-01"))

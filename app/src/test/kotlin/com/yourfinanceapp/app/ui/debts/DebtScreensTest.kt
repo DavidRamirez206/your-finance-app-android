@@ -4,11 +4,13 @@ import com.yourfinanceapp.app.support.PlayedPeople
 import org.junit.Assert.assertNull
 import com.yourfinanceapp.app.ui.currencies.LocalRates
 import com.yourfinanceapp.app.support.PlayedRates
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -122,6 +124,9 @@ class DebtScreensTest {
         val saved = mutableListOf<DebtRecordInput>()
         content { DebtRecordSheet(RecordDraft(debt("d1", DebtKind.LENT, "2027-01-01")), options, onSave = { saved += it }, onDismiss = {}) }
         tap("record-increase")
+        tap("record-repay")
+        compose.onNodeWithTag("record-repay").assertIsSelected()
+        tap("record-increase")
         typeAmount("record-amount", "1500,5")
         tap("record-save")
         assertEquals(DebtAction.INCREASE, saved.single().action)
@@ -185,6 +190,9 @@ class DebtScreensTest {
         compose.onNodeWithTag("record-r1").assertExists()
         tap("record-r7")
         assertEquals(listOf("t7"), opened)
+        // And the movement the debt began with.
+        tap("debt-open-movement")
+        assertEquals(listOf("t7", "t-d1"), opened)
         tap("records-order")
         compose.onNodeWithText("Oldest first").assertExists()
     }
@@ -235,6 +243,12 @@ class DebtScreensTest {
         assertEquals(800_000_000_00L, input.accountAmountMinor)
         tap("debt-save")
         assertEquals(listOf("save"), calls)
+        // The due date is optional and can be taken away.
+        compose.onNodeWithTag("debt-due-none").assertDoesNotExist()
+        tap("debt-due"); tap("day-save")
+        assertTrue(form.dueDate != null)
+        tap("debt-due-none")
+        assertNull(form.dueDate)
     }
 
     @Test
@@ -269,7 +283,7 @@ class DebtScreensTest {
 
     @Test
     fun `DEC-172 borrowing is from a person, a bank, or a credit card that the user has`() {
-        content { BorrowChoiceScreen(options, onPerson = { calls += "person" }, onBank = { calls += "bank" }, onCard = { calls += "card $it" }, onNewCard = { calls += "new" }) }
+        content { BorrowChoiceScreen(options.copy(loaded = true), onPerson = { calls += "person" }, onBank = { calls += "bank" }, onCard = { calls += "card $it" }, onNewCard = { calls += "new" }) }
         tap("borrow-person")
         tap("borrow-bank")
         tap("borrow-card")
@@ -284,9 +298,34 @@ class DebtScreensTest {
     }
 
     @Test
+    fun `DEC-230 a card asked for before the accounts were read waits for them, it does not say there are none`() {
+        val card = AccountOption("v", "Visa", AccountType.CREDIT_CARD, "COP", "#000000", 0, creditLimitMinor = 2_000_000_00)
+        val read = androidx.compose.runtime.mutableStateOf(TransactionOptions())
+        content { BorrowChoiceScreen(read.value, onPerson = {}, onBank = {}, onCard = { calls += "card $it" }, onNewCard = {}) }
+        tap("borrow-card")
+        compose.onNodeWithTag("borrow-cards-empty").assertDoesNotExist()
+        read.value = options.copy(accounts = listOf(card), loaded = true)
+        compose.waitForIdle()
+        tap("borrow-cards-v")
+        assertEquals(listOf("card v"), calls)
+    }
+
+    @Test
+    fun `FR-DBT-003 closing the cards without choosing goes back to the three options`() {
+        content { BorrowChoiceScreen(options.copy(loaded = true), onPerson = { calls += "person" }, onBank = {}, onCard = { calls += "card $it" }, onNewCard = { calls += "new" }) }
+        tap("borrow-card")
+        compose.onNodeWithTag("borrow-cards-empty").assertExists()
+        compose.onNodeWithContentDescription("Close sheet").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("borrow-cards-empty").assertDoesNotExist()
+        tap("borrow-person")
+        assertEquals(listOf("person"), calls)
+    }
+
+    @Test
     fun `DEC-230 every card is offered with the credit still available on it`() {
         val card = AccountOption("v", "Visa", AccountType.CREDIT_CARD, "COP", "#000000", -300_000_00, creditLimitMinor = 2_000_000_00)
-        content { BorrowChoiceScreen(options.copy(accounts = options.accounts + card), onPerson = {}, onBank = {}, onCard = { calls += "card $it" }, onNewCard = {}) }
+        content { BorrowChoiceScreen(options.copy(accounts = options.accounts + card, loaded = true), onPerson = {}, onBank = {}, onCard = { calls += "card $it" }, onNewCard = {}) }
         tap("borrow-card")
         compose.onNodeWithTag("borrow-cards-empty").assertDoesNotExist()
         compose.onNodeWithText("Available credit: 1.700.000 COP", useUnmergedTree = true).assertExists()
@@ -323,8 +362,8 @@ class DebtScreensTest {
         compose.onNodeWithTag("loan-accounts-loan").assertDoesNotExist()
         tap("loan-accounts-a1")
         typeAmount("loan-amount", "1200000")
-        compose.onNodeWithTag("loan-rate").performTextInput("24,5%")
         tap("loan-rate-type-namv")
+        compose.onNodeWithTag("loan-rate").performTextInput("24,5%")
         compose.onNodeWithTag("loan-term").performTextInput("12")
         typeAmount("loan-insurance", "15000")
         tap("loan-bank")

@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
  * (UI-XCT), written as PNG in a private cache folder and lent read-only to the chosen app.
  */
 object ShareImage {
-    private const val FOLDER = "shared"
+    private const val FOLDER = com.yourfinanceapp.app.auth.DeviceAccountTraces.SHARED
 
     fun authority(context: Context) = "${context.packageName}.files"
 

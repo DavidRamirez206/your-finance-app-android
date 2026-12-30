@@ -132,6 +132,7 @@ class HttpAdaptersTest : DatabaseTest() {
         val command = OutboxEntity(commandId = "c-1", type = "CreateTag", entityId = "t-1", payload = "{}", recordedAt = 0, recordedZone = "UTC")
         answer(200, "{}")
         answer(422, """{"ruleId":"BR-TAG-001","messageKey":"error.br_tag_001","details":{"name":"x"}}""")
+        answer(422, """{"ruleId":"BR-TAG-002","details":{"transactions":2,"budgets":["Food","Trips"]}}""")
         answer(422, """{"ruleId":"BR-TAG-001"}""")
         answer(422, "{not json")
         answer(422, """{"messageKey":"x"}""")
@@ -139,6 +140,7 @@ class HttpAdaptersTest : DatabaseTest() {
         answer(503, "")
         assertEquals(CommandResult.Accepted, http.send(command))
         assertEquals(CommandResult.Rejected("BR-TAG-001", "error.br_tag_001", mapOf("name" to "x")), http.send(command))
+        assertEquals(CommandResult.Rejected("BR-TAG-002", null, mapOf("transactions" to "2", "budgets" to "Food, Trips")), http.send(command))
         assertEquals(CommandResult.Rejected("BR-TAG-001", null), http.send(command))
         assertEquals(CommandResult.TechnicalFailure("unreadable_answer"), http.send(command))
         assertEquals(CommandResult.TechnicalFailure("unreadable_answer"), http.send(command))
@@ -152,5 +154,23 @@ class HttpAdaptersTest : DatabaseTest() {
         // An address that is not one is a failed call, never an exception.
         val broken = ApiClient(OkHttpClient(), ApiEndpoint("http://"), { "t" }, clock)
         assertEquals(ApiAnswer.NETWORK, broken.get("/v1/x").code)
+    }
+
+    @Test
+    fun `DEC-200 asking for the latest rates says whether they came`() = runBlocking {
+        val http = HttpCurrencyApi(api)
+        answer(200, """{"refreshed":true}"""); answer(200, """{"refreshed":false}"""); answer(200, "<html>"); answer(503)
+        assertEquals(listOf(true, false, false, false), List(4) { http.refreshRates() })
+        assertEquals("POST /v1/currencies/rates/refresh {}", request())
+    }
+
+    @Test
+    fun `FR-SET-009 deleting asks the server for exactly what was chosen`() = runBlocking {
+        val http = com.yourfinanceapp.app.settings.domain.HttpDeletionApi(api)
+        for (scope in com.yourfinanceapp.app.settings.domain.DeletionScope.entries) {
+            answer(403)
+            assertEquals(403, http.delete(scope))
+            assertEquals("""POST /v1/account-deletion {"scope":"${scope.code}"}""", request())
+        }
     }
 }

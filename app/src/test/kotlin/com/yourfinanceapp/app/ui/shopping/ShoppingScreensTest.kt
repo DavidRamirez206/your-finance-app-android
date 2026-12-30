@@ -74,7 +74,7 @@ class ShoppingScreensTest {
         val checked = mutableListOf<Pair<String, Boolean>>()
         themed {
             ShoppingListScreen(list, listOf(milk, rice), ListTotals(500_000, 500_000), ListRole.OWNER,
-                onAdd = { n, p, q -> added += Triple(n, p, q) }, onCheck = { i, b -> checked += i.id to b }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+                onAdd = { n, p, q, done -> added += Triple(n, p, q); done(true) }, onCheck = { i, b -> checked += i.id to b }, onEditItem = {}, onEditList = {}, onDeleteList = {})
         }
         compose.onNodeWithTag("shopping-add").assertIsNotEnabled()
         compose.onNodeWithTag("shopping-item-name").performTextInput("Eggs")
@@ -88,10 +88,30 @@ class ShoppingScreensTest {
     }
 
     @Test
+    fun `BR-XCT-009 while a shared list waits for the server an item cannot be added twice, and a failure keeps what was typed`() {
+        val sent = mutableListOf<String>()
+        var answer: (Boolean) -> Unit = {}
+        themed {
+            ShoppingListScreen(list, listOf(milk), ListTotals(500_000, 500_000), ListRole.MEMBER,
+                onAdd = { n, _, _, done -> sent += n; answer = done }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+        }
+        compose.onNodeWithTag("shopping-item-name").performTextInput("Milk")
+        compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-add"))
+        compose.onNodeWithTag("shopping-add").performClick()
+        compose.onNodeWithTag("shopping-add").assertIsNotEnabled().performClick()
+        assertEquals(listOf("Milk"), sent)
+        compose.runOnIdle { answer(false) }
+        compose.onNodeWithTag("shopping-add").performClick()
+        assertEquals(listOf("Milk", "Milk"), sent)
+        compose.runOnIdle { answer(true) }
+        compose.onNodeWithTag("shopping-add").assertIsNotEnabled()
+    }
+
+    @Test
     fun `FR-SHP-009 a member does not edit or delete the list`() {
         themed {
             ShoppingListScreen(list, listOf(milk), ListTotals(500_000, 500_000), ListRole.MEMBER,
-                onAdd = { _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+                onAdd = { _, _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
         }
         compose.onNodeWithTag("shopping-delete").assertDoesNotExist()
         compose.onNodeWithTag("shopping-add-card").assertExists()
@@ -103,7 +123,7 @@ class ShoppingScreensTest {
         var totals by androidx.compose.runtime.mutableStateOf(ListTotals(800_000, 800_000))
         themed {
             ShoppingListScreen(list, listOf(milk, rice), totals, ListRole.MEMBER,
-                onAdd = { _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {}, onRecord = { recorded++ })
+                onAdd = { _, _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {}, onRecord = { recorded++ })
         }
         compose.onNodeWithTag("shopping-record").assertDoesNotExist()
         totals = ListTotals(800_000, 300_000)
@@ -117,7 +137,7 @@ class ShoppingScreensTest {
         val added = mutableListOf<Triple<String, Long, Int>>()
         themed {
             ShoppingListScreen(list, listOf(milk.copy(quantity = 3), rice.copy(quantity = 2)), ListTotals(1_500_000, 1_500_000), ListRole.OWNER,
-                onAdd = { n, p, q -> added += Triple(n, p, q) }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+                onAdd = { n, p, q, done -> added += Triple(n, p, q); done(true) }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
         }
         compose.onNodeWithTag("shopping-item-name").performTextInput("Eggs")
         compose.onNodeWithTag("shopping-list").performScrollToNode(hasTestTag("shopping-item-quantity"))
@@ -135,7 +155,7 @@ class ShoppingScreensTest {
     fun `AC-SHP-010-03 what was recorded says so and is not offered again`() {
         themed {
             ShoppingListScreen(list, listOf(milk.copy(bought = true, recorded = true)), ListTotals(500_000, 0, 0), ListRole.OWNER,
-                onAdd = { _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
+                onAdd = { _, _, _, _ -> }, onCheck = { _, _ -> }, onEditItem = {}, onEditList = {}, onDeleteList = {})
         }
         compose.onNodeWithTag("shopping-record").assertDoesNotExist()
         compose.onNodeWithTag("shopping-recorded-all").assertExists()

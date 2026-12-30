@@ -19,6 +19,11 @@ class UsualAccountRouteTest : RouteTest() {
         ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 1_000_00, accountId = account, categoryId = groceries, paymentMethod = method)))
     }
 
+    private fun earned(account: String) = runBlocking {
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.INCOME, amountMinor = 1_000_00, accountId = account, categoryId = salary, paymentMethod = PaymentMethod.BANK_TRANSFER)))
+    }
+
     @Test
     fun `AC-TRX-002-13 the next expense only needs its amount and category`() {
         me()
@@ -35,6 +40,27 @@ class UsualAccountRouteTest : RouteTest() {
         assertEquals(48_980_00L, balance(savings))
         assertEquals(9_000_00L, balance(wallet))
         assertEquals(PaymentMethod.BANK_TRANSFER.code, runBlocking { db.ledger().transaction(db.ledger().latestEntry(savings)!!.transactionId)!!.paymentMethod })
+    }
+
+    @Test
+    fun `BR-TRX-029 changing the type proposes the account last used for it, and never replaces the one chosen`() {
+        me()
+        val savings = account("Savings", AccountType.SAVINGS, 50_000_00)
+        account("Payroll", AccountType.CHECKING, 50_000_00).also { earned(it) }
+        account("Wallet", AccountType.CASH, 10_000_00).also { spent(it, PaymentMethod.CASH) }
+        show { NewTransactionRoute(null) }
+        waitFor("the account of the last expense") { shown("Wallet") }
+        tap("type-income")
+        waitFor("the account of the last income") { shown("Payroll") }
+        assertEquals(false, shown("Wallet"))
+        tap("type-transfer")
+        tap("type-expense")
+        waitFor("the account of the last expense again") { shown("Wallet") }
+        tap("choose-account")
+        tap("account-$savings")
+        waitFor("the chosen one") { shown("Savings") }
+        tap("type-income")
+        assertEquals(true, shown("Savings"))
     }
 
     @Test
@@ -116,7 +142,9 @@ class UsualAccountRouteTest : RouteTest() {
         me()
         val savings = account("Savings", AccountType.SAVINGS, 50_000_00)
         val wallet = account("Wallet", AccountType.CASH)
-        show { NewTransactionRoute(savings, "transfer", toAccountId = wallet, amountMinor = 10_000_00) }
+        show { NewTransactionRoute(savings, "transfer", amountMinor = 10_000_00) }
+        tap("choose-to-account")
+        tap("to-account-$wallet")
         amount("transfer-cost", "200")
         tap("method-bank_transfer")
         saved()
@@ -149,7 +177,9 @@ class UsualAccountRouteTest : RouteTest() {
         val savings = account("Savings", AccountType.SAVINGS, 10_000_00)
         val wallet = account("Wallet", AccountType.CASH)
         val waiting = runBlocking { db.outbox().all().size }
-        show { NewTransactionRoute(savings, "transfer", toAccountId = wallet, amountMinor = 10_000_00) }
+        show { NewTransactionRoute(savings, "transfer", amountMinor = 10_000_00) }
+        tap("choose-to-account")
+        tap("to-account-$wallet")
         amount("transfer-cost", "200")
         tap("method-bank_transfer")
         tap("save-transaction")

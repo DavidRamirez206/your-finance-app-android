@@ -55,7 +55,7 @@ fun FeminineThemeCard(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 listOf(DarkIconColors.ROSE_HONEY to R.string.set_variant_rose_honey, DarkIconColors.LILAC_HEAVEN to R.string.set_variant_lilac_heaven,
                     DarkIconColors.ORCHID_LAVENDER to R.string.set_variant_orchid_lavender).forEach { (v, label) ->
-                    VariantOption(stringResource(label), darkFeminineIconColors(v), variant == v, { onVariant(v) }, Modifier.testTag("variant-${v.code}"))
+                    VariantOption(stringResource(label), darkFeminineIconColors(v), variant == v, { if (variant != v) onVariant(v) }, Modifier.testTag("variant-${v.code}"))
                 }
             }
             // The text color is a choice of the dark mode (DEC-181).

@@ -99,5 +99,8 @@ class PeopleViewModel @Inject constructor(private val people: CounterpartyUseCas
         done(if (d.id == null) outcome(Action.COUNTERPARTY_CREATED, people.create(d.first, d.last, kind = d.kind)) else outcome(Action.COUNTERPARTY_RENAMED, people.rename(d.id, d.first, d.last, d.kind)))
     }
 
+    /** What is wrong with deleting it, before asking to confirm, or null. */
+    fun checkDelete(id: String, done: (Outcome?) -> Unit) = viewModelScope.launch { done((people.checkDelete(id) as? RuleResult.Rejected)?.let { outcome(Action.COUNTERPARTY_DELETED, it) }) }
+
     fun delete(id: String, done: (Outcome) -> Unit) = viewModelScope.launch { done(outcome(Action.COUNTERPARTY_DELETED, people.delete(id))) }
 }

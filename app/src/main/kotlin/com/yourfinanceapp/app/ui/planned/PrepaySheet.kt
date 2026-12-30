@@ -2,7 +2,6 @@ package com.yourfinanceapp.app.ui.planned
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,38 +9,31 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
-import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AmountField
 import com.yourfinanceapp.app.ui.components.AmountKeys
-import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
+import com.yourfinanceapp.app.ui.components.ChoiceCard
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.currencies.RecordedNote
 import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.debts.parseMinor
@@ -49,15 +41,12 @@ import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.transactions.nowText
 import com.yourfinanceapp.app.ui.transactions.overText
+import com.yourfinanceapp.app.ui.transactions.payer
 import com.yourfinanceapp.rules.RuleResult
-import com.yourfinanceapp.rules.account.CreditCards
-import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.interest.Installment
-import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.rules.interest.PrepayOutcome
 import com.yourfinanceapp.rules.interest.Prepayment
-import java.math.BigDecimal
 
 /** What the user decided to pay ahead (FR-ACC-024): [paidMinor], what leaves an account in another currency. */
 data class PrepayRequest(val payingAccountId: String, val amountMinor: Long, val mode: PrepayMode, val paidMinor: Long? = null)
@@ -75,8 +64,7 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
     val currency = detail.payment.currency
     val pending = detail.installments()
     val owed = pending.sumOf { it.principalMinor }
-    val method = PlanMethod.fromCode(detail.payment.planMethod) ?: return
-    val rate = detail.payment.planRate?.let(::BigDecimal) ?: return
+    val terms = detail.payment.terms ?: return
     var amount by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(PrepayMode.FEWER) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -84,14 +72,14 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
     val typed = parseMinor(display.format, amount)
     val checked = typed?.let { Prepayment.check(pending, it, detail.today) }
     // The account proposed follows the amount until the user picks one.
-    val accountId = picked ?: CreditCards.payer(detail.paying.map { PayingAccount(it.id, it.currency, it.payableMinor) }, currency, typed ?: 0, detail.lastPayer)
+    val accountId = picked ?: detail.paying.payer(currency, typed ?: 0, detail.lastPayer)
     val account = detail.paying.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(currency, account?.currency)
     val leaves = when { typed == null -> null; exchange == null -> RuleResult.ok(typed); else -> exchange.record(typed) }
     val short = account != null && leaves is RuleResult.Ok && leaves.value > account.payableMinor
     val notice = LocalNotice.current
     val keep = keepLanguage()
-    FormSheet(onDismiss, dirty = amount.isNotBlank()) {
+    FormSheet(onDismiss, holds = listOf(amount, mode, picked)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("prepay"),
@@ -105,13 +93,16 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
                 if (checked is RuleResult.Rejected && typed != 0L) Text(stringResource(UserMessages.refusal(checked.violation.ruleId, checked.violation.detail)), Modifier.testTag("prepay-problem"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 if (checked is RuleResult.Ok) {
-                    val outcomes = PrepayMode.entries.associateWith { Prepayment.apply(pending, checked.value, it, method, rate) }
+                    val outcomes = PrepayMode.entries.associateWith { Prepayment.apply(pending, checked.value, it, terms) }
                     val done = outcomes.getValue(PrepayMode.FEWER)
                     when {
                         done.installments.isEmpty() -> Text(stringResource(R.string.pre_nothing_left, display.shown(done.savedInterestMinor, currency)), Modifier.testTag("prepay-nothing-left"), style = MaterialTheme.typography.bodyMedium)
+                        // BR-ACC-029: with everything paid, only interest that was already owed can be left.
+                        done.installments.sumOf { it.principalMinor } == 0L -> Text(done.saved(stringResource(R.string.pre_interest_left, display.shown(done.installments.sumOf { it.amountMinor }, currency)), currency),
+                            Modifier.testTag("prepay-interest-left"), style = MaterialTheme.typography.bodyMedium)
                         pending.size == 1 -> Text(outcomeText(done, currency), Modifier.testTag("prepay-one"), style = MaterialTheme.typography.bodyMedium)
                         else -> PrepayMode.entries.forEach { m ->
-                            ModeCard(if (m == PrepayMode.FEWER) R.string.pre_fewer else R.string.pre_lower, outcomeText(outcomes.getValue(m), currency), mode == m, "prepay-${m.code}") { mode = m }
+                            ChoiceCard(stringResource(if (m == PrepayMode.FEWER) R.string.pre_fewer else R.string.pre_lower), outcomeText(outcomes.getValue(m), currency), mode == m, "prepay-${m.code}") { mode = m }
                         }
                     }
                 }
@@ -135,7 +126,7 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
             }
         }
     }
-    if (choosing) SearchSheet(stringResource(R.string.pln_pay_from), detail.paying.map { SheetRow(it.id, it.name, display.shown(it.payableMinor, it.currency), Labels.accountIcon(it.type.code), selected = it.id == accountId) },
+    if (choosing) com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.pln_pay_from), detail.paying, accountId,
         onPick = { picked = it; choosing = false }, onDismiss = { choosing = false }, tag = "prepay-accounts")
 }
 
@@ -143,19 +134,10 @@ fun PrepaySheet(detail: PlannedDetail, onConfirm: (PrepayRequest) -> Unit, onDis
 @Composable
 private fun outcomeText(outcome: PrepayOutcome, currency: String): String {
     val display = LocalDisplay.current
-    val left = pluralStringResource(R.plurals.pre_left, outcome.installments.size, outcome.installments.size, display.shown(outcome.installments.first().amountMinor, currency))
-    return if (outcome.savedInterestMinor <= 0) left else stringResource(R.string.pre_and_saves, left, display.shown(outcome.savedInterestMinor, currency))
+    return outcome.saved(pluralStringResource(R.plurals.pre_left, outcome.installments.size, outcome.installments.size, display.shown(outcome.installments.first().amountMinor, currency)), currency)
 }
 
+/** What is [left], and the interest it saves when it does. */
 @Composable
-private fun ModeCard(title: Int, body: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    AppCard(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(tag)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            RadioButton(selected, onClick = null)
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(body, Modifier.testTag("$tag-body"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
+private fun PrepayOutcome.saved(left: String, currency: String): String =
+    if (savedInterestMinor <= 0) left else stringResource(R.string.pre_and_saves, left, LocalDisplay.current.shown(savedInterestMinor, currency))

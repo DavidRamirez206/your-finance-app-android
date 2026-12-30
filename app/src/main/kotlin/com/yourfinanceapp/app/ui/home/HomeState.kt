@@ -85,6 +85,8 @@ data class TransactionRow(
     val debt: DebtSide? = null,
     /** BR-TRX-031: `refund` or `cashback` when it is money of an expense that came back. */
     val back: String? = null,
+    /** BR-ACC-046: late interest of a credit card, in the category of all the interest. */
+    val lateInterest: Boolean = false,
 )
 
 /** A movement of a debt, money [lent] by the user or borrowed, with [person]. */

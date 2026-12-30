@@ -208,8 +208,9 @@ class StatisticsScreenTest {
         content { StatisticsScreen(StatisticsSection.SPENDING, cards, actions) }
         tap("sta-view-expenses")
         tap("sta-by-tag")
+        tap("sta-by-category")
         compose.onAllNodesWithText("No category", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().let(org.junit.Assert::assertTrue)
-        assertEquals(listOf("view:EXPENSES", "tag:true"), calls)
+        assertEquals(listOf("view:EXPENSES", "tag:true", "tag:false"), calls)
     }
 
     @Test
@@ -263,6 +264,44 @@ class StatisticsScreenTest {
         compose.onNodeWithText("25", substring = true, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("sta-top-day", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("sta-vs-previous", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `UI-STA-001 what is not in the five largest categories is named as other, with its amount`() {
+        content { StatCardBody(StatContent.Spending(false, (7 downTo 1).map { Named("C$it", it * it * 1_000_00L) })) }
+        // C2 and C1 together, in the legend and as a bar.
+        assertEquals(2, compose.onAllNodesWithText("Other", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("5.000 COP", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `FR-STA-020 the ledger lists every category, so they add up to its total`() {
+        val nine = (1..9).map { Named("C$it", it * 1_000_00L) }
+        content { StatCardBody(StatContent.Ledger(0, emptyList(), 45_000_00, nine)) }
+        nine.forEach { compose.onNodeWithText(it.name!!, useUnmergedTree = true).assertExists() }
+    }
+
+    @Test
+    fun `FR-STA-005 FR-STA-018 every account and every debt payment has its bar`() {
+        content {
+            androidx.compose.foundation.layout.Column {
+                StatCardBody(StatContent.AccountBalances(55_000_00, (1..10).map { AccountBalance("A$it", it * 1_000_00L, "COP", it * 1_000_00L, null) }))
+                StatCardBody(StatContent.Amounts((1..10).map { Named("D$it", it * 1_000_00L) }))
+            }
+        }
+        compose.onNodeWithText("A10", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("D10", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `FR-STA-008 the timeline shows ten payments and the next ones when they are asked for`() {
+        val day = java.time.LocalDate.parse("2026-04-01")
+        content { StatCardBody(StatContent.Timeline((1..12).map { TimelineRow("P$it", day.plusDays(it.toLong()), 1_000_00, it * 1_000_00L, overdue = false) })) }
+        compose.onNodeWithText("P10", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("P11", useUnmergedTree = true).assertDoesNotExist()
+        tap("sta-timeline-more")
+        compose.onNodeWithText("P12", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("sta-timeline-more", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -473,6 +512,7 @@ class StatisticsScreenTest {
         compose.onNodeWithText("Suggested from your expenses", substring = true, useUnmergedTree = true).assertExists()
         has("small-limit-amount", "5.000,00")
         tap("small-limit-save")
+        tap("confirm-yes")
         assertEquals(listOf("small:500000"), calls)
     }
 

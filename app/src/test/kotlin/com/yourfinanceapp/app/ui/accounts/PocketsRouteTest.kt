@@ -9,6 +9,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
@@ -40,9 +41,13 @@ class PocketsRouteTest : RouteTest() {
         tap("pocket-save")
         told(R.string.msg_c_name_missing)
         type("pocket-name", "Trip")
+        tap("pocket-icon")
+        reach("icon-grid", "icon-cat_travel_beach")
+        tap("icon-cat_travel_beach")
+        closed("icon-picker")
         tap("pocket-save")
         confirm(R.string.pck_created)
-        val trip = runBlocking { db.pockets().all().single().id }
+        val trip = runBlocking { db.pockets().all().single().also { assertEquals("cat_travel_beach", it.icon) }.id }
         tap("pocket-$trip")
         // Empty, it is only filled.
         assertFalse(exists("pocket-take"))
@@ -87,6 +92,21 @@ class PocketsRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-ACC-027-01 the history of a pocket goes 10 at a time`() {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 500_000_00)
+        val trip = runBlocking { ok(pockets.create(com.yourfinanceapp.app.pockets.domain.PocketInput(accountId = nequi, name = "Trip", icon = "cat_travel_beach", color = "#2e7d32"))) }
+        repeat(12) { runBlocking { later(); ok(pockets.put(trip, 1_000_00)) } }
+        val moves = runBlocking { pockets.moves(trip).first() }
+        show { AccountDetailRoute(nequi) }
+        tap("pocket-$trip")
+        waitFor("the latest ones") { moves.count { exists("pocket-move-${it.id}") } == 10 }
+        tap("pocket-more")
+        waitFor("every one") { moves.all { exists("pocket-move-${it.id}") } }
+        assertFalse(exists("pocket-more"))
+    }
+
+    @Test
     fun `AC-ACC-028-03 recording an expense says while typing that the money is in a pocket`() {
         me()
         val nequi = account("Nequi", AccountType.SAVINGS, 500_000_00)
@@ -117,5 +137,48 @@ class PocketsRouteTest : RouteTest() {
         val before = notices.size
         tap("pocket-delete")
         told(R.string.msg_pck_goal, before = before)
+    }
+
+    @Test
+    fun `AC-ACC-031-01 a pocket is created taking part of each income, and the income says where it goes`() {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 0)
+        val body = androidx.compose.runtime.mutableStateOf(true)
+        show { if (body.value) AccountDetailRoute(nequi) else NewTransactionRoute(nequi, amountMinor = 1_000_000_00, type = "income") }
+        tap("pocket-new")
+        type("pocket-name", "Trip")
+        assertFalse(exists("pocket-percent"))
+        tap("pocket-share")
+        var before = notices.size
+        tap("pocket-save")
+        told(R.string.msg_pck_percent, before = before)
+        type("pocket-percent", "101")
+        waitFor("what is wrong") { shown("Type a percentage between 0.01 and 100") }
+        tap("pocket-share-10")
+        tap("pocket-save")
+        confirm(R.string.pck_created)
+        val trip = runBlocking { db.pockets().all().single() }
+        assertEquals("10.00", trip.incomePercent)
+        waitFor("its part") { shown("10 % of each income") }
+        compose.runOnIdle { body.value = false }
+        waitFor("where it goes") { shown("go to the pocket Trip", substring = true) }
+    }
+
+    @Test
+    fun `AC-ACC-027-06 a pocket with money is not deleted, and its money is ready to go back`() {
+        me()
+        val nequi = account("Nequi", AccountType.SAVINGS, 500_000_00)
+        val trip = pocket(nequi, minor = 200_000_00)
+        show { AccountDetailRoute(nequi) }
+        tap("pocket-$trip")
+        val before = notices.size
+        tap("pocket-delete")
+        told(R.string.msg_pck_not_empty, before = before)
+        tap("pocket-move")
+        confirm(R.string.pck_take_done)
+        assertEquals(0L, held(trip))
+        tap("pocket-delete")
+        confirm(R.string.pck_deleted)
+        assertEquals(null, held(trip))
     }
 }

@@ -68,11 +68,8 @@ class NotificationSync(
 
     /** Defaults shown before the first download (BR-NOT-001: every type on; BR-NOT-005: default times). */
     private suspend fun seedDefaults() {
-        if (db.notifications().preferences().isNotEmpty()) return
-        db.notifications().savePreferences(
-            NotificationType.entries.mapIndexed { index, type ->
-                NotificationPreferenceEntity(type.code, type.enabledByDefault, type.defaultTime?.toString(), index)
-            },
-        )
+        val here = db.notifications().preferences().map { it.type }.toSet()
+        val missing = NotificationType.entries.filter { it.code !in here }
+        if (missing.isNotEmpty()) db.notifications().savePreferences(missing.map(NotificationUseCases::defaultsOf))
     }
 }

@@ -4,6 +4,11 @@ import com.yourfinanceapp.app.ui.currencies.LocalRates
 import com.yourfinanceapp.app.ui.common.Notice
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.support.PlayedRates
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
@@ -77,6 +82,13 @@ class PlannedScreensTest {
         tap("calc-C")
         keys.forEach { tap("calc-$it") }
         tap("amount-save")
+    }
+
+    @Test
+    fun `FR-PLN-002 without planned payments the list offers the first one`() {
+        content { PlannedListScreen(emptyList(), "", {}, onOpen = {}, onNew = { calls += "new" }) }
+        tap("planned-empty-new")
+        assertEquals(listOf("new"), calls)
     }
 
     @Test
@@ -292,6 +304,29 @@ class PlannedScreensTest {
     }
 
     @Test
+    fun `BR-PLN-004 the recurrence goes with the payment date until the user chooses its days`() {
+        val form = PlannedForm(NumberFormat.DOT_COMMA).apply { paymentDate = LocalDate.of(2026, 12, 29) }
+        content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards()) }
+        tap("pln-recurring")
+        tap("rec-done")
+        // Tuesday the 29th, the last of the month; the date moves to Tuesday, January 5.
+        form.payOn(LocalDate.of(2027, 1, 5))
+        assertEquals(5, form.recurrence.monthDay)
+        assertEquals(DayOfWeek.TUESDAY to 1, form.recurrence.weekday to form.recurrence.ordinal)
+        form.payOn(LocalDate.of(2027, 1, 13))
+        assertEquals(listOf(DayOfWeek.WEDNESDAY), form.recurrence.weekdays.toList())
+        assertEquals(DayOfWeek.WEDNESDAY to 2, form.recurrence.weekday to form.recurrence.ordinal)
+        // Once the user says the day, neither the date nor opening the recurrence again changes it.
+        form.recurrence.monthDay = 15
+        form.payOn(LocalDate.of(2027, 1, 14))
+        tap("pln-one-time")
+        tap("pln-recurring")
+        tap("rec-done")
+        assertEquals(15, form.recurrence.monthDay)
+        assertTrue(form.recurring)
+    }
+
+    @Test
     fun `DEC-206 up to three reminders are chosen, a fourth is refused with the hint, and none clears them`() {
         val form = PlannedForm(NumberFormat.DOT_COMMA).apply { categoryId = "rent"; paymentDate = LocalDate.of(2026, 12, 14) }
         content { EditPlannedScreen(form, options, onSave = {}, tags = PlayedTags(), people = com.yourfinanceapp.app.support.PlayedPeople(), cards = com.yourfinanceapp.app.support.PlayedCards()) }
@@ -326,6 +361,35 @@ class PlannedScreensTest {
         assertEquals(2, spec.ordinal)
         assertNull(spec.monthDay)
         assertFalse(r.warnsShortMonths)
+    }
+
+    @Test
+    fun `FR-PLN-007 changing the number of an option chooses it, and until is chosen with its day`() {
+        val r = RecurrenceDraft().apply { startOn(LocalDate.of(2026, 12, 14)) }
+        content { RecurrenceSheet(r) {} }
+        tap("rec-count-less")
+        assertEquals("after_count" to 11, r.end to r.count)
+        tap("rec-end-never")
+        assertEquals("never", r.end)
+        // Closed without a day, nothing changes.
+        tap("rec-end-until")
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals("never" to null, r.end to r.untilDate)
+        tap("rec-end-until")
+        compose.onAllNodesWithText("Save").onLast().performClick()
+        assertEquals("until_date" to LocalDate.now().plusMonths(12), r.end to r.untilDate)
+        tap("rec-mode-weekday")
+        tap("rec-weekday-friday")
+        assertEquals("by_ordinal_weekday" to DayOfWeek.FRIDAY, r.spec().let { it.monthlyMode to r.weekday })
+        tap("rec-mode-day")
+        assertEquals("by_day", r.monthlyMode)
+        tap("rec-mode-weekday")
+        tap("rec-month-day-more")
+        assertEquals("by_day" to 15, r.monthlyMode to r.monthDay)
+        // A screen reader tells which days are chosen (NFR-A11Y-001).
+        tap("rec-weekly")
+        compose.onNodeWithTag("rec-day-monday").assertIsOn()
+        compose.onNodeWithTag("rec-day-friday").assertIsOff()
     }
 
     @Test
@@ -381,7 +445,7 @@ class PlannedScreensTest {
     @Test
     fun `AC-PLN-012-01 another account is chosen while confirming, with how it is paid there`() {
         val sent = mutableListOf<OccurrencePayment>()
-        val accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 1_000_00), AccountOption("a2", "Savings", AccountType.SAVINGS, "COP", "#2e7d32", 900_000_00, debitCards = listOf("Debit")))
+        val accounts = listOf(AccountOption("a1", "Wallet", AccountType.CASH, "COP", "#2e7d32", 1_000_00), AccountOption("a2", "Savings", AccountType.SAVINGS, "COP", "#2e7d32", 900_000_00, debitCards = listOf(com.yourfinanceapp.app.ui.transactions.DebitCardOption("d1", "Debit"))))
         content { ConfirmOccurrenceSheet("o1", 100_000_00, "COP", "COP", onConfirm = { sent += it }, onDismiss = {}, plannedAccountId = "a1", plannedMethod = PaymentMethod.CASH, accounts = accounts) }
         compose.onNodeWithTag("occurrence-short", useUnmergedTree = true).assertExists()
         tap("occurrence-account")
@@ -389,7 +453,7 @@ class PlannedScreensTest {
         compose.onNodeWithTag("occurrence-short", useUnmergedTree = true).assertDoesNotExist()
         tap("occurrence-method-debit_card")
         tap("occurrence-confirm")
-        assertEquals(listOf(OccurrencePayment("o1", from = "a2", method = PaymentMethod.DEBIT_CARD)), sent)
+        assertEquals(listOf(OccurrencePayment("o1", from = "a2", method = PaymentMethod.DEBIT_CARD, debitCardId = "d1")), sent)
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.ui.transactions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yourfinanceapp.app.accounts.domain.CardExpense
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
@@ -14,6 +15,7 @@ import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.app.ui.home.AmountIn
 import com.yourfinanceapp.app.ui.home.TransactionRow
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardPaymentIds
 import com.yourfinanceapp.rules.ledger.History
 import com.yourfinanceapp.rules.ledger.TransactionActions
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
@@ -46,10 +48,14 @@ data class OpenedTransaction(val row: TransactionRow, val categoryId: String?, v
 data class TransactionFacts(
     val person: String? = null,
     val method: String? = null,
+    /** BR-TRX-028: the debit card it was paid with, while it exists. */
+    val debitCard: String? = null,
     val installments: Int = 1,
     val warrantyMonths: Int? = null,
     val warrantyProduct: String? = null,
     val origin: String = "manual",
+    /** BR-ACC-045: part of the payment of a whole credit card, and not of one of its installments. */
+    val ofCardPayment: Boolean = false,
     val pending: Boolean = false,
     /** DEC-190: the gross amount of an income and its operating costs (concept and amount), in the order typed. */
     val grossMinor: Long? = null,
@@ -69,13 +75,16 @@ data class TransactionFacts(
     /** FR-TRX-031: how much of the expense came back, and how much still can; 0 when nothing can. */
     val refundedMinor: Long = 0,
     val refundableMinor: Long = 0,
-    /** Paid with a credit card, which may give cashback; [pendingInstallments] tells that some are still to be paid. */
+    /** Paid with a credit card, which may give cashback. */
     val onCard: Boolean = false,
-    val pendingInstallments: Boolean = false,
+    /** The planned payment of its installments, while some are still to be paid. */
+    val installmentsPayment: String? = null,
     /** The expense this money came back from. */
     val refundOf: String? = null,
     val interestFree: Boolean = false,
     val interestInOne: Boolean = false,
+    /** FR-ACC-038 A4: the credit card that still owes it in one installment, so it can be put in more. */
+    val deferFrom: String? = null,
 )
 
 /** BR-XCT-010: a movement just recorded is taken back as it is deleted; what to tell, and whether it failed. */
@@ -129,6 +138,7 @@ class HistoryViewModel @Inject constructor(
     private val debts: com.yourfinanceapp.app.debts.domain.DebtUseCases,
     private val categoryCases: com.yourfinanceapp.app.categories.domain.CategoryUseCases,
     private val split: com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases,
+    private val cardDebts: com.yourfinanceapp.app.accounts.domain.CardDebtUseCases,
 ) : ViewModel() {
     val filters: StateFlow<HistoryFilters> = state.filters
 
@@ -141,7 +151,14 @@ class HistoryViewModel @Inject constructor(
     private val _options = MutableStateFlow(TransactionOptions())
     val options: StateFlow<TransactionOptions> = _options.asStateFlow()
 
+    /** BR-SET-004: the day the user's months start, for the name of an earlier one. */
+    val monthStartDay: StateFlow<Int> = db.preferences().observe().map { it?.monthStartDay ?: 1 }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1)
+
     init {
+        // An account that is gone, as a joint one the user left, no longer filters: it could not be seen nor taken off.
+        viewModelScope.launch {
+            _options.collect { o -> if (o.loaded) state.update { f -> f.copy(accountIds = f.accountIds intersect o.accounts.map { it.id }.toSet()) } }
+        }
         viewModelScope.launch { _options.value = runCatching { options() }.getOrDefault(_options.value) }
         // A tag created while a transaction is reclassified, or a category added elsewhere, is offered at once.
         viewModelScope.keepOptionsFresh(db, _options) { options() }
@@ -168,10 +185,12 @@ class HistoryViewModel @Inject constructor(
         val facts = TransactionFacts(
             person = t.counterpartyId?.let { db.counterparties().counterparty(it)?.let { c -> "${c.firstName} ${c.lastName}".trim() } },
             method = t.paymentMethod,
+            debitCard = t.debitCardId?.let { db.cards().card(it) }?.name,
             installments = t.installments,
             warrantyMonths = t.warrantyMonths,
             warrantyProduct = t.warrantyProduct,
             origin = t.origin,
+            ofCardPayment = t.originRef?.let { id in CardPaymentIds.of(it) } == true,
             pending = t.syncState != com.yourfinanceapp.app.core.db.SyncState.SYNCED,
             grossMinor = t.grossAmountMinor,
             operatingCosts = db.ledger().operatingCosts(id).map { it.concept to it.amountMinor },
@@ -185,9 +204,11 @@ class HistoryViewModel @Inject constructor(
             refundedMinor = t.refundedMinor,
             refundableMinor = transactions.refundable(id)?.takeIf { com.yourfinanceapp.rules.ledger.Refunds.checkExpense(it) is RuleResult.Ok }?.leftMinor ?: 0,
             onCard = t.accountId?.let { db.ledger().account(it) }?.type == com.yourfinanceapp.rules.ledger.AccountType.CREDIT_CARD.code,
-            pendingInstallments = com.yourfinanceapp.rules.ledger.Transactions.hasPlan(t.installments, t.interestInOne) && db.plans().occurrencesOf(com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(id))).any { it.state == "pending" },
+            installmentsPayment = com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(id))
+                .takeIf { payment -> com.yourfinanceapp.rules.ledger.Transactions.hasPlan(t.installments, t.interestInOne) && db.plans().occurrencesOf(payment).any { it.state == "pending" } },
             refundOf = t.originRef.takeIf { TransactionOrigin.fromCode(t.origin).givesBack },
             interestFree = t.interestFree, interestInOne = t.interestInOne,
+            deferFrom = (t.accountId ?: t.sourceAccountId)?.takeIf { cardDebts.deferrable(it, id) != null },
         )
         onOpened(OpenedTransaction(TransactionRows.of(db, names).of(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }
@@ -196,6 +217,9 @@ class HistoryViewModel @Inject constructor(
         val r = transactions.reclassify(id, note, categoryId, tagIds)
         done(HistoryResult(ActionMessages.of(Action.TRANSACTION_RECLASSIFIED, r), r is RuleResult.Rejected))
     }
+
+    /** FR-ACC-037: the expense [id] of a credit card, to see what money that comes back does to its next payments. */
+    suspend fun refunding(id: String): CardExpense? = transactions.refunding(id)
 
     /** FR-TRX-031: money of the expense [id] that came back. */
     fun refund(id: String, amountMinor: Long, cashback: Boolean, done: (HistoryResult) -> Unit) = viewModelScope.launch {

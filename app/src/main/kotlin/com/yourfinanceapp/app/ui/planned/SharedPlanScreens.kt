@@ -32,7 +32,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
-import com.yourfinanceapp.app.core.db.AccountEntity
+import com.yourfinanceapp.app.ui.transactions.AccountOption
+import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.DataChanges
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
@@ -42,7 +43,6 @@ import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.planned.domain.ShareStatus
 import com.yourfinanceapp.app.planned.domain.SharedPlanUseCases
 import com.yourfinanceapp.app.social.data.SocialAnswer
-import com.yourfinanceapp.app.ui.common.Labels
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AmountField
@@ -52,9 +52,7 @@ import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.currencies.rateText
 import com.yourfinanceapp.app.ui.currencies.rememberExchange
@@ -89,9 +87,9 @@ data class SharedPlanState(
     val owner: Boolean,
     val account: String,
     /** The user's own account their share leaves from; null until they choose it (DEC-144). */
-    val source: AccountEntity? = null,
+    val source: AccountOption? = null,
     /** The user's own accounts, to choose the source. */
-    val sources: List<AccountEntity> = emptyList(),
+    val sources: List<AccountOption> = emptyList(),
     val needsCategory: Boolean = false,
     val proposedCategory: String? = null,
     val dates: List<SharedDate> = emptyList(),
@@ -125,7 +123,7 @@ class SharedPlanViewModel @Inject constructor(
 
     private suspend fun read(planId: String): SharedPlanState? {
         val plan = db.sharedPlans().plan(planId) ?: return null
-        val own = db.ledger().observeAccountsOnce().filter { it.ownerId == null && !it.disabled && it.id != plan.accountId && !com.yourfinanceapp.rules.ledger.AccountType.fromCode(it.type).isDebt }
+        val own = loadAccountOptions(db).filter { it.mine && it.id != plan.accountId && !it.type.isDebt }
         val source = db.sharedPlans().settings(planId)?.sourceAccountId
         val pending = db.plans().pending().filter { it.plannedPaymentId == planId }.take(SHOWN_DATES)
         return SharedPlanState(
@@ -280,7 +278,10 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
     var choosing by rememberSaveable { mutableStateOf(false) }
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
     var share by remember { mutableStateOf<Pair<SharedDate, Long>?>(null) }
-    var paying by remember { mutableStateOf<SharedDate?>(null) }
+    // By id: the sheet is still open when Android recreates the screen.
+    var paying by rememberSaveable { mutableStateOf<String?>(null) }
+    // What leaves the joint account, asked before it is paid (BR-XCT-010); the sheet stays under the question.
+    var payment by remember { mutableStateOf<Pair<String?, Long>?>(null) }
     val s = state ?: return
     // BR-PLN-010: from an account in another currency, what leaves it at the rate of the day is said before asking.
     val exchange = rememberExchange(s.plan.currency, s.source?.currency)
@@ -289,10 +290,10 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
         SharedPlanCards(s, LocalDate.now(), busy, SharedPlanActions(
             onSource = { choose() },
             onShare = { date, mine -> if (s.source == null) choose() else share = date to mine.amountMinor },
-            onPay = { paying = it }, onSkip = onSkip,
+            onPay = { paying = it.occurrence.id }, onSkip = onSkip,
         ))
     }
-    if (choosing) SearchSheet(stringResource(R.string.spl_source_choose), s.sources.map { SheetRow(it.id, it.name, it.currency, Labels.accountIcon(it.type), selected = it.id == s.source?.id) },
+    if (choosing) com.yourfinanceapp.app.ui.transactions.AccountPicker(stringResource(R.string.spl_source_choose), s.sources, s.source?.id,
         onPick = { choosing = false; accepting = it }, onDismiss = { choosing = false }, tag = "shared-source")
     accepting?.let { id ->
         ConfirmDialog(stringResource(R.string.spl_source_confirm), stringResource(R.string.spl_source_confirm_body), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
@@ -316,7 +317,11 @@ fun SharedPlanRoute(planId: String, onSkip: (String) -> Unit, model: SharedPlanV
             onConfirm = { share = null; model.confirmShare(date.occurrence.id, leaves, shown) }, onDismiss = { share = null },
         )
     }
-    paying?.let { date ->
-        PaySharedSheet(s, options, onPay = { category, minor -> paying = null; model.pay(date.occurrence.id, category, minor.takeIf { it != s.plan.amountMinor }, shown) }, onDismiss = { paying = null })
+    s.dates.firstOrNull { it.occurrence.id == paying }?.let { date ->
+        PaySharedSheet(s, options, onPay = { category, minor -> payment = category to minor }, onDismiss = { paying = null })
+        payment?.let { (category, minor) ->
+            ConfirmDialog(stringResource(R.string.spl_pay_confirm, display.shown(minor, s.plan.currency)), stringResource(R.string.spl_pay_body, s.account), stringResource(R.string.spl_pay), stringResource(R.string.action_cancel),
+                onConfirm = { payment = null; model.pay(date.occurrence.id, category, minor.takeIf { it != s.plan.amountMinor }) { text, error -> shown(text, error); if (!error) paying = null } }, onDismiss = { payment = null })
+        }
     }
 }

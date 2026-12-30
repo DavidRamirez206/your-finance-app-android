@@ -34,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun notifications(): NotificationDao
     abstract fun counterparties(): CounterpartyDao
     abstract fun debts(): DebtDao
+    abstract fun reload(): ReloadDao
     abstract fun preferences(): PreferencesDao
     abstract fun home(): HomeDao
     abstract fun profile(): ProfileDao
@@ -52,6 +53,6 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 54
+        const val VERSION = 58
     }
 }

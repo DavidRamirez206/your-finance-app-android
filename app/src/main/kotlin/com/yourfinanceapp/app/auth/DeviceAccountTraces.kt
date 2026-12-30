@@ -31,11 +31,24 @@ class DeviceAccountTraces(
         push.deleteToken()
     }
 
+    override suspend fun silence() {
+        notifications.clearAll()
+        push.deleteToken()
+    }
+
     override fun clearLocal() {
         lock.turnOff()
         store.savePending(null)
         store.saveResends(emptyList())
         notifications.clearAll()
         memory.forEach { it() }
+        // The photos seen and the pictures shared or taken: those of this account and of its friends.
+        context?.let { ctx -> FOLDERS.forEach { java.io.File(ctx.cacheDir, it).deleteRecursively() } }
+    }
+
+    companion object {
+        const val PHOTOS = "photos"
+        const val SHARED = "shared"
+        private val FOLDERS = listOf(PHOTOS, SHARED)
     }
 }

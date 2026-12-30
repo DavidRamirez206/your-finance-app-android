@@ -68,6 +68,9 @@ class ProfileAndPrivacyTest {
         content { ProfileScreen(profile, "en", actions) }
         // 6.1: the circle opens the photo, its pencil the options, one of them the icons.
         tap("profile-avatar")
+        tap("photo-viewer-back")
+        compose.onNodeWithTag("photo-viewer").assertDoesNotExist()
+        tap("profile-avatar")
         tap("photo-viewer-edit")
         tap("photo-option-icon")
         tap("avatar-avatar_owl")
@@ -95,6 +98,11 @@ class ProfileAndPrivacyTest {
     fun `ADR-0025 deleting asks for the password before anything is sent`() {
         content { PasswordSheet(onConfirm = { calls += it }, onDismiss = {}) }
         compose.onNodeWithTag("password").performTextInput("s3cret-pass")
+        // What is typed is seen only when it is asked for (NFR-SEC-005).
+        fun typed() = compose.onNodeWithTag("password").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+        assertEquals("•".repeat(11), typed())
+        tap("show-password")
+        assertEquals("s3cret-pass", typed())
         tap("password-confirm")
         assertEquals(listOf("s3cret-pass"), calls)
     }

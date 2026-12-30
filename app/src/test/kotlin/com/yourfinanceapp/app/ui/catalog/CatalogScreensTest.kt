@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.catalog
 
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -106,6 +107,8 @@ class CatalogScreensTest {
         assertEquals("need", form.nature)
         assertNull(form.nameOrNull())
         tap("cat-icon")
+        // NFR-A11Y-001: a screen reader tells one icon from another.
+        compose.onNodeWithContentDescription("Food, icon 1").assertExists()
         compose.onNodeWithTag("icon-grid").performScrollToNode(hasTestTag("icon-cat_travel_beach"))
         tap("icon-cat_travel_beach")
         assertEquals("cat_travel_beach", form.icon)

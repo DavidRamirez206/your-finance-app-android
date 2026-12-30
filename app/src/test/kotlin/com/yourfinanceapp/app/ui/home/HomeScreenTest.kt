@@ -223,6 +223,30 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `FR-HOM-008 the accounts are searched by name or type, and the last of a long list is reached`() {
+        show(full.copy(ownAccounts = (1..30).map { account("n$it", "Account $it", 0) } + account("z", "Trip fund", 0).copy(type = "cash")))
+        tap("choose-accounts")
+        compose.onNodeWithTag("account-choices").performScrollToNode(hasTestTag("pick-account-z"))
+        compose.onNodeWithTag("pick-account-z").assertExists()
+        compose.onNodeWithTag("choose-search").performTextInput("cash")
+        compose.waitForIdle()
+        compose.onNodeWithTag("pick-account-n1").assertDoesNotExist()
+        compose.onNodeWithTag("pick-account-z").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("select z"), calls)
+        compose.onNodeWithTag("choose-search").performTextInput("xyz")
+        compose.waitForIdle()
+        compose.onNodeWithText("No results").assertExists()
+    }
+
+    @Test
+    fun `BR-TRX-031 a category whose expense came back whole does not break the spending card`() {
+        show(full.copy(cards = listOf(HomeCard.Spending(PeriodOption.THIS_MONTH, listOf(Slice("Food", "cat_food", 80_000), Slice("Clothes", null, 0), Slice("Fun", null, -5_000))))))
+        reach("card-spending_breakdown")
+        compose.onNodeWithText("Food").assertExists()
+        compose.onNodeWithText("Clothes").assertExists()
+    }
+
+    @Test
     fun `FR-HOM-004 a card from the catalog is added after confirming`() {
         show()
         tap("add-cards")
@@ -249,6 +273,29 @@ class HomeScreenTest {
         compose.onAllNodesWithText("Save").onLast().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(listOf("period spending_breakdown last_30_days"), calls)
+    }
+
+    @Test
+    fun `FR-HOM-005 a card is also removed from its settings, after asking`() {
+        show()
+        tap("menu-spending_breakdown")
+        tap("settings-spending_breakdown")
+        tap("sheet-remove")
+        assertTrue(calls.isEmpty())
+        tap("confirm-yes")
+        assertEquals(listOf("remove spending_breakdown"), calls)
+    }
+
+    @Test
+    fun `DEC-192 the period of a card asks before what was chosen is lost`() {
+        show()
+        tap("menu-spending_breakdown")
+        tap("settings-spending_breakdown")
+        tap("period-last_30_days")
+        compose.runOnUiThread { @Suppress("DEPRECATION") org.robolectric.shadows.ShadowDialog.getShownDialogs().last { it.isShowing }.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Discard unsaved changes?").assertExists()
+        assertEquals(emptyList<String>(), calls)
     }
 
     @Test

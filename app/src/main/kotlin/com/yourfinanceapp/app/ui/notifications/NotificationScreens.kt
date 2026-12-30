@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
@@ -41,6 +44,7 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.notifications.push.PhoneNotifications
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AppCard
@@ -69,8 +73,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** One type of the notification settings with its state and, for a reminder, its time (FR-NOT-003). */
-/** [change] is null when it was already uploaded or given up; [blocking] is the stopped change holding the queue. */
-data class StuckUpload(val change: com.yourfinanceapp.app.core.db.OutboxEntity?, val blocking: com.yourfinanceapp.app.core.db.OutboxEntity?, val behind: Int, val canDiscard: Boolean = true)
+/** [change] is null when it was already uploaded or given up; [blocking] is the stopped change holding the queue. [named] says what each one is. */
+data class StuckUpload(val change: com.yourfinanceapp.app.core.db.OutboxEntity?, val blocking: com.yourfinanceapp.app.core.db.OutboxEntity?, val behind: Int,
+    val named: Map<Long, com.yourfinanceapp.app.ui.sync.WaitingChange> = emptyMap())
 
 data class PreferenceRow(val type: NotificationType, val enabled: Boolean, val time: LocalTime?, val days: List<Int>? = null)
 
@@ -83,6 +88,7 @@ class NotificationsViewModel @Inject constructor(
     private val db: AppDatabase,
     private val notifications: NotificationUseCases,
     private val uploader: com.yourfinanceapp.app.core.sync.OutboxUploader,
+    private val giveUp: com.yourfinanceapp.app.ui.sync.GiveUpQuestion,
 ) : ViewModel() {
     val inbox: StateFlow<List<NotificationEntity>?> = notifications.inbox().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -119,11 +125,14 @@ class NotificationsViewModel @Inject constructor(
         val change = queue.firstOrNull { it.commandId == commandId }
         val blocking = queue.firstOrNull { it.state == com.yourfinanceapp.app.core.db.OutboxState.FAILED }
         val behind = if (blocking == null) 0 else queue.count { it.position > blocking.position }
-        return StuckUpload(change, blocking, behind, blocking?.let { com.yourfinanceapp.app.core.sync.OutboxUploader.discardable(it, queue) } ?: false)
+        return StuckUpload(change, blocking, behind, listOfNotNull(change, blocking).associate { it.position to giveUp.describe(it) })
     }
 
     fun retry(position: Long, then: () -> Unit) = viewModelScope.launch { uploader.retry(position); stuck.value = null; then() }
-    fun discard(position: Long, then: () -> Unit) = viewModelScope.launch { uploader.discard(position); stuck.value = null; then() }
+    val asked: StateFlow<com.yourfinanceapp.app.ui.sync.GiveUp?> = giveUp.asked
+    fun askToDiscard(position: Long) = viewModelScope.launch { giveUp.ask(position) }
+    fun keep() = giveUp.dismiss()
+    fun discard(then: () -> Unit) = viewModelScope.launch { if (giveUp.accept()) { stuck.value = null; then() } }
 
     fun markAllRead() = viewModelScope.launch { notifications.markAllRead() }
 
@@ -193,13 +202,28 @@ fun typeLabel(type: NotificationType): Int = when (type) {
     NotificationType.WARRANTIES -> R.string.nt_warranties
 }
 
-/** FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen among the 24 hours. */
+/**
+ * FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen among the 24 hours.
+ * [blocked]: the phone does not show the app's notifications, whatever the switches say (FR-NOT-008).
+ */
 @Composable
-fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit, onDays: (List<Int>) -> Unit = {}) {
+fun NotificationSettingsScreen(
+    rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit, onDays: (List<Int>) -> Unit = {},
+    blocked: Boolean = false, onPhoneSettings: () -> Unit = {},
+) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingDays by rememberSaveable { mutableStateOf(false) }
-    var timing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var timing by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize().testTag("notification-settings"), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        if (blocked) item(key = "blocked") {
+            AppCard(Modifier.fillMaxWidth().testTag("nt-blocked")) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon("act_info", null, tint = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.not_blocked), Modifier.weight(1f).padding(start = Spacing.s), style = MaterialTheme.typography.bodyMedium)
+                }
+                QuietButton(stringResource(R.string.not_blocked_open), onPhoneSettings, Modifier.testTag("nt-phone-settings"))
+            }
+        }
         items(rows, key = { it.type.code }) { row ->
             AppCard(Modifier.fillMaxWidth()) {
                 SwitchRow(stringResource(typeLabel(row.type)), row.enabled, { onToggle(row.type, it) }, Modifier.testTag("nt-${row.type.code}"))
@@ -214,7 +238,7 @@ fun NotificationSettingsScreen(rows: List<PreferenceRow>, onToggle: (Notificatio
     if (type != null) {
         val current = rows.firstOrNull { it.type == type }?.time
         SearchSheet(stringResource(typeLabel(type)), (0..23).map { h -> LocalTime.of(h, 0).toString().let { SheetRow(it, it, selected = current?.hour == h) } },
-            onPick = { choosing = null; timing = type.code to it }, onDismiss = { choosing = null }, tag = "nt-hours")
+            onPick = { choosing = null; if (LocalTime.parse(it) != current) timing = type.code to it }, onDismiss = { choosing = null }, tag = "nt-hours")
     }
     if (choosingDays) WarrantyRemindersSheet(rows.firstOrNull { it.type == NotificationType.WARRANTIES }?.days.orEmpty(), onSave = { choosingDays = false; onDays(it) }, onDismiss = { choosingDays = false })
     // DEC-166: a switch applies at once; a reminder time is not in that list, so it asks first.
@@ -238,9 +262,15 @@ fun NotificationsRoute(model: NotificationsViewModel = viewModel()) {
     stuck?.let { s ->
         StuckUploadDialog(s, ZoneId.systemDefault().id,
             onRetry = { p -> model.retry(p) { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context) } },
-            onDiscard = { p -> model.discard(p) { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context) } },
+            onDiscard = { p -> model.askToDiscard(p) },
             onAll = { model.stuck.value = null; navigator.open(Route.PendingChanges) },
             onClose = { model.stuck.value = null })
+    }
+    val asked by model.asked.collectAsState()
+    asked?.let { question ->
+        com.yourfinanceapp.app.ui.sync.GiveUpDialog(question, ZoneId.systemDefault().id, onConfirm = {
+            model.discard { com.yourfinanceapp.app.core.sync.UploadWorker.schedule(context); notice.show(question.done, false) }
+        }, onDismiss = model::keep)
     }
 }
 
@@ -249,18 +279,25 @@ fun NotificationSettingsRoute(model: NotificationsViewModel = viewModel()) {
     val rows by model.preferences.collectAsState()
     val notice = LocalNotice.current
     fun report(r: RuleResult<Unit>) = notice.show(ActionMessages.of(com.yourfinanceapp.app.core.Action.NOTIFICATION_SETTINGS_SAVED, r), r is RuleResult.Rejected)
+    // Read again when the user comes back from the phone's settings.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var blocked by remember { mutableStateOf(PhoneNotifications.blocked(context)) }
+    LifecycleResumeEffect(Unit) {
+        blocked = PhoneNotifications.blocked(context)
+        onPauseOrDispose { }
+    }
     NotificationSettingsScreen(rows, onToggle = { t, on -> model.setEnabled(t, on, ::report) }, onTime = { t, time -> model.setTime(t, time, ::report) },
-        onDays = { model.setWarrantyDays(it, ::report) })
+        onDays = { model.setWarrantyDays(it, ::report) },
+        blocked = blocked, onPhoneSettings = { if (!PhoneNotifications.openSettings(context)) notice.show(R.string.not_blocked_unopened, true) })
 }
 
 /**
  * FR-XCT-007: what did not upload and why, which change is holding the others, and how many wait behind it.
- * The stopped change can be sent again or given up (after confirming) right here.
+ * The stopped change can be sent again or given up right here; [onDiscard] asks first.
  */
 @Composable
 fun StuckUploadDialog(stuck: StuckUpload, zone: String, onRetry: (Long) -> Unit, onDiscard: (Long) -> Unit, onAll: () -> Unit, onClose: () -> Unit) {
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
-    var discarding by remember { mutableStateOf(false) }
     val blocking = stuck.blocking
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose, modifier = Modifier.testTag("stuck-dialog"),
@@ -271,20 +308,19 @@ fun StuckUploadDialog(stuck: StuckUpload, zone: String, onRetry: (Long) -> Unit,
                     val change = stuck.change
                     if (change == null) Text(stringResource(R.string.stuck_already_gone), modifier = Modifier.testTag("stuck-gone"))
                     else {
-                        StuckLine(R.string.stuck_what, "${stringResource(com.yourfinanceapp.app.ui.sync.changeLabel(change.type))} · ${com.yourfinanceapp.app.ui.home.shortDate(change.recordedAt, zone)}")
+                        StuckLine(R.string.stuck_what, stuck.named[change.position], change, zone)
                         val reason = com.yourfinanceapp.app.core.UserMessages.uploadReason(change.failureRuleId, change.failureMessageKey, change.state == com.yourfinanceapp.app.core.db.OutboxState.FAILED)
                         StuckLine(R.string.stuck_why, stringResource(reason))
                     }
                     if (blocking != null) {
                         val same = blocking.commandId == stuck.change?.commandId
-                        StuckLine(R.string.stuck_blocking, if (same) stringResource(R.string.stuck_blocking_this)
-                            else "${stringResource(com.yourfinanceapp.app.ui.sync.changeLabel(blocking.type))} · ${com.yourfinanceapp.app.ui.home.shortDate(blocking.recordedAt, zone)}")
+                        if (same) StuckLine(R.string.stuck_blocking, stringResource(R.string.stuck_blocking_this))
+                        else StuckLine(R.string.stuck_blocking, stuck.named[blocking.position], blocking, zone)
                         if (stuck.behind > 0) Text(androidx.compose.ui.res.pluralStringResource(R.plurals.stuck_behind, stuck.behind, stuck.behind), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("stuck-behind"))
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                             PrimaryButton(stringResource(R.string.pending_retry), { onRetry(blocking.position) }, Modifier.weight(1f).testTag("stuck-retry"), icon = "act_sync")
-                            if (stuck.canDiscard) SecondaryButton(stringResource(R.string.pending_discard), { discarding = true }, Modifier.weight(1f).testTag("stuck-discard"), icon = "act_delete")
+                            SecondaryButton(stringResource(R.string.pending_discard), { onDiscard(blocking.position) }, Modifier.weight(1f).testTag("stuck-discard"), icon = "act_delete")
                         }
-                        if (!stuck.canDiscard) Text(stringResource(R.string.pending_chained), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("stuck-chained"))
                     } else if (stuck.change != null) Text(stringResource(R.string.stuck_nothing_blocks), style = MaterialTheme.typography.bodyMedium)
                     QuietButton(stringResource(R.string.stuck_all), onAll, Modifier.testTag("stuck-all"))
                 }
@@ -292,10 +328,6 @@ fun StuckUploadDialog(stuck: StuckUpload, zone: String, onRetry: (Long) -> Unit,
         },
         confirmButton = { keep { QuietButton(stringResource(R.string.action_close), onClose, Modifier.testTag("stuck-close")) } },
     )
-    if (discarding && blocking != null) {
-        com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.pending_discard_confirm), stringResource(R.string.pending_discard_body), stringResource(R.string.pending_discard), stringResource(R.string.action_cancel),
-            onConfirm = { discarding = false; onDiscard(blocking.position) }, onDismiss = { discarding = false }, destructive = true)
-    }
 }
 
 @Composable
@@ -303,6 +335,15 @@ private fun StuckLine(label: Int, value: String) {
     Column {
         Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** BR-XCT-017: a change under its [label], as the user recognizes it. */
+@Composable
+private fun StuckLine(label: Int, named: com.yourfinanceapp.app.ui.sync.WaitingChange?, change: com.yourfinanceapp.app.core.db.OutboxEntity, zone: String) {
+    Column {
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.yourfinanceapp.app.ui.sync.ChangeLines(named ?: com.yourfinanceapp.app.ui.sync.WaitingChange(change.position, change.type, change.recordedAt), zone)
     }
 }
 
@@ -328,9 +369,9 @@ fun WarrantyRemindersSheet(initial: List<Int>, onSave: (List<Int>) -> Unit, onDi
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val keep = com.yourfinanceapp.app.ui.shell.keepLanguage()
-    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, dirty = days != initial) {
+    com.yourfinanceapp.app.ui.components.FormSheet(onDismiss, holds = listOf(days)) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(Spacing.l).testTag("war-reminders"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.l).testTag("war-reminders"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.war_reminders_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.war_reminders_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 days.forEachIndexed { i, d ->
@@ -349,7 +390,7 @@ fun WarrantyRemindersSheet(initial: List<Int>, onSave: (List<Int>) -> Unit, onDi
                         days = days + (WARRANTY_REMINDER_CHOICES.firstOrNull { it < days.last() } ?: 1)
                     }, Modifier.testTag("war-reminder-add"))
                 }
-                com.yourfinanceapp.app.ui.components.PrimaryButton(stringResource(R.string.action_save), { confirming = true }, Modifier.fillMaxWidth().testTag("war-reminders-save"), icon = "act_save")
+                com.yourfinanceapp.app.ui.components.PrimaryButton(stringResource(R.string.action_save), { if (days == initial) onDismiss() else confirming = true }, Modifier.fillMaxWidth().testTag("war-reminders-save"), icon = "act_save")
             }
         }
     }

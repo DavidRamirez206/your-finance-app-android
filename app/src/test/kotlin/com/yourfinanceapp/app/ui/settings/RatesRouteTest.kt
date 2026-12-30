@@ -110,4 +110,37 @@ class RatesRouteTest : RouteTest() {
         tap("rates-refresh")
         told(R.string.rates_refreshed, error = false, before = 2)
     }
+
+    @Test
+    fun `BR-XCT-010 saying no leaves the local currency and the others as they were`() {
+        me()
+        currencies("USD" to "1", "COP" to "4000")
+        show { RatesRoute() }
+        tap("rates-change-local")
+        tap("rates-local-list-USD")
+        tap("confirm-no")
+        tap("rate-remove-USD")
+        tap("confirm-no")
+        assertTrue(api.types().isEmpty() && notices.isEmpty())
+        assertEquals("COP" to listOf("COP", "USD"), local() to owned())
+    }
+
+    @Test
+    fun `BR-XCT-009 the wait for the server is left, and the currency stays`() {
+        me()
+        currencies("USD" to "1", "COP" to "4000")
+        api.neverAnswers = true
+        show { RatesRoute() }
+        tap("rate-remove-USD")
+        tap("confirm-yes")
+        tap("wait-cancel")
+        waitFor("the wait to end") { !exists("wait-dialog") }
+        assertTrue(notices.isEmpty())
+        assertEquals(listOf("COP", "USD"), owned())
+        // It can be asked again.
+        api.neverAnswers = false
+        tap("rate-remove-USD")
+        confirm(Action.CURRENCY_REMOVED.done)
+        assertEquals(listOf("COP"), owned())
+    }
 }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +43,7 @@ fun AdjustBalanceSheet(type: AccountType, balanceMinor: Long, currency: String, 
     val result = real?.let { BalanceAdjustments.of(type, balanceMinor, it) }
     FormSheet(onDismiss, dirty = typed.isNotBlank()) {
         keep {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().testTag("adjust-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l).navigationBarsPadding().testTag("adjust-sheet"), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(stringResource(R.string.acc_adjust), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 AmountField(
                     typed, { typed = it }, stringResource(if (type.isDebt) R.string.acc_adjust_owed else R.string.acc_adjust_real), Modifier.fillMaxWidth().testTag("adjust-amount"),

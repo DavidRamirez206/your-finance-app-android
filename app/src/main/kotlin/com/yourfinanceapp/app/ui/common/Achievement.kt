@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,14 +52,16 @@ fun AchievementSheet(achievement: Achievement, onDismiss: () -> Unit) {
     val shareTitle = stringResource(R.string.ach_share)
     FormSheet(onDismiss, dirty = false) {
         keep {
-            AchievementCard(achievement, Modifier.fillMaxWidth().recordedIn(layer))
-            PrimaryButton(shareTitle, {
-                scope.launch {
-                    val bitmap = runCatching { layer.toImageBitmap().asAndroidBitmap() }.getOrNull()
-                    val intent = bitmap?.let { runCatching { ShareImage.intent(context, it, shareTitle) }.getOrNull() }
-                    if (intent == null || runCatching { context.startActivity(intent) }.isFailure) notice.show(R.string.msg_c_share_failed, true)
-                }
-            }, Modifier.fillMaxWidth().padding(top = Spacing.m).testTag("achievement-share"), icon = "act_share")
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).padding(bottom = Spacing.l)) {
+                AchievementCard(achievement, Modifier.fillMaxWidth().recordedIn(layer))
+                PrimaryButton(shareTitle, {
+                    scope.launch {
+                        val bitmap = runCatching { layer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+                        val intent = bitmap?.let { runCatching { ShareImage.intent(context, it, shareTitle) }.getOrNull() }
+                        if (intent == null || runCatching { context.startActivity(intent) }.isFailure) notice.show(R.string.msg_c_share_failed, true)
+                    }
+                }, Modifier.fillMaxWidth().padding(top = Spacing.m).testTag("achievement-share"), icon = "act_share")
+            }
         }
     }
 }

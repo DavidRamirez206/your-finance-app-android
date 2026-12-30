@@ -1,5 +1,14 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import androidx.compose.ui.test.assertIsOff
+import com.yourfinanceapp.rules.interest.PlanMethod
+import com.yourfinanceapp.rules.interest.Amortization
+import com.yourfinanceapp.rules.interest.PlanTerms
+import com.yourfinanceapp.rules.account.CardBook
+import com.yourfinanceapp.rules.account.CardCharge
+import com.yourfinanceapp.rules.account.CardCycle
+import androidx.compose.ui.test.onAllNodesWithTag
+import com.yourfinanceapp.rules.account.CardCharging
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,11 +68,11 @@ class NewTransactionScreenTest {
     private val tags = PlayedTags()
     private val cards = PlayedCards()
 
-    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form, startTyping: Boolean = true) = compose.setContent {
+    private fun show(options: TransactionOptions = this.options, language: String = "en", hide: Boolean = false, format: NumberFormat = NumberFormat.DOT_COMMA, form: TransactionForm = this.form, startTyping: Boolean = true, today: LocalDate = LocalDate.of(2026, 12, 10)) = compose.setContent {
         Localized(language) {
             CompositionLocalProvider(LocalDisplay provides Display(format, hide, "COP", language), LocalRates provides rates) {
                 AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
-                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccounts += it }, tags = tags, people = people, cards = cards, startTyping = startTyping, today = LocalDate.of(2026, 12, 10),
+                    NewTransactionScreen(form, options, onSave = { saves++ }, onNewAccount = { newAccounts += it }, tags = tags, people = people, cards = cards, startTyping = startTyping, today = today,
                         exchange = form.conversion(options)?.let { (from, to) -> rates.exchange(from, to) })
                 }
             }
@@ -155,7 +164,9 @@ class NewTransactionScreenTest {
         tap("method-${PaymentMethod.CASH.code}")
         // UI-WAR-001: the warranty window, with its months and product, accepted with OK.
         tap("warranty-row")
-tap("warranty-quick-24")
+        tap("warranty-quick-24")
+        tap("warranty-more")
+        tap("warranty-less")
         compose.onNodeWithTag("warranty-product", useUnmergedTree = true).performTextInput("Phone")
         tap("warranty-accept")
         assertEquals("Lunch with Ana", form.note)
@@ -173,7 +184,7 @@ tap("warranty-quick-24")
 
     @Test
     fun `FR-TRX-001 without accounts the form offers to create one`() {
-        show(TransactionOptions())
+        show(TransactionOptions(loaded = true))
         tap("choose-account")
         assertEquals(listOf(false), newAccounts)
     }
@@ -215,6 +226,25 @@ tap("warranty-quick-24")
         compose.onNodeWithTag("pick-x").assertDoesNotExist()
         tap("pick-ch")
         assertEquals("ch", form.categoryId)
+    }
+
+    @Test
+    fun `UI-CAT-001 the phone's back leaves the subcategories first, and then the picker`() {
+        show(options.copy(categories = listOf(
+            CategoryOption("p", "Food", TransactionType.EXPENSE, "cat_food_food_drinks", null, "Food"),
+            CategoryOption("ch", "Food › Lunch", TransactionType.EXPENSE, "cat_food_restaurant", "p", "Lunch"),
+            CategoryOption("x", "Home", TransactionType.EXPENSE, "cat_home_house", null, "Home"),
+        )))
+        fun back() { compose.runOnUiThread { @Suppress("DEPRECATION") org.robolectric.shadows.ShadowDialog.getShownDialogs().last { it.isShowing }.onBackPressed() }; compose.waitForIdle() }
+        tap("choose-category")
+        tap("pick-p")
+        compose.onNodeWithTag("pick-ch").assertExists()
+        back()
+        compose.onNodeWithTag("pick-ch").assertDoesNotExist()
+        compose.onNodeWithTag("pick-x").assertExists()
+        back()
+        compose.onNodeWithTag("category-picker").assertDoesNotExist()
+        assertEquals(null, form.categoryId)
     }
 
     @Test
@@ -306,10 +336,10 @@ tap("warranty-quick-24")
         assertEquals(listOf("Interest in total", "15.000 COP"), line("installments-interest"))
         // The amount, 500,000.00, in 2 installments at the rate of the advances.
         tap("installments-more")
-        assertEquals(listOf("First, Jan 10, 2027", "265.000 COP"), line("installments-first"))
-        assertEquals(listOf("Last, Feb 10, 2027", "257.500 COP"), line("installments-last"))
-        assertEquals(listOf("Interest in total", "22.500 COP"), line("installments-interest"))
-        compose.onNodeWithTag("installments-why").assertExists()
+        assertEquals(listOf("Every month from Jan 10, 2027", "261.305,42 COP"), line("installments-first"))
+        assertEquals(listOf("Last, Feb 10, 2027", "261.305,42 COP"), line("installments-last"))
+        assertEquals(listOf("Interest in total", "22.610,84 COP"), line("installments-interest"))
+        compose.onNodeWithTag("installments-why").assertTextEquals("You pay the same every month, and each time less of it is interest")
         compose.onNodeWithTag("installments-only").assertDoesNotExist()
         tap("installments-12")
         compose.onNodeWithTag("installments").assertTextEquals("12")
@@ -335,12 +365,13 @@ tap("warranty-quick-24")
         compose.onNodeWithTag("installments-no-rate").assertDoesNotExist()
         "500000".forEach { form.key("$it") }
         compose.waitForIdle()
-        assertEquals(listOf("First, Jan 10, 2027", "260.000 COP"), line("installments-first"))
-        assertEquals(listOf("Interest in total", "15.000 COP"), line("installments-interest"))
+        assertEquals(listOf("Every month from Jan 10, 2027", "257.524,75 COP"), line("installments-first"))
+        assertEquals(listOf("Interest in total", "15.049,51 COP"), line("installments-interest"))
         compose.onNodeWithTag("advance-hint").assertDoesNotExist()
         // AC-TRX-032-01: the shop offers them without interest.
         tap("purchase-interest")
         assertEquals(listOf("Interest in total", "0 COP"), line("installments-interest"))
+        compose.onNodeWithTag("installments-why").assertDoesNotExist()
         assertEquals(true, (form.input(options) as com.yourfinanceapp.rules.RuleResult.Ok).value.interestFree)
         tap("purchase-interest")
         options = options.copy(accounts = options.accounts.map { if (it.id == "v") it.copy(purchaseRate = null) else it })
@@ -358,9 +389,156 @@ tap("warranty-quick-24")
         tap("purchase-interest")
         compose.onNodeWithTag("installments-only").assertDoesNotExist()
         // Another account has no installments.
-        tap("choose-account")
+        tap("pay-with-account")
         tap("account-a1")
         compose.onNodeWithTag("installments-card").assertDoesNotExist()
+    }
+
+    // ---- how the next payments change (FR-ACC-037) ----
+
+    private val december = LocalDate.of(2026, 12, 20)
+
+    /** "Visa", cut on day 15 and paid on day 5, with a laptop of 12 installments of 50,000.00, of which 2 are paid. */
+    private fun withDebt(laptop: Boolean = true, cycle: CardCycle? = CardCycle(15, 5)): TransactionOptions {
+        val plan = Amortization.card(528_767_06, 12, PlanTerms(BigDecimal("0.02")), LocalDate.of(2026, 10, 10), cycle)
+        val book = CardBook(0, today = december, cycle = cycle).let { if (laptop) it + CardCharge("laptop", 12, plan.drop(2), plan.take(2)) else it }
+        return options.copy(accounts = options.accounts + visa.copy(balanceMinor = book.balanceMinor, advanceRate = BigDecimal("0.025"), cycle = cycle, book = book))
+    }
+
+    private fun payments(): List<String?> = listOf("payment-first", "payment-after").map { tag ->
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.config?.get(SemanticsProperties.Text)?.joinToString("")
+    }
+
+    private fun typed(amount: String) = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { amount.forEach { key("$it") } }
+
+    @Test
+    fun `AC-ACC-037-01 AC-ACC-037-02 a purchase in one installment raises one payment, that of its statement`() {
+        val form = typed("100000").apply { happenedOn(LocalDate.of(2026, 12, 14), december) }
+        show(withDebt(), form = form, startTyping = false, today = december)
+        assertEquals(listOf("Your payment of Jan 5, 2027 goes from 50.000 COP to 150.000 COP", "The one after it goes back to 50.000 COP"), payments())
+        form.happenedOn(december, december)
+        assertEquals(listOf("Your payment of Jan 5, 2027 stays at 50.000 COP", "The one after it goes from 50.000 COP to 150.000 COP"), payments())
+        // Without an amount there is nothing to say.
+        repeat(6) { form.key(TransactionForm.DELETE) }
+        assertEquals(listOf(null, null), payments())
+    }
+
+    @Test
+    fun `AC-ACC-037-03 a purchase in several installments raises both payments, more when it has interest`() {
+        val form = typed("100000").apply { happenedOn(LocalDate.of(2026, 12, 14), december); installments = 4 }
+        show(withDebt(), form = form, startTyping = false, today = december)
+        assertEquals(listOf("Your payment of Jan 5, 2027 goes from 50.000 COP to 76.262,38 COP", "The one after it will be 76.262,38 COP"), payments())
+        tap("purchase-interest")
+        assertEquals(listOf("Your payment of Jan 5, 2027 goes from 50.000 COP to 75.000 COP", "The one after it will be 75.000 COP"), payments())
+    }
+
+    @Test
+    fun `AC-ACC-037-04 a card with nothing to pay says what its first payment will be`() {
+        val form = typed("100000").apply { happenedOn(LocalDate.of(2026, 12, 14), december) }
+        var options by mutableStateOf(withDebt(laptop = false))
+        compose.setContent {
+            Localized("en") {
+                CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", "en"), LocalRates provides rates) {
+                    AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
+                        NewTransactionScreen(form, options, onSave = {}, onNewAccount = {}, tags = tags, people = people, cards = cards, startTyping = false, today = december)
+                    }
+                }
+            }
+        }
+        assertEquals(listOf("Your payment of Jan 5, 2027 will be 100.000 COP", null), payments())
+        // Without the days of the card nothing says when.
+        options = withDebt(laptop = false, cycle = null)
+        assertEquals(listOf("Your next payment will be 100.000 COP", null), payments())
+        // A card whose rate is missing cannot say what its installments will be.
+        options = withDebt().let { o -> o.copy(accounts = o.accounts.map { if (it.id == "v") it.copy(purchaseRate = null) else it }) }
+        form.installments = 4
+        assertEquals(listOf(null, null), payments())
+    }
+
+    @Test
+    fun `BR-ACC-038 a cash advance with its cost, and with hidden amounts no figure`() {
+        val form = typed("100000").apply { choose(TransactionType.TRANSFER); toAccountId = "a1"; happenedOn(LocalDate.of(2026, 12, 14), december); installments = 36; transferCost = "5000" }
+        show(withDebt(), form = form, startTyping = false, today = december)
+        assertEquals(listOf("Your payment of Jan 5, 2027 goes from 50.000 COP to 59.245,16 COP", "The one after it goes from 50.000 COP to 54.245,16 COP"), payments())
+    }
+
+    private fun charged(charging: CardCharging) = withCard.copy(accounts = withCard.accounts.map { if (it.id == "v") it.copy(charging = charging) else it })
+
+    @Test
+    fun `AC-ACC-014-12 when the first payment has no interest, the second one that brings it is shown apart`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { installments = 6 }
+        show(charged(CardCharging(firstInterestFree = true)), form = form, startTyping = false)
+        "600000".forEach { form.key("$it") }
+        compose.waitForIdle()
+        assertEquals(listOf("First, Jan 10, 2027", "95.115,49 COP"), line("installments-first"))
+        assertEquals(listOf("Second, Feb 10, 2027", "119.115,49 COP"), line("installments-second"))
+        assertEquals(listOf("The others, until Jun 10, 2027", "107.115,49 COP"), line("installments-last"))
+        assertEquals(listOf("Interest in total", "42.692,91 COP"), line("installments-interest"))
+        compose.onNodeWithTag("installments-why").assertTextEquals("The first one has no interest: that of its month comes with the second one")
+        // With fewer there is nothing between them.
+        form.installments = 3
+        compose.waitForIdle()
+        assertEquals("Last, Mar 10, 2027", line("installments-last").first())
+        form.installments = 2
+        compose.waitForIdle()
+        compose.onNodeWithTag("installments-second").assertDoesNotExist()
+        assertEquals("Last, Feb 10, 2027", line("installments-last").first())
+    }
+
+    @Test
+    fun `BR-ACC-013 in a long plan the last installment only differs by what it rounds`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { installments = 60 }
+        show(withCard, form = form, startTyping = false)
+        "150000".forEach { form.key("$it") }
+        compose.waitForIdle()
+        // 62 cents more in the last one, of what the other 59 rounded.
+        assertEquals(listOf("Every month from Jan 10, 2027", "4.315,19 COP"), line("installments-first"))
+        assertEquals("4.315,81 COP", line("installments-last").last())
+        compose.onNodeWithTag("installments-second").assertDoesNotExist()
+        compose.onNodeWithTag("installments-why").assertTextEquals("You pay the same every month, and each time less of it is interest")
+    }
+
+    @Test
+    fun `AC-ACC-014-01 installments that go down show the first and the last`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { installments = 3 }
+        show(charged(CardCharging(PlanMethod.CONSTANT_PRINCIPAL)), language = "es", form = form, startTyping = false)
+        "1200000".forEach { form.key("$it") }
+        compose.waitForIdle()
+        assertEquals(listOf("424.000 COP", "408.000 COP"), listOf("first", "last").map { line("installments-$it").last() })
+        assertEquals("Primera, ", line("installments-first").first().take(9))
+        compose.onNodeWithTag("installments-why").assertTextEquals("Cada una es un poco menor que la anterior: los intereses se cobran solo sobre lo que aún debes")
+    }
+
+    @Test
+    fun `AC-ACC-033-01 AC-ACC-033-02 a cash advance starts with the installments of the card, and another number can be kept`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { choose(TransactionType.TRANSFER); toAccountId = "a1" }
+        show(charged(CardCharging(advanceInstallments = 36)), form = form, startTyping = false)
+        compose.onNodeWithTag("installments").assertTextEquals("36")
+        compose.onNodeWithTag("installments-always").assertDoesNotExist()
+        tap("installments-60")
+        compose.onNodeWithTag("installments").assertTextEquals("60")
+        compose.onNodeWithTag("installments-more").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(60, form.installments)
+        compose.onNodeWithTag("installments-always", useUnmergedTree = false).assertIsOff()
+        compose.onNodeWithText("Your next cash advances will start with 60 installments", useUnmergedTree = true).assertExists()
+        tap("installments-always")
+        assertEquals(true, form.always)
+        tap("installments-36")
+        compose.onNodeWithTag("installments-always").assertDoesNotExist()
+    }
+
+    @Test
+    fun `AC-ACC-033-02 what is kept says what it is, in Spanish too`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v")
+        show(withCard, language = "es", form = form, startTyping = false)
+        tap("purchase-interest")
+        compose.onNodeWithText("Tus próximas compras a una cuota saldrán con intereses", useUnmergedTree = true).assertExists()
+        tap("purchase-interest")
+        compose.onNodeWithTag("installments-always").assertDoesNotExist()
+        form.typedIn = "USD"
+        tap("installments-24")
+        compose.onNodeWithText("Tus próximas compras en otra moneda saldrán a 24 cuotas", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -434,8 +612,7 @@ tap("warranty-quick-24")
     @Test
     fun `DEC-241 a transfer that takes more than what is outside installments leads to paying them ahead`() {
         // Of 600,000.00 owed, 400,000.00 go by installments.
-        val debts = options.copy(accounts = options.accounts + AccountOption("v1", "Visa", AccountType.CREDIT_CARD, "COP", "#2e7d32", -60_000_000,
-            creditLimitMinor = 200_000_000, inInstallmentsMinor = 40_000_000))
+        val debts = options.copy(accounts = options.accounts + AccountOption("v1", "Loan", AccountType.LOAN, "COP", "#2e7d32", -60_000_000, inInstallmentsMinor = 40_000_000))
         form.choose(TransactionType.TRANSFER, debts)
         form.accountId = "a1"
         form.toAccountId = "v1"

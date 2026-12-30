@@ -6,6 +6,7 @@ import com.yourfinanceapp.app.core.db.SearchSql
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CounterpartyEntity
+import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.time.ServerClock
@@ -56,7 +57,7 @@ class CounterpartyUseCases(
         db.counterparties().observeQuery(SearchSql.query("select * from counterparty", query, listOf(SearchSql.like("firstNameKey"), SearchSql.like("lastNameKey"))))
             .map { found ->
                 val byId = found.associateBy { it.id }
-                Counterparties.sorted(found.filter { it.kind != CounterpartyKind.BANK.code && it.saved }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
+                Counterparties.sorted(found.filter { it.saved }.map { CounterpartyItem(it.id, it.firstName, it.lastName, it.linkedUsername) }).mapNotNull { byId[it.id] }
             }
 
     /** DEC-172: the banks the user borrowed from, by name. */
@@ -136,6 +137,9 @@ class CounterpartyUseCases(
             RuleResult.ok(id)
         }
     }
+
+    /** What [delete] would answer, before asking to confirm; writes nothing. */
+    suspend fun checkDelete(id: String): RuleResult<String> = db.dryRun { delete(id) }
 
     /**
      * FR-CPT-005: one of the user's friends, chosen from the friends list (BR-CPT-003, DEC-108). Nothing is

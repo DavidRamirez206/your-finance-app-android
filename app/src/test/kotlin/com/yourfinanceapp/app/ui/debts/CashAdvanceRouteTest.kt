@@ -44,11 +44,11 @@ class CashAdvanceRouteTest : RouteTest() {
         me()
         show { com.yourfinanceapp.app.ui.accounts.EditAccountRoute(null, "credit_card") }
         node("acc-limit")
-        node("acc-advance-rate")
         type("acc-name", "Visa")
         amount("acc-limit", "2000000")
-        type("acc-rate", "24")
         tap("acc-rate-namv")
+        type("acc-rate", "24")
+        node("acc-advance-other")
         tap("acc-save")
         confirm(Action.ACCOUNT_CREATED.done)
         val card = runBlocking { db.ledger().observeAccountsOnce().single() }
@@ -64,14 +64,14 @@ class CashAdvanceRouteTest : RouteTest() {
         show { NewTransactionRoute(card, "transfer") }
         keys("500000")
         tap("installments-more")
-        waitFor("the installments") { shown("260.000 COP") && shown("15.000 COP") }
+        waitFor("the installments") { shown("257.524,75 COP") && shown("15.049,51 COP") }
         type("note", "For the trip")
         saved()
         assertEquals("I took a cash advance from card Visa for 500.000 COP\nFor the trip", latest(card).note)
         assertEquals(listOf(-50_000_000L, 50_000_000L), listOf(balance(card), balance(checking)))
         // Its two installments are planned, as shown.
         val planned = runBlocking { db.plans().pending() }
-        assertEquals(listOf(26_000_000L, 25_500_000L), planned.map { it.principalMinor!! + it.interestMinor!! })
+        assertEquals(listOf(25_752_475L, 25_752_476L), planned.map { it.principalMinor!! + it.interestMinor!! })
         assertEquals(1, backs)
     }
 

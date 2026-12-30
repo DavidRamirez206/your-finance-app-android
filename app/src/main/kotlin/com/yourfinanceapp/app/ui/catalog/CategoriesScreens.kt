@@ -1,5 +1,9 @@
 package com.yourfinanceapp.app.ui.catalog
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
@@ -263,7 +266,7 @@ fun CategoryFields(form: CategoryForm, parentName: String?, nature: Boolean = tr
 @Composable
 fun IconPickerSheet(selected: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val keep = keepLanguage()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FormSheet(onDismiss) {
         keep {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).testTag("icon-picker")) {
                 Text(stringResource(R.string.cat_choose_icon), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -274,10 +277,12 @@ fun IconPickerSheet(selected: String, onPick: (String) -> Unit, onDismiss: () ->
                         item(key = "theme-$theme", span = { GridItemSpan(maxLineSpan) }) {
                             Text(stringResource(iconTheme(theme)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.s))
                         }
-                        items(keys, key = { it }) { key ->
+                        itemsIndexed(keys, key = { _, key -> key }) { i, key ->
                             val on = key == selected
+                            // NFR-A11Y-001: an icon has no text, so it is told apart by its theme and its place in it.
+                            val named = stringResource(R.string.icon_named, stringResource(iconTheme(theme)), i + 1)
                             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                                IconButton({ onPick(key) }, Modifier.size(52.dp).testTag("icon-$key")) {
+                                IconButton({ onPick(key) }, Modifier.size(52.dp).semantics { contentDescription = named; this.selected = on }.testTag("icon-$key")) {
                                     IconBadge(key, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                         if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -313,9 +318,10 @@ fun CategoryDetailRoute(categoryId: String, model: CategoriesViewModel = viewMod
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     val category = items?.firstOrNull { it.id == categoryId }
-    var deleting by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     // A deleted category (here or on another device) leaves its detail.
-    LaunchedEffect(items, category) { if (items != null && category == null) navigator.back() }
+    val gone = items != null && category == null
+    LaunchedEffect(gone) { if (gone) navigator.back() }
     CategoryDetailScreen(category, items.orEmpty().filter { it.parentId == categoryId }, CategoryDetailActions(
         onEdit = { navigator.open(Route.EditCategory(categoryId)) },
         onVisible = { on -> model.setVisible(categoryId, on) { notice.show(it.text, it.error) } },
@@ -340,7 +346,7 @@ fun EditCategoryRoute(categoryId: String?, parentId: String?, type: String?, mod
         loaded.firstOrNull { it.id == categoryId }?.let(CategoryForm::of) ?: CategoryForm(parentId = parentId, type = parent?.type ?: type ?: "expense", both = parent?.both == true)
     }
     com.yourfinanceapp.app.ui.shell.GuardBack(form)
-    var confirming by remember { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
     EditCategoryScreen(form, parent?.name, onSave = { model.check(form) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = true } })
     if (confirming) {
         ConfirmDialog(stringResource(if (form.id == null) R.string.cat_confirm_new else R.string.acc_confirm_edit), stringResource(R.string.cat_confirm_body),

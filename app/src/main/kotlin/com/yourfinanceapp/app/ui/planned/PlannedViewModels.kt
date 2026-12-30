@@ -75,6 +75,12 @@ data class PlannedDetail(
     val chargeable: List<AccountOption> = emptyList(),
     /** BR-PLN-019: where a planned transfer goes. */
     val destination: AccountOption? = null,
+    /** BR-TRX-028: the name of the debit card it is paid with. */
+    val debitCard: String? = null,
+    /** FR-ACC-042: its installments are of an enabled credit card, which can be paid whole. */
+    val ofCard: Boolean = false,
+    /** FR-ACC-039: what is left of its installments can be paid in others: it is of an enabled credit card, and its rate is on the device. */
+    val otherInstallments: Boolean = false,
 )
 
 /**
@@ -88,6 +94,8 @@ data class OccurrencePayment(
     val from: String? = null, val method: PaymentMethod? = null,
     /** BR-PLN-019: what reaches the destination of a transfer in another currency. */
     val arrivesMinor: Long? = null,
+    /** BR-TRX-028: the debit card that pays. */
+    val debitCardId: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -109,11 +117,14 @@ class PlannedDetailViewModel @Inject constructor(
         val category = p.categoryId?.let { db.ledger().category(it) }
         val tagNames = db.plans().tagsOf(p.id).mapNotNull { db.ledger().tag(it)?.name }
         val account = db.ledger().account(p.accountId)
+        val ofCard = p.installmentPlanId != null && account?.type == AccountType.CREDIT_CARD.code && !account.disabled
         PlannedDetail(p, category?.let(names::nameOf), category?.icon, account?.name,
             p.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }, tagNames, pending,
             accountCurrency = account?.currency ?: p.currency, paying = if (p.installmentPlanId == null) emptyList() else paying(p, account),
             lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) }, today = plans.today(),
-            chargeable = chargeable(p), destination = p.destinationAccountId?.let { id -> loadAccountOptions(db, disabled = true).firstOrNull { it.id == id } })
+            chargeable = chargeable(p), destination = p.destinationAccountId?.let { id -> loadAccountOptions(db, disabled = true).firstOrNull { it.id == id } },
+            debitCard = p.debitCardId?.let { db.cards().card(it) }?.name,
+            ofCard = ofCard, otherInstallments = ofCard && p.planRate != null && pending.isNotEmpty())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _gone = MutableStateFlow(false)
@@ -139,7 +150,7 @@ class PlannedDetailViewModel @Inject constructor(
     fun confirm(payment: OccurrencePayment, done: (Outcome) -> Unit) = viewModelScope.launch {
         val paying = payment.payingAccountId
         done(outcome(Action.PLANNED_CONFIRMED,
-            if (paying == null) plans.confirm(payment.occurrenceId, payment.amountMinor, payment.plannedMinor, payment.from, payment.method, payment.arrivesMinor)
+            if (paying == null) plans.confirm(payment.occurrenceId, payment.amountMinor, payment.plannedMinor, payment.from, payment.method, payment.arrivesMinor, payment.debitCardId)
             else plans.payInstallment(payment.occurrenceId, paying, payment.principalMinor, payment.interestMinor)))
     }
 

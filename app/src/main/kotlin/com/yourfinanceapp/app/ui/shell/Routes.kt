@@ -42,9 +42,9 @@ sealed interface Route : NavKey {
     @Serializable data object Profile : Route
     @Serializable data object Privacy : Route
 
-    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account; to pay a card, also to it and for what it owes (FR-ACC-023); of a shopping list, with its [note], in its [currency] and marking its [itemIds] as recorded (FR-SHP-010, BR-SHP-008); or the same as [repeatId] (FR-TRX-030). */
+    /** FR-TRX-001 to FR-TRX-003: a new income, expense or transfer, optionally from an account; of a shopping list, with its [note], in its [currency] and marking its [itemIds] as recorded (FR-SHP-010, BR-SHP-008); or the same as [repeatId] (FR-TRX-030). */
     @Serializable data class NewTransaction(
-        val accountId: String? = null, val type: String? = null, val toAccountId: String? = null, val amountMinor: Long? = null,
+        val accountId: String? = null, val type: String? = null, val amountMinor: Long? = null,
         val currency: String? = null, val note: String? = null, val repeatId: String? = null, val listId: String? = null, val itemIds: List<String> = emptyList(),
     ) : Route
 
@@ -59,6 +59,9 @@ sealed interface Route : NavKey {
 
     /** FR-ACC-022, FR-ACC-025: a debit card and its handling fee. */
     @Serializable data class Card(val cardId: String) : Route
+
+    /** What each purchase and cash advance of a credit card costs (FR-ACC-036). */
+    @Serializable data class CardPurchases(val accountId: String) : Route
     @Serializable data class ShoppingListDetail(val listId: String) : Route
 
     /** BR-TRX-016: the history opened from an account detail, filtered by that account until it returns. */

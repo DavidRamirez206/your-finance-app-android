@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -23,6 +24,7 @@ import com.google.firebase.messaging.RemoteMessage
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.core.guarded
+import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.notifications.domain.DeviceMemo
 import com.yourfinanceapp.app.notifications.domain.IncomingPush
@@ -40,13 +42,30 @@ object NotifyPermission {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 }
 
+/** FR-NOT-008: whether the phone lets the app show its notifications, and where the user changes it. */
+object PhoneNotifications {
+    /** The whole app is blocked (denied permission included), or the only channel it uses. */
+    fun blocked(context: Context): Boolean = guarded("phone notifications", false) {
+        val manager = NotificationManagerCompat.from(context)
+        !manager.areNotificationsEnabled() || manager.getNotificationChannelCompat(PushChannel.ID)?.importance == NotificationManagerCompat.IMPORTANCE_NONE
+    }
+
+    /** Opens the phone's settings of this app's notifications; false when the phone has no such screen. */
+    fun openSettings(context: Context): Boolean = guarded("notification settings", false) {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }
+}
+
 /** The channel every push uses; the server names it in each message (ADR-0012). */
 object PushChannel {
     const val ID = "notifications"
 
     fun create(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val channel = NotificationChannel(ID, context.getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
+        val channel = NotificationChannel(ID, context.inAppLanguage().getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 }
@@ -84,6 +103,7 @@ class SystemNotifications(private val context: Context) : LocalPush {
 
     override fun show(id: String, title: String, body: String, targetType: String?, targetId: String?) = show(id, title, body, targetType, targetId, emptyList())
 
+    @android.annotation.SuppressLint("MissingPermission") // allowed() asks for it first
     override fun show(id: String, title: String, body: String, targetType: String?, targetId: String?, answers: List<PushAnswer>) {
         if (!allowed()) return
         PushChannel.create(context)
@@ -96,7 +116,8 @@ class SystemNotifications(private val context: Context) : LocalPush {
             .setAutoCancel(true)
         open(id, targetType, targetId)?.let(builder::setContentIntent)
         // BR-NOT-009: each answer opens the app on its question, behind the lock when there is one: nothing is recorded from here.
-        answers.forEach { answer -> open(id, targetType, targetId, answer)?.let { builder.addAction(0, context.getString(labelOf(answer)), it) } }
+        val texts = context.inAppLanguage()
+        answers.forEach { answer -> open(id, targetType, targetId, answer)?.let { builder.addAction(0, texts.getString(labelOf(answer)), it) } }
         guarded("show notification", Unit) { NotificationManagerCompat.from(context).notify(id, id.hashCode(), builder.build()) }
     }
 
@@ -141,11 +162,13 @@ class SystemNotifications(private val context: Context) : LocalPush {
 }
 
 class ResourceUnsyncedTexts(private val context: Context) : UnsyncedTexts {
-    override fun title(): String = context.getString(R.string.notification_unsynced_title)
-    override fun body(): String = context.getString(R.string.notification_unsynced_body)
+    private val texts get() = context.inAppLanguage()
+
+    override fun title(): String = texts.getString(R.string.notification_unsynced_title)
+    override fun body(): String = texts.getString(R.string.notification_unsynced_body)
 
     override fun refused(ruleId: String, reason: String?): String =
-        context.getString(R.string.notification_unsynced_refused, context.getString(UserMessages.refusal(ruleId, reason)))
+        texts.let { it.getString(R.string.notification_unsynced_refused, it.getString(UserMessages.refusal(ruleId, reason))) }
 }
 
 /** Firebase Cloud Messaging token and the signed-in Firebase account. */

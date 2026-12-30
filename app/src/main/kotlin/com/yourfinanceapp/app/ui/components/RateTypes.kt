@@ -10,10 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.interest.RateType
+import java.math.BigDecimal
 
 /** FR-ACC-011: how the bank gives a rate, in words and with the letters it is written with on a statement. */
 @Composable
@@ -33,10 +35,24 @@ private fun label(type: RateType): Int = when (type) {
     RateType.NAMV -> R.string.rate_namv
 }
 
-/** What a yearly rate is each month, to check it against the bank; null while there is nothing to convert. */
+/** The typed rate in the other way banks give it, to check it with the statement; null while there is nothing to convert. */
 @Composable
-fun monthlyRateHint(rate: String, type: RateType?): String? {
-    val display = LocalDisplay.current
-    val monthly = RateInput.monthly(rate, type, display.format).takeIf { type != RateType.MV } ?: return null
-    return stringResource(R.string.rate_monthly, display.decimal(monthly, 2))
+private fun equivalentHint(rate: String, type: RateType?): String? =
+    RateInput.equivalent(rate, type, LocalDisplay.current.format)?.let { stringResource(if (type == RateType.MV) R.string.rate_yearly else R.string.rate_monthly, it) }
+
+/** The field of a rate given as [type]. */
+@Composable
+fun RateField(value: String, onChange: (String) -> Unit, type: RateType?, label: String, hint: String, tag: String, min: BigDecimal = BigDecimal.ZERO) {
+    val format = LocalDisplay.current.format
+    AppTextField(
+        value, { onChange(RateInput.clean(it, format)) }, label, Modifier.fillMaxWidth().testTag(tag), keyboard = KeyboardType.Decimal, suffix = "%",
+        hint = equivalentHint(value, type) ?: hint, error = RateInput.problem(value, format, min)?.let { stringResource(it) },
+    )
+}
+
+/** DEC-275: first how the bank gives the rate, and then the rate. */
+@Composable
+fun RateFields(type: RateType?, onType: (RateType) -> Unit, rate: String, onRate: (String) -> Unit, label: String, hint: String, tag: String, typeTag: String = tag) {
+    RateTypes(type, onType, typeTag)
+    if (type != null) RateField(rate, onRate, type, label, hint, tag)
 }

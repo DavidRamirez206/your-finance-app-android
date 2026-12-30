@@ -1,6 +1,10 @@
 package com.yourfinanceapp.app.core.di
 
+import com.yourfinanceapp.app.auth.AccountTraces
 import com.yourfinanceapp.app.auth.DeviceAccountTraces
+import com.yourfinanceapp.app.auth.EndedSession
+import com.yourfinanceapp.app.auth.SessionKeeper
+import com.yourfinanceapp.app.auth.SessionTokens
 import com.yourfinanceapp.app.streaks.domain.StreakUseCases
 import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.streaks.data.HttpStreakApi
@@ -32,6 +36,7 @@ import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import android.content.Context
 import com.yourfinanceapp.app.BuildConfig
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
+import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
 import com.yourfinanceapp.app.auth.FirebaseIdentity
 import com.yourfinanceapp.app.auth.GoogleSignInFlow
 import com.yourfinanceapp.app.auth.ProfileApi
@@ -92,6 +97,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import kotlinx.coroutines.CoroutineScope
@@ -121,9 +127,10 @@ object AppModule {
         }).open()
         if (opened.startedAgain) {
             // BR-XCT-021: the user is told, and everything is downloaded again.
+            val texts = context.inAppLanguage()
             val restart = DataRestart(
                 opened.database, SystemNotifications(context),
-                context.getString(R.string.notification_data_restart_title), context.getString(R.string.notification_data_restart_body),
+                texts.getString(R.string.notification_data_restart_title), texts.getString(R.string.notification_data_restart_body),
                 sync = { UploadWorker.schedule(context) },
             )
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { guardedSuspend("data restart", Unit) { restart.announce() } }
@@ -150,7 +157,18 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun tokenSource(identity: FirebaseIdentity): TokenSource = identity
+    fun endedSession(@ApplicationContext context: Context): EndedSession =
+        EndedSession(context.getSharedPreferences(EndedSession.FILE, Context.MODE_PRIVATE))
+
+    @Provides
+    @Singleton
+    fun tokenSource(identity: FirebaseIdentity, ended: EndedSession): TokenSource = SessionTokens(identity, ended)
+
+    /** The entry asks who just signed in, also while the session of another user waits (BR-AUT-017). */
+    @Provides
+    @Singleton
+    fun profileApi(client: OkHttpClient, endpoint: ApiEndpoint, identity: FirebaseIdentity, clock: ServerClock, language: AppLanguage): ProfileApi =
+        ProfileApi(ApiClient(client, endpoint, identity, clock)) { language.current }
 
     /** Only a debug or preview build can point the app at another backend at run time. */
     @Provides
@@ -173,12 +191,12 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun signIn(api: ApiClient, store: AuthDeviceStore, language: AppLanguage): GoogleSignInFlow = GoogleSignInFlow(ProfileApi(api) { language.current }, store)
+    fun signIn(profiles: ProfileApi, store: AuthDeviceStore): GoogleSignInFlow = GoogleSignInFlow(profiles, store)
 
     @Provides
     @Singleton
-    fun passwordAuth(@ApplicationContext context: Context, identity: FirebaseIdentity, api: ApiClient, store: AuthDeviceStore, language: AppLanguage): PasswordAuth =
-        PasswordAuth(identity, ProfileApi(api) { language.current }, store, java.time.Clock.systemUTC()) { NetworkState.online(context) }
+    fun passwordAuth(@ApplicationContext context: Context, identity: FirebaseIdentity, profiles: ProfileApi, store: AuthDeviceStore): PasswordAuth =
+        PasswordAuth(identity, profiles, store, java.time.Clock.systemUTC()) { NetworkState.online(context) }
 
     @Provides
     @Singleton
@@ -192,24 +210,29 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun signOut(
+    fun accountTraces(
         @ApplicationContext context: Context,
-        db: AppDatabase,
-        identity: FirebaseIdentity,
         api: ApiClient,
         lock: DeviceLock,
         store: AuthDeviceStore,
         filters: HistoryFilterState,
         socket: LiveSocket,
         streaks: StreakReporter,
-    ): SignOut {
+    ): AccountTraces =
         // DEC-159: nothing of the account stays on the device for the next one.
-        val traces = DeviceAccountTraces(
+        DeviceAccountTraces(
             api, PreferencesDeviceMemo(context), FirebasePushIdentity(context), lock, store, SystemNotifications(context),
-            listOf(filters::reset, socket::stop, { streaks.forget() }), context,
+            listOf(filters::reset, socket::stop, { streaks.forget() }, com.yourfinanceapp.app.ui.components.ProfilePhotos::forget), context,
         )
-        return SignOut(db, traces) { identity.signOut() }
-    }
+
+    @Provides
+    @Singleton
+    fun signOut(db: AppDatabase, identity: FirebaseIdentity, traces: AccountTraces): SignOut = SignOut(db, traces) { identity.signOut() }
+
+    @Provides
+    @Singleton
+    fun sessionKeeper(db: AppDatabase, identity: FirebaseIdentity, ended: EndedSession, traces: AccountTraces, signOut: SignOut): SessionKeeper =
+        SessionKeeper(db, ended, { identity.current() != null }, traces::silence) { signOut.clearDevice() }
 
     @Provides
     @Singleton
@@ -358,7 +381,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun appLanguage(): AppLanguage = AppLanguage()
+    fun appLanguage(@ApplicationContext context: Context): AppLanguage = AppLanguage { com.yourfinanceapp.app.core.LanguageMemo.keep(context, it) }
 
     @Provides
     @Singleton
@@ -377,8 +400,8 @@ object AppModule {
     /** ADR-0041: the widgets of the phone's home screen. */
     @Provides
     @Singleton
-    fun widgets(@ApplicationContext context: Context, db: AppDatabase, statistics: StatisticsUseCases, budgets: com.yourfinanceapp.app.budgets.domain.BudgetUseCases, goals: com.yourfinanceapp.app.goals.domain.GoalUseCases, planned: com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases, lock: DeviceLock): com.yourfinanceapp.app.widget.MoneyWidgets =
-        com.yourfinanceapp.app.widget.MoneyWidgets(context, db, statistics, budgets, goals, planned, lock)
+    fun widgets(@ApplicationContext context: Context, db: AppDatabase, statistics: StatisticsUseCases, budgets: com.yourfinanceapp.app.budgets.domain.BudgetUseCases, goals: com.yourfinanceapp.app.goals.domain.GoalUseCases, planned: com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases, lock: DeviceLock, ended: EndedSession): com.yourfinanceapp.app.widget.MoneyWidgets =
+        com.yourfinanceapp.app.widget.MoneyWidgets(context, db, statistics, budgets, goals, planned, lock) { ended.userId.value != null }
 
     /** One per process: the app starts locked when the lock is on (BR-SET-005). */
     @Provides
@@ -416,6 +439,11 @@ object AppModule {
     @Singleton
     fun accounts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames, online: OnlineCommands): AccountUseCases =
         AccountUseCases(db, outbox, clock, names, online)
+
+    @Provides
+    @Singleton
+    fun cardDebts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): CardDebtUseCases =
+        CardDebtUseCases(db, outbox, clock, names)
 
     @Provides
     @Singleton

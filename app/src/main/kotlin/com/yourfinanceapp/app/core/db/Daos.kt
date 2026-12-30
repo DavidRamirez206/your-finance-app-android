@@ -5,9 +5,13 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RawQuery
-import androidx.sqlite.db.SupportSQLiteQuery
+import androidx.room.Transaction
 import androidx.room.Update
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
+
+/** What uses an account: its [kind] and its [name]. */
+data class AccountUser(val kind: String, val name: String)
 
 @Dao
 interface LedgerDao {
@@ -17,8 +21,14 @@ interface LedgerDao {
 
     @Query("delete from account where id = :id") suspend fun deleteAccount(id: String)
 
-    /** Other members' transactions of a joint account the user left. */
-    @Query("delete from `transaction` where recordedBy is not null and :accountId in (accountId, sourceAccountId, destinationAccountId)")
+    /**
+     * Other members' transactions of a joint account the user left, once its entries are gone. One that also moved an
+     * account the user still has, as a transfer between two joint accounts, stays with it.
+     */
+    @Query(
+        "delete from `transaction` where recordedBy is not null and :accountId in (accountId, sourceAccountId, destinationAccountId) " +
+            "and id not in (select transactionId from account_entry)",
+    )
     suspend fun deleteOthersTransactionsOf(accountId: String)
     @Query("select * from account where id = :id") suspend fun account(id: String): AccountEntity?
     @Query("select * from account order by nameKey") fun observeAccounts(): Flow<List<AccountEntity>>
@@ -42,9 +52,19 @@ interface LedgerDao {
     )
     suspend fun accountUses(accountId: String): Int
 
+    /** AC-ACC-010-03: one of the records that use the account, by its kind and its name (a debt, by its person). */
+    @Query(
+        """select 'goal' as kind, goal.name as name from goal_account join goal on goal.id = goal_account.goalId where goal_account.accountId = :accountId
+        union all select 'goal', goal.name from goal_pocket join pocket on pocket.id = goal_pocket.pocketId join goal on goal.id = goal_pocket.goalId where pocket.accountId = :accountId
+        union all select 'budget', budget.name from budget_scope join budget on budget.id = budget_scope.budgetId where budget_scope.kind = 'account' and budget_scope.refId = :accountId
+        union all select 'planned_payment', name from planned_payment where :accountId in (accountId, destinationAccountId) and installmentPlanId is null
+        union all select 'debt', trim(counterparty.firstName || ' ' || coalesce(counterparty.lastName, '')) from debt join counterparty on counterparty.id = debt.counterpartyId where debt.accountId = :accountId
+        limit 1""",
+    )
+    suspend fun accountUser(accountId: String): AccountUser?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAccount(account: AccountEntity)
     @Query("select max(sequence) from account_entry where accountId = :accountId") suspend fun maxSequence(accountId: String): Long?
-    @Query("delete from account where version = 0") suspend fun deleteUnsyncedAccounts()
 
     // ---- categories and tags ----
     @Query("delete from category where id = :id") suspend fun deleteCategory(id: String)
@@ -60,6 +80,8 @@ interface LedgerDao {
     @Query("select count(*) from transaction_tag tt join `transaction` t on t.id = tt.transactionId where tt.tagId = :id and not t.deleted") suspend fun transactionsWithTag(id: String): Long
     /** DEC-096: deleted transactions lose a tag that is deleted. */
     @Query("delete from transaction_tag where tagId = :id") suspend fun detachTag(id: String)
+    /** BR-TAG-002, BR-CAT-004: the budgets that follow a tag or a category, by [kind]. */
+    @Query("select b.name from budget_scope s join budget b on b.id = s.budgetId where s.kind = :kind and s.refId = :id order by b.name") suspend fun budgetsOf(kind: String, id: String): List<String>
     @Query("select count(*) from planned_payment_tag where tagId = :id") suspend fun plannedPaymentsWithTag(id: String): Long
 
     @Query("select * from category where id = :id") suspend fun category(id: String): CategoryEntity?
@@ -95,7 +117,42 @@ interface LedgerDao {
     /** Written through [insertTransaction] and [updateTransaction], which keep the search key and the recording order. */
     @Insert suspend fun insertTransactionRow(transaction: TransactionEntity)
     @Update suspend fun updateTransactionRow(transaction: TransactionEntity)
+    /** The purchases and cash advances of the credit card [accountId] that can have a plan (BR-ACC-013). */
+    @Query("select * from `transaction` where :accountId in (accountId, sourceAccountId) and not deleted and (installments > 1 or interestInOne)") suspend fun inInstallmentsOf(accountId: String): List<TransactionEntity>
+    /**
+     * What lowered the pending installments of a plan, with the ones it replaced (BR-ACC-029, BR-TRX-031), the oldest first. Of
+     * any account: a payment of a card that only paid interest is a movement of the one that paid (BR-ACC-045).
+     */
+    @Query("select * from `transaction` where not deleted and prepaidPlan is not null order by recordedAt, recordSeq") suspend fun loweredPlans(): List<TransactionEntity>
     @Query("select max(recordSeq) from `transaction`") suspend fun maxRecordSeq(): Long?
+
+    /**
+     * BR-TRX-025: movements of the same instant (an installment and its interest, a transfer and its cost) follow the
+     * order of the account they were paid from, which every device of the person receives, and not the order they arrived in.
+     * The interest that a credit card paid itself goes after what its payment took from the other account (BR-ACC-045).
+     */
+    @Transaction
+    suspend fun orderSameInstant() {
+        orderByAccount()
+        orderInterestOfCards()
+    }
+    @Query(
+        """update `transaction` set recordSeq = (select max(e.sequence) from account_entry e
+            where e.transactionId = `transaction`.id and e.accountId = coalesce(`transaction`.accountId, `transaction`.sourceAccountId))
+            where recordedAt in (select recordedAt from `transaction` group by recordedAt having count(*) > 1)
+            and recordSeq <> (select max(e.sequence) from account_entry e
+            where e.transactionId = `transaction`.id and e.accountId = coalesce(`transaction`.accountId, `transaction`.sourceAccountId))
+            and not (origin = 'installment' and type = 'expense' and accountId in (select id from account where type = 'credit_card'))"""
+    )
+    suspend fun orderByAccount()
+    @Query(
+        """update `transaction` set recordSeq = (select max(o.recordSeq) + 1 from `transaction` o
+            where o.originRef = `transaction`.originRef and o.recordedAt = `transaction`.recordedAt and o.id <> `transaction`.id)
+            where origin = 'installment' and type = 'expense' and accountId in (select id from account where type = 'credit_card')
+            and recordSeq <> (select max(o.recordSeq) + 1 from `transaction` o
+            where o.originRef = `transaction`.originRef and o.recordedAt = `transaction`.recordedAt and o.id <> `transaction`.id)"""
+    )
+    suspend fun orderInterestOfCards()
     @Query("select exists (select 1 from `transaction` where not deleted and recordedBy is null)") suspend fun anyTransaction(): Boolean
 
     /** BR-TRX-031: what came back of the expense [id]. */
@@ -119,11 +176,18 @@ interface LedgerDao {
     @Query("update `transaction` set localRate = :rate where id = :id") suspend fun setLocalRate(id: String, rate: String?)
 
     /** History order: newest first, ties by recording order (BR-TRX-025). */
-    @Query("select * from `transaction` where not deleted order by happenedAt desc, recordSeq desc") fun observeHistory(): Flow<List<TransactionEntity>>
+    @Query("select * from `transaction` where not deleted order by happenedAt desc, recordedAt desc, recordSeq desc, id desc") fun observeHistory(): Flow<List<TransactionEntity>>
 
-    /** BR-ACC-034: what was charged to a card without a plan of installments from [since] on: purchases less what came back, and the cash advances from before they had one. */
-    @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and not interestInOne and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
+    /**
+     * BR-ACC-034: what was charged to a card without a plan of installments from [since] on: purchases less what came back, and the
+     * cash advances from before they had one. The interest that it paid with what it had in favor (BR-ACC-045) is not.
+     */
+    @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and not interestInOne and origin <> 'installment' and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
     suspend fun cardSpentSince(accountId: String, since: Long): Long
+
+    /** BR-ACC-038: what entered the credit card [accountId] or was charged to it from [since] on, but for the payments of its installments. */
+    @Query("select * from `transaction` where not deleted and origin <> 'installment' and happenedAt >= :since and :accountId in (accountId, sourceAccountId, destinationAccountId)")
+    suspend fun cardMovementsSince(accountId: String, since: Long): List<TransactionEntity>
 
     /** BR-ACC-028: the account the latest transfer to [accountId] came from. */
     @Query("select sourceAccountId from `transaction` where destinationAccountId = :accountId and not deleted order by recordedAt desc, recordSeq desc limit 1") suspend fun lastPayer(accountId: String): String?
@@ -138,11 +202,12 @@ interface LedgerDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTransactionRow(transaction: TransactionEntity)
     @Query("delete from `transaction` where id = :id") suspend fun deleteTransactionRow(id: String)
-    @Query("delete from `transaction` where version = 0") suspend fun deleteUnsyncedTransactions()
-    @Query("delete from transaction_tag where transactionId not in (select id from `transaction`)") suspend fun deleteOrphanTags()
 
-    /** What confirmed an occurrence: the transfer and the interest of an installment, or the transaction of a planned payment. */
-    /** What confirming an occurrence recorded, in that order; of an installment of a bank loan, its repayment first (BR-DBT-015). */
+    /**
+     * What confirming an occurrence recorded, in that order: the transfer and the interest of an installment, or the transaction of a
+     * planned payment; of an installment of a bank loan, its repayment first (BR-DBT-015). Also what the payment of a whole credit
+     * card did, whose id is then [occurrenceId] (BR-ACC-045).
+     */
     @Query("select * from `transaction` where not deleted and ((origin in ('installment', 'planned_payment') and originRef = :occurrenceId) or id = (select transactionId from occurrence where id = :occurrenceId)) order by type desc, recordSeq") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
     @Query("update `transaction` set syncState = :state where originRef = :originRef") suspend fun setTransactionSyncByOrigin(originRef: String, state: SyncState)
     @Query("update `transaction` set syncState = :state where originRef is not null and originRef = (select originRef from `transaction` where id = :id)") suspend fun setSiblingSync(id: String, state: SyncState)
@@ -172,6 +237,7 @@ interface LedgerDao {
     suspend fun updateEntry(accountId: String, transactionId: String, deltaMinor: Long, balanceAfterMinor: Long)
     @Query("update account_entry set deleted = 1 where accountId = :accountId and transactionId = :transactionId and not deleted")
     suspend fun deleteEntry(accountId: String, transactionId: String)
+    @Query("update account_entry set balanceAfterMinor = balanceAfterMinor + :deltaMinor where accountId = :accountId and sequence > :sequence") suspend fun shiftBalancesAfter(accountId: String, sequence: Long, deltaMinor: Long)
     @Query("update account set balanceMinor = :balanceMinor, lastSequence = :lastSequence where id = :id") suspend fun setBalance(id: String, balanceMinor: Long, lastSequence: Long)
 }
 
@@ -189,6 +255,16 @@ interface PlanDao {
     /** BR-ACC-028: the principal of the installments of [accountId] still to be paid. */
     @Query("select coalesce(sum(o.principalMinor), 0) from occurrence o join planned_payment p on p.id = o.plannedPaymentId where p.accountId = :accountId and p.installmentPlanId is not null and o.state = 'pending'")
     suspend fun pendingPrincipal(accountId: String): Long
+    /** Every installment of the plans of [accountId], paid or not, by date. */
+    @Query("select o.* from occurrence o join planned_payment p on p.id = o.plannedPaymentId where p.accountId = :accountId and p.installmentPlanId is not null order by o.dueDate")
+    suspend fun installmentsOf(accountId: String): List<OccurrenceEntity>
+    /** What the next installment of each plan of [accountId] adds up to. */
+    @Query(
+        """select coalesce(sum(o.principalMinor + coalesce(o.interestMinor, 0)), 0) from occurrence o join planned_payment p on p.id = o.plannedPaymentId
+        where p.accountId = :accountId and p.installmentPlanId is not null and o.state = 'pending'
+        and o.dueDate = (select min(n.dueDate) from occurrence n where n.plannedPaymentId = p.id and n.state = 'pending')""",
+    )
+    suspend fun nextInstallmentsMinor(accountId: String): Long
     @Query("select * from occurrence where id = :id") suspend fun occurrence(id: String): OccurrenceEntity?
     @Query("select * from occurrence where state = 'pending' and dueDate >= :from and dueDate <= :to order by dueDate") suspend fun pendingBetween(from: String, to: String): List<OccurrenceEntity>
     @Query("select * from occurrence where plannedPaymentId = :paymentId order by dueDate") suspend fun occurrencesOf(paymentId: String): List<OccurrenceEntity>
@@ -212,14 +288,12 @@ interface PlanDao {
             "and not exists (select 1 from share_payment s where s.occurrenceId = occurrence.id)",
     )
     suspend fun deleteFuturePending(paymentId: String, today: String)
-    @Query("select * from occurrence where transactionId = :transactionId") suspend fun occurrenceOfTransaction(transactionId: String): OccurrenceEntity?
+    /** Those that a movement paid: one, or several when it is the payment of a whole credit card (BR-ACC-045). */
+    @Query("select * from occurrence where transactionId = :transactionId order by dueDate") suspend fun occurrencesOfTransaction(transactionId: String): List<OccurrenceEntity>
     @Query("select * from planned_payment where frequency = 'recurring' and installmentPlanId is null and ownerId is null order by id") suspend fun recurringPayments(): List<PlannedPaymentEntity>
     @Query("select tagId from planned_payment_tag where plannedPaymentId = :paymentId order by tagId") suspend fun tagsOf(paymentId: String): List<String>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTags(tags: List<PlannedPaymentTagEntity>)
     @Query("delete from planned_payment_tag where plannedPaymentId = :paymentId") suspend fun deleteTags(paymentId: String)
-    @Query("delete from planned_payment where version = 0") suspend fun deleteUnsyncedPayments()
-    @Query("delete from planned_payment_tag where plannedPaymentId not in (select id from planned_payment)") suspend fun deleteOrphanTags()
-    @Query("delete from occurrence where version = 0 or plannedPaymentId not in (select id from planned_payment)") suspend fun deleteUnsyncedOccurrences()
 }
 
 @Dao
@@ -236,6 +310,8 @@ interface OutboxDao {
     @Query("select count(*) from outbox where entityId = :entityId") suspend fun pendingFor(entityId: String): Int
     @Query("select * from outbox where type = :type order by position") suspend fun ofType(type: String): List<OutboxEntity>
     @Query("select count(*) from outbox") fun observeCount(): Flow<Int>
+    /** Without the ones the server refused, which wait for the user; one that is corrected counts again. */
+    @Query("select count(*) from outbox where failureRuleId is null") fun observeToSend(): Flow<Int>
     @Query("select count(*) from outbox") suspend fun count(): Int
     /** BR-SET-008: a deletion discards every change still waiting. */
     @Query("delete from outbox") suspend fun deleteAll()
@@ -325,6 +401,8 @@ interface DebtDao {
     @Query("delete from debt where id = :id") suspend fun delete(id: String)
     @Query("delete from debt_record where id = :id") suspend fun deleteRecord(id: String)
     @Query("delete from debt_record where debtId = :debtId") suspend fun deleteRecordsOf(debtId: String)
+    /** The change made here before the server answered with its own row: a debt has one change to each date. */
+    @Query("delete from debt_due_date_change where debtId = :debtId and newDueDate = :newDueDate and version = 0") suspend fun deleteUnsyncedDueDateChange(debtId: String, newDueDate: String)
     @Query("delete from debt_due_date_change where id = :id") suspend fun deleteDueDateChange(id: String)
     @Query("delete from debt_due_date_change where debtId = :debtId") suspend fun deleteDueDateChangesOf(debtId: String)
 
@@ -428,6 +506,15 @@ interface SharingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertMember(member: MembershipEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertInvitation(invitation: InvitationEntity)
+    /**
+     * BR-ACC-025: who the user was with in what is no longer shared. When the last person leaves an account it is an ordinary one
+     * again and the user is told only of their own membership, so the other one's goes here.
+     */
+    @Query(
+        """delete from membership where exists (select 1 from profile) and not exists (
+            select 1 from membership mine where mine.kind = membership.kind and mine.thingId = membership.thingId and mine.userId = (select userId from profile limit 1))""",
+    )
+    suspend fun deleteMembersOfUnshared()
     @Query("delete from membership where id = :id") suspend fun deleteMember(id: String)
     @Query("delete from invitation where id = :id") suspend fun deleteInvitation(id: String)
 

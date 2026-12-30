@@ -48,6 +48,7 @@ import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.common.Money
 import com.yourfinanceapp.app.ui.common.rememberForm
+import com.yourfinanceapp.app.ui.components.DayDialog
 import com.yourfinanceapp.app.ui.components.AmountField
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppChip
@@ -58,7 +59,6 @@ import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SwitchRow
-import com.yourfinanceapp.app.ui.debts.DueDateDialog
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
@@ -146,7 +146,7 @@ fun FeeFields(form: FeeForm, currency: String?, optional: Boolean = true) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         FeeFrequency.entries.forEach { f -> AppChip(stringResource(labelOf(f)), f == form.frequency, { form.frequency = f }, Modifier.testTag("fee-${f.code}")) }
     }
-    if (choosing) DueDateDialog(form.date, onPick = { form.date = it; choosing = false }, onDismiss = { choosing = false })
+    if (choosing) DayDialog(form.date, onPick = { form.date = it; choosing = false }, onDismiss = { choosing = false })
 }
 
 /** The handling fee of a card: how much and when, what is owed of it, and what can be done (FR-ACC-025, FR-ACC-026). */
@@ -272,13 +272,16 @@ fun CardRow(card: CardView, modifier: Modifier = Modifier, onClick: () -> Unit) 
     }
 }
 
-/** In the detail of an account: the fee of a credit card, or the debit cards that spend from it. */
+/** In the detail of an account: how a credit card charges and its fee, or the debit cards that spend from it. */
 @Composable
 fun AccountCardsRoute(accountId: String, model: CardsViewModel = viewModel()) {
     val cards by model.all.collectAsState()
     val navigator = LocalNavigator.current
     val credit = cards?.firstOrNull { it.kind == CardKind.CREDIT && it.id == accountId }
-    if (credit != null) return FeeRoute(credit, model)
+    if (credit != null) {
+        CardChargingRoute(accountId)
+        return FeeRoute(credit, model)
+    }
     val mine = cards.orEmpty().filter { it.kind == CardKind.DEBIT && it.card.accountId == accountId }
     if (mine.isNotEmpty()) Column(Modifier.testTag("account-cards"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         Text(stringResource(R.string.card_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
