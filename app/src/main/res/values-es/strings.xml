@@ -1884,7 +1884,7 @@
     <string name="acc_debit_has">Tiene tarjeta débito</string>
     <string name="acc_debit_has_hint">Lo que compras con la tarjeta sale de esta cuenta</string>
     <string name="acc_debit_name">Nombre de la tarjeta</string>
-    <string name="acc_debit_name_hint">Como la reconoces, hasta 30 caracteres. Por ejemplo: Débito Visa</string>
+    <string name="acc_debit_name_hint">Como la reconoces, hasta 30 caracteres. Por ejemplo: Tarjeta del día a día</string>
     <string name="acc_debit_what">No tiene dinero propio: lo que compras con ella sale de una cuenta de ahorros o corriente</string>
     <string name="acc_debit_which">¿De qué cuenta es?</string>
     <string name="acc_debit_choose">Elige de qué cuenta es la tarjeta</string>
@@ -2243,7 +2243,7 @@
     <string name="trx_which_card">¿Con cuál tarjeta?</string>
     <string name="msg_trx_which_card">Elige con cuál tarjeta débito pagas</string>
     <string name="trx_no_credit_card">Aún no tienes tarjetas de crédito</string>
-    <string name="msg_pck_type">Solo las cuentas de efectivo, corrientes y de ahorros tienen bolsillos</string>
+    <string name="msg_pck_type">Solo las cuentas generales, de efectivo, corrientes y de ahorros tienen bolsillos</string>
     <string name="msg_pck_joint">Las cuentas conjuntas no tienen bolsillos</string>
     <string name="msg_pck_not_joint">Borra sus bolsillos antes de compartirla</string>
     <string name="msg_pck_too_many">Máximo 10 bolsillos por cuenta</string>

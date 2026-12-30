@@ -1882,7 +1882,7 @@
     <string name="acc_debit_has">It has a debit card</string>
     <string name="acc_debit_has_hint">What you buy with the card comes out of this account</string>
     <string name="acc_debit_name">Card name</string>
-    <string name="acc_debit_name_hint">How you recognize it, up to 30 characters. For example: Visa debit</string>
+    <string name="acc_debit_name_hint">How you recognize it, up to 30 characters. For example: Everyday card</string>
     <string name="acc_debit_what">It has no money of its own: what you buy with it comes out of a savings or checking account</string>
     <string name="acc_debit_which">Which account does it use?</string>
     <string name="acc_debit_choose">Choose which account the card uses</string>
@@ -2238,7 +2238,7 @@
     <string name="trx_which_card">Which card?</string>
     <string name="msg_trx_which_card">Choose which debit card pays</string>
     <string name="trx_no_credit_card">You have no credit cards yet</string>
-    <string name="msg_pck_type">Only cash, checking and savings accounts have pockets</string>
+    <string name="msg_pck_type">Only general, cash, checking and savings accounts have pockets</string>
     <string name="msg_pck_joint">Joint accounts have no pockets</string>
     <string name="msg_pck_not_joint">Delete its pockets before sharing it</string>
     <string name="msg_pck_too_many">10 pockets per account at most</string>

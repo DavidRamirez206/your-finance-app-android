@@ -92,7 +92,9 @@ class PocketsTest : SharedThingsTest() {
         assertEquals("BR-ACC-026" to "disabled", why(pockets.create(input(old))))
         repeat(10) { ok(pockets.create(input(nequi, "Pocket $it"))) }
         assertEquals("BR-ACC-032" to "too_many", why(pockets.create(input(nequi, "Another"))))
-        assertEquals(listOf(false, false, true), listOf(fund, house, nequi).map { state(it).accepts })
+        val daily = account("Daily", AccountType.GENERAL)
+        ok(pockets.create(input(daily)))
+        assertEquals(listOf(false, false, true, true), listOf(fund, house, nequi, daily).map { state(it).accepts })
     }
 
     @Test
