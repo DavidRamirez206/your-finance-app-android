@@ -1815,6 +1815,7 @@
     <string name="msg_c_not_pending">It was already confirmed or skipped</string>
     <string name="trx_detail_original">Original amount</string>
     <string name="trx_detail_rate">Exchange rate</string>
+    <string name="pln_pay_whole_card">Pay the whole card</string>
     <string name="pln_pay_title">Pay the installment</string>
     <string name="pln_pay_from">Account that pays</string>
     <string name="pln_pay_hint">Part of the installment lowers your debt. The interest is an expense</string>
@@ -2082,6 +2083,7 @@
     <string name="pre_confirm">Pay ahead</string>
     <string name="pre_confirm_title">Pay ahead?</string>
     <string name="pre_confirm_body">It leaves the account that pays, your debt goes down and the installments are calculated again. Your bank may use other dates or charges</string>
+    <string name="trx_card_installments">A transfer does not pay the installments of this card</string>
     <string name="trx_pays_installments">Part of this debt is paid in installments, and a transfer does not change them. To pay them ahead, open them in Planned payments</string>
     <plurals name="pre_owed">
         <item quantity="one">You owe %2$s in %1$d installment, plus its interest</item>

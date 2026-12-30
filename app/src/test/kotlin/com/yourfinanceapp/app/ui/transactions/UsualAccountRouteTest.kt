@@ -142,7 +142,9 @@ class UsualAccountRouteTest : RouteTest() {
         me()
         val savings = account("Savings", AccountType.SAVINGS, 50_000_00)
         val wallet = account("Wallet", AccountType.CASH)
-        show { NewTransactionRoute(savings, "transfer", toAccountId = wallet, amountMinor = 10_000_00) }
+        show { NewTransactionRoute(savings, "transfer", amountMinor = 10_000_00) }
+        tap("choose-to-account")
+        tap("to-account-$wallet")
         amount("transfer-cost", "200")
         tap("method-bank_transfer")
         saved()
@@ -175,7 +177,9 @@ class UsualAccountRouteTest : RouteTest() {
         val savings = account("Savings", AccountType.SAVINGS, 10_000_00)
         val wallet = account("Wallet", AccountType.CASH)
         val waiting = runBlocking { db.outbox().all().size }
-        show { NewTransactionRoute(savings, "transfer", toAccountId = wallet, amountMinor = 10_000_00) }
+        show { NewTransactionRoute(savings, "transfer", amountMinor = 10_000_00) }
+        tap("choose-to-account")
+        tap("to-account-$wallet")
         amount("transfer-cost", "200")
         tap("method-bank_transfer")
         tap("save-transaction")

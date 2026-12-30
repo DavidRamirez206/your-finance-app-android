@@ -78,6 +78,7 @@ import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.inkOn
 import com.yourfinanceapp.app.ui.accounts.DebitCardMaker
 import com.yourfinanceapp.app.ui.common.Labels
+import com.yourfinanceapp.app.ui.components.AmountKeys
 import com.yourfinanceapp.app.ui.components.CurrencyPill
 import com.yourfinanceapp.app.ui.currencies.ExchangeNote
 import com.yourfinanceapp.app.ui.currencies.LocalWorth
@@ -108,12 +109,13 @@ private enum class Choosing { ACCOUNT, CARD, TO_ACCOUNT, CATEGORY, PERSON, NEW_P
  * else is touched; saving is always at hand, on the keypad or below the form. [startTyping] is false when
  * editing. [exchange] is the one of [TransactionForm.conversion], for an amount in another currency (DEC-227).
  * [onSave] receives the filled form; checking, confirming and saving happen outside. [onNewAccount] creates the account
- * the movement needs, the one that receives a transfer when it gets true.
+ * the movement needs, the one that receives a transfer when it gets true. [onPayCard] pays the credit card that receives it
+ * instead, with its installments (DEC-308).
  */
 @Composable
 fun NewTransactionScreen(
     form: TransactionForm, options: TransactionOptions, onSave: () -> Unit, onNewAccount: (receives: Boolean) -> Unit,
-    tags: TagMaker, people: PersonMaker, cards: DebitCardMaker, startTyping: Boolean = true, exchange: Exchange? = null, today: LocalDate = LocalDate.now(),
+    tags: TagMaker, people: PersonMaker, cards: DebitCardMaker, startTyping: Boolean = true, exchange: Exchange? = null, today: LocalDate = LocalDate.now(), onPayCard: () -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
     var typing by rememberSaveable { mutableStateOf(startTyping) }
@@ -128,7 +130,7 @@ fun NewTransactionScreen(
         ) {
             TypeSelector(form.type) { form.choose(it, options) }
             AmountDisplay(form, options, exchange, typing) { focus.clearFocus(); typing = true }
-            Choices(form, options, onChoose = ::choose, onNewAccount = { onNewAccount(false) })
+            Choices(form, options, onChoose = ::choose, onNewAccount = { onNewAccount(false) }, onPayCard = { typing = false; focus.clearFocus(); onPayCard() })
             Method(form, options, cards)
             Installments(form, options, exchange, today)
             OptionalDetails(form, options, typing, onType = { focus.clearFocus(); typing = true }, onWrite = { typing = false }, onPerson = { choose(Choosing.PERSON) }, tags = tags, today = today)
@@ -296,7 +298,7 @@ fun AccountOption.overText(leaves: Long?): String? {
 }
 
 @Composable
-private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose: (Choosing) -> Unit, onNewAccount: () -> Unit) {
+private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose: (Choosing) -> Unit, onNewAccount: () -> Unit, onPayCard: () -> Unit) {
     // Only once they are read: until then, having none does not mean there are none.
     if (options.accounts.isEmpty() && options.loaded) {
         ChoiceRow(stringResource(R.string.trx_account), stringResource(R.string.trx_create_account), "nav_accounts", "choose-account", onClick = onNewAccount)
@@ -312,16 +314,9 @@ private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose
                 ChoiceRow(stringResource(R.string.trx_to_account), form.toAccount(options)?.name, "nav_accounts", "choose-to-account", form.toAccount(options)?.nowText(receives = true)) { onChoose(Choosing.TO_ACCOUNT) }
             }
         }
+        if (form.paysDebt(options)) PaysDebt(form, options, onPayCard)
         if (form.takesCost(options)) com.yourfinanceapp.app.ui.components.AmountField(form.transferCost, { form.transferCost = it }, stringResource(R.string.trx_transfer_cost), Modifier.fillMaxWidth().testTag("transfer-cost"),
             hint = stringResource(R.string.trx_transfer_cost_hint), currency = form.account(options)?.currency)
-        if (form.paysDebt(options)) {
-            val debt = form.toAccount(options)
-            val typed = form.preview(form.shownAmount)
-            // BR-ACC-029: a transfer alone does not change the installments; paying them ahead does.
-            val touches = debt != null && typed != null && debt.inInstallmentsMinor > 0 && debt.currency == form.account(options)?.currency &&
-                typed > CreditCards.debt(debt.balanceMinor, debt.inInstallmentsMinor).toPayMinor
-            if (touches) Explanation(R.string.trx_pays_installments, "pays-installments") else Explanation(R.string.trx_pays_debt, "pays-debt")
-        }
     } else {
         val source = if (form.type == TransactionType.EXPENSE) form.paysFrom(options) else PaySource.ACCOUNT
         fun list(kind: PaySource) = onChoose(if (kind == PaySource.CREDIT_CARD) Choosing.CARD else Choosing.ACCOUNT)
@@ -330,6 +325,22 @@ private fun Choices(form: TransactionForm, options: TransactionOptions, onChoose
         val category = options.category(form.categoryId)
         ChoiceRow(stringResource(R.string.trx_category), category?.path, category?.icon ?: "nav_spending", "choose-category") { onChoose(Choosing.CATEGORY) }
         if (category?.interest == true) Explanation(R.string.trx_only_interest, "only-interest")
+    }
+}
+
+/** A transfer that pays what is owed and is no expense (DEC-236). It does not pay installments: those of a credit card are paid with the card (DEC-308), and those of a loan, ahead (BR-ACC-029). */
+@Composable
+private fun PaysDebt(form: TransactionForm, options: TransactionOptions, onPayCard: () -> Unit) {
+    val debt = form.toAccount(options) ?: return
+    val typed = form.preview(form.shownAmount)
+    when {
+        debt.inInstallmentsMinor > 0 && debt.type == AccountType.CREDIT_CARD && !form.editing -> {
+            Explanation(R.string.trx_card_installments, "pays-card")
+            SecondaryButton(stringResource(R.string.acc_card_pay), onPayCard, Modifier.fillMaxWidth().testTag("transfer-pay-card"), icon = "act_check")
+        }
+        debt.inInstallmentsMinor > 0 && typed != null && debt.currency == form.account(options)?.currency && typed > CreditCards.debt(debt.balanceMinor, debt.inInstallmentsMinor).toPayMinor ->
+            Explanation(R.string.trx_pays_installments, "pays-installments")
+        else -> Explanation(R.string.trx_pays_debt, "pays-debt")
     }
 }
 
@@ -536,7 +547,7 @@ fun methodLabel(method: PaymentMethod): Int = when (method) {
 /** The new transaction wired: check without writing, confirm (SRC L114), save, tell, and go back. */
 @Composable
 fun NewTransactionRoute(
-    accountId: String?, type: String? = null, editId: String? = null, toAccountId: String? = null, amountMinor: Long? = null,
+    accountId: String?, type: String? = null, editId: String? = null, amountMinor: Long? = null,
     currency: String? = null, note: String? = null, repeatId: String? = null, list: RecordedList? = null,
     model: NewTransactionViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
 ) {
@@ -548,8 +559,6 @@ fun NewTransactionRoute(
     val form = com.yourfinanceapp.app.ui.common.rememberForm(display.format) {
         TransactionForm(display.format, accountId).also { f ->
             type?.let { f.choose(TransactionType.fromCode(it)) }
-            // FR-ACC-023: paying a card opens with the card and what it owes.
-            f.toAccountId = toAccountId
             amountMinor?.let(f::propose)
             // FR-SHP-010: what was bought is in the currency of its list, whatever the account that pays it.
             f.typedIn = currency
@@ -602,6 +611,7 @@ fun NewTransactionRoute(
         }
     }
     var receives by rememberSaveable { mutableStateOf(false) }
+    var payingCard by rememberSaveable { mutableStateOf<String?>(null) }
     val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, options.loaded) { id -> if (receives) form.toAccountId = id else form.accountId = id }
     NewTransactionScreen(
         form, options,
@@ -623,8 +633,14 @@ fun NewTransactionRoute(
             }
         },
         onNewAccount = { receives = it; newAccount(null) },
-        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = rememberPersonMaker(), cards = com.yourfinanceapp.app.ui.accounts.rememberDebitCardMaker(), startTyping = editId == null && repeatId == null && amountMinor == null, exchange = exchange,
+        tags = com.yourfinanceapp.app.ui.catalog.rememberTagMaker(), people = rememberPersonMaker(), cards = com.yourfinanceapp.app.ui.accounts.rememberDebitCardMaker(), startTyping = editId == null && repeatId == null && amountMinor == null, exchange = exchange, onPayCard = { payingCard = form.toAccountId },
     )
+    payingCard?.let { card ->
+        // FR-ACC-042 A14: it starts with what was already given, but for an amount in another currency.
+        val typed = form.preview(form.shownAmount)?.takeIf { it > 0 && form.account(options)?.currency == form.toAccount(options)?.currency }
+        com.yourfinanceapp.app.ui.accounts.PayCardRoute(card, onDone = { payingCard = null }, onPaid = navigator::finish,
+            start = { com.yourfinanceapp.app.ui.accounts.CardPaymentForm(typed?.let { AmountKeys.plain(it, display.format) }, accountId = form.accountId) })
+    }
     tooLong?.let { (input, automatic) ->
         com.yourfinanceapp.app.ui.debts.NoteTooLongDialog(automatic, onUse = { tooLong = null; form.note = automatic; ownNote = true; notice.show(R.string.dbt_note_edit_then_save, false) },
             onKeepMine = { tooLong = null; ownNote = true; save(input) })

@@ -77,6 +77,8 @@ data class PlannedDetail(
     val destination: AccountOption? = null,
     /** BR-TRX-028: the name of the debit card it is paid with. */
     val debitCard: String? = null,
+    /** FR-ACC-042: its installments are of an enabled credit card, which can be paid whole. */
+    val ofCard: Boolean = false,
     /** FR-ACC-039: what is left of its installments can be paid in others: it is of an enabled credit card, and its rate is on the device. */
     val otherInstallments: Boolean = false,
 )
@@ -115,13 +117,14 @@ class PlannedDetailViewModel @Inject constructor(
         val category = p.categoryId?.let { db.ledger().category(it) }
         val tagNames = db.plans().tagsOf(p.id).mapNotNull { db.ledger().tag(it)?.name }
         val account = db.ledger().account(p.accountId)
+        val ofCard = p.installmentPlanId != null && account?.type == AccountType.CREDIT_CARD.code && !account.disabled
         PlannedDetail(p, category?.let(names::nameOf), category?.icon, account?.name,
             p.counterpartyId?.let { db.counterparties().counterparty(it) }?.let { "${it.firstName} ${it.lastName}".trim() }, tagNames, pending,
             accountCurrency = account?.currency ?: p.currency, paying = if (p.installmentPlanId == null) emptyList() else paying(p, account),
             lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) }, today = plans.today(),
             chargeable = chargeable(p), destination = p.destinationAccountId?.let { id -> loadAccountOptions(db, disabled = true).firstOrNull { it.id == id } },
             debitCard = p.debitCardId?.let { db.cards().card(it) }?.name,
-            otherInstallments = p.installmentPlanId != null && p.planRate != null && pending.isNotEmpty() && account?.type == AccountType.CREDIT_CARD.code && !account.disabled)
+            ofCard = ofCard, otherInstallments = ofCard && p.planRate != null && pending.isNotEmpty())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _gone = MutableStateFlow(false)

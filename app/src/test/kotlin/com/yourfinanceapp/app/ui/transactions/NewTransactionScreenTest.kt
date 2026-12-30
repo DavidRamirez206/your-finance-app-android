@@ -612,8 +612,7 @@ class NewTransactionScreenTest {
     @Test
     fun `DEC-241 a transfer that takes more than what is outside installments leads to paying them ahead`() {
         // Of 600,000.00 owed, 400,000.00 go by installments.
-        val debts = options.copy(accounts = options.accounts + AccountOption("v1", "Visa", AccountType.CREDIT_CARD, "COP", "#2e7d32", -60_000_000,
-            creditLimitMinor = 200_000_000, inInstallmentsMinor = 40_000_000))
+        val debts = options.copy(accounts = options.accounts + AccountOption("v1", "Loan", AccountType.LOAN, "COP", "#2e7d32", -60_000_000, inInstallmentsMinor = 40_000_000))
         form.choose(TransactionType.TRANSFER, debts)
         form.accountId = "a1"
         form.toAccountId = "v1"

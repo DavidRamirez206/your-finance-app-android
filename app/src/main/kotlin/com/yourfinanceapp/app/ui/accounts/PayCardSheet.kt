@@ -382,12 +382,12 @@ private fun DebtPicker(view: CardToPay, order: List<String>, chosen: String?, on
     )
 }
 
-/** The [PayCardSheet] of the credit card [cardId], at work. */
+/** The [PayCardSheet] of the credit card [cardId], at work. It begins as [start] and, once it is paid, [onPaid] follows. */
 @Composable
-fun PayCardRoute(cardId: String, onDone: () -> Unit, model: PayCardViewModel = viewModel()) {
+fun PayCardRoute(cardId: String, onDone: () -> Unit, onPaid: () -> Unit = onDone, start: () -> CardPaymentForm = { CardPaymentForm() }, model: PayCardViewModel = viewModel()) {
     val notice = LocalNotice.current
     val view by remember(cardId) { model.observe(cardId) }.collectAsState(null)
-    val form = rememberSaveable(saver = CardPaymentForm.Saver) { CardPaymentForm() }
+    val form = rememberSaveable(saver = CardPaymentForm.Saver, init = start)
     var sent by remember { mutableStateOf(false) }
     // FR-ACC-023 A3: back from creating the account that pays, the sheet goes on with it and with what was typed.
     val newAccount = rememberAccountMaker(view?.accounts.orEmpty(), loaded = view != null) { form.accountId = it }
@@ -398,7 +398,7 @@ fun PayCardRoute(cardId: String, onDone: () -> Unit, model: PayCardViewModel = v
             sent = true
             model.pay(input, charging) { text, id ->
                 sent = false
-                if (id == null) notice.show(text, true) else { onDone(); notice.undoable(text) { model.undo(id) } }
+                if (id == null) notice.show(text, true) else { onPaid(); notice.undoable(text) { model.undo(id) } }
             }
         }
     })

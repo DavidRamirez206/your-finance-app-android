@@ -318,6 +318,8 @@ fun PayInstallmentSheet(
     lastPayer: String? = null,
     /** BR-DBT-021: only a bank loan has it, and it is paid from an account in its currency. */
     insuranceMinor: Long = 0,
+    /** FR-ACC-042: pays the whole credit card instead; null for the installment of a loan. */
+    onWholeCard: (() -> Unit)? = null,
 ) {
     val display = LocalDisplay.current
     val total = principalMinor + interestMinor + insuranceMinor
@@ -355,6 +357,7 @@ fun PayInstallmentSheet(
                         else -> (parts as RuleResult.Ok).value.let { (principal, interest) -> onConfirm(OccurrencePayment(occurrenceId, payingAccountId = account.id, principalMinor = principal, interestMinor = interest)) }
                     }
                 }, Modifier.fillMaxWidth().testTag("installment-confirm"), icon = "act_check")
+                if (onWholeCard != null) QuietButton(stringResource(R.string.pln_pay_whole_card), onWholeCard, Modifier.fillMaxWidth().testTag("installment-whole-card"))
                 Spacer(Modifier.height(Spacing.l))
             }
         }
@@ -627,6 +630,7 @@ fun PlannedDetailRoute(planId: String, occurrenceId: String? = null, skip: Boole
     var prepaying by rememberSaveable { mutableStateOf(false) }
     var ahead by remember { mutableStateOf<PrepayRequest?>(null) }
     var changing by rememberSaveable { mutableStateOf(false) }
+    var payingCard by rememberSaveable { mutableStateOf(false) }
     val show: (Outcome) -> Unit = { notice.show(it.text, it.error) }
     // BR-NOT-009: answered on its reminder, the question is already open; once, also after turning the phone.
     var answered by rememberSaveable { mutableStateOf(occurrenceId == null) }
@@ -653,7 +657,7 @@ fun PlannedDetailRoute(planId: String, occurrenceId: String? = null, skip: Boole
         // The sheet stays under the question: declining it, or a refusal, loses nothing typed.
         val accept: (OccurrencePayment) -> Unit = { paying = it }
         val principal = occurrence.principalMinor
-        if (d.payment.installmentPlanId != null && principal != null) PayInstallmentSheet(occurrence.id, principal, occurrence.interestMinor ?: 0, d.payment.currency, d.paying, accept, onDismiss = { confirming = null }, lastPayer = d.lastPayer, insuranceMinor = occurrence.insuranceMinor)
+        if (d.payment.installmentPlanId != null && principal != null) PayInstallmentSheet(occurrence.id, principal, occurrence.interestMinor ?: 0, d.payment.currency, d.paying, accept, onDismiss = { confirming = null }, lastPayer = d.lastPayer, insuranceMinor = occurrence.insuranceMinor, onWholeCard = { confirming = null; payingCard = true }.takeIf { d.ofCard })
         else ConfirmOccurrenceSheet(occurrence.id, d.payment.amountMinor, d.payment.currency, d.accountCurrency, accept, onDismiss = { confirming = null }, type = TransactionType.fromCode(d.payment.type),
             plannedAccountId = d.payment.accountId, plannedMethod = PaymentMethod.fromCode(d.payment.paymentMethod), plannedCardId = d.payment.debitCardId, accounts = d.chargeable, destination = d.destination)
     }
@@ -671,6 +675,7 @@ fun PlannedDetailRoute(planId: String, occurrenceId: String? = null, skip: Boole
             onConfirm = { skipping = null; model.skip(id, show) }, onDismiss = { skipping = null })
     }
     if (changing) com.yourfinanceapp.app.ui.accounts.ChangeInstallmentsRoute(planId, onDone = { changing = false })
+    detail?.takeIf { payingCard }?.let { d -> com.yourfinanceapp.app.ui.accounts.PayCardRoute(d.payment.accountId, onDone = { payingCard = false }) }
     if (deleting) {
         ConfirmDialog(stringResource(R.string.pln_delete_title), stringResource(R.string.pln_delete_body), stringResource(R.string.pln_delete), stringResource(R.string.action_cancel),
             onConfirm = { deleting = false; model.delete(planId, show) }, onDismiss = { deleting = false }, destructive = true)

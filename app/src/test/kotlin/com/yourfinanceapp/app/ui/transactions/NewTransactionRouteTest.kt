@@ -138,7 +138,7 @@ class NewTransactionRouteTest : RouteTest() {
         val card = visa()
         fun remembered() = runBlocking { db.ledger().account(card)!!.charging }
         var next by androidx.compose.runtime.mutableStateOf(0)
-        show { androidx.compose.runtime.key(next) { NewTransactionRoute(card, type = "transfer".takeIf { next != 1 }, toAccountId = wallet.takeIf { next != 1 }) } }
+        show { androidx.compose.runtime.key(next) { NewTransactionRoute(card, type = "transfer".takeIf { next != 1 }) } }
         waitFor("the card") { exists("installments-card") }
         node("installments").assertTextEquals("1")
         tap("installments-36")

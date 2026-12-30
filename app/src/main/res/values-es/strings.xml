@@ -1817,6 +1817,7 @@
     <string name="msg_c_not_pending">Ya se confirmó u omitió</string>
     <string name="trx_detail_original">Monto original</string>
     <string name="trx_detail_rate">Tasa de cambio</string>
+    <string name="pln_pay_whole_card">Pagar toda la tarjeta</string>
     <string name="pln_pay_title">Pagar la cuota</string>
     <string name="pln_pay_from">Cuenta que paga</string>
     <string name="pln_pay_hint">Una parte de la cuota baja tu deuda. Los intereses son un gasto</string>
@@ -2084,6 +2085,7 @@
     <string name="pre_confirm">Adelantar</string>
     <string name="pre_confirm_title">¿Adelantar cuotas?</string>
     <string name="pre_confirm_body">Sale de la cuenta que paga, tu deuda baja y las cuotas se calculan de nuevo. Tu banco puede usar otras fechas o cobros</string>
+    <string name="trx_card_installments">Una transferencia no paga las cuotas de esta tarjeta</string>
     <string name="trx_pays_installments">Una parte de esta deuda se paga a cuotas y una transferencia no las cambia. Para adelantarlas, ábrelas en Pagos planificados</string>
     <plurals name="pre_owed">
         <item quantity="one">Debes %2$s en %1$d cuota, más sus intereses</item>
