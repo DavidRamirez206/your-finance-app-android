@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
+import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
 import com.yourfinanceapp.app.auth.ProfileApi
 import com.yourfinanceapp.app.auth.ProfileResult
 import com.yourfinanceapp.app.budgets.domain.BudgetUseCases
@@ -102,6 +103,7 @@ class Device(private val url: String, private val firstName: String, uid: String
     lateinit var userId: String
 
     val accounts = AccountUseCases(db, outbox, clock, names, online)
+    val cardDebts = CardDebtUseCases(db, outbox, clock, names)
     val transactions = TransactionUseCases(db, outbox, clock, names, online)
     val planned = PlannedPaymentUseCases(db, outbox, clock, transactions, online)
     val plans = SharedPlanUseCases(db, online, planned)
