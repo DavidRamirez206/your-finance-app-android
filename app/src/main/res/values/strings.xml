@@ -2627,6 +2627,8 @@
     <string name="msg_c_card_pay_debt">That debt is already paid</string>
     <string name="msg_c_card_pay_changed">What the card asks for changed. Check it again</string>
     <string name="msg_c_card_pay_account">Choose an account that is not a debt</string>
+    <string name="msg_c_card_pay_not_interest">Something is not recorded yet: a purchase, a cash advance or a charge</string>
+    <string name="msg_c_card_pay_interest_only">That debt has more than one installment to pay</string>
     <string name="pay_done">Card payment recorded</string>
     <string name="pay_amount">Amount to pay</string>
     <string name="pay_minimum">Minimum: %1$s</string>
@@ -2641,4 +2643,16 @@
     <string name="pay_debt_free">You owe %1$s · Without interest</string>
     <string name="pay_nothing_left">You will owe nothing</string>
     <string name="pay_in_favor">%1$s will be in your favor</string>
+    <string name="pay_why">Why is it another amount?</string>
+    <string name="pay_bank">The bank charged it this way</string>
+    <string name="pay_bank_everything">Everything, with %1$s</string>
+    <string name="pay_bank_less">%1$s less of interest</string>
+    <string name="pay_bank_late">%1$s of late interest</string>
+    <string name="pay_bank_only">Only the interest: you finish a month later</string>
+    <string name="pay_bank_only_of">Only the interest of %1$s, which ends a month later</string>
+    <string name="pay_part">I pay a part</string>
+    <string name="pay_favor">Leave it in my favor</string>
+    <string name="pay_late">%1$s is overdue. Type the amount of your statement</string>
+    <string name="pay_late_about">%1$s is overdue, and your bank can charge about %2$s of late interest. Type the amount of your statement</string>
+    <string name="trx_late_interest">Late interest</string>
 </resources>

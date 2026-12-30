@@ -6,9 +6,11 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.ui.home.AmountIn
 import com.yourfinanceapp.app.ui.home.DebtSide
 import com.yourfinanceapp.app.ui.home.TransactionRow
+import com.yourfinanceapp.rules.account.CardPaymentIds
 import com.yourfinanceapp.rules.currency.Conversion
 import com.yourfinanceapp.rules.debt.DebtKind
 import kotlinx.coroutines.flow.first
@@ -49,6 +51,7 @@ class TransactionRows private constructor(
             shown.minor, shown.currency, t.note, t.happenedAt, t.recordedZone,
             original = original, other = other, entered = entered, debt = if (t.categoryId == null) t.originRef?.let(debts::get) else null,
             back = t.origin.takeIf { com.yourfinanceapp.rules.ledger.TransactionOrigin.fromCode(it).let { o -> o.givesBack || o == com.yourfinanceapp.rules.ledger.TransactionOrigin.CARD_CASHBACK } },
+            lateInterest = category?.defaultKey == InstallmentSchedules.INTEREST_CATEGORY && t.originRef?.let(CardPaymentIds::lateInterest) == t.id,
             worth = if (listOfNotNull(shown, other, original).any { it.currency == local }) null else worth(t),
         )
     }

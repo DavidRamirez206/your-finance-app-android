@@ -2639,6 +2639,8 @@
     <string name="msg_c_card_pay_debt">Esa deuda ya está pagada</string>
     <string name="msg_c_card_pay_changed">Cambió lo que pide la tarjeta. Revísalo otra vez</string>
     <string name="msg_c_card_pay_account">Elige una cuenta que no sea de deuda</string>
+    <string name="msg_c_card_pay_not_interest">Falta registrar algo: una compra, un avance o un cobro</string>
+    <string name="msg_c_card_pay_interest_only">Esa deuda tiene más de una cuota por pagar</string>
     <string name="pay_done">Pago de la tarjeta registrado</string>
     <string name="pay_amount">Monto a pagar</string>
     <string name="pay_minimum">Mínimo: %1$s</string>
@@ -2653,4 +2655,16 @@
     <string name="pay_debt_free">Debes %1$s · Sin intereses</string>
     <string name="pay_nothing_left">No quedas debiendo nada</string>
     <string name="pay_in_favor">Quedan %1$s a tu favor</string>
+    <string name="pay_why">¿Por qué es otro valor?</string>
+    <string name="pay_bank">Así lo cobró el banco</string>
+    <string name="pay_bank_everything">Todo, con %1$s</string>
+    <string name="pay_bank_less">%1$s menos de intereses</string>
+    <string name="pay_bank_late">%1$s de intereses de mora</string>
+    <string name="pay_bank_only">Solo los intereses: terminas un mes después</string>
+    <string name="pay_bank_only_of">Solo los intereses de %1$s, que termina un mes después</string>
+    <string name="pay_part">Pago una parte</string>
+    <string name="pay_favor">Dejarlo a favor</string>
+    <string name="pay_late">Tienes %1$s vencidos. Escribe el valor de tu extracto</string>
+    <string name="pay_late_about">Tienes %1$s vencidos y tu banco puede cobrar unos %2$s de mora. Escribe el valor de tu extracto</string>
+    <string name="trx_late_interest">Intereses de mora</string>
 </resources>

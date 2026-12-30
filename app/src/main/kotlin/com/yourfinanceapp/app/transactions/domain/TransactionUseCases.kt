@@ -607,8 +607,8 @@ class TransactionUseCases(
 
     /**
      * FR-ACC-042: a credit card is paid whole, and what is beyond what it asks for lowers its debt (BR-ACC-044), exactly as the
-     * server does. It is recorded as one transfer to the card and one expense for the interest, all or nothing, and deleted
-     * together (BR-ACC-045). Answers with the first of them.
+     * server does. It is recorded as one transfer to the card and one expense for the interest, and another one for late
+     * interest, all or nothing, and deleted together (BR-ACC-045). Answers with the first of them.
      */
     suspend fun payCard(input: CardPaymentInput): RuleResult<String> = online.throughJoint(db, { listOf(input.payingAccountId, input.cardId) }) { payCardHere(input) }
 
@@ -625,7 +625,11 @@ class TransactionUseCases(
         if (book.payments.firstOrNull()?.amountMinor != input.askedMinor) stop(CardPayments.RULE, "changed")
         val paid = CardPayments.pay(book, input.said).orStop()
         val sameCurrency = paying.currency == card.currency
-        val out = InstallmentPayment.amounts(sameCurrency, paid.transferMinor, paid.interestMinor, input.paidTransferMinor, input.paidInterestMinor).orStop()
+        val owedInterest = paid.interestMinor + paid.lateInterestMinor
+        val out = InstallmentPayment.amounts(sameCurrency, paid.transferMinor, owedInterest, input.paidTransferMinor, input.paidInterestMinor).orStop()
+        val lateOut = paid.lateOf(out.interestMinor)
+        // What of the late interest has no amount of its own in the other currency is part of the interest.
+        val late = if (lateOut > 0) paid.lateInterestMinor else 0
 
         val id = UUID.randomUUID().toString()
         fun interest(id: String, account: AccountEntity, amountMinor: Long, owedMinor: Long, categoryId: String?) = TransactionInput(
@@ -639,13 +643,14 @@ class TransactionUseCases(
                 id = CardPaymentIds.transfer(id), type = TransactionType.TRANSFER, amountMinor = out.principalMinor, sourceAccountId = paying.id, destinationAccountId = card.id,
                 destinationAmountMinor = paid.transferMinor.takeIf { !sameCurrency }, paymentMethod = PaymentMethod.BANK_TRANSFER,
             ).takeIf { paid.transferMinor > 0 },
-            interest(CardPaymentIds.interest(id), paying, out.interestMinor, paid.interestMinor, category).takeIf { paid.interestMinor > 0 },
+            interest(CardPaymentIds.interest(id), paying, out.interestMinor - lateOut, owedInterest - late, category).takeIf { out.interestMinor > lateOut },
+            interest(CardPaymentIds.lateInterest(id), paying, lateOut, late, category).takeIf { lateOut > 0 },
             interest(CardPaymentIds.cardInterest(id), card, paid.cardInterestMinor, paid.cardInterestMinor, category).takeIf { paid.cardInterestMinor > 0 },
         )
         val first = movements.first().id
         // BR-PLN-010: the rate of the interest paid in another currency; the transfer keeps its own.
-        val interestRate = if (!sameCurrency && out.interestMinor > 0) Conversion.effectiveRate(out.interestMinor, paid.interestMinor).toPlainString() else null
-        val kept = PrepaidPlan.encode(paid.charges.mapNotNull { pendingInstallments.pay(it, first, interestRate) } + listOfNotNull(PrepaidPlan.aside(card.id, paid.asideMinor)))
+        val interestRate = if (!sameCurrency && out.interestMinor > 0) Conversion.effectiveRate(out.interestMinor, owedInterest).toPlainString() else null
+        val kept = PrepaidPlan.encode(paid.charges.flatMap { pendingInstallments.pay(it, first, interestRate) } + listOfNotNull(PrepaidPlan.aside(card.id, paid.asideMinor)))
         for (movement in movements) {
             val prepared = prepare(movement)
             db.ledger().insertTransaction(
@@ -663,6 +668,10 @@ class TransactionUseCases(
                 put("askedMinor", input.askedMinor)
                 put("mode", input.said.mode.code)
                 put("first", input.said.first)
+                input.said.billed?.let {
+                    put("moreInterestMinor", it.moreInterestMinor)
+                    put("interestOnly", it.interestOnly)
+                }
                 if (!sameCurrency) {
                     put("paidTransferMinor", out.principalMinor)
                     put("paidInterestMinor", out.interestMinor)

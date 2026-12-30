@@ -17,6 +17,8 @@ import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.app.ui.home.AmountIn
 import com.yourfinanceapp.app.ui.sync.GiveUpQuestion
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.Billed
+import com.yourfinanceapp.rules.account.CardBilling
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardCost
 import com.yourfinanceapp.rules.account.CardPay
@@ -96,8 +98,12 @@ class CardPaymentTest : SharedThingsTest() {
     /** All that a payment changes, or gives back when it is gone. */
     private fun all() = listOf(rows(), balances(), book().cost, book().payments)
 
-    private fun pay(amount: Long, mode: PrepayMode = PrepayMode.FEWER, first: String? = null, from: String = checking, asked: Long = asked(), transfer: Long? = null, interest: Long? = null, cases: TransactionUseCases = transactions): RuleResult<String> =
-        runBlocking { later(); cases.payCard(CardPaymentInput(card, from, CardPay(amount, mode, first), asked, transfer, interest)) }
+    private fun pay(amount: Long, mode: PrepayMode = PrepayMode.FEWER, first: String? = null, from: String = checking, asked: Long = asked(), transfer: Long? = null, interest: Long? = null, cases: TransactionUseCases = transactions, billed: Billed? = null): RuleResult<String> =
+        runBlocking { later(); cases.payCard(CardPaymentInput(card, from, CardPay(amount, mode, first, billed), asked, transfer, interest)) }
+    /** [amount], which is what the bank asked for: as the sheet takes it. */
+    private fun charged(amount: Long, from: String = checking, transfer: Long? = null, interest: Long? = null): String =
+        ok(pay(amount, from = from, transfer = transfer, interest = interest, billed = CardBilling.read(book(), amount)!!.billed))
+    private fun told(name: String) = Json.parseToJsonElement(outbox().last { it.type == "PayCard" }.payload).jsonObject.getValue(name).let { if (it is JsonNull) null else (it as JsonPrimitive).content }
     private fun delete(id: String) = runBlocking { later(); transactions.delete(id) }
     private fun reason(result: RuleResult<*>) = assertIs<RuleResult.Rejected>(result, result.toString()).violation.let { "${it.ruleId}.${it.detail}" }
     /** What the last payment recorded, in order: its kind, the account it leaves or is charged to, and its amount. */
@@ -302,6 +308,90 @@ class CardPaymentTest : SharedThingsTest() {
         assertEquals(41_017_41L, db.ledger().transaction(payment)!!.destinationAmountMinor)
         assertEquals(8_982_59L to "COP", db.ledger().installmentTransactions(outbox().last().entityId).last().let { it.originalAmountMinor to it.originalCurrency })
         assertEquals("confirmed", db.plans().occurrencesOf(planOf(laptop))[2].also { assertTrue(it.effectiveRate != null) }.state)
+    }
+
+    @Test
+    fun `AC-ACC-042-29 AC-ACC-042-30 AC-ACC-042-38 the bank charged another interest, and back again`() = runBlocking<Unit> {
+        on("2026-12-20")
+        val before = all()
+        for ((amount, interest, expected) in listOf(Triple(52_000_00L, 10_982_59L, 73_232_94L), Triple(49_500_00L, 8_482_59L, 70_732_94L))) {
+            charged(amount)
+            assertEquals(listOf("transfer Checking 4101741", "expense Checking $interest"), recorded())
+            assertEquals("${amount - 50_000_00}" to null, told("moreInterestMinor") to told("interestOnly"))
+            assertEquals(Row("2027-01-05", 41_017_41, interest, "confirmed"), rows()[2])
+            assertEquals(CardCost(408_111_84, expected, 20_362_19 + interest, 0, 450_000_00), book().cost)
+            assertEquals(50_000_00L to "2027-02-05", book().payments.first().let { it.amountMinor to it.date.toString() })
+            ok(delete(CardPaymentIds.interest(outbox().last { it.type == "PayCard" }.entityId)))
+            assertEquals(before to emptyList(), all() to recorded())
+        }
+    }
+
+    @Test
+    fun `AC-ACC-042-31 AC-ACC-042-34 AC-ACC-042-38 the bank charged only the interest, and back again`() = runBlocking<Unit> {
+        on("2026-12-20")
+        val before = all()
+        charged(8_982_59)
+        assertEquals(listOf("expense Checking 898259"), recorded())
+        assertEquals("0" to planOf(laptop), told("moreInterestMinor") to told("interestOnly"))
+        assertEquals(CardCost(449_129_25, 80_215_53, 29_344_78, 0, 500_000_00), book().cost)
+        assertEquals(listOf("2027-02-05", "2027-11-05", 10), left().let { listOf(it.first().due, it.last().due, it.size) })
+        assertEquals(Row("2027-01-05", 0, 8_982_59, "confirmed"), rows()[2])
+        ok(delete(CardPaymentIds.interest(outbox().last { it.type == "PayCard" }.entityId)))
+        assertEquals(before, all())
+        // With another debt, only the interest of that one.
+        on("2026-12-21")
+        val travel = ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 100_000_00, sourceAccountId = card, destinationAccountId = account("Savings", AccountType.SAVINGS), paymentMethod = PaymentMethod.BANK_TRANSFER, installments = 36, occurredOn = java.time.LocalDate.parse("2026-12-14"))))
+        val both = listOf(all(), rows(travel))
+        assertEquals(54_245_16, asked())
+        val payment = charged(52_500_00)
+        assertEquals(listOf("transfer Checking 4101741", "expense Checking 1148259"), recorded())
+        assertEquals("0" to planOf(travel), told("moreInterestMinor") to told("interestOnly"))
+        assertEquals(listOf(100_000_00L, 36, "2030-01-05", 9), left(travel).let { rows -> listOf(rows.sumOf { it.principal }, rows.size, rows.last().due, left().size) })
+        ok(delete(payment))
+        assertEquals(both, listOf(all(), rows(travel)))
+    }
+
+    @Test
+    fun `AC-ACC-042-32 AC-ACC-042-38 AC-ACC-042-39 late interest is an expense of its own`() = runBlocking<Unit> {
+        val dollars = account("Dollars", AccountType.SAVINGS, 100_00, currency = "USD")
+        on("2027-01-20")
+        val before = all()
+        assertEquals(100_000_00, asked())
+        charged(100_410_17)
+        assertEquals(listOf("transfer Checking 8285517", "expense Checking 1714483", "expense Checking 41017"), recorded().sortedByDescending { it.split(' ').last().toLong() })
+        val late = db.ledger().transaction(CardPaymentIds.lateInterest(outbox().last { it.type == "PayCard" }.entityId))!!
+        assertEquals(listOf("cat-interest", "installment", checking, 410_17L), listOf(late.categoryId, late.origin, late.accountId, late.amountMinor))
+        assertEquals(CardCost(366_274_08, 71_232_94, 37_507_02, 0, 400_000_00), book().cost)
+        assertEquals(50_000_00, asked())
+        ok(delete(late.id))
+        assertEquals(before to emptyList(), all() to recorded())
+        charged(100_410_17, from = dollars, transfer = 20_71, interest = 4_39)
+        assertEquals(listOf("transfer Dollars 2071", "expense Dollars 429", "expense Dollars 10"), recorded().sortedByDescending { it.split(' ').last().toLong() })
+        assertEquals(100_00L - 20_71 - 4_39 to -366_274_08L, balance(dollars) to balance(card))
+    }
+
+    @Test
+    fun `AC-ACC-042-35 AC-ACC-042-36 AC-ACC-042-37 everything, what has no installments and what cannot be interest`() = runBlocking<Unit> {
+        on("2026-12-20")
+        val before = all()
+        assertEquals("BR-ACC-046.not_interest", reason(pay(150_000_00, billed = Billed(100_000_00))))
+        assertEquals("BR-ACC-046.interest_only", reason(pay(8_982_59, billed = Billed(0, "other"))))
+        for (reason in listOf("not_interest", "interest_only")) assertTrue(UserMessages.hasOwnText("BR-ACC-046", reason), reason)
+        assertEquals(before to 0, all() to outbox().count { it.type == "PayCard" })
+        for ((amount, interest) in listOf(459_000_00L to 9_870_75L, 457_500_00L to 8_370_75L)) {
+            val payment = charged(amount)
+            assertEquals(listOf("transfer Checking 44912925", "expense Checking $interest"), recorded())
+            assertEquals(CardCost(0, 0, 0, 0, 0) to emptyList(), book().let { it.cost to it.payments })
+            ok(delete(payment))
+            assertEquals(before, all())
+        }
+        on("2026-12-21")
+        val other = card("Other")
+        ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 100_000_00, accountId = other, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, occurredOn = java.time.LocalDate.parse("2026-12-14"))))
+        later()
+        ok(transactions.payCard(CardPaymentInput(other, checking, CardPay(102_000_00, billed = Billed(2_000_00)), 100_000_00)))
+        assertEquals(listOf("transfer Checking 10000000", "expense Checking 200000"), recorded())
+        assertEquals(CardCost(0, 0, 0, 0, 0), accounts.cardBook(other)!!.cost)
     }
 
     @Test

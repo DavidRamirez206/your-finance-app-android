@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.accounts
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
@@ -14,7 +15,9 @@ import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.CardPaymentInput
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.rules.account.Billed
 import com.yourfinanceapp.rules.account.CardPay
+import com.yourfinanceapp.rules.account.CardPaymentIds
 import com.yourfinanceapp.rules.account.CardPayments
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.interest.RateType
@@ -70,11 +73,17 @@ class CardPaymentRouteTest : RouteTest() {
     private fun balances() = balance(checking) to balance(card)
     private fun says(tag: String, text: String) { node(tag).assert(hasAnyDescendant(hasText(text))) }
 
-    private fun openSheet() {
-        on("2026-12-20")
+    private fun openSheet(day: String = "2026-12-20") {
+        on(day)
         show { AccountDetailRoute(card) }
         tap("card-pay")
         node("pay-card")
+    }
+
+    /** Which of the cards of the sheet are there, in their order, and which one is chosen. */
+    private fun asked(): Pair<List<String>, String?> {
+        val cards = listOf("pay-bank", "pay-part", "pay-fewer", "pay-lower", "pay-early").filter(::exists).sortedBy { node(it).fetchSemanticsNode().positionInRoot.y }
+        return cards to cards.singleOrNull { node(it).fetchSemanticsNode().config[SemanticsProperties.Selected] }
     }
 
     private fun pay() {
@@ -215,6 +224,118 @@ class CardPaymentRouteTest : RouteTest() {
         assertEquals(R.string.msg_done_trx_undone to false, runBlocking { undo!!() })
         assertEquals(10, left().size)
         waitFor("the payment again") { exists("card-pay") }
+    }
+
+    @Test
+    fun `AC-ACC-042-40 another amount asks why, and says what the bank would have charged with it`() {
+        openSheet()
+        assertFalse(exists("pay-why"))
+        fun typed(digits: String, cards: List<String>, chosen: String?, bank: String?) {
+            amount("pay-amount", digits)
+            assertEquals(cards to chosen, asked(), digits)
+            assertEquals(cards.isNotEmpty(), exists("pay-why"), digits)
+            bank?.let { node("pay-bank-body").assertTextEquals(it) }
+        }
+        val above = listOf("pay-fewer", "pay-lower")
+        typed("50200", listOf("pay-bank") + above, "pay-bank", "200 COP more of interest")
+        node("pay-interest").assertTextEquals("Only 9.182,59 COP of interest is an expense: the rest pays what you owe")
+        assertFalse(exists("pay-ahead"))
+        typed("52000", above + "pay-bank", "pay-fewer", "2.000 COP more of interest")
+        node("pay-ahead").assertTextEquals("2.000 COP is paid ahead and lowers your debt from today")
+        typed("49900", listOf("pay-bank", "pay-part"), "pay-bank", "100 COP less of interest")
+        node("pay-part-body").assertTextEquals("You will still owe 100 COP of this payment")
+        typed("30000", emptyList(), null, null)
+        node("pay-missing").assertTextEquals("You will still owe 20.000 COP of this payment")
+        typed("8982,59", listOf("pay-part", "pay-bank"), "pay-part", "Only the interest: you finish a month later")
+        typed("10000", listOf("pay-part", "pay-bank"), "pay-part", "Only the interest: you finish a month later · 1.017,41 COP more of interest")
+        typed("150000", above + "pay-bank", "pay-fewer", "Something is not recorded yet: a purchase, a cash advance or a charge")
+        typed("459000", listOf("pay-bank", "pay-early"), "pay-bank", "Everything, with 888,16 COP more of interest")
+        node("pay-nothing-left").assertTextEquals("You will owe nothing")
+        tap("pay-early")
+        says("pay-early", "Leave it in my favor")
+        node("pay-nothing-left").assertTextEquals("888,16 COP will be in your favor")
+        // What the user says stays with another amount.
+        typed("457500", listOf("pay-bank") + above, "pay-fewer", "Everything, with 611,84 COP less of interest")
+    }
+
+    @Test
+    fun `AC-ACC-042-29 AC-ACC-042-38 what the bank charged is interest of this payment, and the next ones do not change`() {
+        openSheet()
+        amount("pay-amount", "52000")
+        tap("pay-bank")
+        node("pay-interest").assertTextEquals("Only 10.982,59 COP of interest is an expense: the rest pays what you owe")
+        node("payment-first").assertTextEquals("Your payment of Feb 5, 2027 stays at 50.000 COP")
+        assertFalse(exists("pay-ahead") || exists("pay-first"))
+        pay()
+        assertEquals(948_000_00L to -408_111_84L, balances())
+        assertEquals(9, left().size)
+        assertEquals(R.string.msg_done_trx_undone to false, runBlocking { undo!!() })
+        assertEquals(1_000_000_00L to -449_129_25L, balances())
+    }
+
+    @Test
+    fun `AC-ACC-042-31 AC-ACC-042-34 only the interest of a debt, by its name when there are several`() {
+        val advance = moved(card, account("Savings", AccountType.SAVINGS), 100_000_00, 36)
+        openSheet()
+        amount("pay-amount", "52500")
+        node("pay-bank-body").assertTextEquals("Only the interest of Cash advance, which ends a month later")
+        tap("pay-bank")
+        node("payment-first").assertTextEquals("Your payment of Feb 5, 2027 stays at 54.245,16 COP")
+        amount("pay-amount", "11482,59")
+        node("pay-bank-body").assertTextEquals("Only the interest: you finish a month later")
+        node("pay-interest").assertTextEquals("It is only interest that you already owed, and it is recorded as an expense")
+        amount("pay-amount", "52500")
+        pay()
+        assertEquals(947_500_00L to -508_111_84L, balances())
+        assertEquals(9 to 36, left().size to left(advance).size)
+    }
+
+    @Test
+    fun `AC-ACC-042-32 with something overdue it asks for the amount of the statement, and what is above is late interest`() {
+        openSheet("2027-01-20")
+        node("pay-late").assertTextEquals("50.000 COP is overdue, and your bank can charge about 410,17 COP of late interest. Type the amount of your statement")
+        amount("pay-amount", "101500")
+        assertEquals(listOf("pay-bank", "pay-fewer", "pay-lower") to "pay-bank", asked())
+        node("pay-bank-body").assertTextEquals("1.500 COP of late interest")
+        amount("pay-amount", "100410,17")
+        node("pay-interest").assertTextEquals("Only 17.555 COP of interest is an expense: the rest pays what you owe")
+        pay()
+        assertEquals(899_589_83L to -366_274_08L, balances())
+    }
+
+    @Test
+    fun `AC-ACC-042-32 the late interest has its name in the lists while it keeps its category`() {
+        on("2027-01-20")
+        val main = runBlocking { later(); ok(transactions.payCard(CardPaymentInput(card, checking, CardPay(100_410_17, billed = Billed(410_17)), 100_000_00))) }
+        val late = CardPaymentIds.lateInterest(outbox().last { it.type == "PayCard" }.entityId)
+        show { AccountDetailRoute(checking) }
+        says("trx-$late", "Late interest")
+        says("trx-$main", "Transfer")
+        runBlocking { later(); ok(transactions.reclassify(late, null, restaurant, emptyList())) }
+        waitFor("its new category") { !shown("Late interest") }
+        says("trx-$late", "food_drinks_restaurant")
+    }
+
+    @Test
+    fun `AC-ACC-042-37 what cannot be interest waits until something else is recorded`() {
+        val waiting = outbox().size
+        openSheet()
+        amount("pay-amount", "150000")
+        tap("pay-bank")
+        val before = notices.size
+        tap("pay-confirm")
+        told(R.string.msg_c_card_pay_not_interest, before = before)
+        assertEquals(waiting to 10, outbox().size to left().size)
+        assertFalse(exists("payment-first"))
+        tap("pay-lower")
+        pay()
+        assertEquals(850_000_00L to -308_111_84L, balances())
+        // Nothing was charged by a statement yet: there is nothing that the bank can have asked for instead.
+        waitFor("the next payment") { shown("Pay it until Feb 5, 2027") }
+        tap("card-pay")
+        amount("pay-amount", "60000")
+        assertEquals(listOf("pay-fewer", "pay-lower") to "pay-fewer", asked())
+        assertFalse(exists("pay-why"))
     }
 
     @Test

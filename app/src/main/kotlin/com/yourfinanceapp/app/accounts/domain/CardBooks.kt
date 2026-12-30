@@ -11,6 +11,7 @@ import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.interest.PrepaidPlan
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -26,7 +27,7 @@ class CardBooks(private val db: AppDatabase) {
         val recordedIn = db.ledger().inInstallmentsOf(accountId).associate { PlanIds.payment(PlanIds.forTransaction(it.id)) to it.installments }
         val movements = db.ledger().loweredPlans()
         val lowered = movements.flatMap { t ->
-            PrepaidPlan.decode(t.prepaidPlan).map { it.paymentId to LoweredPlan(it.installments, ahead = t.origin == TransactionOrigin.INSTALLMENT.code) }
+            PrepaidPlan.lowered(t.prepaidPlan).map { it.paymentId to LoweredPlan(it.installments, ahead = t.origin == TransactionOrigin.INSTALLMENT.code) }
         }.groupBy({ it.first }, { it.second })
         val terms = db.plans().paymentsOfAccount(accountId).associate { it.id to it.terms }
         val charges = db.plans().installmentsOf(accountId).groupBy { it.plannedPaymentId }.mapNotNull { (id, rows) ->
@@ -41,6 +42,6 @@ class CardBooks(private val db: AppDatabase) {
         val since = cycle?.lastCut(today)?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
         val fees = db.cards().fee(accountId)?.let { fee -> db.plans().occurrencesOf(fee.id).filter { it.state == "pending" }.map { FeeCharge(it.id, LocalDate.parse(it.dueDate), fee.amountMinor) } }
         val aside = if (since == null) 0 else movements.filter { it.recordedAt >= since }.sumOf { PrepaidPlan.asideIn(it.prepaidPlan, accountId) }
-        return CardBook(card.balanceMinor, charges, since?.let { db.ledger().cardSpentSince(accountId, it) } ?: 0, fees.orEmpty(), cycle, today, aside)
+        return CardBook(card.balanceMinor, charges, since?.let { db.ledger().cardSpentSince(accountId, it) } ?: 0, fees.orEmpty(), cycle, today, aside, card.cardTerms?.highestRate ?: BigDecimal.ZERO)
     }
 }

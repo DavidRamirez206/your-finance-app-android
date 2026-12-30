@@ -628,6 +628,7 @@ fun rowTitle(row: TransactionRow): String {
         row.type == "transfer" -> stringResource(R.string.trx_transfer)
         row.back == "card_cashback" -> stringResource(R.string.trx_card_cashback_name)
         row.back != null -> stringResource(if (row.back == "cashback") R.string.trx_cashback_of else R.string.trx_refund_of, row.category.orEmpty())
+        row.lateInterest -> stringResource(R.string.trx_late_interest)
         row.category != null -> row.category
         row.debt == null -> stringResource(R.string.trx_debt)
         row.debt.lent -> stringResource(if (income) R.string.trx_debt_paid_me else R.string.trx_debt_lent, row.debt.person)
