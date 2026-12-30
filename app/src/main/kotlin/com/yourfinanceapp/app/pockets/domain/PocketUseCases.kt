@@ -68,7 +68,7 @@ class PocketUseCases(private val db: AppDatabase, private val outbox: Outbox, pr
         if (db.pockets().goalOf(id) != null) throw RuleStop(Pockets.RULE, "goal")
         Pockets.checkDelete(pocket.amountMinor).orStop()
         db.pockets().remove(id)
-        send("DeletePocket", id) {}
+        send("DeletePocket", id) { put("onlyEmpty", true) }
         id
     }
 

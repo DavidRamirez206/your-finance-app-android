@@ -73,7 +73,7 @@ class PocketsTest : SharedThingsTest() {
         assertEquals("BR-ACC-032" to "not_empty", why(pockets.delete(trip)))
         ok(pockets.take(trip, 200_000_00))
         ok(pockets.delete(trip))
-        assertEquals("DeletePocket" to mapOf("id" to trip), sent())
+        assertEquals("DeletePocket" to mapOf("id" to trip, "onlyEmpty" to "true"), sent())
         assertEquals(500_000_00L to 0L, state(nequi).let { it.availableMinor to it.pocketedMinor })
         assertTrue(pockets.moves(trip).first().isEmpty())
         for (r in listOf(pockets.delete(trip), pockets.update(input(nequi, id = trip)), pockets.put(trip, 1), pockets.take(trip, 1), pockets.create(input("gone")))) assertEquals("BR-XCT-008", rule(r))
