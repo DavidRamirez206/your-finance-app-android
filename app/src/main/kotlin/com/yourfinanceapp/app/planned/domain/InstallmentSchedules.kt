@@ -1,7 +1,7 @@
 package com.yourfinanceapp.app.planned.domain
 
 import com.yourfinanceapp.rules.account.CardCharging
-import com.yourfinanceapp.rules.account.ChargedAgain
+import com.yourfinanceapp.rules.account.ChargedPlan
 import com.yourfinanceapp.rules.planned.OccurrenceIds
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AccountEntity
@@ -176,7 +176,7 @@ class ChargeablePlan(
     val replaced: List<Pair<TransactionEntity, PrepaidPlan>> = emptyList(),
 ) {
     /** [installments] charged as [charging] says (BR-ACC-037). */
-    fun again(charging: CardCharging, installments: List<Installment> = pending): ChargedAgain = charging.again(installments, terms, untouchedPurchase)
+    fun again(charging: CardCharging, installments: List<Installment> = pending): ChargedPlan = charging.again(installments, terms, untouchedPurchase)
 }
 
 /** The installments of a plan still to be paid, and what a payment ahead does to them (BR-ACC-029), exactly as the server does. */
