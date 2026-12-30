@@ -2645,6 +2645,12 @@
     <string name="pay_in_favor">%1$s will be in your favor</string>
     <string name="pay_why">Why is it another amount?</string>
     <string name="pay_bank">The bank charged it this way</string>
+    <string name="pay_now">Only this time</string>
+    <string name="pay_always">My bank always charges like this</string>
+    <string name="pay_always_same">The same every month. What is pending is calculated again</string>
+    <string name="pay_always_down">A little less each month. What is pending is calculated again</string>
+    <string name="pay_always_first_free">The first payment of a purchase has no interest: it comes with the second one</string>
+    <string name="pay_always_first">The first payment of a purchase already has interest</string>
     <string name="pay_bank_everything">Everything, with %1$s</string>
     <string name="pay_bank_less">%1$s less of interest</string>
     <string name="pay_bank_late">%1$s of late interest</string>
@@ -2656,6 +2662,7 @@
     <string name="pay_late_about">%1$s is overdue, and your bank can charge about %2$s of late interest. Type the amount of your statement</string>
     <string name="stm_change">Change</string>
     <string name="stm_title">How much does your statement ask for?</string>
+    <string name="stm_hint_always">Type the one in your bank\'s statement or app</string>
     <string name="stm_hint">Type the one in your bank\'s statement or app. Only this payment changes</string>
     <string name="stm_calculated">Use what was calculated: %1$s</string>
     <string name="stm_says">On your statement · %1$s</string>

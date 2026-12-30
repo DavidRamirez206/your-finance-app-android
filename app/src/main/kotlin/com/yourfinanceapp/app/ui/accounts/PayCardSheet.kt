@@ -72,9 +72,13 @@ import com.yourfinanceapp.rules.account.Billed
 import com.yourfinanceapp.rules.account.BilledAs
 import com.yourfinanceapp.rules.account.CardBilling
 import com.yourfinanceapp.rules.account.CardBook
+import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardPaid
 import com.yourfinanceapp.rules.account.CardPay
 import com.yourfinanceapp.rules.account.CardPayments
+import com.yourfinanceapp.rules.account.ChargingWay
+import com.yourfinanceapp.rules.account.PlanInCourse
+import com.yourfinanceapp.rules.account.ShownCharging
 import com.yourfinanceapp.rules.interest.PrepayMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -83,36 +87,53 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 
-/** FR-ACC-042: what the credit card [cardId] owes, its [debts] by name, and the [accounts] that can pay it; [usualId] is the one proposed first (BR-ACC-028). */
-data class CardToPay(val cardId: String, val currency: String, val book: CardBook, val debts: List<CardPurchase>, val accounts: List<AccountOption>, val usualId: String?)
+/**
+ * FR-ACC-042: what the credit card [cardId] owes, its [debts] by name, and the [accounts] that can pay it; [usualId] is the one
+ * proposed first (BR-ACC-028). [charging] is how it charges its [plans], by the id of their charge.
+ */
+data class CardToPay(
+    val cardId: String, val currency: String, val book: CardBook, val debts: List<CardPurchase>, val accounts: List<AccountOption>, val usualId: String?,
+    val charging: CardCharging = CardCharging(), val plans: Map<String, PlanInCourse> = emptyMap(),
+) {
+    /** FR-ACC-044: another way of charging that [amountMinor] shows. */
+    fun showing(amountMinor: Long): ShownCharging? = ShownCharging.of(amountMinor, book, charging, plans)
+}
+
+/** Why the user pays another amount: their bank always charges in another way (BR-ACC-048), it asked for it only this time (BR-ACC-046), or they want to (BR-ACC-044). */
+enum class Why { ALWAYS, BANK, OWN }
 
 /**
  * What the user says of the payment. [amount] is null while it is the minimum one, which can change while it is seen; so are
- * [accountId], for the one proposed, and [byBank], whether the bank charged another amount, while it is as the amount suggests.
+ * [accountId], for the one proposed, and [why] it is another amount, while it is as the amount suggests.
  */
-class CardPaymentForm(amount: String? = null, mode: PrepayMode = PrepayMode.FEWER, first: String? = null, accountId: String? = null, byBank: Boolean? = null) {
+class CardPaymentForm(amount: String? = null, mode: PrepayMode = PrepayMode.FEWER, first: String? = null, accountId: String? = null, why: Why? = null) {
     var amount by mutableStateOf(amount)
     var mode by mutableStateOf(mode)
     var first by mutableStateOf(first)
     var accountId by mutableStateOf(accountId)
-    var byBank by mutableStateOf(byBank)
+    var why by mutableStateOf(why)
 
     companion object {
         val Saver = listSaver<CardPaymentForm, String?>(
-            save = { listOf(it.amount, it.mode.name, it.first, it.accountId, it.byBank?.toString()) },
-            restore = { (amount, mode, first, accountId, byBank) -> CardPaymentForm(amount, PrepayMode.valueOf(mode!!), first, accountId, byBank?.toBoolean()) },
+            save = { listOf(it.amount, it.mode.name, it.first, it.accountId, it.why?.name) },
+            restore = { (amount, mode, first, accountId, why) -> CardPaymentForm(amount, PrepayMode.valueOf(mode!!), first, accountId, why?.let(Why::valueOf)) },
         )
     }
 }
 
 /**
  * BR-ACC-046: an [amountMinor] that is neither the minimum payment nor everything, which can be what the bank charged. [read]
- * is what it says of the interest then; null when it cannot be interest, and so something was not recorded.
+ * is what it says of the interest then, null when it cannot be interest, and so something was not recorded; and [shown], the
+ * other way of charging that it shows (BR-ACC-048).
  */
-private class OtherAmount(val amountMinor: Long, val above: Boolean, val read: BilledAs?, val asked: Boolean) {
-    /** Below, an amount that cannot be interest is a part of the payment. */
-    val canBeOfBank: Boolean get() = read != null || above && asked
-    val proposed: Boolean get() = read?.proposed == true
+private class OtherAmount(val amountMinor: Long, val above: Boolean, val read: BilledAs?, val asked: Boolean, val shown: ShownCharging?) {
+    fun canBe(why: Why): Boolean = when (why) {
+        Why.ALWAYS -> shown != null
+        // Below, an amount that cannot be interest is a part of the payment.
+        Why.BANK -> read != null || above && asked
+        Why.OWN -> true
+    }
+    val proposed: Why get() = if (shown != null) Why.ALWAYS else if (read?.proposed == true) Why.BANK else Why.OWN
 }
 
 @HiltViewModel
@@ -123,32 +144,38 @@ class PayCardViewModel @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(cardId: String): Flow<CardToPay?> = DataChanges.observe(db).mapLatest {
         val book = accounts.cardBook(cardId) ?: return@mapLatest null
-        CardToPay(cardId, db.ledger().account(cardId)!!.currency, book, db.purchasesOf(cardId, book, names), loadAccountOptions(db).filter { !it.type.isDebt }, accounts.usualPayer(cardId))
+        val card = db.ledger().account(cardId)!!
+        CardToPay(cardId, card.currency, book, db.purchasesOf(cardId, book, names), loadAccountOptions(db).filter { !it.type.isDebt }, accounts.usualPayer(cardId), card.charging, accounts.chargeable(cardId))
     }
 
-    /** What to tell and, once it is paid, the id that takes it back. */
-    fun pay(input: CardPaymentInput, done: (Int, String?) -> Unit) = viewModelScope.launch {
-        val r = transactions.payCard(input)
+    /** What to tell and, once it is paid, the id that takes it back. Before it the card [charging] is what the user accepted, if anything (FR-ACC-044). */
+    fun pay(input: CardPaymentInput, charging: CardCharging?, done: (Int, String?) -> Unit) = viewModelScope.launch {
+        val r = learning(input.cardId, charging) { transactions.payCard(input) }
         done(ActionMessages.of(Action.CARD_PAID, r), (r as? RuleResult.Ok)?.value)
     }
 
+    private suspend fun learning(cardId: String, charging: CardCharging?, then: suspend () -> RuleResult<String>): RuleResult<String> =
+        if (charging == null) then() else accounts.learnCharging(cardId, charging, then)
+
     suspend fun undo(id: String): Pair<Int, Boolean> = transactions.undone(id)
 
-    /** FR-ACC-043: the statement of the card has what the bank [billed] besides [askedMinor], or nothing; what to tell, and whether it failed. */
-    fun say(cardId: String, billed: Billed?, askedMinor: Long, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
-        val r = accounts.sayStatement(cardId, billed, askedMinor)
+    /** FR-ACC-043: the statement of the card has what the bank [billed] besides [askedMinor], or nothing, once the card is [charging] as the user accepted, if they did; what to tell, and whether it failed. */
+    fun say(cardId: String, billed: Billed?, askedMinor: Long, charging: CardCharging?, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        // What the statement asks for is already what the card calculates in that way.
+        val r = learning(cardId, charging) { if (charging != null && billed == null) RuleResult.ok(cardId) else accounts.sayStatement(cardId, billed, askedMinor) }
         done(ActionMessages.of(Action.CARD_STATEMENT, r), r is RuleResult.Rejected)
     }
 }
 
 /**
  * FR-ACC-042, UI-ACC-013: a credit card paid whole. The minimum payment is already there; with another amount it asks whether
- * it is what the bank charged or, with less, a part of it and, with more, how the rest lowers the debt. Its button is the
- * confirmation of the payment (SRC L60), under what changes with it.
+ * it is what the bank charged, or how it always charges (FR-ACC-044), or, with less, a part of it and, with more, how the rest
+ * lowers the debt. Its button is the confirmation of the payment (SRC L60), under what changes with it. [onConfirm] also gets
+ * how the card charges from then on, when the user accepted another way.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPaymentInput) -> Unit, onNewAccount: () -> Unit, onDismiss: () -> Unit) {
+fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPaymentInput, CardCharging?) -> Unit, onNewAccount: () -> Unit, onDismiss: () -> Unit) {
     val display = LocalDisplay.current
     val format = display.format
     val (book, currency) = view.book to view.currency
@@ -160,17 +187,19 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
     val typed = if (form.amount == null) minimum.amountMinor else parseMinor(format, form.amount!!)
     // One that was paid on another device is no longer there to be chosen.
     val first = form.first?.takeIf { id -> id == CardPayments.REST || book.charges.any { it.id == id } }
-    val other = remember(book, typed) {
-        typed?.takeIf { it > 0 && it != minimum.amountMinor && it != everything }?.let { OtherAmount(it, it > minimum.amountMinor, CardBilling.read(book, it), CardBilling.asks(book)) }
+    val other = remember(view, typed) {
+        typed?.takeIf { it > 0 && it != minimum.amountMinor && it != everything }?.let { OtherAmount(it, it > minimum.amountMinor, CardBilling.read(book, it), CardBilling.asks(book), view.showing(it)) }
     }
-    val byBank = other != null && other.canBeOfBank && (form.byBank ?: other.proposed)
+    val why = other?.run { form.why?.takeIf(::canBe) ?: proposed } ?: Why.OWN
+    val always = other?.shown?.takeIf { why == Why.ALWAYS }
     // Paying waits for what was not recorded.
-    val unrecorded = byBank && other!!.read == null
-    val said = CardPay(typed ?: 0, form.mode, first, if (byBank) other!!.read?.billed else null)
+    val unrecorded = why == Why.BANK && other!!.read == null
+    val said = CardPay(typed ?: 0, form.mode, first, if (always != null) always.billed(typed!!) else if (why == Why.BANK) other!!.read?.billed else null)
+    val owed = always?.book ?: book
     val checked = when {
         said.amountMinor == 0L -> null
         unrecorded -> RuleResult.rejected(CardBilling.RULE, "not_interest")
-        else -> remember(book, said) { CardPayments.pay(book, said) }
+        else -> remember(owed, said) { CardPayments.pay(owed, said) }
     }
     val paid = (checked as? RuleResult.Ok)?.value
 
@@ -188,7 +217,7 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
     @Composable
     fun quiet(text: String, tag: String) = Text(text, Modifier.testTag(tag), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-    FormSheet(onDismiss, holds = listOf(form.amount, form.mode, form.first, form.accountId, form.byBank)) {
+    FormSheet(onDismiss, holds = listOf(form.amount, form.mode, form.first, form.accountId, form.why)) {
         keep {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l).navigationBarsPadding().imePadding().testTag("pay-card"),
@@ -206,7 +235,7 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
                     book.lateInterestEstimateMinor.let { about -> if (about > 0) stringResource(R.string.pay_late_about, shown(minimum.lateMinor), shown(about)) else stringResource(R.string.pay_late, shown(minimum.lateMinor)) },
                     "pay-late",
                 )
-                if (other != null) WhyAnother(view, other, first, form, byBank)
+                if (other != null) WhyAnother(view, other, first, form, why)
                 if (paid != null) {
                     if (paid.aheadMinor > 0) {
                         // Without anything to choose, only what it saves is said.
@@ -243,7 +272,7 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
                         short != null -> notice.show(if (leavesMinor!! <= account.balanceMinor) R.string.msg_pck_in_pockets else R.string.msg_c_insufficient_balance, true)
                         else -> {
                             val (debt, interest) = (parts as RuleResult.Ok).value
-                            onConfirm(CardPaymentInput(view.cardId, account.id, said, minimum.amountMinor, debt.takeIf { exchange != null }, interest.takeIf { exchange != null }))
+                            onConfirm(CardPaymentInput(view.cardId, account.id, said, owed.payments.first().amountMinor, debt.takeIf { exchange != null }, interest.takeIf { exchange != null }), always?.charging)
                         }
                     }
                 }, Modifier.fillMaxWidth().testTag("pay-confirm"), icon = "act_check")
@@ -257,29 +286,32 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
 }
 
 /**
- * Why the amount is [other] than the one calculated: the bank charged it (BR-ACC-046) or the user pays a part or something
- * ahead (BR-ACC-044), with the interest that each way of lowering the debt saves. When the bank cannot have charged it, only
- * what changes with the amount is said.
+ * [why] the amount is [other] than the one calculated: the bank always charges so (BR-ACC-048), it charged it this time
+ * (BR-ACC-046) or the user pays a part or something ahead (BR-ACC-044), with the interest that each way of lowering the debt
+ * saves. When the bank cannot have charged it, only what changes with the amount is said.
  */
 @Composable
-private fun WhyAnother(view: CardToPay, other: OtherAmount, first: String?, form: CardPaymentForm, byBank: Boolean) {
+private fun WhyAnother(view: CardToPay, other: OtherAmount, first: String?, form: CardPaymentForm, why: Why) {
     val display = LocalDisplay.current
     val book = view.book
     @Composable
     fun shown(minor: Long) = display.shown(minor, view.currency)
     @Composable
-    fun ofBank() = ChoiceCard(stringResource(R.string.pay_bank), view.said(other.read), byBank, "pay-bank") { form.byBank = true }
+    fun ofBank() = ChoiceCard(stringResource(if (other.shown == null) R.string.pay_bank else R.string.pay_now), view.said(other.read), why == Why.BANK, "pay-bank") { form.why = Why.BANK }
     @Composable
-    fun choice(title: Int, body: String, tag: String, mode: PrepayMode? = null) = ChoiceCard(stringResource(title), body, !byBank && (mode == null || form.mode == mode), tag) {
-        form.byBank = false
+    fun choice(title: Int, body: String, tag: String, mode: PrepayMode? = null) = ChoiceCard(stringResource(title), body, why == Why.OWN && (mode == null || form.mode == mode), tag) {
+        form.why = Why.OWN
         mode?.let { form.mode = it }
     }
+    val canBeOfBank = other.canBe(Why.BANK)
+    val bankFirst = other.proposed != Why.OWN
 
     val (usual, lower) = remember(book, other, first) { listOf(PrepayMode.FEWER, PrepayMode.LOWER).map { (CardPayments.pay(book, CardPay(other.amountMinor, it, first)) as? RuleResult.Ok)?.value } }
     // An amount that nobody can pay: its field says why.
     if (usual == null && other.read == null) return
-    if (other.canBeOfBank) Text(stringResource(R.string.pay_why), Modifier.testTag("pay-why"), style = MaterialTheme.typography.titleMedium)
-    if (other.canBeOfBank && other.proposed) ofBank()
+    if (canBeOfBank || bankFirst) Text(stringResource(R.string.pay_why), Modifier.testTag("pay-why"), style = MaterialTheme.typography.titleMedium)
+    if (other.shown != null) AlwaysCard(other.shown, why == Why.ALWAYS, "pay-always") { form.why = Why.ALWAYS }
+    if (canBeOfBank && bankFirst) ofBank()
     @Composable
     fun saved(paid: CardPaid) = when {
         paid.savedInterestMinor > 0 -> stringResource(R.string.chg_less_interest, shown(paid.savedInterestMinor))
@@ -290,7 +322,7 @@ private fun WhyAnother(view: CardToPay, other: OtherAmount, first: String?, form
     when {
         usual == null || lower == null -> Unit
         usual.missingMinor > 0 -> stringResource(R.string.pay_missing, shown(usual.missingMinor)).let { missing ->
-            if (other.canBeOfBank) choice(R.string.pay_part, missing, "pay-part")
+            if (canBeOfBank || bankFirst) choice(R.string.pay_part, missing, "pay-part")
             else Text(missing, Modifier.testTag("pay-missing"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
         usual.after != lower.after -> {
@@ -298,11 +330,26 @@ private fun WhyAnother(view: CardToPay, other: OtherAmount, first: String?, form
             choice(R.string.pre_lower, saved(lower), "pay-lower", PrepayMode.LOWER)
         }
         // There is only one way when every debt that can go down is paid whole.
-        other.canBeOfBank -> choice(if (usual.after.balanceMinor > 0) R.string.pay_favor else R.string.pre_confirm, saved(usual), "pay-early")
+        canBeOfBank || bankFirst -> choice(if (usual.after.balanceMinor > 0) R.string.pay_favor else R.string.pre_confirm, saved(usual), "pay-early")
         else -> ExtraInterest(-usual.savedInterestMinor, view.currency, "pay-saved")
     }
-    if (other.canBeOfBank && !other.proposed) ofBank()
+    if (canBeOfBank && !bankFirst) ofBank()
 }
+
+/** FR-ACC-044: that the bank always charges as [shown]. */
+@Composable
+internal fun AlwaysCard(shown: ShownCharging, selected: Boolean, tag: String, onClick: () -> Unit) = ChoiceCard(
+    stringResource(R.string.pay_always),
+    stringResource(
+        when (shown.way) {
+            ChargingWay.SAME -> R.string.pay_always_same
+            ChargingWay.DOWN -> R.string.pay_always_down
+            ChargingWay.FIRST_FREE -> R.string.pay_always_first_free
+            ChargingWay.FIRST_CHARGED -> R.string.pay_always_first
+        },
+    ),
+    selected, tag, onClick,
+)
 
 /**
  * What an amount that the bank asked for is taken for (BR-ACC-046); [read] is null for one that cannot be interest. The
@@ -352,10 +399,10 @@ fun PayCardRoute(cardId: String, onDone: () -> Unit, model: PayCardViewModel = v
     val newAccount = rememberAccountMaker(view?.accounts.orEmpty(), loaded = view != null) { form.accountId = it }
     val shown = view ?: return
     if (shown.book.payments.isEmpty()) return LaunchedEffect(Unit) { onDone() }
-    PayCardSheet(shown, form, onDismiss = onDone, onNewAccount = { newAccount(null) }, onConfirm = { input ->
+    PayCardSheet(shown, form, onDismiss = onDone, onNewAccount = { newAccount(null) }, onConfirm = { input, charging ->
         if (!sent) {
             sent = true
-            model.pay(input) { text, id ->
+            model.pay(input, charging) { text, id ->
                 sent = false
                 if (id == null) notice.show(text, true) else { onDone(); notice.undoable(text) { model.undo(id) } }
             }

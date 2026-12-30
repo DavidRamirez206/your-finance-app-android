@@ -12,6 +12,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import java.math.BigDecimal
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
@@ -118,6 +119,38 @@ class CardStatementRouteTest : PaidCardRoute() {
         }
         assertEquals(waiting, outbox().size)
         node("statement")
+    }
+
+    @Test
+    fun `AC-ACC-044-04 the amount of another way of charging proposes it, and it can be only this time`() {
+        detail()
+        val waiting = outbox().size
+        change()
+        amount("statement-amount", "53895,52")
+        says("statement-always", "My bank always charges like this")
+        node("statement-always-body").assertTextEquals("A little less each month. What is pending is calculated again")
+        node("statement-now-body").assertTextEquals("3.895,52 COP more of interest")
+        assertFalse(exists("statement-difference"))
+        assertFalse(shown("Type the one in your bank's statement or app. Only this payment changes"))
+        node("payment-first").assertTextEquals("Your payment of Jan 5, 2027 goes from 50.000 COP to 53.895,52 COP")
+        node("payment-after").assertTextEquals("The one after it goes from 50.000 COP to 52.997,26 COP")
+        tap("statement-now")
+        node("payment-after").assertTextEquals("The one after it goes back to 50.000 COP")
+        assertTrue(shown("Type the one in your bank's statement or app. Only this payment changes"))
+        save()
+        asksFor("53.895,52 COP", "3.895,52 COP more of interest")
+        assertEquals(listOf("SayCardStatement"), outbox().drop(waiting).map { it.type })
+        // Said again, that it is always so: nothing is left of what was said.
+        change()
+        amount("statement-amount", "53900")
+        node("statement-now-body").assertTextEquals("3.900 COP more of interest")
+        save()
+        asksFor("53.900 COP", "4,48 COP more of interest")
+        node("card-next").assertTextEquals("The next one will be 52.997,26 COP")
+        assertEquals(1_000_000_00L to -449_129_25L, balances())
+        change()
+        save("statement-calculated")
+        asksFor("53.895,52 COP", null)
     }
 
     @Test

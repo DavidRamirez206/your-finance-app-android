@@ -10,6 +10,7 @@ import java.time.Instant
 import com.yourfinanceapp.rules.account.DayMovement
 import com.yourfinanceapp.rules.account.BalanceChart
 import com.yourfinanceapp.rules.account.AccountChart
+import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
@@ -206,6 +207,20 @@ class AccountUseCases(
     }
 
     /**
+     * FR-ACC-044, BR-ACC-048: the credit card [id] charges as [charging] says from now on and for what is pending, with nothing
+     * left of what the user had said of its last statement, and [then] is done with it so. When it is refused nothing changes.
+     */
+    suspend fun learnCharging(id: String, charging: CardCharging, then: suspend () -> RuleResult<String>): RuleResult<String> {
+        suspend fun learn(): RuleResult<String> {
+            setCharging(id, charging, pendingToo = true).let { if (it is RuleResult.Rejected) return it }
+            if (db.ledger().account(id)?.statement != null) sayStatement(id, null, 0).let { if (it is RuleResult.Rejected) return it }
+            return then()
+        }
+        // A payment from a joint account is only made by the server, so this is not one local transaction.
+        return db.dryRun { learn() }.let { if (it is RuleResult.Rejected) it else learn() }
+    }
+
+    /**
      * FR-ACC-043, BR-ACC-047: what the last closed statement of the credit card [id] asks for, before paying it: what the bank
      * [billed] besides [askedMinor], the minimum payment that the user saw calculated, or null for nothing else. No balance and
      * no transaction changes.
@@ -259,8 +274,8 @@ class AccountUseCases(
     /** What the installments of a credit card are calculated with; null for another account. */
     private val AccountEntity.ofCreditCard: CardTerms? get() = cardTerms.takeIf { type == AccountType.CREDIT_CARD.code }
 
-    /** What charging the credit card [id] in another way would change: its plans with interest that have something pending. */
-    suspend fun chargeable(id: String): List<PlanInCourse> = schedules.inCourse(id).map { it.plan }.filter { it.terms.monthlyRate.signum() > 0 && it.pending.isNotEmpty() }
+    /** What charging the credit card [id] in another way would change: its plans with interest that have something pending, by the id of their planned payment. */
+    suspend fun chargeable(id: String): Map<String, PlanInCourse> = schedules.inCourse(id).associate { it.payment.id to it.plan }.filterValues { it.terms.monthlyRate.signum() > 0 && it.pending.isNotEmpty() }
 
     /** BR-ACC-009: an account with transactions, even deleted ones, cannot be deleted. */
     suspend fun delete(id: String): RuleResult<String> = online.throughJoint(db, { listOf(id) }) { deleteHere(id) }

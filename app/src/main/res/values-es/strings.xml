@@ -2657,6 +2657,12 @@
     <string name="pay_in_favor">Quedan %1$s a tu favor</string>
     <string name="pay_why">¿Por qué es otro valor?</string>
     <string name="pay_bank">Así lo cobró el banco</string>
+    <string name="pay_now">Solo esta vez</string>
+    <string name="pay_always">Mi banco siempre cobra así</string>
+    <string name="pay_always_same">Lo mismo cada mes. Lo pendiente se calcula de nuevo</string>
+    <string name="pay_always_down">Un poco menos cada mes. Lo pendiente se calcula de nuevo</string>
+    <string name="pay_always_first_free">El primer pago de una compra no trae intereses: llegan con el segundo</string>
+    <string name="pay_always_first">El primer pago de una compra ya trae intereses</string>
     <string name="pay_bank_everything">Todo, con %1$s</string>
     <string name="pay_bank_less">%1$s menos de intereses</string>
     <string name="pay_bank_late">%1$s de intereses de mora</string>
@@ -2668,6 +2674,7 @@
     <string name="pay_late_about">Tienes %1$s vencidos y tu banco puede cobrar unos %2$s de mora. Escribe el valor de tu extracto</string>
     <string name="stm_change">Cambiar</string>
     <string name="stm_title">¿Cuánto pide tu extracto?</string>
+    <string name="stm_hint_always">Escribe el que aparece en el extracto o en la app de tu banco</string>
     <string name="stm_hint">Escribe el que aparece en el extracto o en la app de tu banco. Solo cambia este pago</string>
     <string name="stm_calculated">Usar lo calculado: %1$s</string>
     <string name="stm_says">En tu extracto · %1$s</string>

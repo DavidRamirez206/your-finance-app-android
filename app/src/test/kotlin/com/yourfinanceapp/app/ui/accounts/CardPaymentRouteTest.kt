@@ -28,7 +28,7 @@ class CardPaymentRouteTest : PaidCardRoute() {
 
     /** Which of the cards of the sheet are there, in their order, and which one is chosen. */
     private fun asked(): Pair<List<String>, String?> {
-        val cards = listOf("pay-bank", "pay-part", "pay-fewer", "pay-lower", "pay-early").filter(::exists).sortedBy { node(it).fetchSemanticsNode().positionInRoot.y }
+        val cards = listOf("pay-always", "pay-bank", "pay-part", "pay-fewer", "pay-lower", "pay-early").filter(::exists).sortedBy { node(it).fetchSemanticsNode().positionInRoot.y }
         return cards to cards.singleOrNull { node(it).fetchSemanticsNode().config[SemanticsProperties.Selected] }
     }
 
@@ -282,6 +282,58 @@ class CardPaymentRouteTest : PaidCardRoute() {
         amount("pay-amount", "60000")
         assertEquals(listOf("pay-fewer", "pay-lower") to "pay-fewer", asked())
         assertFalse(exists("pay-why"))
+    }
+
+    @Test
+    fun `AC-ACC-044-01 AC-ACC-044-02 the amount of another way of charging proposes it, and it can be only this time`() {
+        openSheet()
+        amount("pay-amount", "53895,52")
+        node("pay-why").assertTextEquals("Why is it another amount?")
+        assertEquals(listOf("pay-always", "pay-bank", "pay-fewer", "pay-lower") to "pay-always", asked())
+        says("pay-always", "My bank always charges like this")
+        node("pay-always-body").assertTextEquals("A little less each month. What is pending is calculated again")
+        node("pay-interest").assertTextEquals("Only 8.982,59 COP of interest is an expense: the rest pays what you owe")
+        node("payment-first").assertTextEquals("Your payment of Feb 5, 2027 goes from 50.000 COP to 52.997,26 COP")
+        node("payment-after").assertTextEquals("The one after it goes from 50.000 COP to 52.099 COP")
+        assertFalse(exists("pay-ahead"))
+        says("pay-bank", "Only this time")
+        node("pay-bank-body").assertTextEquals("3.895,52 COP more of interest")
+        tap("pay-bank")
+        node("pay-interest").assertTextEquals("Only 12.878,11 COP of interest is an expense: the rest pays what you owe")
+        node("payment-first").assertTextEquals("Your payment of Feb 5, 2027 stays at 50.000 COP")
+        tap("pay-always")
+        pay()
+        assertEquals(946_104_48L to -404_216_32L, balances())
+        assertEquals(9 to 52_997_26L, left().let { it.size to it.first() })
+        waitFor("how the card charges") { shown("A little less each month") }
+    }
+
+    @Test
+    fun `AC-ACC-044-03 AC-ACC-044-06 below, that the first payment has no interest, and another amount proposes nothing`() {
+        on("2026-12-10")
+        bought(600_000_00, 6)
+        openSheet()
+        amount("pay-amount", "140000")
+        assertEquals(listOf("pay-part", "pay-bank") to "pay-part", asked())
+        amount("pay-amount", "145115,49")
+        assertEquals(listOf("pay-always", "pay-bank", "pay-part") to "pay-always", asked())
+        node("pay-always-body").assertTextEquals("The first payment of a purchase has no interest: it comes with the second one")
+        node("payment-first").assertTextEquals("Your payment of Feb 5, 2027 goes from 157.115,49 COP to 169.115,49 COP")
+        node("payment-after").assertTextEquals("The one after it goes back to 157.115,49 COP")
+        tap("pay-part")
+        node("pay-part-body").assertTextEquals("You will still owe 12.000 COP of this payment")
+        node("payment-first").assertTextEquals("Your payment of Jan 5, 2027 goes from 157.115,49 COP to 12.000 COP")
+    }
+
+    @Test
+    fun `BR-SET-001 what was answered stays when the screen is made again`() {
+        on("2026-12-20")
+        val back = showRestorable { PayCardRoute(card, onDone = {}) }
+        amount("pay-amount", "53895,52")
+        tap("pay-bank")
+        back()
+        node("payment-first").assertTextEquals("Your payment of Feb 5, 2027 stays at 50.000 COP")
+        assertEquals("pay-bank", asked().second)
     }
 
     @Test

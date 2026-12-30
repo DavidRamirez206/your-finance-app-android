@@ -80,7 +80,7 @@ class CardChargingViewModel @Inject constructor(private val db: AppDatabase, pri
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(accountId: String): Flow<ChargingView?> = combine(db.ledger().observeAccounts(), db.plans().observeOccurrences()) { list, _ -> list.firstOrNull { it.id == accountId } }.mapLatest { card ->
         if (card == null || card.disabled || card.type != AccountType.CREDIT_CARD.code) null
-        else ChargingView(card.currency, card.charging, accounts.chargeable(accountId), db.plans().nextInstallmentsMinor(accountId))
+        else ChargingView(card.currency, card.charging, accounts.chargeable(accountId).values.toList(), db.plans().nextInstallmentsMinor(accountId))
     }
 
     fun save(accountId: String, charging: CardCharging, pendingToo: Boolean, done: (Int?) -> Unit) = viewModelScope.launch {
