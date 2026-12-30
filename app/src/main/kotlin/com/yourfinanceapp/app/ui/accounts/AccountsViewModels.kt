@@ -85,8 +85,13 @@ class AccountsViewModel @Inject constructor(
 data class AccountTotals(val local: String, val localMinor: Long, val missing: List<String>, val byCurrency: List<Pair<String, Long>>)
 
 
-/** UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; of a credit card, how it is paid, [card] (FR-ACC-023), and what it costs, [book] (FR-ACC-035). */
-data class AccountDetail(val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val card: CardToPay? = null, val pocketedMinor: Long = 0, val book: CardBook? = null)
+/**
+ * UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; of a credit card, how it is paid, [card] (FR-ACC-023),
+ * what it costs, [book] (FR-ACC-035), and what it was created owing that nobody said how is paid (FR-ACC-038).
+ */
+data class AccountDetail(
+    val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val card: CardToPay? = null, val pocketedMinor: Long = 0, val book: CardBook? = null, val unsaidMinor: Long = 0,
+)
 
 @HiltViewModel
 class AccountDetailViewModel @Inject constructor(
@@ -94,6 +99,7 @@ class AccountDetailViewModel @Inject constructor(
     private val accounts: AccountUseCases,
     private val names: DefaultCategoryNames,
     private val transactions: com.yourfinanceapp.app.transactions.domain.TransactionUseCases,
+    private val cardDebts: com.yourfinanceapp.app.accounts.domain.CardDebtUseCases,
 ) : ViewModel() {
     private val _detail = MutableStateFlow<AccountDetail?>(null)
     val detail: StateFlow<AccountDetail?> = _detail.asStateFlow()
@@ -126,7 +132,7 @@ class AccountDetailViewModel @Inject constructor(
                 val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
                     .map { rows.of(it, inAccount = accountId) }
                 _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, attempt { accounts.cardToPay(accountId) }.getOrNull(), db.pockets().pocketedMinor(accountId),
-                    attempt { accounts.cardBook(accountId) }.getOrNull())
+                    attempt { accounts.cardBook(accountId) }.getOrNull(), attempt { cardDebts.unsaidDebt(accountId) }.getOrNull() ?: 0)
             }
         }
     }

@@ -187,7 +187,7 @@ fun safeHex(color: String): String = color.takeIf { Regex("^#[0-9a-fA-F]{6}$").m
 @Composable
 fun AccountDetailScreen(
     detail: AccountDetail?, onEdit: () -> Unit, onNewTransaction: () -> Unit, onShowMore: () -> Unit, onEnable: () -> Unit = {},
-    onPay: (CardToPay) -> Unit = {}, onPurchases: () -> Unit = {}, onAdjust: ((com.yourfinanceapp.rules.account.BalanceAdjustment) -> Unit)? = null, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {}, onCashback: ((Long) -> Unit)? = null, pockets: @Composable () -> Unit = {},
+    onPay: (CardToPay) -> Unit = {}, onPurchases: () -> Unit = {}, onDefer: () -> Unit = {}, onAdjust: ((com.yourfinanceapp.rules.account.BalanceAdjustment) -> Unit)? = null, people: @Composable () -> Unit = {}, cards: @Composable () -> Unit = {}, onCashback: ((Long) -> Unit)? = null, pockets: @Composable () -> Unit = {},
 ) {
     if (detail == null) return
     val account = detail.account
@@ -233,7 +233,7 @@ fun AccountDetailScreen(
         }
         // UI-ACC-008: a card that is no longer used owes nothing (BR-ACC-026).
         detail.book?.takeIf { !account.disabled }?.let { book ->
-            CardCostPanel(book, account.currency, onPay = detail.card?.takeIf { it.debt.toPayMinor > 0 }?.let { { onPay(it) } }, onPurchases)
+            CardCostPanel(book, account.currency, onPay = detail.card?.takeIf { it.debt.toPayMinor > 0 }?.let { { onPay(it) } }, onPurchases, onDefer.takeIf { detail.unsaidMinor > 0 })
         }
         if (onCashback != null && type == AccountType.CREDIT_CARD && !account.disabled) {
             var recording by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +291,7 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
     LaunchedEffect(gone) { if (gone) navigator.back() }
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
     var enabling by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var deferring by rememberSaveable { mutableStateOf(false) }
     val adjustNote = stringResource(R.string.acc_adjust_note)
     AccountDetailScreen(
         detail,
@@ -300,12 +301,14 @@ fun AccountDetailRoute(accountId: String, model: AccountDetailViewModel = viewMo
         onEnable = { enabling = true },
         onPay = { navigator.open(Route.NewTransaction(it.payFrom, type = "transfer", toAccountId = accountId, amountMinor = it.amountMinor)) },
         onPurchases = { navigator.open(Route.CardPurchases(accountId)) },
+        onDefer = { deferring = true },
         onAdjust = { navigator.open(Route.NewTransaction(accountId, type = it.type.code, amountMinor = it.amountMinor, note = adjustNote)) },
         onCashback = { amount -> model.cashback(accountId, amount) { r -> r.id?.let { notice.undoable(r.text) { model.undo(it) } } ?: notice.show(r.text, r.error) } },
         people = { com.yourfinanceapp.app.ui.sharing.PeopleCardRoute(com.yourfinanceapp.rules.sharing.ShareKind.ACCOUNT, accountId) },
         cards = { AccountCardsRoute(accountId) },
         pockets = { PocketsRoute(accountId) },
     )
+    if (deferring) DeferRoute(accountId, proposedMinor = detail?.unsaidMinor?.takeIf { it > 0 }, onDone = { deferring = false })
     if (enabling) {
         com.yourfinanceapp.app.ui.components.ConfirmDialog(stringResource(R.string.acc_confirm_enable), stringResource(R.string.acc_confirm_enable_body),
             stringResource(R.string.acc_enable), stringResource(R.string.action_cancel),

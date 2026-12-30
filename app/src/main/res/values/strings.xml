@@ -2539,4 +2539,47 @@
         <item quantity="one">%1$d of %2$d installments left</item>
         <item quantity="other">%1$d of %2$d installments left</item>
     </plurals>
+    <string name="def_title">Pay in installments</string>
+    <string name="def_intro">Only how you pay it changes: you owe the same</string>
+    <string name="def_amount">Amount to pay in installments</string>
+    <string name="def_amount_hint">You owe %1$s without installments</string>
+    <string name="def_all">All of it</string>
+    <string name="def_purchase">Purchase</string>
+    <string name="def_owed">You owe %1$s of it</string>
+    <string name="def_paid">What you pay each month</string>
+    <string name="def_left">Installments left</string>
+    <string name="def_either">Type what you pay each month or the installments: one gives the other</string>
+    <string name="def_card_rate">%1$s %% a month, that of your card</string>
+    <string name="def_more">More options</string>
+    <string name="def_rate">Monthly rate</string>
+    <string name="def_rate_hint">Only if it is not that of your card</string>
+    <string name="def_month_paid">I already paid the one of %1$s</string>
+    <string name="def_month_paid_hint">The first one is then that of the following month</string>
+    <string name="def_name">Name</string>
+    <string name="def_name_hint">Optional. To recognize it, for example: Laptop</string>
+    <string name="def_nothing">There is nothing to pay in installments</string>
+    <string name="def_done">In installments</string>
+    <string name="def_back">Take out of installments</string>
+    <string name="def_back_title">Take it out of installments?</string>
+    <string name="def_back_body">You owe the same, but without installments: it goes whole in your next payment</string>
+    <string name="def_back_done">Without installments again</string>
+    <string name="acc_last_paid">How much did you pay the last time?</string>
+    <string name="acc_last_paid_hint">Optional. It says how many installments you have left</string>
+    <string name="acc_last_paid_whole">With that you pay all of it, without installments</string>
+    <plurals name="acc_installments_left">
+        <item quantity="one">You have %1$d installment left</item>
+        <item quantity="other">You have %1$d installments left</item>
+    </plurals>
+    <string name="acc_several">They are several purchases or cash advances</string>
+    <string name="acc_several_hint">You say each one after saving the card</string>
+    <string name="acc_card_unsaid">Do you pay in installments what you already owed? Say it so that your next payment is the real one</string>
+    <string name="acc_card_already">What you already owed</string>
+    <string name="msg_c_defer_only_interest">That only pays the interest of the month</string>
+    <string name="msg_c_defer_too_many">That would take more than 60 installments</string>
+    <string name="msg_c_defer_one_payment">Paid in one, it has no installments</string>
+    <string name="msg_c_defer_above_owed">It is more than what you owe without installments</string>
+    <string name="msg_c_defer_already">It is already in installments</string>
+    <string name="msg_c_defer_paid">One of its installments was already paid</string>
+    <string name="msg_rule_acc_040">Check what you paid the last time</string>
+    <string name="msg_rule_acc_041">Check its installments</string>
 </resources>

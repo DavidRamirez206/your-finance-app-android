@@ -379,12 +379,17 @@ class TransactionUseCases(
         db.ledger().updateTransaction(entity)
         replaceTags(input.id, prepared.draft.tagIds)
         replaceOperatingCosts(input.id, prepared.draft.operatingCosts)
-        schedules.replaceForTransaction(entity)
+        // BR-ACC-013: only what its installments are made of calculates them again.
+        if (entity.hasPlanOf(current)) schedules.renameForTransaction(entity) else schedules.replaceForTransaction(entity)
         // BR-XCT-005: a recording the server rejected is corrected where it waits, ready to be retried.
         val payload = payload(entity, prepared.draft.tagIds, prepared.draft.operatingCosts)
         if (outbox.amendRejected("RecordTransaction", input.id, payload)) pocketIncome.asOne(input.id) else outbox.enqueue("EditTransaction", input.id, payload, now)
         input.id
     }
+
+    /** Whether everything the installments of a movement are made of is as it was in [before], so they stay: the user may have put it in them another day (BR-ACC-041). */
+    private fun TransactionEntity.hasPlanOf(before: TransactionEntity) = type == before.type && (accountId ?: sourceAccountId) == (before.accountId ?: before.sourceAccountId) &&
+        amountMinor == before.amountMinor && installments == before.installments && interestFree == before.interestFree && interestInOne == before.interestInOne && occurredOn == before.occurredOn
 
     /** BR-GRP-006: what others owe of the expense, or were asked for, still fits in it. */
     private suspend fun requireParts(current: TransactionEntity, type: TransactionType, amountMinor: Long, currency: String) {

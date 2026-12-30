@@ -54,6 +54,8 @@ enum class Action(@StringRes val done: Int) {
     PLANNED_SKIPPED(R.string.msg_done_pln_skipped),
     PLANNED_CONFIRMED(R.string.msg_done_pln_confirmed),
     INSTALLMENTS_PREPAID(R.string.msg_done_pln_prepaid),
+    CARD_DEFERRED(R.string.def_done),
+    CARD_DEFER_TAKEN_BACK(R.string.def_back_done),
     TRANSACTION_RECORDED(R.string.msg_done_trx_recorded),
     TRANSACTION_EDITED(R.string.msg_done_trx_edited),
     TRANSACTION_RECLASSIFIED(R.string.msg_done_trx_reclassified),

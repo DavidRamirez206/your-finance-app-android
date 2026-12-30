@@ -169,8 +169,9 @@ class AccountUseCases(
                 .with(if (input.type == AccountType.CREDIT_CARD) current.charging else CardCharging())
             db.ledger().updateAccount(account)
             if (input.type.code != current.type) followType(input.id, input.type)
-            // Until the account has transactions its debt, rate and term can change, and the plan with them.
-            if (!locked) schedules.replaceForAccount(account, time.date())
+            // Until the account has transactions its debt, rate and term can change, and the plan with them. What a credit card
+            // has in installments stays while its debt is the same (BR-ACC-041).
+            if (!locked && (input.type != AccountType.CREDIT_CARD || lockedFieldChanged)) schedules.replaceForAccount(account, time.date())
             if (definition.creditLimitMinor != current.creditLimitMinor) recordLimit(input.id, definition.creditLimitMinor, time)
             outbox.enqueue("UpdateAccount", input.id, payload(input, definition), time)
             RuleResult.ok(input.id)

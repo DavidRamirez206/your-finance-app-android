@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -32,6 +33,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
+import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
+import com.yourfinanceapp.app.accounts.domain.CardPartInput
+import com.yourfinanceapp.app.accounts.domain.Deferrable
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.UserMessages
@@ -52,7 +56,15 @@ import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardBook
+import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardCycle
+import com.yourfinanceapp.rules.account.CardInstallments
+import com.yourfinanceapp.rules.account.CardPart
+import com.yourfinanceapp.rules.account.CardTerms
+import com.yourfinanceapp.rules.account.ChargedPlan
 import com.yourfinanceapp.rules.interest.RateType
+import com.yourfinanceapp.rules.interest.Rates
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.money.Money
 import com.yourfinanceapp.rules.money.NumberFormat
@@ -97,6 +109,10 @@ class AccountForm(private val format: NumberFormat) {
     var cutoffDay by mutableStateOf<Int?>(null)
     var paymentDay by mutableStateOf<Int?>(null)
     var rateType by mutableStateOf<RateType?>(null)
+    /** FR-ACC-038: how the debt that a new credit card comes with is paid: what was paid the last time, or [severalDebts], said one by one later. */
+    var lastPaid by mutableStateOf("")
+    var monthPaid by mutableStateOf(false)
+    var severalDebts by mutableStateOf(false)
     var term by mutableStateOf("")
     var minAlert by mutableStateOf(false)
     var minThreshold by mutableStateOf("")
@@ -119,11 +135,35 @@ class AccountForm(private val format: NumberFormat) {
     val newDebitCard: Boolean get() = id == null && hasDebitCard && type.acceptsDebitCard
 
     /** What the account brings with it besides itself; [feeName] is how its fee is called. */
-    fun cards(feeName: String): RuleResult<AccountCards> {
+    fun cards(feeName: String, today: java.time.LocalDate = java.time.LocalDate.now()): RuleResult<AccountCards> {
         val credit = type == AccountType.CREDIT_CARD
         val charged = if (id == null && (credit || newDebitCard)) when (val r = fee.input(feeName)) { is RuleResult.Ok -> r.value; is RuleResult.Rejected -> return r } else null
-        return RuleResult.ok(AccountCards(debitCard.takeIf { newDebitCard }, paidFrom.takeIf { credit }, charged))
+        val owed = debt(today)
+        val left = owed?.let(::installmentsLeft)
+        if (left is RuleResult.Rejected && !left.paidWhole) return left
+        return RuleResult.ok(AccountCards(debitCard.takeIf { newDebitCard }, paidFrom.takeIf { credit }, charged, if (left is RuleResult.Ok) part(owed) else null))
     }
+
+    /** Whether a new credit card comes owing something, so it can be asked how that is paid (UI-ACC-009). */
+    val owesAlready: Boolean get() = id == null && type == AccountType.CREDIT_CARD && (owedMinor() ?: 0) > 0
+
+    private fun owedMinor(): Long? = format.parse(initial)?.takeIf { it.scale() <= Money.DECIMALS }?.let(Money::toMinor)
+
+    /** What a new credit card already owes, as it can be put in installments; null until its rate is known. */
+    fun debt(today: java.time.LocalDate): Deferrable? {
+        if (!owesAlready) return null
+        val monthly = rateType?.let { t -> com.yourfinanceapp.app.ui.components.RateInput.value(rate, format)?.takeIf(Rates::isPercent)?.let { Rates.monthly(it, t) } } ?: return null
+        val cycle = CardCycle.of(cutoffDay, paymentDay)
+        return Deferrable(currency, CardTerms(CardCharging(), monthly, cycle = cycle), CardBook(-owedMinor()!!, cycle = cycle, today = today), owedMinor()!!)
+    }
+
+    private fun part(debt: Deferrable): CardPart = CardPart(debt.owedMinor, paidMinor = com.yourfinanceapp.app.ui.debts.parseMinor(format, lastPaid)).let { it.copy(monthPaid = monthPaid && debt.closedPayment(it) != null) }
+
+    /** BR-ACC-040: the installments that the last payment says are left of [debt]; null while it is not said. */
+    fun installmentsLeft(debt: Deferrable): RuleResult<ChargedPlan>? = part(debt).takeIf { !severalDebts && (it.paidMinor ?: 0) > 0 }?.let(debt::plan)
+
+    /** FR-ACC-038 A2: the date of the payment that may have been made already. */
+    fun closedPayment(debt: Deferrable): java.time.LocalDate? = debt.closedPayment(part(debt))
 
     /** Currency, type and initial balance cannot change once the account has transactions (BR-ACC-008). */
     var locked by mutableStateOf(false)
@@ -197,6 +237,31 @@ class AccountForm(private val format: NumberFormat) {
     }
 }
 
+/** AC-ACC-038-07: the next payment pays all of it, so it has no installments; that stops nobody from saving the card. */
+private val RuleResult.Rejected.paidWhole: Boolean get() = violation.ruleId == CardInstallments.DEDUCED && violation.detail == "one_payment"
+
+/** FR-ACC-038, UI-ACC-009: how the debt a new credit card comes with is paid. It can be left empty and said another day. */
+@Composable
+private fun AlreadyOwed(form: AccountForm, today: java.time.LocalDate) = Column(Modifier.fillMaxWidth().testTag("acc-already-owed"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    val debt = form.debt(today)
+    val left = debt?.let(form::installmentsLeft)
+    if (!form.severalDebts) {
+        val refused = (left as? RuleResult.Rejected)?.takeUnless { it.paidWhole }
+        AmountField(form.lastPaid, { form.lastPaid = it }, stringResource(R.string.acc_last_paid), Modifier.fillMaxWidth().testTag("acc-last-paid"),
+            hint = stringResource(if (left is RuleResult.Rejected) R.string.acc_last_paid_whole else R.string.acc_last_paid_hint),
+            error = refused?.let { stringResource(UserMessages.refusal(it.violation.ruleId, it.violation.detail)) })
+        if (left is RuleResult.Ok) {
+            val plan = left.value
+            Text(pluralStringResource(R.plurals.acc_installments_left, plan.installments.size, plan.installments.size), Modifier.testTag("acc-installments-left"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            com.yourfinanceapp.app.ui.transactions.PlanLines(plan.installments, plan.terms, form.currency)
+            form.closedPayment(debt)?.let { date ->
+                SwitchRow(stringResource(R.string.def_month_paid, com.yourfinanceapp.app.ui.home.longDate(date.toString())), form.monthPaid, { form.monthPaid = it }, Modifier.testTag("acc-month-paid"), description = stringResource(R.string.def_month_paid_hint))
+            }
+        }
+    }
+    SwitchRow(stringResource(R.string.acc_several), form.severalDebts, { form.severalDebts = it }, Modifier.testTag("acc-several"), description = stringResource(R.string.acc_several_hint))
+}
+
 /** A date with this [day] of the month to open the calendar on, from [today]'s month on: not every month has a 31. */
 internal fun dateWithDay(day: Int, today: java.time.LocalDate): java.time.LocalDate =
     generateSequence(java.time.YearMonth.from(today)) { it.plusMonths(1) }.first { it.lengthOfMonth() >= day }.atDay(day)
@@ -237,13 +302,18 @@ private fun CardDays(form: AccountForm) {
     }
 }
 
-/** The cards an account is saved with: a new [debit] one by its name, the account a credit card is [paidFrom], and the [fee] of the new card. */
-data class AccountCards(val debit: String? = null, val paidFrom: String? = null, val fee: com.yourfinanceapp.app.cards.domain.FeeInput? = null)
+/** The cards an account is saved with: a new [debit] one by its name, the account a credit card is [paidFrom], the [fee] of the new card, and the installments of what it already owes, [debt]. */
+data class AccountCards(val debit: String? = null, val paidFrom: String? = null, val fee: com.yourfinanceapp.app.cards.domain.FeeInput? = null, val debt: CardPart? = null)
 
 data class AccountSaved(val text: Int, val error: Boolean, val done: Boolean, val values: List<String> = emptyList())
 
 @HiltViewModel
-class EditAccountViewModel @Inject constructor(private val db: AppDatabase, private val accounts: AccountUseCases, private val cards: com.yourfinanceapp.app.cards.domain.CardUseCases) : ViewModel() {
+class EditAccountViewModel @Inject constructor(
+    private val db: AppDatabase, private val accounts: AccountUseCases, private val cards: com.yourfinanceapp.app.cards.domain.CardUseCases, private val debts: CardDebtUseCases,
+) : ViewModel() {
+    /** The day the account would be recorded on now, which the installments of its debt count from. */
+    val today: StateFlow<java.time.LocalDate> = kotlinx.coroutines.flow.flow { emit(debts.today()) }.stateIn(viewModelScope, SharingStarted.Eagerly, java.time.LocalDate.now())
+
     /** FR-CUR-002: every currency, the user's first; one not added yet is added when chosen. */
     val currencies: StateFlow<List<com.yourfinanceapp.app.core.db.CurrencyEntity>> = db.currencies().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -267,6 +337,7 @@ class EditAccountViewModel @Inject constructor(private val db: AppDatabase, priv
         if (saved is RuleResult.Rejected) return saved
         if (with.debit != null) return cards.createDebit(with.debit, input.id, with.fee)
         if (input.type != AccountType.CREDIT_CARD) return saved
+        if (with.debt != null) debts.put(CardPartInput(input.id, with.debt)).let { if (it is RuleResult.Rejected) return it }
         if (with.paidFrom != db.cards().card(input.id)?.accountId) cards.update(input.id, "", with.paidFrom).let { if (it is RuleResult.Rejected) return it }
         return if (with.fee != null) cards.setFee(input.id, with.fee) else saved
     }
@@ -317,7 +388,7 @@ fun EditAccountScreen(
     form: AccountForm, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity>, onSave: () -> Unit, onDelete: (() -> Unit)?,
     onToggleDisabled: (() -> Unit)? = null,
     onAddCurrency: (String, (Boolean) -> Unit) -> (() -> Unit) = { _, done -> done(false); {} },
-    onDebitCard: (() -> Unit)? = null, payers: List<com.yourfinanceapp.app.ui.transactions.AccountOption> = emptyList(),
+    onDebitCard: (() -> Unit)? = null, payers: List<com.yourfinanceapp.app.ui.transactions.AccountOption> = emptyList(), today: java.time.LocalDate = java.time.LocalDate.now(),
 ) {
     var choosingCurrency by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -365,6 +436,8 @@ fun EditAccountScreen(
                 }
                 // BR-ACC-034: with its days, its installments and what is to be paid follow the statements of the bank.
                 if (form.type == AccountType.CREDIT_CARD) CardDays(form)
+                // After its rate and its days, which its installments are calculated with.
+                if (form.owesAlready) AlreadyOwed(form, today)
                 if (form.hasTerm) AppTextField(form.term, { form.term = it.filter(Char::isDigit).take(3) }, stringResource(R.string.acc_term), Modifier.fillMaxWidth().testTag("acc-term"), keyboard = KeyboardType.Number, text = com.yourfinanceapp.app.ui.components.TextSpec.number(3, 1..480))
             }
         }
@@ -438,12 +511,13 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
     var toggling by rememberSaveable { mutableStateOf(false) }
     var debitCard by rememberSaveable { mutableStateOf(false) }
     val editing = accountId != null
+    val today by model.today.collectAsState()
     EditAccountScreen(
         form, currencies,
         onSave = {
             when (val input = form.input()) {
                 is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
-                is RuleResult.Ok -> when (val with = form.cards(feeName)) {
+                is RuleResult.Ok -> when (val with = form.cards(feeName, today)) {
                     is RuleResult.Rejected -> notice.show(UserMessages.refusal(with.violation.ruleId, with.violation.detail), true)
                     is RuleResult.Ok -> model.check(input.value, with.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value to with.value }
                 }
@@ -460,7 +534,7 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
             cancel
         },
         // A form opened for the account that something needs, of one type, creates that one.
-        onDebitCard = if (editing || type != null) null else ({ debitCard = true }), payers = forCards,
+        onDebitCard = if (editing || type != null) null else ({ debitCard = true }), payers = forCards, today = today,
     )
     if (debitCard) {
         DebitCardSheet(forCards, rememberDebitCardMaker(), onSaved = { debitCard = false; navigator.back() }, onDismiss = { debitCard = false },
@@ -470,7 +544,15 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
         ConfirmDialog(
             stringResource(if (editing) R.string.acc_confirm_edit else R.string.acc_confirm_new), stringResource(R.string.acc_confirm_body),
             stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = { confirming = null; model.save(input, with, editing) { r -> notice.show(r.text, r.error); if (r.done) navigator.back() } },
+            onConfirm = {
+                confirming = null
+                model.save(input, with, editing) { r ->
+                    notice.show(r.text, r.error)
+                    if (r.done) navigator.back()
+                    // FR-ACC-038 A3: its debts are said one by one where they are seen.
+                    if (r.done && form.owesAlready && form.severalDebts) navigator.open(com.yourfinanceapp.app.ui.shell.Route.CardPurchases(input.id))
+                }
+            },
             onDismiss = { confirming = null },
         )
     }

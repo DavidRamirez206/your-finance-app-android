@@ -40,6 +40,8 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
     // Its id, amount and currency: what the split needs, kept when the phone turns.
     var splitting by rememberSaveable { mutableStateOf<Triple<String, Long, String>?>(null) }
     var refunding by rememberSaveable { mutableStateOf<RefundTarget?>(null) }
+    // Its card and its id (FR-ACC-038 A4).
+    var deferring by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     // From what came back to its expense.
     var shown by rememberSaveable(id) { mutableStateOf(id) }
     LaunchedEffect(shown) { if (shown != null) model.open(shown!!) { if (it == null) onClose() else opened = it } }
@@ -52,11 +54,13 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
             onRepeat = { onClose(); navigator.open(Route.NewTransaction(repeatId = o.row.id)) },
             onSplit = { onClose(); splitting = Triple(o.row.id, o.row.amountMinor, o.row.currency) },
             onRefund = { onClose(); refunding = RefundTarget(o.row.id, o.facts.refundableMinor, o.row.currency, o.row.account.orEmpty(), o.facts.onCard, o.facts.pendingInstallments) },
+            onDefer = { onClose(); o.facts.deferFrom?.let { deferring = it to o.row.id } },
             onOpen = { opened = null; shown = it },
             onPart = { debt -> onClose(); navigator.open(Route.DebtDetail(debt)) })
     }
     refunding?.let { target ->
         RefundSheet(target, onConfirm = { amount, cashback -> refunding = null; model.refund(target.id, amount, cashback) { r -> r.id?.let { notice.undoable(r.text) { model.undo(it) } } ?: notice.show(r.text, r.error) } }, onDismiss = { refunding = null })
     }
+    deferring?.let { (card, id) -> com.yourfinanceapp.app.ui.accounts.DeferRoute(card, id, onDone = { deferring = null }) }
     splitting?.let { (expense, amount, currency) -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(expense, amount, currency, onDone = { splitting = null }) }
 }

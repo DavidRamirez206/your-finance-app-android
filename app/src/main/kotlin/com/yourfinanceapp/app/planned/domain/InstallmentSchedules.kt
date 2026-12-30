@@ -62,12 +62,12 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         val origins = db.ledger().inInstallmentsOf(accountId).associateBy { PlanIds.forTransaction(it.id) }
         val replaced = db.ledger().replacedInstallmentsOf(accountId).mapNotNull { t -> PrepaidPlan.decode(t.prepaidPlan)?.let { t to it } }.groupBy { it.second.paymentId }
         return db.plans().paymentsOfAccount(accountId).mapNotNull { payment ->
-            val origin = origins[payment.installmentPlanId] ?: return@mapNotNull null
+            val origin = payment.installmentPlanId?.let(origins::get)
             val terms = payment.terms?.takeIf { it.monthlyRate.signum() > 0 } ?: return@mapNotNull null
             val occurrences = db.plans().occurrencesOf(payment.id)
             ChargeablePlan(
                 payment, terms, occurrences.filter { it.state == "pending" }.mapIndexed(PendingInstallments::installment),
-                untouchedPurchase = origin.type == "expense" && occurrences.all { it.state == "pending" }, replaced = replaced[payment.id].orEmpty(),
+                untouchedPurchase = origin?.type == "expense" && occurrences.all { it.state == "pending" }, replaced = replaced[payment.id].orEmpty(),
             )
         }
     }
@@ -104,7 +104,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         val planId = PlanIds.forAccount(account.id)
         // An existing plan keeps its start: its first installment is one month after it.
         val since = db.plans().occurrencesOf(PlanIds.payment(planId)).firstOrNull()?.let { LocalDate.parse(it.dueDate).minusMonths(1) } ?: start
-        remove(planId)
+        removeForAccount(account.id)
         val type = AccountType.fromCode(account.type)
         val debt = -account.initialBalanceMinor
         if (type != AccountType.LOAN && type != AccountType.MORTGAGE || debt <= 0) return
@@ -112,7 +112,27 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         write(planId, account, PlanNames.of(account.name), Amortization.fixedInstallment(debt, account.termMonths ?: return, monthlyRate, since), PlanTerms(monthlyRate))
     }
 
-    suspend fun removeForAccount(accountId: String) = remove(PlanIds.forAccount(accountId))
+    /** The plans of the debt that [accountId] was created with, one of a loan or mortgage or the parts of a credit card (BR-ACC-041). */
+    suspend fun removeForAccount(accountId: String) = withoutOrigin(accountId).forEach { remove(it.installmentPlanId!!) }
+
+    /** The installments of [accountId] that come from no movement; never those of a bank loan, which are of its debt (BR-DBT-020). */
+    suspend fun withoutOrigin(accountId: String): List<PlannedPaymentEntity> {
+        val plans = db.plans().paymentsOfAccount(accountId).filter { it.installmentPlanId != null }.ifEmpty { return emptyList() }
+        val origins = db.ledger().transactionIdsOf(accountId).map(PlanIds::forTransaction).toSet()
+        return plans.filter { it.installmentPlanId !in origins && PendingInstallments(db).loanOf(it) == null }
+    }
+
+    /** The purchase or cash advance of a credit card that [payment] pays; null for another part of its debt. */
+    suspend fun originOf(payment: PlannedPaymentEntity): TransactionEntity? = db.ledger().inInstallmentsOf(payment.accountId).firstOrNull { PlanIds.forTransaction(it.id) == payment.installmentPlanId }
+
+    /** The payments ahead and refunds that lowered the installments of [paymentId], of the credit card [accountId]. */
+    suspend fun loweredBy(accountId: String, paymentId: String): List<TransactionEntity> = db.ledger().replacedInstallmentsOf(accountId).filter { PrepaidPlan.decode(it.prepaidPlan)?.paymentId == paymentId }
+
+    /** BR-ACC-041: [plan], what [card] owed without installments, or its [purchase]; [name], what the user called it. */
+    suspend fun writeForDebt(card: AccountEntity, planId: String, plan: ChargedPlan, name: String?, purchase: TransactionEntity?) =
+        write(planId, card, name ?: if (purchase == null) PlanNames.of(card.name) else name(card, purchase), plan.installments, plan.terms, nameAuto = name == null)
+
+    suspend fun forget(planId: String) = remove(planId)
 
     /** The note or, without one, the name of the category: the catalog's in the current language for a default one. */
     private suspend fun name(card: AccountEntity, transaction: TransactionEntity): String =
@@ -143,14 +163,14 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         db.plans().deletePayment(paymentId)
     }
 
-    private suspend fun write(planId: String, account: AccountEntity, name: String, installments: List<Installment>, terms: PlanTerms) {
+    private suspend fun write(planId: String, account: AccountEntity, name: String, installments: List<Installment>, terms: PlanTerms, nameAuto: Boolean = true) {
         val first = installments.first()
         val paymentId = PlanIds.payment(planId)
         db.plans().upsertPayment(
             PlannedPaymentEntity(
                 id = paymentId, type = "expense", name = name, categoryId = db.ledger().categoryIdByKey(INTEREST_CATEGORY), accountId = account.id,
                 amountMinor = first.amountMinor, currency = account.currency,
-                paymentMethod = PaymentMethod.BANK_TRANSFER.code, paymentDate = first.dueDate.toString(), installmentPlanId = planId, nameAuto = true,
+                paymentMethod = PaymentMethod.BANK_TRANSFER.code, paymentDate = first.dueDate.toString(), installmentPlanId = planId, nameAuto = nameAuto,
                 planRate = terms.monthlyRate.toPlainString(), planMethod = terms.method.code, planFirstInterestFree = terms.firstInterestFree,
             ),
         )

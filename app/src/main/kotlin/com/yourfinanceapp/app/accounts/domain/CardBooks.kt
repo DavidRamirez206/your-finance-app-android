@@ -26,7 +26,9 @@ class CardBooks(private val db: AppDatabase) {
             fun those(state: String) = rows.filter { it.state == state }.mapIndexed(PendingInstallments::installment)
             val pending = those("pending").ifEmpty { return@mapNotNull null }
             val paid = those("confirmed")
-            CardCharge(id, recordedIn[id] ?: (paid.size + pending.size), pending, paid, lowered[id].orEmpty())
+            val before = lowered[id].orEmpty()
+            // Any other part of its debt (BR-ACC-041) was in as many as it had before a payment ahead left it in fewer.
+            CardCharge(id, recordedIn[id] ?: (paid.size + maxOf(pending.size, before.maxOfOrNull { it.replaced.size } ?: 0)), pending, paid, before)
         }
         val cycle = card.cycle
         val since = cycle?.lastCut(today)?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()

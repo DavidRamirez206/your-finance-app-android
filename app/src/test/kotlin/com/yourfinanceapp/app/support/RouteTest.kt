@@ -228,6 +228,7 @@ abstract class RouteTest : SharedThingsTest() {
             override suspend fun refreshRates() = providerAnswers
         })
     }
+    protected val cardDebts by lazy { com.yourfinanceapp.app.accounts.domain.CardDebtUseCases(db, Outbox(db.outbox()), clock, names) }
     private val currencies by lazy { CurrencyUseCases(db, api, refresher, clock) { refreshes++ } }
 
     /** Currencies of the user besides the local one, with their rate of today in units per USD; null leaves one without any. */
@@ -240,7 +241,7 @@ abstract class RouteTest : SharedThingsTest() {
         com.yourfinanceapp.app.ui.settings.WidgetsViewModel::class.java -> com.yourfinanceapp.app.ui.settings.WidgetsViewModel(widgets)
         CurrencyPickerViewModel::class.java -> CurrencyPickerViewModel(db, currencies)
         RatesViewModel::class.java -> RatesViewModel(db, refresher, currencies)
-        PlannedDetailViewModel::class.java -> PlannedDetailViewModel(db, planned, names)
+        PlannedDetailViewModel::class.java -> PlannedDetailViewModel(db, planned, names, cardDebts)
         GroupViewModel::class.java -> GroupViewModel(db, groups, names)
         GroupsViewModel::class.java -> GroupsViewModel(groups)
         PeopleViewModel::class.java -> PeopleViewModel(
@@ -254,11 +255,12 @@ abstract class RouteTest : SharedThingsTest() {
         EditGoalViewModel::class.java -> EditGoalViewModel(db, goals)
         EditPlannedViewModel::class.java -> EditPlannedViewModel(db, planned, names, categories)
         com.yourfinanceapp.app.ui.planned.PlannedListViewModel::class.java -> com.yourfinanceapp.app.ui.planned.PlannedListViewModel(db, planned)
-        EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts, cards)
-        AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names, transactions)
+        EditAccountViewModel::class.java -> EditAccountViewModel(db, accounts, cards, cardDebts)
+        AccountDetailViewModel::class.java -> AccountDetailViewModel(db, accounts, names, transactions, cardDebts)
         CardsViewModel::class.java -> CardsViewModel(db, cards)
         com.yourfinanceapp.app.ui.accounts.CardChargingViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardChargingViewModel(db, accounts)
-        com.yourfinanceapp.app.ui.accounts.CardPurchasesViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardPurchasesViewModel(db, accounts, names)
+        com.yourfinanceapp.app.ui.accounts.CardPurchasesViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardPurchasesViewModel(db, accounts, names, cardDebts)
+        com.yourfinanceapp.app.ui.accounts.CardDebtViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardDebtViewModel(cardDebts)
         PocketsViewModel::class.java -> PocketsViewModel(db, pockets)
         NewPersonViewModel::class.java -> NewPersonViewModel(people)
         NewTagViewModel::class.java -> NewTagViewModel(TagUseCases(db, Outbox(db.outbox()), clock))
@@ -268,7 +270,7 @@ abstract class RouteTest : SharedThingsTest() {
         com.yourfinanceapp.app.ui.planning.ChallengesViewModel::class.java -> com.yourfinanceapp.app.ui.planning.ChallengesViewModel(db, challenges, goals, http)
         com.yourfinanceapp.app.ui.planning.GoalsViewModel::class.java -> com.yourfinanceapp.app.ui.planning.GoalsViewModel(db, goals)
         EditBudgetViewModel::class.java -> EditBudgetViewModel(db, budgets, names, categories)
-        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories, shared)
+        HistoryViewModel::class.java -> HistoryViewModel(db, TransactionHistory(db, { BOGOTA }, { deviceNow.atZone(BOGOTA).toLocalDate() }), HistoryFilterState(), transactions, names, debts, categories, shared, cardDebts)
         DebtsViewModel::class.java -> DebtsViewModel(db, debts, linkedDebts, names, categories, NetDebtUseCases(db, debts, linkedDebts))
         DebtDetailViewModel::class.java -> DebtDetailViewModel(db, debts, shared, names, categories)
         NewDebtViewModel::class.java -> NewDebtViewModel(db, debts, people, names, categories, linkedDebts, advisor)

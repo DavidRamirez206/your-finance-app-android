@@ -161,12 +161,19 @@ class OutboxUploader(
                 db.ledger().deleteAccount(command.entityId)
             }
             "CreatePocket" -> db.pockets().remove(command.entityId)
+            "PutInInstallments" -> {
+                forget(putInInstallments(command.payload) ?: return)
+                // The purchase is in one installment again, as it was recorded.
+                db.ledger().transaction(command.entityId)?.let { db.ledger().updateTransactionRow(it.copy(installments = 1, interestFree = false, interestInOne = false)) }
+            }
         }
     }
 
     /** The installments of what was given up go with it. */
-    private suspend fun forgetPlan(originId: String) {
-        val payment = PlanIds.payment(PlanIds.forTransaction(originId))
+    private suspend fun forgetPlan(originId: String) = forget(PlanIds.forTransaction(originId))
+
+    private suspend fun forget(planId: String) {
+        val payment = PlanIds.payment(planId)
         db.plans().deleteOccurrencesOf(payment)
         db.plans().deletePayment(payment)
     }

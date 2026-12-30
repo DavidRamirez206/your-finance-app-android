@@ -78,6 +78,8 @@ data class TransactionFacts(
     val refundOf: String? = null,
     val interestFree: Boolean = false,
     val interestInOne: Boolean = false,
+    /** FR-ACC-038 A4: the credit card that still owes it in one installment, so it can be put in more. */
+    val deferFrom: String? = null,
 )
 
 /** BR-XCT-010: a movement just recorded is taken back as it is deleted; what to tell, and whether it failed. */
@@ -131,6 +133,7 @@ class HistoryViewModel @Inject constructor(
     private val debts: com.yourfinanceapp.app.debts.domain.DebtUseCases,
     private val categoryCases: com.yourfinanceapp.app.categories.domain.CategoryUseCases,
     private val split: com.yourfinanceapp.app.groups.domain.SharedExpenseUseCases,
+    private val cardDebts: com.yourfinanceapp.app.accounts.domain.CardDebtUseCases,
 ) : ViewModel() {
     val filters: StateFlow<HistoryFilters> = state.filters
 
@@ -198,6 +201,7 @@ class HistoryViewModel @Inject constructor(
             pendingInstallments = com.yourfinanceapp.rules.ledger.Transactions.hasPlan(t.installments, t.interestInOne) && db.plans().occurrencesOf(com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(id))).any { it.state == "pending" },
             refundOf = t.originRef.takeIf { TransactionOrigin.fromCode(t.origin).givesBack },
             interestFree = t.interestFree, interestInOne = t.interestInOne,
+            deferFrom = (t.accountId ?: t.sourceAccountId)?.takeIf { cardDebts.deferrable(it, id) != null },
         )
         onOpened(OpenedTransaction(TransactionRows.of(db, names).of(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }

@@ -434,38 +434,11 @@ private fun Installments(form: TransactionForm, options: TransactionOptions, exc
         val typed = form.preview(form.shownAmount)
         val plan = form.installmentPlan(options, typed, exchange, today)
         when {
-            plan != null && plan.size == 1 -> {
-                PlanLine(stringResource(R.string.trx_installments_only, longDate(plan.single().dueDate.toString())), display.shown(plan.single().amountMinor, card.currency), "installments-only")
-                PlanLine(stringResource(R.string.trx_installments_interest), display.shown(plan.single().interestMinor, card.currency), "installments-interest")
-            }
-            plan != null -> PlanLines(plan, form.terms(options)!!, card.currency)
+            plan != null -> PlanLines(plan, form.terms(options), card.currency)
             form.hasInterest(options) && form.cardRate(options) == null -> Explanation(R.string.trx_installments_no_rate, "installments-no-rate")
         }
         PaymentChanges(form.paymentChanges(options, typed, exchange, today), card.currency)
     }
-}
-
-/** FR-ACC-037: what the next payment of the card will be with this, and the one after it, against what they are now. */
-@Composable
-private fun PaymentChanges(changes: List<PaymentChange>, currency: String) {
-    val (first, next) = changes.ifEmpty { return }
-    val display = LocalDisplay.current
-    @Composable
-    fun said(who: String, change: PaymentChange, back: Boolean = false, same: Boolean = false): String {
-        val after = display.shown(change.afterMinor, currency)
-        return when {
-            back -> stringResource(R.string.trx_payment_back, who, after)
-            change.beforeMinor == change.afterMinor -> stringResource(R.string.trx_payment_stays, who, after)
-            change.beforeMinor == 0L || same -> stringResource(R.string.trx_payment_will_be, who, after)
-            else -> stringResource(R.string.trx_payment_goes, who, display.shown(change.beforeMinor, currency), after)
-        }
-    }
-    val who = first.date?.let { stringResource(R.string.trx_payment_of, longDate(it.toString())) } ?: stringResource(R.string.trx_payment_next)
-    Text(said(who, first), Modifier.testTag("payment-first"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-    if (next.afterMinor > 0) Text(
-        said(stringResource(R.string.trx_payment_after), next, back = first.beforeMinor != first.afterMinor && next.afterMinor == first.beforeMinor, same = next.afterMinor == first.afterMinor),
-        Modifier.testTag("payment-after"), style = MaterialTheme.typography.bodyMedium,
-    )
 }
 
 /** FR-ACC-033 A1: what the bank always does on this card is said once, here, when it is not what the card remembers. */
@@ -483,31 +456,6 @@ private fun KeepForCard(form: TransactionForm, options: TransactionOptions) {
         },
     )
 }
-
-/** BR-ACC-013: what is paid each month; when it is not always the same, the first ones apart. */
-@Composable
-private fun PlanLines(plan: List<Installment>, terms: PlanTerms, currency: String) {
-    val display = LocalDisplay.current
-    val goesDown = terms.method == PlanMethod.CONSTANT_PRINCIPAL
-    @Composable
-    fun line(label: Int, tag: String, installment: Installment, date: LocalDate = installment.dueDate) =
-        PlanLine(stringResource(label, longDate(date.toString())), display.shown(installment.amountMinor, currency), "installments-$tag")
-    line(if (goesDown || terms.firstInterestFree) R.string.trx_installments_first else R.string.trx_installments_each, "first", plan.first())
-    if (terms.firstInterestFree && plan.size > 2) line(R.string.trx_installments_second, "second", plan[1])
-    if (terms.firstInterestFree && !goesDown && plan.size > 3) line(R.string.trx_installments_rest, "last", plan[2], plan.last().dueDate)
-    else line(R.string.trx_installments_last, "last", plan.last())
-    PlanLine(stringResource(R.string.trx_installments_interest), display.shown(plan.sumOf { it.interestMinor }, currency), "installments-interest")
-    if (terms.monthlyRate.signum() > 0) Explanation(if (terms.firstInterestFree) R.string.trx_installments_why_first else if (goesDown) R.string.trx_installments_why else R.string.trx_installments_why_same, "installments-why")
-}
-
-@Composable
-private fun PlanLine(label: String, amount: String, tag: String) = Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-    Text(amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-}
-
-@Composable
-private fun Explanation(text: Int, tag: String) = Text(stringResource(text), Modifier.testTag(tag), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** BR-TRX-030: today unless the user says it was yesterday or another day; when editing, the day it was recorded takes the place of today. */
 @Composable

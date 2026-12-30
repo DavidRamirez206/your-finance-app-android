@@ -36,6 +36,7 @@ import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import android.content.Context
 import com.yourfinanceapp.app.BuildConfig
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
+import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
 import com.yourfinanceapp.app.auth.FirebaseIdentity
 import com.yourfinanceapp.app.auth.GoogleSignInFlow
 import com.yourfinanceapp.app.auth.ProfileApi
@@ -438,6 +439,11 @@ object AppModule {
     @Singleton
     fun accounts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames, online: OnlineCommands): AccountUseCases =
         AccountUseCases(db, outbox, clock, names, online)
+
+    @Provides
+    @Singleton
+    fun cardDebts(db: AppDatabase, outbox: Outbox, clock: ServerClock, names: DefaultCategoryNames): CardDebtUseCases =
+        CardDebtUseCases(db, outbox, clock, names)
 
     @Provides
     @Singleton

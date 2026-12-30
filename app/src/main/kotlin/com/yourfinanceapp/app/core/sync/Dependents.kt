@@ -13,6 +13,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
+/** The plan that a `PutInInstallments` made (FR-ACC-038): that of its purchase, or the one it names. */
+internal fun putInInstallments(payload: String): String? {
+    val said = runCatching { Json.parseToJsonElement(payload) as JsonObject }.getOrNull() ?: return null
+    fun text(key: String) = (said[key] as? JsonPrimitive)?.contentOrNull
+    return text("transactionId")?.let(PlanIds::forTransaction) ?: text("id")
+}
+
 /**
  * DEC-286: which of the changes waiting behind a stopped one cannot be made without it. They are the ones that use
  * something it creates, and the ones that spend money that would not be there; and so on with each of them.
@@ -90,12 +97,17 @@ class Dependents(private val db: AppDatabase) {
     private suspend fun created(change: OutboxEntity): Set<String> {
         val ids = when {
             change.type == CONFIRM || change.type == "PrepayOccurrences" -> MOVEMENT_KEYS.mapNotNull { field(change, it) }
+            change.type == "PutInInstallments" -> {
+                val plan = putInInstallments(change.payload) ?: return emptySet()
+                return setOf(plan) + withOccurrences(listOf(PlanIds.payment(plan)))
+            }
             CREATES.matches(change.type) -> listOfNotNull(change.entityId, field(change, "id"), field(change, "transactionId").takeIf { change.type.contains("Debt") })
             else -> return emptySet()
         }
-        val payments = ids + ids.flatMap { listOf(PlanIds.payment(PlanIds.forTransaction(it)), PlanIds.payment(PlanIds.forAccount(it))) }
-        return (payments + payments.flatMap { payment -> db.plans().occurrencesOf(payment).map { it.id } }).toSet()
+        return withOccurrences(ids + ids.flatMap { listOf(PlanIds.payment(PlanIds.forTransaction(it)), PlanIds.payment(PlanIds.forAccount(it))) })
     }
+
+    private suspend fun withOccurrences(payments: List<String>): Set<String> = (payments + payments.flatMap { payment -> db.plans().occurrencesOf(payment).map { it.id } }).toSet()
 
     private fun uses(change: OutboxEntity, gone: Set<String>): Boolean = gone.isNotEmpty() && (change.entityId in gone || texts(payload(change)).any { it in gone })
 
