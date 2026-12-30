@@ -11,7 +11,8 @@ import com.yourfinanceapp.app.R
 object UserMessages {
     /** BR-XCT-006: why a change did not upload: the rule that refused it, or the technical cause. */
     fun uploadReason(failureRuleId: String?, failureMessageKey: String?, failed: Boolean): Int = when {
-        failureRuleId != null -> refusal(failureRuleId, failureMessageKey)
+        // The server says "error.br_acc_043.rate": the case is its last part.
+        failureRuleId != null -> refusal(failureRuleId, failureMessageKey?.split('.')?.takeIf { it.size > 2 }?.last())
         failureMessageKey == com.yourfinanceapp.app.core.sync.OutboxUploader.NO_CONNECTION -> R.string.upload_no_connection
         failureMessageKey == com.yourfinanceapp.app.core.sync.OutboxUploader.SERVER_UNREACHABLE -> R.string.upload_server_unreachable
         failureMessageKey == com.yourfinanceapp.app.core.sync.OutboxUploader.SERVER_ERROR -> R.string.upload_server_error

@@ -85,4 +85,13 @@ class UserMessagesTest {
         assertEquals(R.string.upload_server_unreachable, why(null))
         assertEquals(R.string.pending_waiting, why(null, failed = false))
     }
+
+    @Test
+    fun `BR-XCT-017 a change that the server refused says why with the text of that case`() {
+        fun why(rule: String, key: String?) = UserMessages.uploadReason(rule, key, failed = true)
+        assertEquals(R.string.msg_c_rate_range, why("BR-ACC-043", "error.br_acc_043.rate"))
+        assertEquals(R.string.msg_rule_acc_042, why("BR-ACC-043", "error.br_acc_043"))
+        assertEquals(R.string.msg_rule_acc_004, why("BR-ACC-004", "error.br_acc_004"))
+        assertEquals(R.string.msg_not_allowed, why("BR-NEW-001", null))
+    }
 }
