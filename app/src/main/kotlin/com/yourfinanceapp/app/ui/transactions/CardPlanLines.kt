@@ -20,7 +20,7 @@ import com.yourfinanceapp.rules.interest.PlanTerms
 import java.time.LocalDate
 import kotlin.math.abs
 
-/** BR-ACC-013: what is paid each month; when it is not always the same, the first ones apart (BR-ACC-037, BR-ACC-042). */
+/** BR-ACC-013: what is paid each month; when it is not always the same, the first ones and the last one apart (BR-ACC-037, BR-ACC-042, BR-ACC-043). */
 @Composable
 internal fun PlanLines(plan: List<Installment>, terms: PlanTerms?, currency: String) {
     val display = LocalDisplay.current
@@ -37,19 +37,28 @@ internal fun PlanLines(plan: List<Installment>, terms: PlanTerms?, currency: Str
     val hasInterest = terms.monthlyRate.signum() > 0
     // The interest of the first one then comes with the second one.
     val firstWithout = hasInterest && plan.first().interestMinor == 0L
-    // How many of the first ones are not like the rest: the last one only differs by what it rounds.
-    val apart = if (goesDown) (if (firstWithout) 2 else 1) else plan.takeWhile { abs(it.amountMinor - plan.last().amountMinor) > plan.size }.size
+    // What most of them are, but for a few cents: the last one takes what is left, and the first ones can have more or less.
+    val usual = plan[if (goesDown) 1 else maxOf(plan.size / 2, minOf(2, plan.lastIndex))].amountMinor
+    fun differs(installment: Installment) = abs(installment.amountMinor - usual) > plan.size
+    val firstLower = plan.first().amountMinor < usual && differs(plan.first())
+    val apart = if (goesDown) (if (firstLower) 2 else 1) else plan.takeWhile(::differs).size
     line(if (apart == 0) R.string.trx_installments_each else R.string.trx_installments_first, "first", plan.first())
     if (apart > 1 && plan.size > 2) line(R.string.trx_installments_second, "second", plan[1])
-    if (apart > 0 && !goesDown && plan.size > apart + 1) line(R.string.trx_installments_rest, "last", plan[apart], plan.last().dueDate)
-    else line(R.string.trx_installments_last, "last", plan.last())
+    val rest = if (apart > 0 && !goesDown) plan.drop(apart) else emptyList()
+    if (rest.size > 1 && !differs(rest.last())) line(R.string.trx_installments_rest, "last", rest.first(), rest.last().dueDate)
+    else {
+        if (rest.size > 1) line(R.string.trx_installments_rest, "rest", rest.first(), rest[rest.lastIndex - 1].dueDate)
+        line(R.string.trx_installments_last, "last", plan.last())
+    }
     PlanLine(stringResource(R.string.trx_installments_interest), interest, "installments-interest")
-    if (hasInterest) Explanation(when {
+    when {
         firstWithout -> R.string.trx_installments_why_first
+        firstLower -> R.string.trx_installments_why_later
+        !hasInterest -> null
         goesDown -> R.string.trx_installments_why
         apart > 0 -> R.string.trx_installments_why_waiting
         else -> R.string.trx_installments_why_same
-    }, "installments-why")
+    }?.let { Explanation(it, "installments-why") }
 }
 
 @Composable

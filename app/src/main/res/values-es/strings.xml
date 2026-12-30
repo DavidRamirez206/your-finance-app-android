@@ -2611,4 +2611,5 @@
     <string name="msg_rule_acc_042">Revisa las cuotas y la tasa</string>
     <string name="trx_installments_why_waiting">La primera trae también los intereses que faltaban</string>
     <string name="trx_see_installments">Ver sus cuotas</string>
+    <string name="trx_installments_why_later">La primera es menor porque una parte empieza un mes después</string>
 </resources>

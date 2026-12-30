@@ -20,6 +20,7 @@ import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.transactions.HistoryRoute
 import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.interest.PlanIds
+import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
@@ -180,6 +181,21 @@ class ChangeInstallmentsRouteTest : RouteTest() {
         says("installments-last", "47.741,68 COP")
         node("installments-why").assertTextEquals("The first one also has the interest that was waiting")
         assertFalse(exists("installments-second"))
+    }
+
+    @Test
+    fun `AC-ACC-039-09 after a payment ahead that took installments away, only the last one is lower`() {
+        val laptop = laptop()
+        on("2026-12-14")
+        runBlocking { later(); ok(transactions.prepayInstallments(planOf(laptop), checking, 100_000_00, PrepayMode.FEWER)) }
+        show { PlannedDetailRoute(planOf(laptop)) }
+        tap("planned-installments")
+        node("change-left").assert(hasText("8"))
+        says("installments-first", "Every month from Jan 5, 2027")
+        says("installments-last", "Last, Aug 5, 2027")
+        says("installments-last", "29.912,12 COP")
+        assertFalse(exists("installments-second"))
+        node("installments-why").assertTextEquals("You pay the same every month, and each time less of it is interest")
     }
 
     @Test

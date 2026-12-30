@@ -487,6 +487,19 @@ class NewTransactionScreenTest {
     }
 
     @Test
+    fun `BR-ACC-013 in a long plan the last installment only differs by what it rounds`() {
+        val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { installments = 60 }
+        show(withCard, form = form, startTyping = false)
+        "150000".forEach { form.key("$it") }
+        compose.waitForIdle()
+        // 62 cents more in the last one, of what the other 59 rounded.
+        assertEquals(listOf("Every month from Jan 10, 2027", "4.315,19 COP"), line("installments-first"))
+        assertEquals("4.315,81 COP", line("installments-last").last())
+        compose.onNodeWithTag("installments-second").assertDoesNotExist()
+        compose.onNodeWithTag("installments-why").assertTextEquals("You pay the same every month, and each time less of it is interest")
+    }
+
+    @Test
     fun `AC-ACC-014-01 installments that go down show the first and the last`() {
         val form = TransactionForm(NumberFormat.DOT_COMMA, "v").apply { installments = 3 }
         show(charged(CardCharging(PlanMethod.CONSTANT_PRINCIPAL)), language = "es", form = form, startTyping = false)

@@ -2599,4 +2599,5 @@
     <string name="msg_rule_acc_042">Check the installments and the rate</string>
     <string name="trx_installments_why_waiting">The first one also has the interest that was waiting</string>
     <string name="trx_see_installments">See its installments</string>
+    <string name="trx_installments_why_later">The first one is lower because a part starts a month later</string>
 </resources>
