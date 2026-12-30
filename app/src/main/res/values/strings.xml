@@ -2625,13 +2625,13 @@
     <string name="history_delete_payment_body">The whole payment is deleted, and its installments go back to how they were</string>
     <string name="msg_rule_acc_044">Check the payment of the card</string>
     <string name="msg_c_card_pay_debt">That debt is already paid</string>
-    <string name="msg_c_card_pay_below">It is less than the minimum payment</string>
     <string name="msg_c_card_pay_changed">What the card asks for changed. Check it again</string>
     <string name="msg_c_card_pay_account">Choose an account that is not a debt</string>
     <string name="pay_done">Card payment recorded</string>
     <string name="pay_amount">Amount to pay</string>
     <string name="pay_minimum">Minimum: %1$s</string>
     <string name="pay_everything">Everything today: %1$s</string>
+    <string name="pay_missing">You will still owe %1$s of this payment</string>
     <string name="pay_ahead">%1$s is paid ahead and lowers your debt from today</string>
     <string name="pay_interest">Only %1$s of interest is an expense: the rest pays what you owe</string>
     <string name="pay_same_interest">The interest does not change</string>

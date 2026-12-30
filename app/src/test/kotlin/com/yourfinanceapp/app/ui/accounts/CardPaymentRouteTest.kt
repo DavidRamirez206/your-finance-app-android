@@ -11,8 +11,10 @@ import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.pockets.domain.PocketInput
 import com.yourfinanceapp.app.support.RouteTest
+import com.yourfinanceapp.app.transactions.domain.CardPaymentInput
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.shell.Route
+import com.yourfinanceapp.rules.account.CardPay
 import com.yourfinanceapp.rules.account.CardPayments
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.interest.RateType
@@ -106,6 +108,24 @@ class CardPaymentRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-ACC-042-27 below the minimum it says what is missing, which is still asked for`() {
+        openSheet()
+        assertFalse(exists("pay-missing"))
+        amount("pay-amount", "30000")
+        node("pay-missing").assertTextEquals("You will still owe 20.000 COP of this payment")
+        node("pay-interest").assertTextEquals("Only 8.982,59 COP of interest is an expense: the rest pays what you owe")
+        node("payment-first").assertTextEquals("Your payment of Jan 5, 2027 goes from 50.000 COP to 20.000 COP")
+        node("payment-after").assertTextEquals("The one after it goes back to 50.000 COP")
+        for (asked in listOf("pay-ahead", "pay-fewer", "pay-lower", "pay-first", "pay-saved")) assertFalse(exists(asked), asked)
+        pay()
+        assertEquals(970_000_00L to -428_111_84L, balances())
+        waitFor("what is missing") { shown("20.000 COP") && shown("Pay it until Jan 5, 2027") }
+        tap("card-pay")
+        says("pay-minimum", "Minimum: 20.000 COP")
+        node("pay-interest").assertTextEquals("This pays what you owe: it is not a new expense")
+    }
+
+    @Test
     fun `AC-ACC-042-20 AC-ACC-042-04 AC-ACC-042-05 above the minimum it says what is paid ahead and what each choice saves`() {
         openSheet()
         amount("pay-amount", "150000")
@@ -120,6 +140,17 @@ class CardPaymentRouteTest : RouteTest() {
         pay()
         assertEquals(850_000_00L to -308_111_84L, balances())
         assertEquals(9 to 37_748_46L, left().let { it.size to it.first() })
+    }
+
+    @Test
+    fun `BR-ACC-044 paying less each month can cost more than it saves, and it says so`() {
+        // Its last installment is a smaller one, and then all of them would be the same.
+        on("2026-12-20")
+        runBlocking { later(); ok(transactions.payCard(CardPaymentInput(card, checking, CardPay(150_000_00), 50_000_00))) }
+        openSheet()
+        amount("pay-amount", "10000")
+        node("pay-fewer-body").assertTextEquals("You save 1.486,87 COP of interest")
+        node("pay-lower-body").assertTextEquals("223,40 COP more of interest")
     }
 
     @Test
@@ -207,11 +238,8 @@ class CardPaymentRouteTest : RouteTest() {
             told(text, before = before)
         }
         refused("0", R.string.msg_c_amount_malformed)
-        refused("49999,99", R.string.msg_c_card_pay_below)
-        node("amount-error")
         refused("1000000,01", R.string.msg_c_insufficient_balance)
         node("pay-short").assertTextEquals("More than the account holds: 1.000.000 COP")
-        assertFalse(exists("amount-error"))
         assertEquals(waiting, outbox().size)
         // BR-ACC-032: what is in a pocket does not pay a card.
         runBlocking { ok(pockets.put(ok(pockets.create(PocketInput(checking, "Trip", "#2E7D32", "cat_finance_savings"))), 900_000_00)) }

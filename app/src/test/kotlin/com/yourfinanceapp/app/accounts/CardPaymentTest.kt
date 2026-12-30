@@ -162,6 +162,62 @@ class CardPaymentTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-ACC-042-21 AC-ACC-042-22 AC-ACC-042-26 less than what it asks for, back again and what is missing with the next one`() = runBlocking<Unit> {
+        on("2026-12-20")
+        val before = all()
+        val part = ok(pay(30_000_00))
+        assertEquals(listOf("transfer Checking 2101741", "expense Checking 898259"), recorded())
+        assertEquals(1_000_000_00L - 30_000_00 to -428_111_84L, balances())
+        assertEquals("confirmed", rows()[2].state)
+        assertEquals(listOf(20_000_00L, 50_000_00L), book().payments.take(2).map { it.amountMinor })
+        assertEquals(CardCost(428_111_84, 71_232_94, 29_344_78, 0, 470_000_00), book().cost)
+        ok(delete(part))
+        assertEquals(before, all())
+        ok(pay(30_000_00))
+        on("2027-01-20")
+        assertEquals(70_000_00, asked())
+        ok(pay(70_000_00))
+        assertEquals(listOf("transfer Checking 6183776", "expense Checking 816224"), recorded())
+        assertEquals(-366_274_08L to 50_000_00L, balance(card) to asked())
+    }
+
+    @Test
+    fun `AC-ACC-042-23 not even the interest`() = runBlocking<Unit> {
+        on("2026-12-20")
+        val before = rows()
+        ok(pay(5_000_00))
+        assertEquals(listOf("transfer Checking 500000") to before, recorded() to rows())
+        ok(pay(10_000_00))
+        assertEquals(listOf("transfer Checking 101741", "expense Checking 898259"), recorded())
+        assertEquals("confirmed" to 35_000_00L, rows()[2].state to asked())
+    }
+
+    @Test
+    fun `AC-ACC-042-28 something bought after the cut keeps its own payment`() = runBlocking<Unit> {
+        fun next() = book().payments.take(2).map { it.amountMinor to it.date.toString() }
+        on("2026-12-16"); bought(100_000_00)
+        on("2026-12-20")
+        val before = all()
+        val little = ok(pay(5_000_00))
+        assertEquals(listOf(45_000_00L to "2027-01-05", 150_000_00L to "2027-02-05"), next())
+        assertEquals("$card|500000|", db.ledger().transaction(little)!!.prepaidPlan)
+        ok(delete(little))
+        assertEquals(before, all())
+        ok(pay(50_000_00))
+        assertNull(db.ledger().transaction(CardPaymentIds.transfer(outbox().last().entityId))!!.prepaidPlan)
+        assertEquals(150_000_00L to "2027-02-05", next().first())
+        // What was paid of it is not asked for again, and comes back with its payment.
+        val early = ok(pay(100_000_00, first = CardPayments.REST))
+        assertEquals(50_000_00L to "2027-02-05", next().first())
+        ok(delete(early))
+        assertEquals(150_000_00L to "2027-02-05", next().first())
+        // Once the next statement closes, it is part of it.
+        ok(pay(100_000_00, first = CardPayments.REST))
+        on("2027-01-16")
+        assertEquals(50_000_00L to "2027-02-05", next().first())
+    }
+
+    @Test
     fun `AC-ACC-042-04 AC-ACC-042-05 more than what it asks for`() = runBlocking<Unit> {
         on("2026-12-20")
         val before = all()
@@ -253,7 +309,6 @@ class CardPaymentTest : SharedThingsTest() {
         moved(checking, account("Wallet"), 960_000_00)
         on("2026-12-20")
         val before = all() to outbox().size
-        assertEquals("BR-ACC-044.below", reason(pay(49_999_99)))
         // The transfer fits, and the interest does not.
         assertEquals("BR-ACC-004", rule(pay(50_000_00)))
         assertEquals("BR-ACC-044.changed", reason(pay(50_000_00, asked = 60_000_00)))
@@ -264,7 +319,7 @@ class CardPaymentTest : SharedThingsTest() {
         assertEquals("BR-ACC-044.credit_card_only", reason(transactions.payCard(CardPaymentInput(checking, account("Cash"), CardPay(1), 1))))
         assertEquals(before.first, all())
         assertEquals(0, outbox().count { it.type == "PayCard" })
-        for (reason in listOf("nothing", "debt", "below", "terms", "changed")) assertTrue(UserMessages.hasOwnText("BR-ACC-044", reason), reason)
+        for (reason in listOf("nothing", "debt", "terms", "changed")) assertTrue(UserMessages.hasOwnText("BR-ACC-044", reason), reason)
     }
 
     @Test

@@ -119,8 +119,8 @@ class PayCardViewModel @Inject constructor(
 }
 
 /**
- * FR-ACC-042, UI-ACC-013: a credit card paid whole. The minimum payment is already there; with more than what it asks for, how
- * the rest lowers the debt. Its button is the confirmation of the payment (SRC L60), under what changes with it.
+ * FR-ACC-042, UI-ACC-013: a credit card paid whole. The minimum payment is already there; with less, what is missing of it, and
+ * with more, how the rest lowers the debt. Its button is the confirmation of the payment (SRC L60), under what changes with it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -167,6 +167,7 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
                 }
                 PayBy(minimum, book.today, "pay-by")
                 if (paid != null) {
+                    if (paid.missingMinor > 0) Text(stringResource(R.string.pay_missing, shown(paid.missingMinor)), Modifier.testTag("pay-missing"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     if (paid.aheadMinor > 0) AheadOf(view, paid, typed!!, first, form, onWhich = { choosing = "debt" })
                     quiet(
                         when {
@@ -223,7 +224,12 @@ private fun AheadOf(view: CardToPay, paid: CardPaid, typed: Long, first: String?
     if (ways.values.map { it.after }.toSet().size > 1) ways.forEach { (mode, way) ->
         ChoiceCard(
             stringResource(if (mode == PrepayMode.FEWER) R.string.pre_fewer else R.string.pre_lower),
-            if (way.savedInterestMinor > 0) stringResource(R.string.chg_less_interest, display.shown(way.savedInterestMinor, view.currency)) else stringResource(R.string.pay_same_interest),
+            when {
+                way.savedInterestMinor > 0 -> stringResource(R.string.chg_less_interest, display.shown(way.savedInterestMinor, view.currency))
+                // The last installments were smaller than the others, and now they are all the same.
+                way.savedInterestMinor < 0 -> stringResource(R.string.chg_more_interest, display.shown(-way.savedInterestMinor, view.currency))
+                else -> stringResource(R.string.pay_same_interest)
+            },
             form.mode == mode, "pay-${mode.code}",
         ) { form.mode = mode }
     } else ExtraInterest(-paid.savedInterestMinor, view.currency, "pay-saved")

@@ -2637,13 +2637,13 @@
     <string name="history_delete_payment_body">Se borra todo el pago y sus cuotas vuelven a como estaban</string>
     <string name="msg_rule_acc_044">Revisa el pago de la tarjeta</string>
     <string name="msg_c_card_pay_debt">Esa deuda ya está pagada</string>
-    <string name="msg_c_card_pay_below">Es menos que el pago mínimo</string>
     <string name="msg_c_card_pay_changed">Cambió lo que pide la tarjeta. Revísalo otra vez</string>
     <string name="msg_c_card_pay_account">Elige una cuenta que no sea de deuda</string>
     <string name="pay_done">Pago de la tarjeta registrado</string>
     <string name="pay_amount">Monto a pagar</string>
     <string name="pay_minimum">Mínimo: %1$s</string>
     <string name="pay_everything">Todo hoy: %1$s</string>
+    <string name="pay_missing">Te faltarán %1$s de este pago</string>
     <string name="pay_ahead">Adelantas %1$s, que bajan tu deuda desde hoy</string>
     <string name="pay_interest">Solo %1$s de intereses quedan como gasto: el resto paga lo que debes</string>
     <string name="pay_same_interest">Los intereses no cambian</string>

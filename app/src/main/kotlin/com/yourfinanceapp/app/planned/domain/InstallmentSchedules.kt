@@ -288,8 +288,9 @@ class PendingInstallments(private val db: AppDatabase) {
     suspend fun giveBack(movement: TransactionEntity) {
         db.plans().occurrencesOfTransaction(movement.id).forEach { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
         for (kept in PrepaidPlan.decode(movement.prepaidPlan)) {
-            // Those that were asked for come before the ones it lowered.
-            val asked = of(kept.paymentId).filter { it.dueDate < kept.installments.first().dueDate }
+            // Those that were asked for come before the ones it lowered; what it put in the card aside from them has none.
+            val lowered = kept.installments.firstOrNull() ?: continue
+            val asked = of(kept.paymentId).filter { it.dueDate < lowered.dueDate }
             replace(kept.paymentId, kept.amountMinor, asked + kept.installments)
         }
     }

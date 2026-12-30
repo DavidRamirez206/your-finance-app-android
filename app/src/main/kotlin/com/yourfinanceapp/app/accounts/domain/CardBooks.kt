@@ -24,7 +24,8 @@ class CardBooks(private val db: AppDatabase) {
         if (card.type != AccountType.CREDIT_CARD.code) return null
         val accountId = card.id
         val recordedIn = db.ledger().inInstallmentsOf(accountId).associate { PlanIds.payment(PlanIds.forTransaction(it.id)) to it.installments }
-        val lowered = db.ledger().loweredPlans().flatMap { t ->
+        val movements = db.ledger().loweredPlans()
+        val lowered = movements.flatMap { t ->
             PrepaidPlan.decode(t.prepaidPlan).map { it.paymentId to LoweredPlan(it.installments, ahead = t.origin == TransactionOrigin.INSTALLMENT.code) }
         }.groupBy({ it.first }, { it.second })
         val terms = db.plans().paymentsOfAccount(accountId).associate { it.id to it.terms }
@@ -39,6 +40,7 @@ class CardBooks(private val db: AppDatabase) {
         val cycle = card.cycle
         val since = cycle?.lastCut(today)?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
         val fees = db.cards().fee(accountId)?.let { fee -> db.plans().occurrencesOf(fee.id).filter { it.state == "pending" }.map { FeeCharge(it.id, LocalDate.parse(it.dueDate), fee.amountMinor) } }
-        return CardBook(card.balanceMinor, charges, since?.let { db.ledger().cardSpentSince(accountId, it) } ?: 0, fees.orEmpty(), cycle, today)
+        val aside = if (since == null) 0 else movements.filter { it.recordedAt >= since }.sumOf { PrepaidPlan.asideIn(it.prepaidPlan, accountId) }
+        return CardBook(card.balanceMinor, charges, since?.let { db.ledger().cardSpentSince(accountId, it) } ?: 0, fees.orEmpty(), cycle, today, aside)
     }
 }

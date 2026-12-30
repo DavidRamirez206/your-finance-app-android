@@ -193,7 +193,6 @@ object UserMessages {
         "BR-ACC-043.rate" to R.string.msg_c_rate_range,
         "BR-ACC-044.nothing" to R.string.msg_c_new_term_nothing,
         "BR-ACC-044.debt" to R.string.msg_c_card_pay_debt,
-        "BR-ACC-044.below" to R.string.msg_c_card_pay_below,
         "BR-ACC-044.terms" to R.string.msg_c_prepay_connect,
         "BR-ACC-044.changed" to R.string.msg_c_card_pay_changed,
         "BR-ACC-045.paying_account" to R.string.msg_c_card_pay_account,
