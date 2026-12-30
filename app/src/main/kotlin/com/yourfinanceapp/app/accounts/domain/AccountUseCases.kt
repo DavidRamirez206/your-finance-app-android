@@ -32,6 +32,7 @@ import com.yourfinanceapp.rules.account.AccountDefinition
 import com.yourfinanceapp.rules.account.Accounts
 import com.yourfinanceapp.rules.account.Billed
 import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardCycle
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.CardTerms
@@ -101,7 +102,7 @@ class AccountUseCases(
         return db.withTransaction {
             if (db.ledger().accountsNamed(TextKey.of(definition.name), input.id) > 0) return@withTransaction duplicateName()
             val account = entity(input, definition, balanceMinor = definition.initialBalanceMinor, lastSequence = 0, version = 0)
-                .copy(createdAt = time.instant.toEpochMilli())
+                .copy(createdAt = time.instant.toEpochMilli()).savedAfter(null, time.date())
             db.ledger().insertAccount(account)
             if (input.type == AccountType.CREDIT_CARD) db.cards().upsert(CardEntity(input.id, CardKind.CREDIT.code))
             // FR-ACC-015: a loan or mortgage created with a debt has its plan from the start.
@@ -158,6 +159,7 @@ class AccountUseCases(
                 // BR-ACC-037, BR-ACC-047: only a credit card says how it charges, and has a statement.
                 .with(if (input.type == AccountType.CREDIT_CARD) current.charging else CardCharging())
                 .with(current.statement.takeIf { input.type == AccountType.CREDIT_CARD })
+                .savedAfter(current, time.date())
             db.ledger().updateAccount(account)
             if (input.type.code != current.type) followType(input.id, input.type)
             // Until the account has transactions its debt, rate and term can change, and the plan with them. What a credit card
@@ -242,13 +244,17 @@ class AccountUseCases(
         val card = db.ledger().account(input.id) ?: return null
         // With another debt, that debt is no longer in installments (BR-ACC-041).
         if (input.initialBalanceMinor != card.initialBalanceMinor) return null
-        val saved = entity(input, input.definition(), card.balanceMinor, card.lastSequence, card.version).with(card.charging).with(card.statement)
+        val time = clock.now()
+        val saved = entity(input, input.definition(), card.balanceMinor, card.lastSequence, card.version).with(card.charging).with(card.statement).savedAfter(card, time.date())
         val before = card.ofCreditCard ?: return null
         val now = saved.ofCreditCard?.takeIf { it != before } ?: return null
-        val time = clock.now()
         val book = CardBooks(db).of(saved, time.date(), ZoneId.of(time.zone)) ?: return null
         return CardFollow(card.currency, before, now, book, schedules.inCourse(card.id).associate { it.payment.id to it.plan }).takeUnless { it.changesNothing }
     }
+
+    /** BR-ACC-034: it as it is saved [today], with since when it has its days; [before] is what it was, or null for a new one. */
+    private fun AccountEntity.savedAfter(before: AccountEntity?, today: LocalDate): AccountEntity =
+        copy(cycleSince = CardCycle.since(before?.cycle, cycle, before?.cycleSince?.let(LocalDate::parse), before == null || before.initialBalanceMinor == initialBalanceMinor, today)?.toString())
 
     /** What the installments of a credit card are calculated with; null for another account. */
     private val AccountEntity.ofCreditCard: CardTerms? get() = cardTerms.takeIf { type == AccountType.CREDIT_CARD.code }

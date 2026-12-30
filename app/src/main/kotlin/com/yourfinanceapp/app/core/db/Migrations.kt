@@ -217,6 +217,10 @@ object Migrations {
             "ALTER TABLE `account` ADD COLUMN `statementMoreMinor` INTEGER",
             "ALTER TABLE `account` ADD COLUMN `statementLateMinor` INTEGER",
             "ALTER TABLE `account` ADD COLUMN `statementOnly` TEXT",
+            // DEC-305: what a card asks for on each date; what the server has arrives with the next synchronization, which downloads everything.
+            "ALTER TABLE `account` ADD COLUMN `cycleSince` TEXT",
+            "ALTER TABLE `planned_payment` ADD COLUMN `planStartOn` TEXT",
+            "ALTER TABLE `planned_payment` ADD COLUMN `planPrincipalMinor` INTEGER",
         ),
     )
 

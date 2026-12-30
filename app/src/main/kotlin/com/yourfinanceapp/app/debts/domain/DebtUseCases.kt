@@ -199,7 +199,7 @@ class DebtUseCases(
         if (schedule != null) {
             com.yourfinanceapp.app.planned.domain.InstallmentSchedules(db, com.yourfinanceapp.app.categories.domain.DefaultCategoryNames { null })
                 .writeForDebt(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(if (input.existed) input.id else input.transactionId), account, party!!.firstName, schedule,
-                    com.yourfinanceapp.rules.interest.Rates.monthly(input.interestRate!!, input.rateType!!))
+                    com.yourfinanceapp.rules.interest.Rates.monthly(input.interestRate!!, input.rateType!!), today(now))
         }
         outbox.enqueue(
             "CreateDebt", if (input.existed) input.id else input.transactionId,

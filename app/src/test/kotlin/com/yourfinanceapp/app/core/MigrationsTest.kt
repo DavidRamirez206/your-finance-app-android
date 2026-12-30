@@ -452,15 +452,17 @@ class MigrationsTest {
     }
 
     @Test
-    fun `DEC-304 57 to 58 nothing is said of the statement of any card`() {
+    fun `DEC-304 DEC-305 57 to 58 nothing is said of the statement of any card, nor since when it has its days`() {
         helper.createDatabase(57).apply {
             execSQL("INSERT INTO `account` (id, name, nameKey, description, type, currency, color, initialBalanceMinor, balanceMinor, excludedFromStatistics, minAlertEnabled, maxAlertEnabled, lastSequence, version, syncState, disabled, firstInterestFree, interestInOne) VALUES ('a-1', 'Visa', 'visa', '', 'credit_card', 'COP', '#000000', 0, -100, 0, 0, 0, 1, 7, 'SYNCED', 0, 1, 0)")
+            execSQL("INSERT INTO `planned_payment` (id, type, name, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, installmentPlanId, nameAuto, reminder, planFirstInterestFree, version) VALUES ('p-1', 'expense', 'Visa', 'a-1', 100, 'COP', 'bank_transfer', 'one_time', '2026-04-10', 'i-1', 1, 'none', 0, 7)")
             close()
         }
         val v58 = helper.runMigrationsAndValidate(58, Migrations.ALL.toList())
-        v58.prepare("select statementOn is null, statementMoreMinor is null, statementLateMinor is null, statementOnly is null, firstInterestFree, balanceMinor from account").use {
-            it.step(); assertEquals(listOf(1L, 1L, 1L, 1L, 1L, -100L), (0..5).map { i -> it.getLong(i) })
+        v58.prepare("select statementOn is null, statementMoreMinor is null, statementLateMinor is null, statementOnly is null, cycleSince is null, firstInterestFree, balanceMinor from account").use {
+            it.step(); assertEquals(listOf(1L, 1L, 1L, 1L, 1L, 1L, -100L), (0..6).map { i -> it.getLong(i) })
         }
+        v58.prepare("select planStartOn is null, planPrincipalMinor is null, amountMinor from planned_payment").use { it.step(); assertEquals(listOf(1L, 1L, 100L), (0..2).map { i -> it.getLong(i) }) }
         v58.close()
     }
 

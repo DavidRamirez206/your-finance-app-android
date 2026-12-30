@@ -155,7 +155,7 @@ class AccountForm(private val format: NumberFormat) {
         if (!owesAlready) return null
         val monthly = rateType?.let { t -> com.yourfinanceapp.app.ui.components.RateInput.value(rate, format)?.takeIf(Rates::isPercent)?.let { Rates.monthly(it, t) } } ?: return null
         val cycle = CardCycle.of(cutoffDay, paymentDay)
-        return Deferrable(currency, CardTerms(CardCharging(), monthly, cycle = cycle), CardBook(-owedMinor()!!, cycle = cycle, today = today), owedMinor()!!)
+        return Deferrable(currency, CardTerms(CardCharging(), monthly, cycle = cycle), CardBook(-owedMinor()!!, cycle = cycle, today = today, cycleSince = today), owedMinor()!!)
     }
 
     private fun part(debt: Deferrable): CardPart = CardPart(debt.owedMinor, paidMinor = com.yourfinanceapp.app.ui.debts.parseMinor(format, lastPaid)).let { it.copy(monthPaid = monthPaid && debt.closedPayment(it) != null) }

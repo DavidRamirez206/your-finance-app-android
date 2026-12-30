@@ -169,6 +169,10 @@ interface LedgerDao {
     @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and not interestInOne and origin <> 'installment' and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
     suspend fun cardSpentSince(accountId: String, since: Long): Long
 
+    /** BR-ACC-038: what entered the credit card [accountId] or was charged to it from [since] on, but for the payments of its installments. */
+    @Query("select * from `transaction` where not deleted and origin <> 'installment' and happenedAt >= :since and :accountId in (accountId, sourceAccountId, destinationAccountId)")
+    suspend fun cardMovementsSince(accountId: String, since: Long): List<TransactionEntity>
+
     /** BR-ACC-028: the account the latest transfer to [accountId] came from. */
     @Query("select sourceAccountId from `transaction` where destinationAccountId = :accountId and not deleted order by recordedAt desc, recordSeq desc limit 1") suspend fun lastPayer(accountId: String): String?
     @RawQuery(

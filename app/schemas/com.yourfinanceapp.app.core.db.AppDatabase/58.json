@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 58,
-    "identityHash": "f8194d06e9625210e1fd4f4e791bfed4",
+    "identityHash": "7de729c01079f65e27d63decdad4c37a",
     "entities": [
       {
         "tableName": "account",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `nameKey` TEXT NOT NULL, `description` TEXT NOT NULL, `type` TEXT NOT NULL, `currency` TEXT NOT NULL, `color` TEXT NOT NULL, `initialBalanceMinor` INTEGER NOT NULL, `balanceMinor` INTEGER NOT NULL, `excludedFromStatistics` INTEGER NOT NULL, `minAlertEnabled` INTEGER NOT NULL, `minAlertThresholdMinor` INTEGER, `maxAlertEnabled` INTEGER NOT NULL, `maxAlertThresholdMinor` INTEGER, `creditLimitMinor` INTEGER, `interestRate` TEXT, `rateType` TEXT, `termMonths` INTEGER, `cashAdvanceRate` TEXT, `disabled` INTEGER NOT NULL, `lastSequence` INTEGER NOT NULL, `version` INTEGER NOT NULL, `syncState` TEXT NOT NULL, `ownerId` TEXT, `createdAt` INTEGER, `cutoffDay` INTEGER, `paymentDay` INTEGER, `installmentMethod` TEXT, `firstInterestFree` INTEGER NOT NULL, `advanceInstallments` INTEGER, `abroadInstallments` INTEGER, `purchaseInstallments` INTEGER, `interestInOne` INTEGER NOT NULL, `statementOn` TEXT, `statementMoreMinor` INTEGER, `statementLateMinor` INTEGER, `statementOnly` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `nameKey` TEXT NOT NULL, `description` TEXT NOT NULL, `type` TEXT NOT NULL, `currency` TEXT NOT NULL, `color` TEXT NOT NULL, `initialBalanceMinor` INTEGER NOT NULL, `balanceMinor` INTEGER NOT NULL, `excludedFromStatistics` INTEGER NOT NULL, `minAlertEnabled` INTEGER NOT NULL, `minAlertThresholdMinor` INTEGER, `maxAlertEnabled` INTEGER NOT NULL, `maxAlertThresholdMinor` INTEGER, `creditLimitMinor` INTEGER, `interestRate` TEXT, `rateType` TEXT, `termMonths` INTEGER, `cashAdvanceRate` TEXT, `disabled` INTEGER NOT NULL, `lastSequence` INTEGER NOT NULL, `version` INTEGER NOT NULL, `syncState` TEXT NOT NULL, `ownerId` TEXT, `createdAt` INTEGER, `cutoffDay` INTEGER, `paymentDay` INTEGER, `installmentMethod` TEXT, `firstInterestFree` INTEGER NOT NULL, `advanceInstallments` INTEGER, `abroadInstallments` INTEGER, `purchaseInstallments` INTEGER, `interestInOne` INTEGER NOT NULL, `statementOn` TEXT, `statementMoreMinor` INTEGER, `statementLateMinor` INTEGER, `statementOnly` TEXT, `cycleSince` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -209,6 +209,11 @@
           {
             "fieldPath": "statementOnly",
             "columnName": "statementOnly",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cycleSince",
+            "columnName": "cycleSince",
             "affinity": "TEXT"
           }
         ],
@@ -829,7 +834,7 @@
       },
       {
         "tableName": "planned_payment",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `name` TEXT NOT NULL, `categoryId` TEXT, `accountId` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, `currency` TEXT NOT NULL, `paymentMethod` TEXT NOT NULL, `frequency` TEXT NOT NULL, `paymentDate` TEXT NOT NULL, `installmentPlanId` TEXT, `nameAuto` INTEGER NOT NULL, `description` TEXT, `counterpartyId` TEXT, `reminder` TEXT NOT NULL, `reminders` TEXT, `recUnit` TEXT, `recEvery` INTEGER, `recWeekdays` INTEGER, `recMonthlyMode` TEXT, `recMonthDay` INTEGER, `recOrdinal` INTEGER, `recWeekday` INTEGER, `recEnd` TEXT, `recUntil` TEXT, `recCount` INTEGER, `version` INTEGER NOT NULL, `split` TEXT, `perPerson` TEXT, `ownerId` TEXT, `planRate` TEXT, `planMethod` TEXT, `planFirstInterestFree` INTEGER NOT NULL, `cardId` TEXT, `destinationAccountId` TEXT, `debitCardId` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `name` TEXT NOT NULL, `categoryId` TEXT, `accountId` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, `currency` TEXT NOT NULL, `paymentMethod` TEXT NOT NULL, `frequency` TEXT NOT NULL, `paymentDate` TEXT NOT NULL, `installmentPlanId` TEXT, `nameAuto` INTEGER NOT NULL, `description` TEXT, `counterpartyId` TEXT, `reminder` TEXT NOT NULL, `reminders` TEXT, `recUnit` TEXT, `recEvery` INTEGER, `recWeekdays` INTEGER, `recMonthlyMode` TEXT, `recMonthDay` INTEGER, `recOrdinal` INTEGER, `recWeekday` INTEGER, `recEnd` TEXT, `recUntil` TEXT, `recCount` INTEGER, `version` INTEGER NOT NULL, `split` TEXT, `perPerson` TEXT, `ownerId` TEXT, `planRate` TEXT, `planMethod` TEXT, `planFirstInterestFree` INTEGER NOT NULL, `planStartOn` TEXT, `planPrincipalMinor` INTEGER, `cardId` TEXT, `destinationAccountId` TEXT, `debitCardId` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -1008,6 +1013,16 @@
             "columnName": "planFirstInterestFree",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "planStartOn",
+            "columnName": "planStartOn",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "planPrincipalMinor",
+            "columnName": "planPrincipalMinor",
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "cardId",
@@ -4275,7 +4290,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f8194d06e9625210e1fd4f4e791bfed4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7de729c01079f65e27d63decdad4c37a')"
     ]
   }
 }

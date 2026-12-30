@@ -56,13 +56,13 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         // BR-DBT-011: money borrowed from a bank loan is repaid in fixed installments over the loan's term.
         if (advance && card.type == AccountType.LOAN.code) {
             val rate = card.monthlyRate() ?: return
-            write(planId, card, name(card, transaction), Amortization.fixedInstallment(transaction.amountMinor, card.termMonths ?: return, rate, start), PlanTerms(rate))
+            write(planId, card, name(card, transaction), Amortization.fixedInstallment(transaction.amountMinor, card.termMonths ?: return, rate, start), PlanTerms(rate), start)
             return
         }
         if (!com.yourfinanceapp.rules.ledger.Transactions.hasPlan(transaction.installments, transaction.interestInOne)) return
         // DEC-173: a cash advance uses the card's cash advance rate when it has one.
         val terms = if (transaction.interestFree) PlanTerms(BigDecimal.ZERO) else card.charging.terms(card.monthlyRate(advance) ?: return, advance)
-        write(planId, card, name(card, transaction), Amortization.card(transaction.amountMinor, transaction.installments, terms, start, card.cycle), terms)
+        write(planId, card, name(card, transaction), Amortization.card(transaction.amountMinor, transaction.installments, terms, start, card.cycle), terms, start)
     }
 
     /**
@@ -150,7 +150,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         val debt = -account.initialBalanceMinor
         if (type != AccountType.LOAN && type != AccountType.MORTGAGE || debt <= 0) return
         val monthlyRate = account.monthlyRate() ?: return
-        write(planId, account, PlanNames.of(account.name), Amortization.fixedInstallment(debt, account.termMonths ?: return, monthlyRate, since), PlanTerms(monthlyRate))
+        write(planId, account, PlanNames.of(account.name), Amortization.fixedInstallment(debt, account.termMonths ?: return, monthlyRate, since), PlanTerms(monthlyRate), since)
     }
 
     /** The plans of the debt that [accountId] was created with, one of a loan or mortgage or the parts of a credit card (BR-ACC-041). */
@@ -166,9 +166,9 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
     /** The purchase or cash advance of a credit card that [payment] pays; null for another part of its debt. */
     suspend fun originOf(payment: PlannedPaymentEntity): TransactionEntity? = db.ledger().inInstallmentsOf(payment.accountId).firstOrNull { PlanIds.forTransaction(it.id) == payment.installmentPlanId }
 
-    /** BR-ACC-041: [plan], what [card] owed without installments, or its [purchase]; [name], what the user called it. */
-    suspend fun writeForDebt(card: AccountEntity, planId: String, plan: ChargedPlan, name: String?, purchase: TransactionEntity?) =
-        write(planId, card, name ?: if (purchase == null) PlanNames.of(card.name) else name(card, purchase), plan.installments, plan.terms, nameAuto = name == null)
+    /** BR-ACC-041: [plan], what [card] owed without installments until [today], or its [purchase]; [name], what the user called it. */
+    suspend fun writeForDebt(card: AccountEntity, planId: String, plan: ChargedPlan, name: String?, purchase: TransactionEntity?, today: LocalDate) =
+        write(planId, card, name ?: if (purchase == null) PlanNames.of(card.name) else name(card, purchase), plan.installments, plan.terms, today, nameAuto = name == null)
 
     suspend fun forget(planId: String) = remove(planId)
 
@@ -190,8 +190,8 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
     }
 
     /** DEC-172: the installments of a bank loan, paid from the account the money arrived at, named after the bank. */
-    suspend fun writeForDebt(planId: String, account: AccountEntity, bank: String, installments: List<Installment>, monthlyRate: BigDecimal) =
-        write(planId, account, bank, installments, PlanTerms(monthlyRate))
+    suspend fun writeForDebt(planId: String, account: AccountEntity, bank: String, installments: List<Installment>, monthlyRate: BigDecimal, today: LocalDate) =
+        write(planId, account, bank, installments, PlanTerms(monthlyRate), today)
 
     suspend fun removeForDebt(debt: com.yourfinanceapp.app.core.db.DebtEntity) = remove(PlanIds.forTransaction(debt.planOrigin))
 
@@ -201,7 +201,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         db.plans().deletePayment(paymentId)
     }
 
-    private suspend fun write(planId: String, account: AccountEntity, name: String, installments: List<Installment>, terms: PlanTerms, nameAuto: Boolean = true) {
+    private suspend fun write(planId: String, account: AccountEntity, name: String, installments: List<Installment>, terms: PlanTerms, start: LocalDate, nameAuto: Boolean = true) {
         val first = installments.first()
         val paymentId = PlanIds.payment(planId)
         db.plans().upsertPayment(
@@ -210,6 +210,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
                 amountMinor = first.amountMinor, currency = account.currency,
                 paymentMethod = PaymentMethod.BANK_TRANSFER.code, paymentDate = first.dueDate.toString(), installmentPlanId = planId, nameAuto = nameAuto,
                 planRate = terms.monthlyRate.toPlainString(), planMethod = terms.method.code, planFirstInterestFree = terms.firstInterestFree,
+                planStartOn = start.toString(), planPrincipalMinor = installments.sumOf { it.principalMinor },
             ),
         )
         for (installment in installments) {

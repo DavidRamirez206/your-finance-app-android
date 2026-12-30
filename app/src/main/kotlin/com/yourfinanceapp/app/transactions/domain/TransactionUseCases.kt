@@ -652,7 +652,10 @@ class TransactionUseCases(
         val interestRate = if (!sameCurrency && out.interestMinor > 0) Conversion.effectiveRate(out.interestMinor, owedInterest).toPlainString() else null
         val kept = PrepaidPlan.encode(
             paid.charges.flatMap { pendingInstallments.pay(it, first, interestRate) } +
-                listOfNotNull(PrepaidPlan.aside(card.id, paid.asideMinor), PrepaidPlan.said(card.id, card.statement?.on, paid.said.moreInterestMinor, paid.said.lateInterestMinor)),
+                listOfNotNull(
+                    PrepaidPlan.aside(card.id, paid.asideMinor), paid.unpaid?.let { PrepaidPlan.unpaid(card.id, it.on, it.amountMinor) },
+                    PrepaidPlan.said(card.id, card.statement?.on, paid.said.moreInterestMinor, paid.said.lateInterestMinor),
+                ),
         )
         for (movement in movements) {
             val prepared = prepare(movement)

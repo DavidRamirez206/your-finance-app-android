@@ -66,6 +66,8 @@ data class AccountEntity(
     val statementMoreMinor: Long? = null,
     val statementLateMinor: Long? = null,
     val statementOnly: String? = null,
+    /** BR-ACC-034: ISO date since when a credit card has its days; null without them, and until it is downloaded. */
+    val cycleSince: String? = null,
 ) {
     /** DEC-195: a disabled account shows in the gray of an inactive streak and keeps its own color for later. */
     val shownColor: String get() = if (disabled) DISABLED_GRAY else color
@@ -322,6 +324,9 @@ data class PlannedPaymentEntity(
     val planRate: String? = null,
     val planMethod: String? = null,
     val planFirstInterestFree: Boolean = false,
+    /** Of an installment plan, the ISO date on which something was put in installments and how much (BR-ACC-038); null until they are downloaded. */
+    val planStartOn: String? = null,
+    val planPrincipalMinor: Long? = null,
     /** BR-ACC-030: the card it is the handling fee of; null for any other planned payment. */
     val cardId: String? = null,
     /** BR-PLN-019: where a planned transfer goes; [accountId] is where it leaves from. */

@@ -227,7 +227,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 advanceInstallments = row.number("advance_installments")?.toInt(), abroadInstallments = row.number("abroad_installments")?.toInt(),
                                 purchaseInstallments = row.number("purchase_installments")?.toInt(),
                                 statementOn = row.text("statement_on"), statementMoreMinor = row.number("statement_more_minor"),
-                                statementLateMinor = row.number("statement_late_minor"), statementOnly = row.text("statement_only"),
+                                statementLateMinor = row.number("statement_late_minor"), statementOnly = row.text("statement_only"), cycleSince = row.text("cycle_since"),
                             ),
                         )
                     }
@@ -325,6 +325,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 ownerId = row.text("user_id").takeIf { row.text("access") == "joint" },
                                 planRate = row.text("plan_rate"), planMethod = row.text("plan_method"), planFirstInterestFree = row.flag("plan_first_interest_free"), cardId = row.text("card_id"),
                                 destinationAccountId = row.text("destination_account_id"), debitCardId = row.text("debit_card_id"),
+                                planStartOn = row.text("plan_start_on"), planPrincipalMinor = row.number("plan_principal_minor"),
                             ),
                         )
                         plans.deleteTags(id)
