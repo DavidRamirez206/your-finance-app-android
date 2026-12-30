@@ -61,7 +61,7 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.transactions.AccountOption
 import com.yourfinanceapp.app.ui.transactions.AccountPicker
 import com.yourfinanceapp.app.ui.transactions.ExtraInterest
-import com.yourfinanceapp.app.ui.transactions.PaymentChanges
+import com.yourfinanceapp.app.ui.transactions.CardAfter
 import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
 import com.yourfinanceapp.app.ui.transactions.nowText
 import com.yourfinanceapp.app.ui.transactions.overText
@@ -256,13 +256,7 @@ fun PayCardSheet(view: CardToPay, form: CardPaymentForm, onConfirm: (CardPayment
                 if (account != null) Text(account.nowText(), Modifier.testTag("pay-balance"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (exchange != null && !exchange.loading && parts != null) RecordedNote(exchange, leavesMinor?.let { RuleResult.ok(it) } ?: parts as RuleResult.Rejected, R.string.cur_leaves_as, tag = "pay-converted")
                 if (short != null) Text(short, Modifier.testTag("pay-short"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                if (paid != null) {
-                    PaymentChanges(remember(book, paid) { book.changes(paid.after) }, currency)
-                    if (paid.after.payments.isEmpty()) Text(
-                        if (paid.after.balanceMinor > 0) stringResource(R.string.pay_in_favor, shown(paid.after.balanceMinor)) else stringResource(R.string.pay_nothing_left),
-                        Modifier.testTag("pay-nothing-left"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                if (paid != null) CardAfter(book, paid.after, currency)
                 PrimaryButton(stringResource(R.string.acc_card_pay), {
                     when {
                         checked == null -> notice.show(R.string.msg_c_amount_malformed, true)

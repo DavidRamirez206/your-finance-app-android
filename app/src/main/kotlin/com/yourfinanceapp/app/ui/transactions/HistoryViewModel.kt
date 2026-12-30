@@ -2,6 +2,7 @@ package com.yourfinanceapp.app.ui.transactions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yourfinanceapp.app.accounts.domain.CardExpense
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
@@ -216,6 +217,9 @@ class HistoryViewModel @Inject constructor(
         val r = transactions.reclassify(id, note, categoryId, tagIds)
         done(HistoryResult(ActionMessages.of(Action.TRANSACTION_RECLASSIFIED, r), r is RuleResult.Rejected))
     }
+
+    /** FR-ACC-037: the expense [id] of a credit card, to see what money that comes back does to its next payments. */
+    suspend fun refunding(id: String): CardExpense? = transactions.refunding(id)
 
     /** FR-TRX-031: money of the expense [id] that came back. */
     fun refund(id: String, amountMinor: Long, cashback: Boolean, done: (HistoryResult) -> Unit) = viewModelScope.launch {

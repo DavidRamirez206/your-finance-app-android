@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.transactions.domain
 
 import com.yourfinanceapp.app.accounts.domain.CardBooks
+import com.yourfinanceapp.app.accounts.domain.CardExpense
 import com.yourfinanceapp.app.pockets.domain.AccountIncome
 import com.yourfinanceapp.app.pockets.domain.PocketIncome
 import com.yourfinanceapp.rules.interest.PlanIds
@@ -698,9 +699,12 @@ class TransactionUseCases(
         return RefundableExpense(TransactionType.fromCode(expense.type), TransactionOrigin.fromCode(expense.origin), expense.categoryId != null, expense.amountMinor, expense.refundedMinor, others)
     }
 
+    /** FR-ACC-037: the expense [expenseId] of a credit card, to see what money that comes back of it does to the card; null when it is of another account. */
+    suspend fun refunding(expenseId: String): CardExpense? = clock.now().let { now -> ZoneId.of(now.zone).let { zone -> CardBooks(db).expense(expenseId, now.instant.atZone(zone).toLocalDate(), zone) } }
+
     /**
      * FR-TRX-031, BR-TRX-031: [amountMinor] of the expense [expenseId] returns to its account now, as the newest transaction
-     * there, and the pending installments of a card purchase are lowered, exactly as the server does.
+     * there, and the debts of a credit card go down, exactly as the server does.
      */
     suspend fun refund(expenseId: String, amountMinor: Long, cashback: Boolean = false): RuleResult<String> =
         online.throughJoint(db, { accountsOf(expenseId) }) { refundHere(expenseId, amountMinor, cashback) }
@@ -714,21 +718,19 @@ class TransactionUseCases(
         val time = writer.notBeforeLatest(now, listOf(account.id))
         val recordedAt = time.instant.toEpochMilli()
         val id = UUID.randomUUID().toString()
-        val payment = db.plans().payment(com.yourfinanceapp.rules.interest.PlanIds.payment(com.yourfinanceapp.rules.interest.PlanIds.forTransaction(expenseId)))
-        val pending = payment?.let { pendingInstallments.of(it.id) }.orEmpty()
+        val zone = ZoneId.of(time.zone)
+        val refund = CardBooks(db).expense(expenseId, time.instant.atZone(zone).toLocalDate(), zone)?.back(amountMinor)?.orStop()
+        val shown = refund?.charges.orEmpty().associate { it.id to db.plans().payment(it.id)!!.amountMinor }
         db.ledger().insertTransaction(
             TransactionEntity(
                 id = id, type = TransactionType.INCOME.code, amountMinor = amountMinor, currency = expense.currency, accountId = account.id, categoryId = expense.categoryId, note = expense.note,
                 paymentMethod = Refunds.method(AccountType.fromCode(account.type)).code, origin = (if (cashback) TransactionOrigin.CASHBACK else TransactionOrigin.REFUND).code, originRef = expenseId,
-                recordedAt = recordedAt, recordedZone = time.zone, prepaidPlan = if (pending.isEmpty()) null else PrepaidPlan(payment!!.id, payment.amountMinor, pending).encode(),
+                recordedAt = recordedAt, recordedZone = time.zone, prepaidPlan = refund?.kept(account.id, shown),
             ),
         )
         writer.replaceEffects(id, recordedAt, emptyMap(), mapOf(account.id to amountMinor))
         db.ledger().updateTransaction(expense.copy(refundedMinor = expense.refundedMinor + amountMinor))
-        if (pending.isNotEmpty()) {
-            val left = Refunds.pendingAfter(pending, amountMinor, payment!!.terms ?: stop(Prepayment.RULE, "not_downloaded"))
-            pendingInstallments.replace(payment.id, left.firstOrNull()?.amountMinor ?: payment.amountMinor, left)
-        }
+        for (charge in refund?.charges.orEmpty()) pendingInstallments.replace(charge.id, charge.left.firstOrNull()?.amountMinor ?: shown.getValue(charge.id), charge.left)
         outbox.enqueue(
             "RefundExpense", id,
             buildJsonObject {

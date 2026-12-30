@@ -7,10 +7,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfinanceapp.app.accounts.domain.CardExpense
 import com.yourfinanceapp.app.ui.catalog.rememberTagMaker
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
@@ -60,7 +62,8 @@ fun TransactionDetail(id: String?, model: HistoryViewModel, onClose: () -> Unit)
             onPart = { debt -> onClose(); navigator.open(Route.DebtDetail(debt)) })
     }
     refunding?.let { target ->
-        RefundSheet(target, onConfirm = { amount, cashback -> refunding = null; model.refund(target.id, amount, cashback) { r -> r.id?.let { notice.undoable(r.text) { model.undo(it) } } ?: notice.show(r.text, r.error) } }, onDismiss = { refunding = null })
+        val card by produceState<CardExpense?>(null, target.id) { value = model.refunding(target.id) }
+        RefundSheet(target, card = card, onConfirm = { amount, cashback -> refunding = null; model.refund(target.id, amount, cashback) { r -> r.id?.let { notice.undoable(r.text) { model.undo(it) } } ?: notice.show(r.text, r.error) } }, onDismiss = { refunding = null })
     }
     deferring?.let { (card, id) -> com.yourfinanceapp.app.ui.accounts.DeferRoute(card, id, onDone = { deferring = null }) }
     splitting?.let { (expense, amount, currency) -> com.yourfinanceapp.app.ui.debts.SplitWithFriends(expense, amount, currency, onDone = { splitting = null }) }

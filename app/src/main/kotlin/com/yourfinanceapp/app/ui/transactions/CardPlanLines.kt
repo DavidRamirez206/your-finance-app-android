@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -13,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.PaymentChange
 import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.interest.PlanMethod
@@ -77,6 +79,16 @@ internal fun ExtraInterest(extraMinor: Long, currency: String, tag: String) {
     if (extraMinor != 0L) Text(
         stringResource(if (extraMinor > 0) R.string.chg_more_interest else R.string.chg_less_interest, LocalDisplay.current.shown(abs(extraMinor), currency)),
         Modifier.testTag(tag), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+    )
+}
+
+/** How the next payments of a card that owes [book] change when it owes [after] or, when nothing is left to pay, that. */
+@Composable
+internal fun CardAfter(book: CardBook, after: CardBook, currency: String) {
+    PaymentChanges(remember(book, after) { book.changes(after) }, currency)
+    if (after.payments.isEmpty()) Text(
+        if (after.balanceMinor > 0) stringResource(R.string.pay_in_favor, LocalDisplay.current.shown(after.balanceMinor, currency)) else stringResource(R.string.pay_nothing_left),
+        Modifier.testTag("pay-nothing-left"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
     )
 }
 

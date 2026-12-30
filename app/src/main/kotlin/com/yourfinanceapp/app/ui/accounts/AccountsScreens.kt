@@ -237,7 +237,7 @@ fun AccountDetailScreen(
         if (onCashback != null && type == AccountType.CREDIT_CARD && !account.disabled) {
             var recording by rememberSaveable { mutableStateOf(false) }
             SecondaryButton(stringResource(R.string.trx_card_cashback), { recording = true }, Modifier.fillMaxWidth().testTag("card-cashback"), icon = "act_add")
-            if (recording) com.yourfinanceapp.app.ui.transactions.CardCashbackSheet(account.name, account.currency, onConfirm = { recording = false; onCashback(it) }, onDismiss = { recording = false })
+            if (recording) com.yourfinanceapp.app.ui.transactions.CardCashbackSheet(account.name, account.currency, detail.book, onConfirm = { recording = false; onCashback(it) }, onDismiss = { recording = false })
         }
         pockets()
         cards()

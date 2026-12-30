@@ -5,12 +5,16 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
+import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.Billed
+import com.yourfinanceapp.rules.account.Bought
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardCharge
 import com.yourfinanceapp.rules.account.CardMovement
 import com.yourfinanceapp.rules.account.CardPeriod
 import com.yourfinanceapp.rules.account.CardPeriods
+import com.yourfinanceapp.rules.account.CardRefund
+import com.yourfinanceapp.rules.account.CardRefunds
 import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.LoweredPlan
 import com.yourfinanceapp.rules.account.PlanStart
@@ -24,6 +28,14 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+
+/**
+ * An expense of a credit card some of whose money can come back (BR-TRX-031): what its card owes, [book], the charge of its
+ * installments, null when it never had them, and what of it was charged without them and did not come back.
+ */
+class CardExpense(val book: CardBook, private val chargeId: String?, private val bought: Bought) {
+    fun back(amountMinor: Long): RuleResult<CardRefund> = CardRefunds.of(book, amountMinor, chargeId, bought)
+}
 
 /** What a credit card owes, read from the device as the rules take it (BR-ACC-038, BR-ACC-039). */
 class CardBooks(private val db: AppDatabase) {
@@ -55,6 +67,17 @@ class CardBooks(private val db: AppDatabase) {
             cycleSince = card.cycleSince?.let(LocalDate::parse),
         )
         return card.statement?.let { CardStatement.into(book, it, paidOfStatement(card, today)) } ?: book
+    }
+
+    /** The expense [id] as something of it can come back [today]; null when it is not of a credit card. */
+    suspend fun expense(id: String, today: LocalDate, zone: ZoneId): CardExpense? {
+        val expense = db.ledger().transaction(id) ?: return null
+        val book = expense.accountId?.let { of(it, today, zone) } ?: return null
+        val plan = db.plans().payment(PlanIds.payment(PlanIds.forTransaction(id)))
+        // Until it is downloaded, a purchase in installments has all of it in them.
+        val planned = plan?.let { it.planPrincipalMinor ?: expense.amountMinor } ?: 0
+        val without = CardRefunds.leftWithout(expense.amountMinor, planned, db.ledger().refundsOf(id).map { it.amountMinor to it.prepaidPlan })
+        return CardExpense(book, plan?.id, Bought(Instant.ofEpochMilli(expense.happenedAt).atZone(zone).toLocalDate(), without))
     }
 
     /** BR-ACC-038: what happened to [card] in its last closed statement and, second, since its last cut. [paid] are the payments of whole cards. */

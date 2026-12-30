@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.yourfinanceapp.app.R
+import com.yourfinanceapp.app.accounts.domain.CardExpense
 import com.yourfinanceapp.app.core.UserMessages
 import com.yourfinanceapp.app.ui.common.LocalDisplay
 import com.yourfinanceapp.app.ui.common.LocalNotice
@@ -35,6 +37,7 @@ import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.CardCashback
 import com.yourfinanceapp.rules.ledger.RefundableExpense
@@ -45,9 +48,12 @@ import com.yourfinanceapp.rules.ledger.TransactionType
 /** The expense money comes back from: [leftMinor] is what has not come back yet. */
 data class RefundTarget(val id: String, val leftMinor: Long, val currency: String, val account: String, val onCard: Boolean, val pendingInstallments: Boolean) : java.io.Serializable
 
-/** FR-TRX-031, UI-TRX-009: how much came back, all of it or a part; of a card purchase, also whether it is cashback. */
+/**
+ * FR-TRX-031, UI-TRX-009: how much came back, all of it or a part; of a purchase with a credit card, also whether it is
+ * cashback and how the next payments of the [card] change (FR-ACC-037).
+ */
 @Composable
-fun RefundSheet(target: RefundTarget, onConfirm: (Long, Boolean) -> Unit, onDismiss: () -> Unit) {
+fun RefundSheet(target: RefundTarget, onConfirm: (Long, Boolean) -> Unit, onDismiss: () -> Unit, card: CardExpense? = null) {
     val display = LocalDisplay.current
     val notice = LocalNotice.current
     val keep = keepLanguage()
@@ -71,7 +77,9 @@ fun RefundSheet(target: RefundTarget, onConfirm: (Long, Boolean) -> Unit, onDism
                 if (!cashback) AppChip(stringResource(R.string.trx_refund_all), typed == target.leftMinor, { amount = AmountKeys.plain(target.leftMinor, display.format) }, Modifier.testTag("refund-all"))
                 if (checked is RuleResult.Rejected && typed != 0L) Text(stringResource(UserMessages.refusal(checked.violation.ruleId, checked.violation.detail)), Modifier.testTag("refund-problem"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                if (target.pendingInstallments) Text(stringResource(R.string.trx_refund_installments), Modifier.testTag("refund-installments"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val refund = remember(card, checked) { (checked as? RuleResult.Ok)?.let { card?.back(it.value) as? RuleResult.Ok }?.value }
+                if (refund != null) CardAfter(card!!.book, refund.after, target.currency)
+                else if (target.pendingInstallments) Explanation(R.string.trx_refund_installments, "refund-installments")
                 PrimaryButton(stringResource(R.string.trx_refund_save), {
                     when {
                         typed == null || typed == 0L -> notice.show(R.string.msg_c_amount_malformed, true)
@@ -85,9 +93,9 @@ fun RefundSheet(target: RefundTarget, onConfirm: (Long, Boolean) -> Unit, onDism
     }
 }
 
-/** FR-TRX-034, UI-ACC-001: what the bank gave a card for all its purchases; that of one purchase is recorded in it. */
+/** FR-TRX-034, UI-ACC-001: what the bank gave a card that owes [book] for all its purchases; that of one purchase is recorded in it. */
 @Composable
-fun CardCashbackSheet(card: String, currency: String, onConfirm: (Long) -> Unit, onDismiss: () -> Unit) {
+fun CardCashbackSheet(card: String, currency: String, book: CardBook?, onConfirm: (Long) -> Unit, onDismiss: () -> Unit) {
     val display = LocalDisplay.current
     val notice = LocalNotice.current
     val keep = keepLanguage()
@@ -102,6 +110,7 @@ fun CardCashbackSheet(card: String, currency: String, onConfirm: (Long) -> Unit,
                 Text(stringResource(R.string.trx_card_cashback_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.trx_card_cashback_intro, card), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AmountField(amount, { amount = it }, stringResource(R.string.trx_card_cashback_amount), Modifier.fillMaxWidth().testTag("cashback-amount"), currency = currency, hint = stringResource(R.string.trx_card_cashback_hint))
+                if (book != null && typed != null && typed > 0) CardAfter(book, remember(book, typed) { book.received(typed) }, currency)
                 PrimaryButton(stringResource(R.string.trx_card_cashback), {
                     when (val checked = typed?.let { CardCashback.check(AccountType.CREDIT_CARD, it) }) {
                         null -> notice.show(R.string.msg_c_amount_malformed, true)
