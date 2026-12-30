@@ -46,8 +46,9 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Other installments for what a credit card has in them (FR-ACC-039, BR-ACC-042, DEC-298) and all it owes in a new term
- * (FR-ACC-040, BR-ACC-043, DEC-299), without a connection: the figures are those of the specification and of the server.
+ * Other installments for what a credit card has in them (FR-ACC-039, BR-ACC-042, DEC-298), all it owes in a new term
+ * (FR-ACC-040, BR-ACC-043, DEC-299) and what follows another rate or other days of it (FR-ACC-041, DEC-300), without a
+ * connection: the figures are those of the specification and of the server.
  */
 class CardPlansTest : DatabaseTest() {
     private data class Row(val due: String, val principal: Long, val interest: Long, val state: String) { val amount get() = principal + interest }
@@ -66,10 +67,13 @@ class CardPlansTest : DatabaseTest() {
     private fun on(day: String) { deviceNow = Instant.parse("${day}T15:00:00Z") }
     private fun day(text: String) = LocalDate.parse(text)
 
+    private fun input(name: String = "Visa", owed: Long = 0, days: Pair<Int, Int>? = 15 to 5, rate: String = "2", advances: String = "2.5") = AccountInput(
+        name = name, description = name, type = AccountType.CREDIT_CARD, currency = "COP", color = "#2E7D32", initialBalanceMinor = -owed, creditLimitMinor = 5_000_000_000,
+        interestRate = BigDecimal(rate), rateType = RateType.MV, cashAdvanceRate = BigDecimal(advances), cutoffDay = days?.first, paymentDay = days?.second,
+    )
     private fun card(owed: Long = 0, days: Boolean = true, charging: CardCharging = CardCharging(), name: String = "Visa"): String = runBlocking {
         later()
-        ok(accounts.create(AccountInput(name = name, description = name, type = AccountType.CREDIT_CARD, currency = "COP", color = "#2E7D32", initialBalanceMinor = -owed, creditLimitMinor = 5_000_000_000,
-            interestRate = BigDecimal("2"), rateType = RateType.MV, cashAdvanceRate = BigDecimal("2.5"), cutoffDay = 15.takeIf { days }, paymentDay = 5.takeIf { days }))).also { ok(accounts.setCharging(it, charging)) }
+        ok(accounts.create(input(name, owed, (15 to 5).takeIf { days }))).also { ok(accounts.setCharging(it, charging)) }
     }
 
     /** What was bought, and the plan of its installments. */
@@ -526,5 +530,184 @@ class CardPlansTest : DatabaseTest() {
         assertNull(payment(part), "the server never had it")
         assertEquals(listOf("RecordTransaction", "ConfirmOccurrence", "RecordTransaction", "PutInInstallments", "ConfirmOccurrence"), outbox().map { it.type })
         assertEquals(true, db.sync().get()!!.resyncNeeded)
+    }
+
+    /** What follows [now], another rate or other days of [card], before it is saved. */
+    private fun following(card: String, now: AccountInput) = runBlocking { later(); accounts.following(now.copy(id = card)) }
+    private fun save(card: String, now: AccountInput, pendingToo: Boolean = false) = runBlocking { later(); ok(accounts.update(now.copy(id = card), pendingToo)) }
+    private fun monthly(from: String, count: Int) = (0L until count).map { "${day(from).plusMonths(it)}" }
+    private val other = 25 to 10
+
+    @Test
+    fun `AC-ACC-041-01 AC-ACC-041-02 AC-ACC-041-12 the new rate also for what is owed, or only for what is new`() {
+        val card = card()
+        val (_, plan) = laptop(card)
+        val before = rows(plan)
+        on("2026-12-14")
+        val seen = assertNotNull(following(card, input(rate = "2.3")))
+        assertEquals(listOf(true, null, false), listOf(seen.asksRate, seen.movesFrom, seen.someKeepRate))
+        assertEquals(7_880_33, seen.extraInterest)
+        assertEquals(PaymentChange(day("2027-01-05"), 50_000_00, 50_788_03), seen.changes.first())
+        assertEquals(before, rows(plan), "nothing changes until it is saved")
+
+        save(card, input(rate = "2.3"), pendingToo = true)
+        val after = rows(plan)
+        assertEquals(List(9) { 50_788_03L } + 50_788_06, left(plan).map { it.amount })
+        assertEquals(before.take(2) to before.map { it.due }, after.take(2) to after.map { it.due })
+        assertEquals("0.023000000000" to 50_788_03L, payment(plan)!!.let { it.planRate to it.amountMinor })
+        assertEquals(-449_129_25, balance(card))
+        assertEquals(50_788_03, runBlocking { accounts.cardBook(card)!!.payments.first().amountMinor })
+        val (command, payload) = last()
+        assertEquals("UpdateAccount" to card, command.type to command.entityId)
+        assertEquals("true" to "2.3", payload.getValue("pendingToo").jsonPrimitive.content to payload.getValue("interestRate").jsonPrimitive.content)
+
+        // What is new has the rate of the card either way, and the next change leaves what is owed alone.
+        val (_, phone) = bought(card, 100_000_00, 4)
+        assertEquals(List(3) { 26_453_84L } + 26_453_85, left(phone).map { it.amount })
+        save(card, input(rate = "3"))
+        assertEquals(after, rows(plan))
+        assertEquals("false", last().second.getValue("pendingToo").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `AC-ACC-041-03 AC-ACC-041-06 AC-ACC-041-11 AC-ACC-035-11 what was charged stays, and the rest has the new days and the new rate`() {
+        val card = card()
+        val (_, plan) = laptop(card)
+        on("2026-12-20")
+        val seen = assertNotNull(following(card, input(days = other, rate = "2.3")))
+        assertEquals(listOf(true, day("2027-02-10"), 10, true), listOf(seen.asksRate, seen.movesFrom, seen.paymentDay, seen.someCharged))
+        assertEquals(6_466_67, seen.extraInterest)
+        assertEquals(listOf(PaymentChange(day("2027-01-05"), 50_000_00, 50_000_00), PaymentChange(day("2027-02-10"), 50_000_00, 50_718_52)), seen.changes)
+        val days = assertNotNull(following(card, input(days = other)))
+        assertEquals(listOf(false, day("2027-02-10"), 0L), listOf(days.asksRate, days.movesFrom, days.extraInterest))
+
+        save(card, input(days = other, rate = "2.3"), pendingToo = true)
+        assertEquals(listOf(50_000_00L) + List(8) { 50_718_52L } + 50_718_51, left(plan).map { it.amount })
+        assertEquals(listOf("2027-01-05") + monthly("2027-02-10", 9), left(plan).map { it.due })
+        assertEquals(listOf(day("2027-01-05") to 50_000_00L, day("2027-02-10") to 50_718_52L), runBlocking { accounts.cardBook(card)!!.payments }.take(2).map { it.date to it.amountMinor })
+        // They are paid on their new dates, one by one.
+        on("2026-12-21")
+        repeat(2) { pay(plan) }
+        assertEquals(listOf("2026-11-05", "2026-12-05", "2027-01-05", "2027-02-10"), rows(plan).filter { it.state != "pending" }.map { it.due })
+        assertEquals(monthly("2027-03-10", 8), left(plan).map { it.due })
+    }
+
+    @Test
+    fun `AC-ACC-041-04 each one by its rate`() {
+        on("2026-12-14")
+        val card = card()
+        val plain = bought(card, 100_000_00, 6).second
+        val special = bought(card, 100_000_00, 6).second.also { ok(change(it, 6, "1.2")) }
+        val free = bought(card, 100_000_00, 6, free = true).second
+        val advance = PlanIds.forTransaction(advance(card, 100_000_00))
+        fun all() = listOf(plain, special, free, advance).map(::left)
+        val before = all()
+        assertEquals(listOf(true, true), assertNotNull(following(card, input(rate = "2.3"))).let { listOf(it.asksRate, it.someKeepRate) })
+        save(card, input(rate = "2.3"), pendingToo = true)
+        val then = all()
+        assertEquals(listOf(true, false, false, false), before.zip(then) { a, b -> a != b })
+        save(card, input(rate = "2.3", advances = "2.8"), pendingToo = true)
+        assertEquals(listOf(false, false, false, true), then.zip(all()) { a, b -> a != b })
+        assertEquals(4_245_16L to 4_444_72L, before[3].first().amount to left(advance).first().amount)
+    }
+
+    @Test
+    fun `AC-ACC-041-05 deleting a payment ahead gives back the plan with the new rate and the new days`() = runBlocking {
+        val card = card()
+        val (_, plan) = laptop(card)
+        on("2026-12-14")
+        val ahead = ok(transactions.prepayInstallments(PlanIds.payment(plan), checking, 100_000_00, PrepayMode.FEWER))
+        save(card, input(days = other, rate = "2.3"), pendingToo = true)
+        assertEquals(List(7) { 48_277_78L } + 48_277_75, left(plan).map { it.amount })
+        assertEquals(monthly("2027-01-10", 8), left(plan).map { it.due })
+        later()
+        ok(transactions.delete(ahead))
+        assertEquals((List(9) { 50_788_03L } + 50_788_06) to monthly("2027-01-10", 10), left(plan).let { rows -> rows.map { it.amount } to rows.map { it.due } })
+        assertEquals(-449_129_25, balance(card))
+    }
+
+    @Test
+    fun `AC-ACC-041-07 AC-ACC-041-10 a purchase not charged yet, a card that had no days and one that loses them`() {
+        on("2026-12-18")
+        val card = card()
+        val phone = bought(card, 600_000_00, 6).second
+        assertEquals("2027-02-05", left(phone).first().due)
+        on("2026-12-20")
+        assertEquals(listOf(day("2027-01-10"), false), assertNotNull(following(card, input(days = other))).let { listOf(it.movesFrom, it.someCharged) })
+        save(card, input(days = other))
+        assertEquals(monthly("2027-01-10", 6), left(phone).map { it.due })
+        assertNull(following(card, input(days = null)))
+        save(card, input(days = null))
+        assertEquals(monthly("2027-01-10", 6), left(phone).map { it.due })
+    }
+
+    @Test
+    fun `AC-ACC-041-09 a card that had no days is as if it had always had them`() {
+        on("2026-10-01")
+        val card = card(days = false)
+        val older = laptop(card, "2026-10-10", listOf("2026-11-10")).second
+        assertEquals("2026-12-10", left(older).first().due)
+        on("2026-12-20")
+        assertEquals(listOf(day("2027-01-05"), true), assertNotNull(following(card, input())).let { listOf(it.movesFrom, it.someCharged) })
+        save(card, input())
+        assertEquals(listOf("2026-12-10") + monthly("2027-01-05", 10), left(older).map { it.due })
+        val book = runBlocking { accounts.cardBook(card)!! }
+        assertEquals(listOf(100_000_00L to 50_000_00L, 50_000_00L to 0L), book.payments.take(2).map { it.amountMinor to it.lateMinor })
+    }
+
+    @Test
+    fun `AC-ACC-041-13 nothing in installments follows the change, so nothing more is asked`() = runBlocking {
+        on("2026-12-14")
+        val card = card()
+        assertNull(following(card, input(days = other, rate = "2.3")), "nothing in installments")
+        bought(card, 100_000_00, 6, free = true)
+        assertNull(following(card, input(rate = "2.3")), "it has no interest")
+        assertNotNull(following(card, input(days = other)))
+        assertNull(following(card, input(name = "Gold")))
+        // Another kind of account has nothing in installments of its own, and one that is gone has nothing.
+        assertNull(following(checking, input(name = "Checking").copy(type = AccountType.CHECKING)))
+        assertNull(following("gone", input()))
+        // With another debt, that debt is no longer in installments.
+        val owing = card(449_129_25, name = "Other")
+        ok(debts.put(CardPartInput(owing, CardPart(449_129_25, paidMinor = 50_000_00))))
+        assertNotNull(following(owing, input("Other", 449_129_25, rate = "2.3")))
+        assertNull(following(owing, input("Other", 300_000_00, rate = "2.3")))
+        Unit
+    }
+
+    @Test
+    fun `BR-XCT-005 giving up other days gives up what was paid on them, and giving up another change of the card does not`() = runBlocking {
+        val card = card()
+        val (_, plan) = laptop(card)
+        on("2026-12-14")
+        val api = FakeCommandApi()
+        val uploader = OutboxUploader(db, api, RecordingNotifier())
+        suspend fun uploaded() {
+            api.willAnswer(*Array(outbox().size) { CommandResult.Accepted })
+            uploader.upload()
+            // The device has them as the server does.
+            db.plans().occurrencesOf(PlanIds.payment(plan)).forEach { db.plans().upsertOccurrence(it.copy(version = 7)) }
+        }
+        suspend fun behindTheStopped(): List<String> {
+            api.willAnswer(CommandResult.Rejected("BR-ACC-001", "error.br_acc_001"))
+            uploader.upload()
+            return uploader.givenUpWith(outbox().first().position)!!.map { it.type }
+        }
+        uploaded()
+        save(card, input(name = "Gold"))
+        pay(plan)
+        assertEquals(emptyList(), behindTheStopped())
+        uploader.retry(outbox().first().position)
+        uploaded()
+
+        save(card, input(days = other))
+        val phone = bought(card, 90_000_00, 3).second
+        pay(phone)
+        pay(plan)
+        assertEquals(listOf("ConfirmOccurrence"), behindTheStopped())
+        assertEquals(left(plan).size, 8)
+        val stopped = outbox().first()
+        assertTrue(uploader.discard(stopped.position, uploader.givenUpWith(stopped.position)!!.map { it.position }))
+        assertEquals(listOf("RecordTransaction", "ConfirmOccurrence"), outbox().map { it.type })
     }
 }

@@ -2612,4 +2612,13 @@
     <string name="trm_done">Everything is in the new term</string>
     <string name="msg_c_new_term_nothing">This card owes nothing</string>
     <string name="msg_c_new_term_range">2 to 60 installments</string>
+    <string name="fol_title">What you have in installments</string>
+    <string name="fol_days">The installments left are paid on day %1$d of each month, from %2$s</string>
+    <string name="fol_charged">What was already charged is paid on its date</string>
+    <string name="fol_rate">What is the new rate for?</string>
+    <string name="fol_rate_new">Only what is new</string>
+    <string name="fol_rate_new_hint">What you already owe keeps the rate it had</string>
+    <string name="fol_rate_too">Also what I already owe</string>
+    <string name="fol_rate_too_hint">Some banks charge it on all the debt</string>
+    <string name="fol_rate_others">What has another rate or no interest stays the same</string>
 </resources>

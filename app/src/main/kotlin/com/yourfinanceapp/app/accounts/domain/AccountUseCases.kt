@@ -35,6 +35,7 @@ import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardDebt
 import com.yourfinanceapp.rules.account.CardStatement
+import com.yourfinanceapp.rules.account.CardTerms
 import com.yourfinanceapp.rules.account.CreditCards
 import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.account.PlanInCourse
@@ -43,6 +44,7 @@ import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.text.TextKey
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.math.BigDecimal
@@ -123,7 +125,8 @@ class AccountUseCases(
         }
     }
 
-    suspend fun update(input: AccountInput): RuleResult<String> = safely("accounts.update") {
+    /** FR-ACC-009; [pendingToo], whether the new rate of a credit card is also for what it already has in installments (FR-ACC-041). */
+    suspend fun update(input: AccountInput, pendingToo: Boolean = false): RuleResult<String> = safely("accounts.update") {
         val time = clock.now()
         return db.withTransaction {
             val current = db.ledger().account(input.id) ?: return@withTransaction RuleResult.rejected("BR-XCT-008", "the account no longer exists")
@@ -172,8 +175,12 @@ class AccountUseCases(
             // Until the account has transactions its debt, rate and term can change, and the plan with them. What a credit card
             // has in installments stays while its debt is the same (BR-ACC-041).
             if (!locked && (input.type != AccountType.CREDIT_CARD || lockedFieldChanged)) schedules.replaceForAccount(account, time.date())
+            // FR-ACC-041: what a credit card has in installments follows its new days and, when the user says so, its new rate.
+            val before = current.ofCreditCard
+            val now = account.ofCreditCard
+            if (before != null && now != null) schedules.follow(input.id, before, now, pendingToo, time.date())
             if (definition.creditLimitMinor != current.creditLimitMinor) recordLimit(input.id, definition.creditLimitMinor, time)
-            outbox.enqueue("UpdateAccount", input.id, payload(input, definition), time)
+            outbox.enqueue("UpdateAccount", input.id, JsonObject(payload(input, definition) + ("pendingToo" to JsonPrimitive(pendingToo))), time)
             RuleResult.ok(input.id)
         }
     }
@@ -207,6 +214,22 @@ class AccountUseCases(
             RuleResult.ok(id)
         }
     }
+
+    /** FR-ACC-041: what a credit card has in installments, if it were saved as [input]; null when none of it would change. */
+    suspend fun following(input: AccountInput): CardFollow? {
+        val card = db.ledger().account(input.id) ?: return null
+        // With another debt, that debt is no longer in installments (BR-ACC-041).
+        if (input.initialBalanceMinor != card.initialBalanceMinor) return null
+        val saved = entity(input, input.definition(), card.balanceMinor, card.lastSequence, card.version).with(card.charging)
+        val before = card.ofCreditCard ?: return null
+        val now = saved.ofCreditCard?.takeIf { it != before } ?: return null
+        val time = clock.now()
+        val book = CardBooks(db).of(saved, time.date(), ZoneId.of(time.zone)) ?: return null
+        return CardFollow(card.currency, before, now, book, schedules.inCourse(card.id).associate { it.payment.id to it.plan }).takeUnless { it.changesNothing }
+    }
+
+    /** What the installments of a credit card are calculated with; null for another account. */
+    private val AccountEntity.ofCreditCard: CardTerms? get() = cardTerms.takeIf { type == AccountType.CREDIT_CARD.code }
 
     /** What charging the credit card [id] in another way would change: its plans with interest that have something pending. */
     suspend fun chargeable(id: String): List<PlanInCourse> = schedules.inCourse(id).map { it.plan }.filter { it.terms.monthlyRate.signum() > 0 && it.pending.isNotEmpty() }

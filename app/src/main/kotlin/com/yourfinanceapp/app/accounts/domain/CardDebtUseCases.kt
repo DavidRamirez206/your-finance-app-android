@@ -14,6 +14,7 @@ import com.yourfinanceapp.app.core.time.RecordedTime
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.planned.domain.InstallmentSchedules
 import com.yourfinanceapp.app.planned.domain.StoredPlan
+import com.yourfinanceapp.app.planned.domain.happenedOn
 import com.yourfinanceapp.app.planned.domain.monthlyRate
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardBook
@@ -36,7 +37,6 @@ import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.ledger.Transactions
 import com.yourfinanceapp.rules.text.TextLimits
 import java.math.BigDecimal
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -273,7 +273,7 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
         val today = day(time)
         val book = CardBooks(db).of(card.id, today, ZoneId.of(time.zone)) ?: gone()
         val charge = book.charges.firstOrNull { it.id == paymentId } ?: gone()
-        val afterCut = stored.origin?.let(::dayOf)?.let { on -> card.cycle?.let { on > it.lastCut(today) } } ?: false
+        val afterCut = stored.origin?.happenedOn?.let { on -> card.cycle?.let { on > it.lastCut(today) } } ?: false
         return stored to Changeable(card.currency, card.cardTerms ?: throw RuleStop(CardPlans.CHANGE, "rate"), book, charge, stored.plan, afterCut)
     }
 
@@ -300,15 +300,12 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
         if (Transactions.hasPlan(purchase.installments, purchase.interestInOne)) throw RuleStop(CardInstallments.RULE, "already")
         // A payment covers the oldest first (BR-ACC-034), so what was bought later is still owed.
         val left = book.withoutInstallmentsMinor - db.ledger().cardSpentSince(accountId, purchase.happenedAt + 1)
-        val on = dayOf(purchase)
+        val on = purchase.happenedOn
         return Deferrable(
             card.currency, terms, book, min(purchase.amountMinor - purchase.refundedMinor, max(0, left)),
             DeferrablePurchase(transactionId, purchase.type == TransactionType.TRANSFER.code, on, card.cycle?.let { on > it.lastCut(today) } ?: false),
         )
     }
-
-    /** The day it was made, where the user was. */
-    private fun dayOf(movement: TransactionEntity): LocalDate = Instant.ofEpochMilli(movement.happenedAt).atZone(ZoneId.of(movement.recordedZone)).toLocalDate()
 
     private fun TransactionEntity.isSpentOn(cardId: String) = !deleted && (type == TransactionType.EXPENSE.code && accountId == cardId || type == TransactionType.TRANSFER.code && sourceAccountId == cardId)
 

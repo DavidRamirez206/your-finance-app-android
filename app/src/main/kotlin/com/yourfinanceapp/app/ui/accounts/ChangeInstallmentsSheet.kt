@@ -44,6 +44,7 @@ import com.yourfinanceapp.app.ui.components.TextSpec
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.ExtraInterest
 import com.yourfinanceapp.app.ui.transactions.PaymentChanges
 import com.yourfinanceapp.app.ui.transactions.PlanLines
 import com.yourfinanceapp.rules.RuleResult
@@ -99,9 +100,7 @@ fun ChangeInstallmentsSheet(view: Changeable, onConfirm: (InstallmentsChange) ->
                         if (change.none) Text(stringResource(R.string.chg_none), Modifier.testTag("change-none"), style = MaterialTheme.typography.bodyLarge)
                         else PlanLines(view.leftOf(change.plan), change.plan.terms, view.currency)
                         if (change.plan != view.plan) {
-                            val extra = view.extraInterest(change)
-                            if (extra != 0L) Text(stringResource(if (extra > 0) R.string.chg_more_interest else R.string.chg_less_interest, display.shown(kotlin.math.abs(extra), view.currency)),
-                                Modifier.testTag("change-difference"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            ExtraInterest(view.extraInterest(change), view.currency, "change-difference")
                             PaymentChanges(remember(view, change) { view.book.changes(view.after(change)) }, view.currency)
                         }
                     }

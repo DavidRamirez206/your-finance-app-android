@@ -1,6 +1,8 @@
 package com.yourfinanceapp.app.planned.domain
 
 import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardPlans
+import com.yourfinanceapp.rules.account.CardTerms
 import com.yourfinanceapp.rules.account.CardUse
 import com.yourfinanceapp.rules.account.ChargedPlan
 import com.yourfinanceapp.rules.account.PlanInCourse
@@ -32,6 +34,9 @@ fun AccountEntity.monthlyRate(advance: Boolean = false): BigDecimal? {
     return Rates.monthly(rate, RateType.entries.firstOrNull { it.code == rateType } ?: return null)
 }
 
+/** The day it was made, where the user was. */
+val TransactionEntity.happenedOn: LocalDate get() = Instant.ofEpochMilli(happenedAt).atZone(ZoneId.of(recordedZone)).toLocalDate()
+
 /**
  * The planned payment and occurrences of an installment plan, calculated on the device exactly as the
  * server does (FR-ACC-014, FR-ACC-015, BR-PLN-011, BR-PLN-014), so they exist while offline. Callers run
@@ -46,7 +51,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         if (transaction.deleted) return
         val card = db.ledger().account((transaction.accountId ?: transaction.sourceAccountId)!!) ?: return
         val advance = transaction.type == "transfer"
-        val start = Instant.ofEpochMilli(transaction.happenedAt).atZone(ZoneId.of(transaction.recordedZone)).toLocalDate()
+        val start = transaction.happenedOn
         // BR-DBT-011: money borrowed from a bank loan is repaid in fixed installments over the loan's term.
         if (advance && card.type == AccountType.LOAN.code) {
             val rate = card.monthlyRate() ?: return
@@ -75,7 +80,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
                 payment, origin, by,
                 PlanInCourse(
                     terms, pending.mapIndexed(PendingInstallments::installment), done.map { LocalDate.parse(it.dueDate) },
-                    origin?.let { CardUse.of(advance = it.type == "transfer", abroad = false) }, by.map { it.second.installments },
+                    origin?.let { CardUse.of(advance = it.type == "transfer", abroad = false) }, by.map { it.second.installments }, origin?.happenedOn,
                 ),
             )
         }
@@ -99,6 +104,18 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
         for (stored in inCourse(accountId)) {
             val now = stored.plan.charged(charging)
             if (now != stored.plan && (now.pending.isNotEmpty() || now.replaced.isNotEmpty())) change(stored, now)
+        }
+    }
+
+    /**
+     * FR-ACC-041: the credit card [accountId] charged as [before] says and does as [now] from [today] on: its plans have its new
+     * days and, when it is for what is [pendingToo], its new rate.
+     */
+    suspend fun follow(accountId: String, before: CardTerms, now: CardTerms, pendingToo: Boolean, today: LocalDate) {
+        if (now == before) return
+        for (stored in inCourse(accountId)) {
+            val plan = CardPlans.follow(stored.plan, before, now, pendingToo, today)
+            if (plan != stored.plan) change(stored, plan)
         }
     }
 

@@ -2624,4 +2624,13 @@
     <string name="trm_done">Todo quedó en el nuevo plazo</string>
     <string name="msg_c_new_term_nothing">Esta tarjeta no debe nada</string>
     <string name="msg_c_new_term_range">De 2 a 60 cuotas</string>
+    <string name="fol_title">Lo que tienes a cuotas</string>
+    <string name="fol_days">Las cuotas que faltan se pagan el %1$d de cada mes, desde el %2$s</string>
+    <string name="fol_charged">Lo que ya te cobraron se paga en su fecha</string>
+    <string name="fol_rate">¿Para qué es la tasa nueva?</string>
+    <string name="fol_rate_new">Solo lo nuevo</string>
+    <string name="fol_rate_new_hint">Lo que ya debes sigue con la tasa que tenía</string>
+    <string name="fol_rate_too">También lo que ya debo</string>
+    <string name="fol_rate_too_hint">Algunos bancos la cobran sobre toda la deuda</string>
+    <string name="fol_rate_others">Lo que tiene otra tasa o no tiene intereses sigue igual</string>
 </resources>

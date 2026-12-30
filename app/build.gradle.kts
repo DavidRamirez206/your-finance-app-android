@@ -230,7 +230,7 @@ ksp {
 
 dependencies {
     // Business rules shared with the backend (ADR-0016); see settings.gradle.kts for where it comes from.
-    implementation("com.yourfinanceapp:rules:0.7.0")
+    implementation("com.yourfinanceapp:rules:0.8.0")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.13.0")
@@ -275,7 +275,7 @@ dependencies {
     testImplementation(kotlin("test-junit"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation(testFixtures("com.yourfinanceapp:rules:0.7.0"))
+    testImplementation(testFixtures("com.yourfinanceapp:rules:0.8.0"))
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.room:room-testing:2.7.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

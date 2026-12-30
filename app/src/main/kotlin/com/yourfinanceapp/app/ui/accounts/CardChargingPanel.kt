@@ -192,9 +192,9 @@ private fun Hint(text: Int) = Text(stringResource(text), style = MaterialTheme.t
 private fun NumberField(value: String, onChange: (String) -> Unit, label: Int, tag: String) =
     AppTextField(value, onChange, stringResource(label), Modifier.fillMaxWidth().testTag(tag), keyboard = KeyboardType.Number, text = TextSpec.number(2, 1..Transactions.MAX_INSTALLMENTS, required = false))
 
-/** One of the two ways the installments can go, with an example. */
+/** One of the two answers to a question, with an [example] of what it means. */
 @Composable
-private fun Way(title: Int, example: Int, selected: Boolean, tag: String, onClick: () -> Unit) = AppCard(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(tag)) {
+internal fun Way(title: Int, example: Int, selected: Boolean, tag: String, onClick: () -> Unit) = AppCard(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(tag)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         RadioButton(selected, onClick = null)
         Column(Modifier.weight(1f)) {

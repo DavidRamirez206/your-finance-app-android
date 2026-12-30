@@ -42,6 +42,7 @@ import com.yourfinanceapp.app.ui.components.RateInput
 import com.yourfinanceapp.app.ui.components.TextSpec
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.transactions.ExtraInterest
 import com.yourfinanceapp.app.ui.transactions.PaymentChanges
 import com.yourfinanceapp.app.ui.transactions.PlanLines
 import com.yourfinanceapp.rules.RuleResult
@@ -51,7 +52,6 @@ import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.interest.Rates
 import java.math.RoundingMode
 import java.util.UUID
-import kotlin.math.abs
 
 /** The terms that banks offer the most. */
 private val USUAL_TERMS = listOf(12, 24, 36)
@@ -105,9 +105,7 @@ fun NewTermSheet(debt: WholeDebt, onConfirm: (TermChange) -> Unit, onDismiss: ()
                 else QuietButton(stringResource(R.string.def_more), { more = true }, Modifier.testTag("term-more"))
                 if (term != null) {
                     PlanLines(remember(debt, term) { debt.months(term) }, term.terms, debt.currency)
-                    val extra = remember(debt, term) { debt.extraInterest(term) }
-                    if (extra != 0L) Text(stringResource(if (extra > 0) R.string.chg_more_interest else R.string.chg_less_interest, display.shown(abs(extra), debt.currency)),
-                        Modifier.testTag("term-difference"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    ExtraInterest(remember(debt, term) { debt.extraInterest(term) }, debt.currency, "term-difference")
                     if (debt.startsInterest(term)) quiet(stringResource(R.string.trm_starts_interest), "term-starts-interest")
                     PaymentChanges(remember(debt, term) { debt.book.changes(debt.after(term)) }, debt.currency)
                 }

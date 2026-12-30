@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.accounts.domain
 
+import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
 import com.yourfinanceapp.rules.account.CardBook
@@ -16,8 +17,12 @@ import java.time.ZoneId
 /** What a credit card owes, read from the device as the rules take it (BR-ACC-038, BR-ACC-039). */
 class CardBooks(private val db: AppDatabase) {
     /** What [accountId] owes on [today]; null when it is not a credit card. The id of each charge is that of its planned payment. */
-    suspend fun of(accountId: String, today: LocalDate, zone: ZoneId): CardBook? {
-        val card = db.ledger().account(accountId)?.takeIf { it.type == AccountType.CREDIT_CARD.code } ?: return null
+    suspend fun of(accountId: String, today: LocalDate, zone: ZoneId): CardBook? = db.ledger().account(accountId)?.let { of(it, today, zone) }
+
+    /** What [card] owes on the days it says, which may not be saved yet. */
+    suspend fun of(card: AccountEntity, today: LocalDate, zone: ZoneId): CardBook? {
+        if (card.type != AccountType.CREDIT_CARD.code) return null
+        val accountId = card.id
         val recordedIn = db.ledger().inInstallmentsOf(accountId).associate { PlanIds.payment(PlanIds.forTransaction(it.id)) to it.installments }
         val lowered = db.ledger().replacedInstallmentsOf(accountId).sortedWith(compareBy({ it.recordedAt }, { it.recordSeq })).mapNotNull { t ->
             PrepaidPlan.decode(t.prepaidPlan)?.let { it.paymentId to LoweredPlan(it.installments, ahead = t.type == TransactionType.TRANSFER.code) }

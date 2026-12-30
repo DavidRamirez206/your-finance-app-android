@@ -34,6 +34,7 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
 import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
+import com.yourfinanceapp.app.accounts.domain.CardFollow
 import com.yourfinanceapp.app.accounts.domain.CardPartInput
 import com.yourfinanceapp.app.accounts.domain.Deferrable
 import com.yourfinanceapp.app.core.Action
@@ -305,6 +306,9 @@ private fun CardDays(form: AccountForm) {
 /** The cards an account is saved with: a new [debit] one by its name, the account a credit card is [paidFrom], the [fee] of the new card, and the installments of what it already owes, [debt]. */
 data class AccountCards(val debit: String? = null, val paidFrom: String? = null, val fee: com.yourfinanceapp.app.cards.domain.FeeInput? = null, val debt: CardPart? = null)
 
+/** What is about to be saved, and what follows it of a credit card (FR-ACC-041). */
+private class Saving(val input: AccountInput, val with: AccountCards, val follow: CardFollow?)
+
 data class AccountSaved(val text: Int, val error: Boolean, val done: Boolean, val values: List<String> = emptyList())
 
 @HiltViewModel
@@ -332,8 +336,8 @@ class EditAccountViewModel @Inject constructor(
     private fun action(editing: Boolean) = if (editing) Action.ACCOUNT_UPDATED else Action.ACCOUNT_CREATED
 
     /** The account and its cards, all or nothing. */
-    private suspend fun write(input: AccountInput, with: AccountCards, editing: Boolean): RuleResult<String> {
-        val saved = if (editing) accounts.update(input) else accounts.create(input)
+    private suspend fun write(input: AccountInput, with: AccountCards, editing: Boolean, pendingToo: Boolean = false): RuleResult<String> {
+        val saved = if (editing) accounts.update(input, pendingToo) else accounts.create(input)
         if (saved is RuleResult.Rejected) return saved
         if (with.debit != null) return cards.createDebit(with.debit, input.id, with.fee)
         if (input.type != AccountType.CREDIT_CARD) return saved
@@ -342,13 +346,16 @@ class EditAccountViewModel @Inject constructor(
         return if (with.fee != null) cards.setFee(input.id, with.fee) else saved
     }
 
-    fun check(input: AccountInput, with: AccountCards, editing: Boolean, onResult: (AccountSaved?) -> Unit) = viewModelScope.launch {
+    /** Why it cannot be saved or, when it can, what a credit card has in installments that follows the change (FR-ACC-041). */
+    fun check(input: AccountInput, with: AccountCards, editing: Boolean, onResult: (AccountSaved?, CardFollow?) -> Unit) = viewModelScope.launch {
         val r = db.dryRun { write(input, with, editing) }
-        onResult(if (r is RuleResult.Rejected) AccountSaved(ActionMessages.of(action(editing), r), true, false) else null)
+        if (r is RuleResult.Rejected) onResult(AccountSaved(ActionMessages.of(action(editing), r), true, false), null)
+        else onResult(null, if (editing) accounts.following(input) else null)
     }
 
-    fun save(input: AccountInput, with: AccountCards, editing: Boolean, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
-        val r = write(input, with, editing)
+    /** [pendingToo]: the new rate of a credit card is also for what it already owes (BR-ACC-015). */
+    fun save(input: AccountInput, with: AccountCards, editing: Boolean, pendingToo: Boolean, onResult: (AccountSaved) -> Unit) = viewModelScope.launch {
+        val r = write(input, with, editing, pendingToo)
         onResult(AccountSaved(ActionMessages.of(action(editing), r), r is RuleResult.Rejected, r is RuleResult.Ok))
     }
 
@@ -504,7 +511,7 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
     val picker: com.yourfinanceapp.app.ui.components.CurrencyPickerViewModel = viewModel()
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
-    var confirming by remember { mutableStateOf<Pair<AccountInput, AccountCards>?>(null) }
+    var confirming by remember { mutableStateOf<Saving?>(null) }
     val forCards by model.forCards.collectAsState()
     val feeName = stringResource(R.string.card_fee_name, if (form.newDebitCard) form.debitCard.trim() else form.name.trim())
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -519,7 +526,9 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
                 is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
                 is RuleResult.Ok -> when (val with = form.cards(feeName, today)) {
                     is RuleResult.Rejected -> notice.show(UserMessages.refusal(with.violation.ruleId, with.violation.detail), true)
-                    is RuleResult.Ok -> model.check(input.value, with.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value to with.value }
+                    is RuleResult.Ok -> model.check(input.value, with.value, editing) { refused, follow ->
+                        if (refused != null) notice.show(refused.text, true) else confirming = Saving(input.value, with.value, follow)
+                    }
                 }
             }
         },
@@ -540,20 +549,20 @@ fun EditAccountRoute(accountId: String?, type: String? = null, model: EditAccoun
         DebitCardSheet(forCards, rememberDebitCardMaker(), onSaved = { debitCard = false; navigator.back() }, onDismiss = { debitCard = false },
             onNewAccount = { t, name -> debitCard = false; form.type = t; form.hasDebitCard = true; form.debitCard = name })
     }
-    confirming?.let { (input, with) ->
-        ConfirmDialog(
+    confirming?.let { saving ->
+        fun save(pendingToo: Boolean) {
+            confirming = null
+            model.save(saving.input, saving.with, editing, pendingToo) { r ->
+                notice.show(r.text, r.error)
+                if (r.done) navigator.back()
+                // FR-ACC-038 A3: its debts are said one by one where they are seen.
+                if (r.done && form.owesAlready && form.severalDebts) navigator.open(com.yourfinanceapp.app.ui.shell.Route.CardPurchases(saving.input.id))
+            }
+        }
+        if (saving.follow != null) CardFollowSheet(saving.follow, onConfirm = ::save, onDismiss = { confirming = null })
+        else ConfirmDialog(
             stringResource(if (editing) R.string.acc_confirm_edit else R.string.acc_confirm_new), stringResource(R.string.acc_confirm_body),
-            stringResource(R.string.action_save), stringResource(R.string.action_cancel),
-            onConfirm = {
-                confirming = null
-                model.save(input, with, editing) { r ->
-                    notice.show(r.text, r.error)
-                    if (r.done) navigator.back()
-                    // FR-ACC-038 A3: its debts are said one by one where they are seen.
-                    if (r.done && form.owesAlready && form.severalDebts) navigator.open(com.yourfinanceapp.app.ui.shell.Route.CardPurchases(input.id))
-                }
-            },
-            onDismiss = { confirming = null },
+            stringResource(R.string.action_save), stringResource(R.string.action_cancel), onConfirm = { save(pendingToo = false) }, onDismiss = { confirming = null },
         )
     }
     if (toggling && accountId != null) {

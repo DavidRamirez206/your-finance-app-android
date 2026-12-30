@@ -108,14 +108,21 @@ class Dependents(private val db: AppDatabase) {
             }
             // And of any plan that the card had, for all its debt (FR-ACC-040): those of what was bought later do not need it.
             change.type == "DeferCardDebt" -> {
-                val later = behind.filter { it.position > change.position }.flatMap { listOfNotNull(PlanIds.forTransaction(it.entityId), if (it.type == "PutInInstallments") putInInstallments(it.payload) else null) }.toSet()
-                val plans = db.plans().paymentsOfAccount(change.entityId).mapNotNull { it.installmentPlanId } - later
+                val plans = plansBefore(change, behind)
                 return plans.toSet() + withOccurrences(plans.map(PlanIds::payment))
             }
+            // With other days, the installments of a credit card have other dates (FR-ACC-041), which the server does not have yet.
+            change.type == "UpdateAccount" -> return plansBefore(change, behind).flatMap { db.plans().occurrencesOf(PlanIds.payment(it)) }.filter { it.version == 0L }.map { it.id }.toSet()
             CREATES.matches(change.type) -> listOfNotNull(change.entityId, field(change, "id"), field(change, "transactionId").takeIf { change.type.contains("Debt") })
             else -> return emptySet()
         }
         return withOccurrences(ids + ids.flatMap { listOf(PlanIds.payment(PlanIds.forTransaction(it)), PlanIds.payment(PlanIds.forAccount(it))) })
+    }
+
+    /** The plans that the credit card of [change] had when it was made: those of what was bought later are not among them. */
+    private suspend fun plansBefore(change: OutboxEntity, behind: List<OutboxEntity>): List<String> {
+        val later = behind.filter { it.position > change.position }.flatMap { listOfNotNull(PlanIds.forTransaction(it.entityId), if (it.type == "PutInInstallments") putInInstallments(it.payload) else null) }.toSet()
+        return db.plans().paymentsOfAccount(change.entityId).mapNotNull { it.installmentPlanId } - later
     }
 
     private suspend fun withOccurrences(payments: List<String>): Set<String> = (payments + payments.flatMap { payment -> db.plans().occurrencesOf(payment).map { it.id } }).toSet()

@@ -71,6 +71,15 @@ private fun PlanLine(label: String, amount: String, tag: String) = Row(Modifier.
 @Composable
 internal fun Explanation(text: Int, tag: String) = Text(stringResource(text), Modifier.testTag(tag), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+/** How much more interest there is with a change or, below 0, how much is saved; nothing when it is the same. */
+@Composable
+internal fun ExtraInterest(extraMinor: Long, currency: String, tag: String) {
+    if (extraMinor != 0L) Text(
+        stringResource(if (extraMinor > 0) R.string.chg_more_interest else R.string.chg_less_interest, LocalDisplay.current.shown(abs(extraMinor), currency)),
+        Modifier.testTag(tag), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+    )
+}
+
 /** FR-ACC-037: what the next payment of the card will be with a change, and the one after it, against what they are now. */
 @Composable
 internal fun PaymentChanges(changes: List<PaymentChange>, currency: String) {
