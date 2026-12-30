@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.ui.accounts
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsOff
@@ -112,11 +113,12 @@ class CardChargingRouteTest : RouteTest() {
         fun asks(id: String): Boolean {
             card = id
             compose.waitForIdle()
+            // Nothing of the card seen before is left: this is that of [id].
             node("card-charging")
             return exists("charging-ask")
         }
         val new = card
-        show { AccountDetailRoute(card) }
+        show { key(card) { AccountDetailRoute(card) } }
         assertFalse(asks(new))
         node("charging-method").assertTextEquals("The same every month")
         assertFalse(asks(fromBefore(400_000_00, 4, interestFree = true, name = "Without interest").first))

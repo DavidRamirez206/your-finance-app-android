@@ -117,15 +117,31 @@ import com.yourfinanceapp.app.ui.transactions.HistoryViewModel
 import com.yourfinanceapp.app.ui.transactions.NewTransactionViewModel
 import com.yourfinanceapp.rules.money.NumberFormat
 import java.time.LocalDate
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertEquals
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestDispatcher
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Rule
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+
+/**
+ * Where the screen of a test is drawn: at once, as Compose does it by default, but what another thread brings, a query of the
+ * database, waits for the main one, as in a phone. The default draws the screen in that other thread. Compose only takes a
+ * [TestDispatcher], whose constructor is not public.
+ */
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+private class OnMain(override val scheduler: TestCoroutineScheduler = TestCoroutineScheduler()) : TestDispatcher() {
+    private val queue = StandardTestDispatcher(scheduler)
+    override fun isDispatchNeeded(context: CoroutineContext) = Looper.myLooper() != Looper.getMainLooper()
+    override fun dispatch(context: CoroutineContext, block: Runnable) = queue.dispatch(context, block)
+}
 
 private val BOGOTA: java.time.ZoneId = java.time.ZoneId.of("America/Bogota")
 
@@ -136,7 +152,7 @@ private val BOGOTA: java.time.ZoneId = java.time.ZoneId.of("America/Bogota")
 @Config(qualifiers = "w411dp-h891dp")
 abstract class RouteTest : SharedThingsTest() {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createComposeRule(OnMain())
 
     /** What the user was told: the text and whether it was an error. */
     protected val notices = mutableListOf<Pair<Int, Boolean>>()
@@ -302,8 +318,7 @@ abstract class RouteTest : SharedThingsTest() {
         }
     }
 
-    /** The screen is left before the database closes, as in the app: its view models stop reading. */
-    /** The queries of the screen end before the database closes: a cancelled one may still be reading. */
+    /** The view models of the screen stop reading, as when it is left in the app: a cancelled query may still be going on. */
     @After
     fun leave() {
         val running = models.map { it.viewModelScope.coroutineContext.job }
