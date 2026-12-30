@@ -39,7 +39,7 @@ class Dependents(private val db: AppDatabase) {
             moved.forEach { (place, delta) -> holds[place] = holds.getValue(place) - delta }
         }
 
-        val gone = created(stopped).toMutableSet()
+        val gone = created(stopped, behind).toMutableSet()
         val missing = HashMap(effects(stopped))
         return behind.filter { change ->
             val moved = effects.getValue(change.position)
@@ -48,7 +48,7 @@ class Dependents(private val db: AppDatabase) {
                 delta < 0 && lost > 0 && after.getValue(change.position).getValue(place) < lost
             }
             if (depends) {
-                gone += created(change)
+                gone += created(change, behind)
                 moved.forEach { (place, delta) -> missing.merge(place, delta, Long::plus) }
             }
             depends
@@ -93,8 +93,8 @@ class Dependents(private val db: AppDatabase) {
         }
     }
 
-    /** What exists only because of [change], with the installments that come from it. */
-    private suspend fun created(change: OutboxEntity): Set<String> {
+    /** What exists only because of [change], with the installments that come from it; [behind] is what was done later. */
+    private suspend fun created(change: OutboxEntity, behind: List<OutboxEntity>): Set<String> {
         val ids = when {
             change.type == CONFIRM || change.type == "PrepayOccurrences" -> MOVEMENT_KEYS.mapNotNull { field(change, it) }
             change.type == "PutInInstallments" -> {
@@ -105,6 +105,12 @@ class Dependents(private val db: AppDatabase) {
             change.type == "ChangeInstallments" -> {
                 val plan = field(change, "id") ?: return emptySet()
                 return setOf(plan) + withOccurrences(listOf(PlanIds.payment(plan)))
+            }
+            // And of any plan that the card had, for all its debt (FR-ACC-040): those of what was bought later do not need it.
+            change.type == "DeferCardDebt" -> {
+                val later = behind.filter { it.position > change.position }.flatMap { listOfNotNull(PlanIds.forTransaction(it.entityId), if (it.type == "PutInInstallments") putInInstallments(it.payload) else null) }.toSet()
+                val plans = db.plans().paymentsOfAccount(change.entityId).mapNotNull { it.installmentPlanId } - later
+                return plans.toSet() + withOccurrences(plans.map(PlanIds::payment))
             }
             CREATES.matches(change.type) -> listOfNotNull(change.entityId, field(change, "id"), field(change, "transactionId").takeIf { change.type.contains("Debt") })
             else -> return emptySet()

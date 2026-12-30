@@ -2612,4 +2612,16 @@
     <string name="trx_installments_why_waiting">La primera trae también los intereses que faltaban</string>
     <string name="trx_see_installments">Ver sus cuotas</string>
     <string name="trx_installments_why_later">La primera es menor porque una parte empieza un mes después</string>
+    <string name="trm_title">Pasar todo a un nuevo plazo</string>
+    <string name="trm_intro">Hazlo cuando tu banco ya lo haya aprobado: debes lo mismo y solo cambia cómo lo pagas</string>
+    <string name="trm_owed">En total debes %1$s</string>
+    <string name="trm_rate">%1$s %% cada mes, el promedio de lo que debes</string>
+    <string name="trm_rate_none">Sin intereses, como lo que debes</string>
+    <string name="trm_starts_interest">Lo que no tenía intereses empieza a pagarlos</string>
+    <string name="trm_ask">¿Pasar todo a un nuevo plazo?</string>
+    <string name="trm_ask_body">Todo lo que debes queda a %1$d cuotas. No se puede deshacer</string>
+    <string name="trm_ask_yes">Pasar todo</string>
+    <string name="trm_done">Todo quedó en el nuevo plazo</string>
+    <string name="msg_c_new_term_nothing">Esta tarjeta no debe nada</string>
+    <string name="msg_c_new_term_range">De 2 a 60 cuotas</string>
 </resources>

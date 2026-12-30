@@ -131,8 +131,11 @@ data class PurchaseOrigin(val name: String?, val category: String?, val advance:
 /** FR-ACC-036: a purchase, a cash advance or another part of the debt of a card (FR-ACC-038), which has no [origin] and may have a [name] the user gave it. */
 data class CardPurchase(val charge: CardCharge, val name: String?, val origin: PurchaseOrigin?)
 
-/** What a card owes, one purchase and one cash advance at a time, the newest first, and what it owes without installments, which can have them when [deferrable]. */
-data class CardPurchases(val currency: String, val purchases: List<CardPurchase>, val withoutInstallmentsMinor: Long, val deferrable: Boolean = false)
+/**
+ * What a card owes, one purchase and one cash advance at a time, the newest first, and what it owes without installments,
+ * which can have them when [deferrable]. All of it can have a [newTerm] (FR-ACC-040).
+ */
+data class CardPurchases(val currency: String, val purchases: List<CardPurchase>, val withoutInstallmentsMinor: Long, val deferrable: Boolean = false, val newTerm: Boolean = false)
 
 @HiltViewModel
 class CardPurchasesViewModel @Inject constructor(
@@ -150,13 +153,13 @@ class CardPurchasesViewModel @Inject constructor(
             }
             CardPurchase(charge, db.plans().payment(charge.id)?.takeUnless { it.nameAuto }?.name, origin)
         }
-        CardPurchases(db.ledger().account(accountId)!!.currency, purchases.sortedByDescending { it.origin?.happenedAt ?: 0 }, book.withoutInstallmentsMinor, debts.deferrable(accountId) != null)
+        CardPurchases(db.ledger().account(accountId)!!.currency, purchases.sortedByDescending { it.origin?.happenedAt ?: 0 }, book.withoutInstallmentsMinor, debts.deferrable(accountId) != null, debts.whole(accountId) != null)
     }
 }
 
 /** FR-ACC-036, UI-ACC-008: what each purchase and cash advance costs; choosing one opens its installments. */
 @Composable
-fun CardPurchasesScreen(view: CardPurchases, onOpen: (String) -> Unit, onDefer: () -> Unit = {}) = LazyColumn(
+fun CardPurchasesScreen(view: CardPurchases, onOpen: (String) -> Unit, onDefer: () -> Unit = {}, onNewTerm: () -> Unit = {}) = LazyColumn(
     Modifier.fillMaxSize().testTag("card-purchases-list"), contentPadding = PaddingValues(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m),
 ) {
     if (view.purchases.isEmpty() && view.withoutInstallmentsMinor == 0L) item { EmptyState("nav_records", stringResource(R.string.acc_card_owes_nothing), stringResource(R.string.acc_card_owes_nothing_hint), Modifier.testTag("card-purchases-empty")) }
@@ -168,6 +171,7 @@ fun CardPurchasesScreen(view: CardPurchases, onOpen: (String) -> Unit, onDefer: 
             if (view.deferrable) SecondaryButton(stringResource(R.string.def_title), onDefer, Modifier.fillMaxWidth().testTag("card-defer"), icon = "act_calendar")
         }
     }
+    if (view.newTerm) item { SecondaryButton(stringResource(R.string.trm_title), onNewTerm, Modifier.fillMaxWidth().testTag("card-new-term"), icon = "act_calendar") }
     item { Spacer(Modifier.navigationBarsPadding()) }
 }
 
@@ -206,6 +210,8 @@ fun CardPurchasesRoute(accountId: String, model: CardPurchasesViewModel = viewMo
     val navigator = LocalNavigator.current
     val view by remember(accountId) { model.observe(accountId) }.collectAsState(null)
     var deferring by rememberSaveable { mutableStateOf(false) }
-    view?.let { CardPurchasesScreen(it, onOpen = { id -> navigator.open(Route.PlannedDetail(id)) }, onDefer = { deferring = true }) }
+    var renewing by rememberSaveable { mutableStateOf(false) }
+    view?.let { CardPurchasesScreen(it, onOpen = { id -> navigator.open(Route.PlannedDetail(id)) }, onDefer = { deferring = true }, onNewTerm = { renewing = true }) }
     if (deferring) DeferRoute(accountId, onDone = { deferring = false })
+    if (renewing) NewTermRoute(accountId, onDone = { renewing = false })
 }

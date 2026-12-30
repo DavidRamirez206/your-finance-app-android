@@ -3,6 +3,7 @@ package com.yourfinanceapp.app.accounts
 import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
 import com.yourfinanceapp.app.accounts.domain.CardPartInput
+import com.yourfinanceapp.app.accounts.domain.WholeDebt
 import com.yourfinanceapp.app.core.db.CategoryEntity
 import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.core.sync.CommandResult
@@ -16,7 +17,9 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardPart
 import com.yourfinanceapp.rules.account.InstallmentsChange
+import com.yourfinanceapp.rules.account.NewTerm
 import com.yourfinanceapp.rules.account.PaymentChange
+import com.yourfinanceapp.rules.account.TermChange
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.interest.PlanMethod
 import com.yourfinanceapp.rules.interest.PrepayMode
@@ -27,19 +30,25 @@ import com.yourfinanceapp.rules.ledger.TransactionType
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Before
 import org.junit.Test
 
-/** Other installments for what a credit card has in them, without a connection (FR-ACC-039, BR-ACC-042, DEC-298): the figures are those of the specification and of the server. */
+/**
+ * Other installments for what a credit card has in them (FR-ACC-039, BR-ACC-042, DEC-298) and all it owes in a new term
+ * (FR-ACC-040, BR-ACC-043, DEC-299), without a connection: the figures are those of the specification and of the server.
+ */
 class CardPlansTest : DatabaseTest() {
     private data class Row(val due: String, val principal: Long, val interest: Long, val state: String) { val amount get() = principal + interest }
 
@@ -57,9 +66,9 @@ class CardPlansTest : DatabaseTest() {
     private fun on(day: String) { deviceNow = Instant.parse("${day}T15:00:00Z") }
     private fun day(text: String) = LocalDate.parse(text)
 
-    private fun card(owed: Long = 0, days: Boolean = true, charging: CardCharging = CardCharging()): String = runBlocking {
+    private fun card(owed: Long = 0, days: Boolean = true, charging: CardCharging = CardCharging(), name: String = "Visa"): String = runBlocking {
         later()
-        ok(accounts.create(AccountInput(name = "Visa", description = "Visa", type = AccountType.CREDIT_CARD, currency = "COP", color = "#2E7D32", initialBalanceMinor = -owed, creditLimitMinor = 5_000_000_000,
+        ok(accounts.create(AccountInput(name = name, description = name, type = AccountType.CREDIT_CARD, currency = "COP", color = "#2E7D32", initialBalanceMinor = -owed, creditLimitMinor = 5_000_000_000,
             interestRate = BigDecimal("2"), rateType = RateType.MV, cashAdvanceRate = BigDecimal("2.5"), cutoffDay = 15.takeIf { days }, paymentDay = 5.takeIf { days }))).also { ok(accounts.setCharging(it, charging)) }
     }
 
@@ -68,6 +77,11 @@ class CardPlansTest : DatabaseTest() {
         later()
         val id = ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amount, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, installments = installments, interestFree = free, note = "Laptop")))
         id to PlanIds.forTransaction(id)
+    }
+
+    private fun advance(card: String, amount: Long): String = runBlocking {
+        later()
+        ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = amount, sourceAccountId = card, destinationAccountId = checking, paymentMethod = PaymentMethod.BANK_TRANSFER, installments = 36)))
     }
 
     /** The laptop of the specification: 528,767.06 in 12 of 50,000.00, with the first ones paid on their days. */
@@ -85,6 +99,11 @@ class CardPlansTest : DatabaseTest() {
     private fun said(installments: Int, rate: String?) = InstallmentsChange(installments, interest = rate != "0", ratePercent = rate?.takeIf { it != "0" }?.let(::BigDecimal))
     /** With interest unless [rate] is 0: that of the plan, or of the card when it has none, or [rate]. */
     private fun change(plan: String, installments: Int, rate: String? = null): RuleResult<String> = runBlocking { later(); debts.change(PlanIds.payment(plan), said(installments, rate)) }
+    private fun whole(card: String): WholeDebt? = runBlocking { debts.whole(card) }
+    private fun WholeDebt.term(installments: Int, rate: String? = null): NewTerm = assertIs<RuleResult.Ok<NewTerm>>(term(TermChange(installments, rate?.let(::BigDecimal)))).value
+    /** All that [card] owes in [installments], and the id of what had none. */
+    private fun renew(card: String, installments: Int, rate: String? = null, part: String = UUID.randomUUID().toString()): RuleResult<String> =
+        runBlocking { later(); debts.putInNewTerm(card, TermChange(installments, rate?.let(::BigDecimal)), part) }
     private fun reason(result: RuleResult<*>) = assertIs<RuleResult.Rejected>(result).violation.let { "${it.ruleId}.${it.detail}" }
     private fun last() = outbox().last().let { it to Json.parseToJsonElement(it.payload).jsonObject }
 
@@ -191,7 +210,7 @@ class CardPlansTest : DatabaseTest() {
         ok(change(part, 20))
         assertEquals(List(19) { 27_467_27L } + 27_467_29, left(part).map { it.amount })
 
-        val advance = runBlocking { later(); ok(transactions.record(TransactionInput(type = TransactionType.TRANSFER, amountMinor = 100_000_00, sourceAccountId = card, destinationAccountId = checking, paymentMethod = PaymentMethod.BANK_TRANSFER, installments = 36))) }
+        val advance = advance(card, 100_000_00)
         val plan = PlanIds.forTransaction(advance)
         assertEquals(0, BigDecimal("0.025").compareTo(open(plan)!!.rate))
         ok(change(plan, 12))
@@ -293,5 +312,219 @@ class CardPlansTest : DatabaseTest() {
         assertEquals(listOf(food), outbox().map { it.entityId })
         assertEquals(true, db.sync().get()!!.resyncNeeded)
         assertEquals(-459_129_25, balance(card))
+    }
+
+    @Test
+    fun `AC-ACC-040-01 AC-ACC-040-12 what is said of all the debt is what stays, at once and as the server has it`() {
+        val card = card()
+        on("2026-12-14")
+        val purchases = listOf(bought(card, 600_000_00, 6), bought(card, 600_000_00, 6, free = true))
+        val advance = advance(card, 400_000_00)
+        val plans = purchases.map { it.second } + PlanIds.forTransaction(advance)
+        val debt = assertNotNull(whole(card))
+        val term = debt.term(36)
+        assertEquals("0.013750000000", term.terms.monthlyRate.toPlainString())
+        val months = debt.months(term)
+        assertEquals(List(35) { 56_647_01L }, months.dropLast(1).map { it.amountMinor })
+        assertEquals((0L..35L).map { day("2027-01-05").plusMonths(it) }, months.map { it.dueDate })
+        assertEquals(439_292_41L to 185_296_76L, months.sumOf { it.interestMinor } to debt.extraInterest(term))
+        assertTrue(debt.startsInterest(term))
+        assertEquals(PaymentChange(day("2027-01-05"), 224_096_12, 56_647_01), debt.book.changes(debt.after(term)).first())
+
+        val part = ok(renew(card, 36))
+        val said = debt.plans.keys.zip(term.plans).toMap()
+        for (plan in plans) assertEquals(said.getValue(PlanIds.payment(plan)).pending.map { it.dueDate.toString() to it.amountMinor }, left(plan).map { it.due to it.amount })
+        assertEquals(listOf(21_242_63L, 21_242_63, 14_161_75), plans.map { payment(it)!!.amountMinor })
+        assertEquals(List(3) { listOf(36, false, false) }, (purchases.map { it.first } + advance).map(::says))
+        assertNull(payment(part), "nothing was owed without installments")
+        assertEquals(-1_600_000_00, balance(card))
+        assertEquals(debt.after(term).payments, runBlocking { accounts.cardBook(card)!!.payments })
+        val (command, payload) = last()
+        assertEquals("DeferCardDebt" to card, command.type to command.entityId)
+        assertEquals(listOf(card, part, "36", null), listOf("accountId", "id", "installments", "ratePercent").map { payload.getValue(it).jsonPrimitive.contentOrNull })
+    }
+
+    @Test
+    fun `AC-ACC-040-02 AC-ACC-040-12 what had no installments is one more part, and is paid like the rest`() {
+        val card = card()
+        val (laptop, plan) = laptop(card)
+        on("2026-12-14")
+        val advance = PlanIds.forTransaction(advance(card, 100_000_00))
+        val shoes = bought(card, 100_000_00, 1).first
+        val debt = assertNotNull(whole(card))
+        val term = debt.term(36)
+        assertEquals("0.020770262625", term.terms.monthlyRate.toPlainString())
+        assertEquals(PaymentChange(day("2027-01-05"), 154_245_16, 25_783_29), debt.book.changes(debt.after(term)).first())
+        assertEquals(175_372_81, debt.extraInterest(term))
+        val part = ok(renew(card, 36))
+        assertEquals(listOf(17_839_33L, 3_971_98, 3_971_98), listOf(plan, advance, part).map { left(it).first().amount })
+        assertEquals(279_069_15, listOf(plan, advance, part).sumOf { p -> left(p).sumOf { it.interest } })
+        assertEquals(listOf(listOf(12, false, false), listOf(1, false, false)), listOf(laptop, shoes).map(::says))
+        assertEquals("Visa" to true, payment(part)!!.let { it.name to it.nameAuto })
+        assertEquals(debt.after(term).payments to 0L, runBlocking { accounts.cardBook(card)!!.let { it.payments to it.withoutInstallmentsMinor } })
+        pay(part)
+        assertEquals(35, left(part).size)
+        // Everything can be put in another term again, now at the rate of the bank; what was paid stays.
+        ok(renew(card, 12, "1.2"))
+        assertEquals(listOf(12, 12, 12) to listOf("paid", "pending"), listOf(plan, advance, part).map { left(it).size } to rows(part).map { if (it.state == "pending") it.state else "paid" }.distinct())
+        assertEquals("1.2", last().second.getValue("ratePercent").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `AC-ACC-040-04 AC-ACC-040-07 what is overdue enters, and what was bought after the last cut starts a month later`() {
+        val late = card()
+        val (_, plan) = laptop(late, paid = listOf("2026-11-05"))
+        val card = card(name = "Other")
+        val made = laptop(card, "2026-11-06", emptyList()).second
+        on("2026-12-05")
+        pay(made)
+        on("2026-12-18")
+        bought(card, 120_000_00, 1)
+        on("2026-12-20")
+        val debt = assertNotNull(whole(late))
+        val months = debt.months(debt.term(24))
+        assertEquals(listOf("2027-01-05" to 35_658_92L, "2027-02-05" to 25_872_07L), months.take(2).map { it.dueDate.toString() to it.amountMinor })
+        assertEquals(24 to 141_374_14L, months.size to months.sumOf { it.interestMinor })
+        ok(renew(late, 24))
+        assertEquals(listOf("2026-11-05") to 24, rows(plan).filter { it.state != "pending" }.map { it.due } to left(plan).size)
+        assertEquals(0, runBlocking { accounts.cardBook(late)!!.payments.first().lateMinor }, "nothing is overdue")
+
+        val part = ok(renew(card, 12))
+        assertEquals(listOf("2027-01-05", "2027-02-05"), listOf(made, part).map { left(it).first().due })
+    }
+
+    @Test
+    fun `AC-ACC-040-07 the payments of the card with something bought after the last cut`() {
+        val card = card()
+        laptop(card)
+        on("2026-12-18")
+        bought(card, 120_000_00, 1)
+        on("2026-12-20")
+        val debt = assertNotNull(whole(card))
+        val term = debt.term(12)
+        // Of December, the last one of the laptop, 2 cents higher.
+        assertEquals(listOf(42_469_48L) + List(10) { 53_816_63L } + listOf(53_816_65L, 11_347_18L), debt.months(term).map { it.amountMinor })
+        assertEquals(listOf(PaymentChange(day("2027-01-05"), 50_000_00, 42_469_48), PaymentChange(day("2027-02-05"), 170_000_00, 53_816_63)), debt.book.changes(debt.after(term)))
+    }
+
+    @Test
+    fun `AC-ACC-040-05 AC-ACC-040-06 another rate, or none`() {
+        on("2026-12-14")
+        val card = card()
+        val (purchase, plan) = bought(card, 600_000_00, 6, free = true)
+        val debt = assertNotNull(whole(card))
+        assertFalse(debt.startsInterest(debt.term(12)))
+        assertEquals(0, debt.extraInterest(debt.term(12)))
+        assertTrue(debt.startsInterest(debt.term(12, "1.2")))
+        ok(renew(card, 12))
+        assertEquals(List(12) { 50_000_00L } to listOf(12, true, false), left(plan).map { it.amount } to says(purchase))
+        ok(renew(card, 24, "1.2"))
+        assertEquals(listOf(24, false, false), says(purchase))
+        assertEquals(0, BigDecimal("0.012").compareTo(payment(plan)!!.terms!!.monthlyRate))
+        ok(renew(card, 6, "0"))
+        assertEquals(List(6) { 100_000_00L } to listOf(6, true, false), left(plan).map { it.amount } to says(purchase))
+    }
+
+    @Test
+    fun `AC-ACC-040-08 deleting a payment ahead gives back the plan in the new term`() = runBlocking {
+        val card = card()
+        val (_, plan) = laptop(card, "2026-09-10", listOf("2026-10-05", "2026-11-05", "2026-12-05"))
+        on("2026-12-14")
+        val ahead = ok(transactions.prepayInstallments(PlanIds.payment(plan), checking, 100_000_00, PrepayMode.LOWER))
+        ok(renew(card, 24))
+        assertEquals(List(23) { 16_290_21L } + 16_290_25, left(plan).map { it.amount })
+        later()
+        ok(transactions.delete(ahead))
+        assertEquals(List(23) { 21_577_32L } + 21_577_36, left(plan).map { it.amount })
+        assertEquals(-408_111_84, balance(card))
+    }
+
+    @Test
+    fun `AC-ACC-040-09 interest that was waiting, and installments that go down`() {
+        on("2026-10-20")
+        val waits = card(charging = CardCharging(firstInterestFree = true))
+        val down = card(charging = CardCharging(PlanMethod.CONSTANT_PRINCIPAL), name = "Other")
+        val plans = listOf(waits, down).map { bought(it, 600_000_00, 6).second }
+        on("2026-12-05")
+        plans.forEach(::pay)
+        on("2026-12-14")
+        ok(renew(waits, 12))
+        ok(renew(down, 10))
+        assertEquals(listOf(59_741_68L, 47_741_68, 47_741_68), left(plans[0]).take(3).map { it.amount })
+        assertEquals((0L..9L).map { 60_000_00 - it * 1_000_00 }, left(plans[1]).map { it.amount })
+    }
+
+    @Test
+    fun `AC-ACC-040-10 a card without its days`() {
+        val card = card(days = false)
+        on("2026-11-30")
+        val (_, plan) = bought(card, 300_000_00, 3, free = true)
+        on("2026-12-10")
+        bought(card, 60_000_00, 1)
+        on("2026-12-14")
+        val debt = assertNotNull(whole(card))
+        assertEquals(listOf("2026-12-30" to 50_000_00L, "2027-01-14" to 60_000_00L, "2027-02-14" to 60_000_00L), debt.months(debt.term(6, "0")).take(3).map { it.dueDate.toString() to it.amountMinor })
+        val part = ok(renew(card, 6, "0"))
+        assertEquals(listOf("2026-12-30", "2027-01-30", "2027-02-28", "2027-03-30", "2027-04-30", "2027-05-30").map { it to 50_000_00L }, left(plan).map { it.due to it.amount })
+        assertEquals("2027-01-14" to 10_000_00L, left(part).first().let { it.due to it.amount })
+    }
+
+    @Test
+    fun `AC-ACC-040-11 what cannot be put in a new term leaves everything as it was`() = runBlocking {
+        val card = card()
+        assertNull(whole(card))
+        assertEquals("BR-ACC-043.nothing", reason(renew(card, 12)))
+        val (_, plan) = laptop(card)
+        on("2026-12-14")
+        val before = rows(plan)
+        val commands = outbox().size
+        for (count in listOf(0, 1, 61)) assertEquals("BR-ACC-043.installments", reason(renew(card, count)))
+        assertEquals("BR-ACC-043.rate", reason(renew(card, 12, "100.5")))
+        assertEquals("BR-ACC-043.already", reason(renew(card, 12, part = plan)))
+        assertEquals("BR-ACC-043.credit_card_only", reason(renew(checking, 12)))
+        assertEquals("BR-XCT-008", rule(renew("gone", 12)))
+        assertNull(whole(checking))
+        // The device does not know yet how this plan is charged, so the average would not be that of the server.
+        val stored = payment(plan)!!
+        db.plans().upsertPayment(stored.copy(planRate = null))
+        assertNull(whole(card))
+        assertEquals("BR-ACC-043.rate", reason(renew(card, 12)))
+        db.plans().upsertPayment(stored)
+        assertEquals(before to commands, rows(plan) to outbox().size)
+        assertNotNull(whole(card))
+        Unit
+    }
+
+    @Test
+    fun `BR-XCT-005 giving up a new term gives up what was paid of what the card had, not of what was bought later`() = runBlocking {
+        val card = card()
+        val (_, plan) = laptop(card)
+        on("2026-12-14")
+        bought(card, 100_000_00, 1)
+        val api = FakeCommandApi()
+        val uploader = OutboxUploader(db, api, RecordingNotifier())
+        api.willAnswer(*Array(outbox().size) { CommandResult.Accepted })
+        uploader.upload()
+        assertTrue(outbox().isEmpty())
+        val part = ok(renew(card, 24))
+        pay(plan)
+        val table = bought(card, 90_000_00, 3).second
+        pay(table)
+        val shoes = bought(card, 50_000_00, 1)
+        later()
+        ok(debts.put(CardPartInput(card, CardPart(50_000_00, installments = 2), shoes.first)))
+        pay(shoes.second)
+        pay(part)
+        api.willAnswer(CommandResult.Rejected("BR-ACC-043", "error.br_acc_043.nothing"))
+        uploader.upload()
+        val stopped = outbox().first()
+        assertEquals("DeferCardDebt" to card, stopped.type to stopped.entityId)
+        val behind = uploader.givenUpWith(stopped.position)!!
+        assertEquals(setOf(plan, part).map(PlanIds::payment).toSet(), behind.map { db.plans().occurrence(it.entityId)!!.plannedPaymentId }.toSet())
+        assertEquals(List(2) { "ConfirmOccurrence" }, behind.map { it.type })
+        assertTrue(uploader.discard(stopped.position, behind.map { it.position }))
+        assertNull(payment(part), "the server never had it")
+        assertEquals(listOf("RecordTransaction", "ConfirmOccurrence", "RecordTransaction", "PutInInstallments", "ConfirmOccurrence"), outbox().map { it.type })
+        assertEquals(true, db.sync().get()!!.resyncNeeded)
     }
 }

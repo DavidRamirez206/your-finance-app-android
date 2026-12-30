@@ -2600,4 +2600,16 @@
     <string name="trx_installments_why_waiting">The first one also has the interest that was waiting</string>
     <string name="trx_see_installments">See its installments</string>
     <string name="trx_installments_why_later">The first one is lower because a part starts a month later</string>
+    <string name="trm_title">Put everything in a new term</string>
+    <string name="trm_intro">Do it once your bank has approved it: you owe the same, and only how you pay it changes</string>
+    <string name="trm_owed">You owe %1$s in total</string>
+    <string name="trm_rate">%1$s %% a month, the average of what you owe</string>
+    <string name="trm_rate_none">Without interest, like what you owe</string>
+    <string name="trm_starts_interest">What had no interest starts to pay it</string>
+    <string name="trm_ask">Put everything in a new term?</string>
+    <string name="trm_ask_body">All you owe will be in %1$d installments. This cannot be undone</string>
+    <string name="trm_ask_yes">Put everything</string>
+    <string name="trm_done">Everything is in the new term</string>
+    <string name="msg_c_new_term_nothing">This card owes nothing</string>
+    <string name="msg_c_new_term_range">2 to 60 installments</string>
 </resources>

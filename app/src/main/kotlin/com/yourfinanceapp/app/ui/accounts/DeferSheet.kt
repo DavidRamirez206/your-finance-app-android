@@ -33,6 +33,7 @@ import com.yourfinanceapp.app.accounts.domain.CardDebtUseCases
 import com.yourfinanceapp.app.accounts.domain.CardPartInput
 import com.yourfinanceapp.app.accounts.domain.Changeable
 import com.yourfinanceapp.app.accounts.domain.Deferrable
+import com.yourfinanceapp.app.accounts.domain.WholeDebt
 import com.yourfinanceapp.app.accounts.domain.eachMinor
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
@@ -61,6 +62,7 @@ import com.yourfinanceapp.app.ui.transactions.PlanLines
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardPart
 import com.yourfinanceapp.rules.account.InstallmentsChange
+import com.yourfinanceapp.rules.account.TermChange
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.interest.Rates
 import com.yourfinanceapp.rules.interest.RateType
@@ -100,6 +102,14 @@ class CardDebtViewModel @Inject constructor(private val debts: CardDebtUseCases)
 
     fun takeBack(paymentId: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
         told(Action.CARD_DEFER_TAKEN_BACK, debts.takeBack(paymentId)).let { (text, error) -> done(text, error) }
+    }
+
+    /** All that the card [accountId] owes; null when a new term changes nothing of it. */
+    fun openWhole(accountId: String, done: (WholeDebt?) -> Unit) = viewModelScope.launch { done(guardedSuspend("cards.whole", null) { debts.whole(accountId) }) }
+
+    /** FR-ACC-040; what to tell, and whether it failed. */
+    fun putInNewTerm(accountId: String, said: TermChange, part: String, done: (Int, Boolean) -> Unit) = viewModelScope.launch {
+        told(Action.CARD_NEW_TERM, debts.putInNewTerm(accountId, said, part)).let { (text, error) -> done(text, error) }
     }
 
     private fun told(action: Action, result: RuleResult<*>): Pair<Int, Boolean> = ActionMessages.of(action, result) to (result is RuleResult.Rejected)

@@ -161,6 +161,8 @@ class OutboxUploader(
                 db.ledger().deleteAccount(command.entityId)
             }
             "CreatePocket" -> db.pockets().remove(command.entityId)
+            // What had no installments has them no more; the plans that changed return when the device reloads.
+            "DeferCardDebt" -> (Json.parseToJsonElement(command.payload).jsonObject["id"] as? JsonPrimitive)?.let { forget(it.content) }
             "PutInInstallments" -> {
                 forget(putInInstallments(command.payload) ?: return)
                 // The purchase is in one installment again, as it was recorded.

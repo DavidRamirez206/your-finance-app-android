@@ -25,8 +25,10 @@ import com.yourfinanceapp.rules.account.CardTerms
 import com.yourfinanceapp.rules.account.CardUse
 import com.yourfinanceapp.rules.account.ChargedPlan
 import com.yourfinanceapp.rules.account.InstallmentsChange
+import com.yourfinanceapp.rules.account.NewTerm
 import com.yourfinanceapp.rules.account.PlanChange
 import com.yourfinanceapp.rules.account.PlanInCourse
+import com.yourfinanceapp.rules.account.TermChange
 import com.yourfinanceapp.rules.interest.Installment
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.ledger.AccountType
@@ -36,6 +38,7 @@ import com.yourfinanceapp.rules.text.TextLimits
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 import kotlin.math.max
@@ -99,6 +102,34 @@ data class Changeable(val currency: String, val terms: CardTerms, val book: Card
 
     /** What the card owes with [change]. */
     fun after(change: PlanChange): CardBook = if (change.none) book.takenBack(charge, afterCut) else book.changed(charge.copy(pending = change.plan.pending))
+}
+
+/**
+ * All that a credit card owes (FR-ACC-040): its [plans] in course, by the id of their planned payment, and what it owes
+ * without installments, as [book] says.
+ */
+data class WholeDebt(val currency: String, val terms: CardTerms, val book: CardBook, val plans: Map<String, PlanInCourse>) {
+    fun term(said: TermChange): RuleResult<NewTerm> = CardPlans.newTerm(plans.values.toList(), book.withoutInstallmentsMinor, book.afterCutMinor, said, terms, book.today)
+
+    /** What is paid each month with [term]: its parts add up to a single debt. */
+    fun months(term: NewTerm): List<Installment> =
+        (term.plans.flatMap { it.pending } + term.rest?.installments.orEmpty()).groupBy { YearMonth.from(it.dueDate) }.toSortedMap().values.mapIndexed { i, rows ->
+            Installment(i + 1, rows.minOf { it.dueDate }, rows.sumOf { it.principalMinor }, rows.sumOf { it.interestMinor })
+        }
+
+    /** Whether part of it has no interest now, and starts to pay it with [term]. */
+    fun startsInterest(term: NewTerm): Boolean =
+        term.terms.monthlyRate.signum() > 0 && (term.rest != null || plans.values.any { it.pending.isNotEmpty() && it.terms.monthlyRate.signum() == 0 })
+
+    /** How much more interest there is with [term]; below 0, how much is saved. */
+    fun extraInterest(term: NewTerm): Long = months(term).sumOf { it.interestMinor } - book.charges.sumOf { it.leftInterestMinor }
+
+    /** What the card owes with [term]. */
+    fun after(term: NewTerm): CardBook {
+        val now = plans.keys.zip(term.plans).toMap()
+        val changed = book.copy(charges = book.charges.map { it.copy(pending = now.getValue(it.id).pending) })
+        return term.rest?.let { changed.deferred(CardCharge("new", it.installments.size, it.installments), book.afterCutMinor) } ?: changed
+    }
 }
 
 /** What is paid each month of a plan of a card: the first ones may have less or more interest than the rest (BR-ACC-037). */
@@ -187,6 +218,38 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
             put("ratePercent", said.ratePercent?.toPlainString())
         }
         planId
+    }
+
+    /** FR-ACC-040: all that the credit card [accountId] owes; null when it owes nothing, it is not an enabled one of the user, or the device does not know yet how all of it is charged. */
+    suspend fun whole(accountId: String): WholeDebt? = try { whole(accountId, clock.now()).second.takeIf { it.book.cost.owedMinor > 0 } } catch (_: RuleStop) { null }
+
+    /** FR-ACC-040, BR-ACC-043: all of it is paid in a new term, as the user [said]. [part] is the id of what has no installments. */
+    suspend fun putInNewTerm(accountId: String, said: TermChange, part: String): RuleResult<String> = write("cards.new_term") { time ->
+        val (stored, debt) = whole(accountId, time)
+        if (db.plans().payment(PlanIds.payment(part)) != null) throw RuleStop(CardPlans.TERM, "already")
+        val term = debt.term(said).orStop()
+        stored.zip(term.plans).filter { (before, now) -> now != before.plan }.forEach { (before, now) ->
+            schedules.change(before, now)
+            if (now.paid.isEmpty()) before.origin?.let { say(it.id, now.pending.size, interest = now.terms.monthlyRate.signum() > 0) }
+        }
+        term.rest?.let { schedules.writeForDebt(db.ledger().account(accountId)!!, part, it, name = null, purchase = null) }
+        send("DeferCardDebt", accountId, time) {
+            put("accountId", accountId)
+            put("id", part)
+            put("installments", said.installments)
+            put("ratePercent", said.ratePercent?.toPlainString())
+        }
+        part
+    }
+
+    private suspend fun whole(accountId: String, time: RecordedTime): Pair<List<StoredPlan>, WholeDebt> {
+        val card = cardOf(accountId, CardPlans.TERM)
+        val stored = schedules.inCourse(card.id)
+        val book = CardBooks(db).of(card.id, day(time), ZoneId.of(time.zone)) ?: gone()
+        val plans = stored.associate { it.payment.id to it.plan }
+        // The rate of a plan from before the device kept it arrives with the next synchronization.
+        val terms = card.cardTerms?.takeIf { book.charges.all { it.id in plans } } ?: throw RuleStop(CardPlans.TERM, "rate")
+        return stored to WholeDebt(card.currency, terms, book, plans)
     }
 
     /** What [payment] holds is owed without installments again, and its [purchase] is in one. */
