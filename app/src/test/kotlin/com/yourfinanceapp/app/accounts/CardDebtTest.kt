@@ -157,6 +157,18 @@ class CardDebtTest : DatabaseTest() {
     }
 
     @Test
+    fun `FR-ACC-038 a purchase that came back whole has nothing in installments to take back`() = runBlocking {
+        val card = card(0)
+        val table = bought(card, 100_000_00, note = "Table")
+        val plan = ok(put(card, CardPart(100_000_00, installments = 4), table))
+        later()
+        ok(transactions.refund(table, 100_000_00))
+        val commands = outbox().size
+        assertEquals("BR-XCT-008.not_found", reason(debts.takeBack(PlanIds.payment(plan))))
+        assertEquals(commands to 4, outbox().size to db.ledger().transaction(table)!!.installments)
+    }
+
+    @Test
     fun `AC-ACC-038-11 a purchase recorded in one installment, and back to one`() = runBlocking {
         on("2026-12-14")
         val card = card(449_129_25)

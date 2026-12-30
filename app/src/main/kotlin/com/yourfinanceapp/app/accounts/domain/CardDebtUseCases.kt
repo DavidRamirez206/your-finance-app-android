@@ -193,7 +193,9 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
         val payment = db.plans().payment(paymentId) ?: gone()
         val planId = payment.installmentPlanId ?: gone()
         cardOf(payment.accountId, CardInstallments.RULE)
-        if (db.plans().occurrencesOf(paymentId).any { it.state != "pending" }) throw RuleStop(CardInstallments.RULE, "paid")
+        val (pending, done) = db.plans().occurrencesOf(paymentId).partition { it.state == "pending" }
+        if (pending.isEmpty()) gone()
+        if (done.isNotEmpty()) throw RuleStop(CardInstallments.RULE, "paid")
         val purchase = schedules.originOf(payment)
         dissolve(payment, purchase)
         send("TakeBackInstallments", purchase?.id ?: planId, time) { put("id", planId) }

@@ -221,6 +221,21 @@ class CardPaymentTest : PaidCard() {
     }
 
     @Test
+    fun `BR-TRX-025 the interest that the card paid stays after that of the account on every phone`() = runBlocking<Unit> {
+        on("2026-12-20")
+        moved(checking, card, 45_000_00)
+        ok(pay(5_000_00))
+        val shown = db.home().latest(10).map { it.id }
+        db.ledger().orderSameInstant()
+        assertEquals(shown, db.home().latest(10).map { it.id })
+        // Another phone received them the other way around.
+        val (last, before) = shown.map { db.ledger().transaction(it)!! }
+        db.ledger().updateTransactionRow(before.copy(recordSeq = last.recordSeq + 1))
+        db.ledger().orderSameInstant()
+        assertEquals(shown, db.home().latest(10).map { it.id })
+    }
+
+    @Test
     fun `AC-ACC-042-15 from another currency`() = runBlocking<Unit> {
         val dollars = account("Dollars", AccountType.SAVINGS, 100_00, currency = "USD")
         on("2026-12-20")

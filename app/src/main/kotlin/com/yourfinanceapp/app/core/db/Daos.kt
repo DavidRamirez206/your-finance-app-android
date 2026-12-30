@@ -5,8 +5,9 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RawQuery
-import androidx.sqlite.db.SupportSQLiteQuery
+import androidx.room.Transaction
 import androidx.room.Update
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
 /** What uses an account: its [kind] and its [name]. */
@@ -128,15 +129,30 @@ interface LedgerDao {
     /**
      * BR-TRX-025: movements of the same instant (an installment and its interest, a transfer and its cost) follow the
      * order of the account they were paid from, which every device of the person receives, and not the order they arrived in.
+     * The interest that a credit card paid itself goes after what its payment took from the other account (BR-ACC-045).
      */
+    @Transaction
+    suspend fun orderSameInstant() {
+        orderByAccount()
+        orderInterestOfCards()
+    }
     @Query(
         """update `transaction` set recordSeq = (select max(e.sequence) from account_entry e
             where e.transactionId = `transaction`.id and e.accountId = coalesce(`transaction`.accountId, `transaction`.sourceAccountId))
             where recordedAt in (select recordedAt from `transaction` group by recordedAt having count(*) > 1)
             and recordSeq <> (select max(e.sequence) from account_entry e
-            where e.transactionId = `transaction`.id and e.accountId = coalesce(`transaction`.accountId, `transaction`.sourceAccountId))"""
+            where e.transactionId = `transaction`.id and e.accountId = coalesce(`transaction`.accountId, `transaction`.sourceAccountId))
+            and not (origin = 'installment' and type = 'expense' and accountId in (select id from account where type = 'credit_card'))"""
     )
-    suspend fun orderSameInstant()
+    suspend fun orderByAccount()
+    @Query(
+        """update `transaction` set recordSeq = (select max(o.recordSeq) + 1 from `transaction` o
+            where o.originRef = `transaction`.originRef and o.recordedAt = `transaction`.recordedAt and o.id <> `transaction`.id)
+            where origin = 'installment' and type = 'expense' and accountId in (select id from account where type = 'credit_card')
+            and recordSeq <> (select max(o.recordSeq) + 1 from `transaction` o
+            where o.originRef = `transaction`.originRef and o.recordedAt = `transaction`.recordedAt and o.id <> `transaction`.id)"""
+    )
+    suspend fun orderInterestOfCards()
     @Query("select exists (select 1 from `transaction` where not deleted and recordedBy is null)") suspend fun anyTransaction(): Boolean
 
     /** BR-TRX-031: what came back of the expense [id]. */

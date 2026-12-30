@@ -1,17 +1,27 @@
 package com.yourfinanceapp.app.e2e
 
 import com.yourfinanceapp.app.accounts.domain.AccountInput
+import com.yourfinanceapp.app.accounts.domain.CardPartInput
 import com.yourfinanceapp.app.budgets.domain.BudgetInput
 import com.yourfinanceapp.app.cards.domain.FeeInput
+import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.dryRun
 import com.yourfinanceapp.app.debts.domain.DebtInput
 import com.yourfinanceapp.app.debts.domain.DebtRecordInput
 import com.yourfinanceapp.app.goals.domain.GoalInput
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.pockets.domain.PocketInput
+import com.yourfinanceapp.app.transactions.domain.CardPaymentInput
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardBilling
 import com.yourfinanceapp.rules.account.CardCharging
+import com.yourfinanceapp.rules.account.CardPart
+import com.yourfinanceapp.rules.account.CardPay
+import com.yourfinanceapp.rules.account.CardPayments
+import com.yourfinanceapp.rules.account.CardStatement
+import com.yourfinanceapp.rules.account.InstallmentsChange
+import com.yourfinanceapp.rules.account.TermChange
 import com.yourfinanceapp.rules.budget.BudgetPeriod
 import com.yourfinanceapp.rules.card.FeeFrequency
 import com.yourfinanceapp.rules.counterparty.CounterpartyKind
@@ -28,7 +38,9 @@ import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.ledger.Transactions
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
@@ -83,9 +95,11 @@ class AnyOrderTest : MirroredTest() {
     private val actions: List<Pair<String, suspend () -> RuleResult<*>?>> = listOf(
         "account" to { val type = AccountType.entries.random(random); ana.accounts.create(AccountInput(name = name(), description = "", type = type, currency = if (chance(25)) "USD" else "COP", color = "#2E7D32",
             initialBalanceMinor = if (chance(40)) 0 else if (type.isDebt) -amount(3_000_000) else amount(3_000_000), creditLimitMinor = 9_000_000_00L.takeIf { type == AccountType.CREDIT_CARD }, interestRate = BigDecimal("2.1594").takeIf { type.isDebt },
-            rateType = RateType.MV.takeIf { type.isDebt }, termMonths = random.nextInt(2, 40).takeIf { type == AccountType.LOAN || type == AccountType.MORTGAGE })) },
+            rateType = RateType.MV.takeIf { type.isDebt }, termMonths = random.nextInt(2, 40).takeIf { type == AccountType.LOAN || type == AccountType.MORTGAGE }).withDays()) },
         "change account" to { accounts().any()?.let { a -> ana.accounts.update(AccountInput(id = a.id, name = name(), description = name(), type = if (chance(70)) AccountType.fromCode(a.type) else AccountType.entries.random(random), currency = a.currency, color = "#1A2B3C",
-            initialBalanceMinor = a.initialBalanceMinor, creditLimitMinor = a.creditLimitMinor?.let { if (chance(50)) it else amount(9_000_000) }, interestRate = BigDecimal("1.9999").takeIf { AccountType.fromCode(a.type).isDebt }, rateType = RateType.MV.takeIf { AccountType.fromCode(a.type).isDebt })) } },
+            initialBalanceMinor = a.initialBalanceMinor, creditLimitMinor = a.creditLimitMinor?.let { if (chance(50)) it else amount(9_000_000) }, interestRate = BigDecimal("1.9999").takeIf { AccountType.fromCode(a.type).isDebt }, rateType = RateType.MV.takeIf { AccountType.fromCode(a.type).isDebt }).withDays(), pendingToo = chance(50)) } },
+        "days of a card" to { creditCard()?.let { c -> ana.accounts.update(AccountInput(id = c.id, name = c.name, description = c.description, type = AccountType.CREDIT_CARD, currency = c.currency, color = c.color, initialBalanceMinor = c.initialBalanceMinor, creditLimitMinor = c.creditLimitMinor,
+            interestRate = BigDecimal(if (chance(70)) "2.1594" else "1.5"), rateType = RateType.MV, cashAdvanceRate = BigDecimal("2.2001").takeIf { chance(70) }).withDays(), pendingToo = chance(50)) } },
         "close account" to { accounts().filter { chance(10) || it.balanceMinor == 0L }.any()?.let { ana.accounts.disable(it.id) } },
         "open account" to { ana.db.planning().accounts().filter { it.disabled }.any()?.let { ana.accounts.enable(it.id) } },
         "close account" to { accounts().filter { chance(10) || it.balanceMinor == 0L }.any()?.let { ana.accounts.disable(it.id) } },
@@ -136,6 +150,17 @@ class AnyOrderTest : MirroredTest() {
         "pay installment" to { ana.db.plans().pending().filter { it.principalMinor != null }.distinctBy { it.plannedPaymentId }.any()?.let { ana.planned.payInstallment(it.id, accounts(debts = false).any()?.id.orEmpty()) } },
         "pay installment" to { ana.db.plans().pending().filter { it.principalMinor != null }.distinctBy { it.plannedPaymentId }.any()?.let { ana.planned.payInstallment(it.id, accounts(debts = false).any()?.id.orEmpty()) } },
         "pay ahead" to { ana.db.plans().pending().filter { it.principalMinor != null }.any()?.let { ana.planned.prepay(it.plannedPaymentId, accounts(debts = false).any()?.id.orEmpty(), amount(400_000), PrepayMode.entries.random(random)) } },
+        "pay card" to { cardPayment() },
+        "pay card" to { cardPayment() },
+        "pay card" to { cardPayment() },
+        "card statement" to { statement() },
+        "into installments" to { deferral() },
+        "into installments" to { deferral() },
+        "other installments" to { cardPlan()?.let { ana.cardDebts.change(it, InstallmentsChange(random.nextInt(1, 37), interest = chance(70), ratePercent = rate())) } },
+        "without installments again" to { cardPlan()?.let { ana.cardDebts.takeBack(it) } },
+        "new term" to { creditCard()?.let { ana.cardDebts.putInNewTerm(it.id, TermChange(random.nextInt(2, 37), rate()), UUID.randomUUID().toString()) } },
+        "fee of a card" to { creditCard()?.let { ana.cards.setFee(it.id, FeeInput(name(), amount(20_000), ana.planned.today().plusDays(random.nextLong(0, 28)).let { day -> if (day.dayOfMonth > 28) day.withDayOfMonth(28) else day }, FeeFrequency.MONTHLY)) } },
+        "pay fee" to { ana.db.cards().all().any()?.let { ana.cards.payOwed(it.id) } },
         "tag" to { ana.tags.create(name(), "#112233") },
         "change tag" to { ana.db.ledger().tags().any()?.let { ana.tags.update(it.id, name(), "#445566") } },
         "change category" to { ana.db.ledger().categories().filter { it.parentId == null || chance(20) }.filter { it.defaultKey == null || chance(10) }.any()?.let { ana.categories.update(it.id, name().takeIf { _ -> it.defaultKey == null }, it.nature ?: "need", it.icon, type = it.type, both = chance(30)) } },
@@ -161,6 +186,45 @@ class AnyOrderTest : MirroredTest() {
     private fun charging(): CardCharging {
         fun number() = random.nextInt(1, 61).takeIf { chance(40) }
         return CardCharging(PlanMethod.entries.random(random).takeIf { chance(80) }, firstInterestFree = chance(40), number(), number(), number(), interestInOne = chance(30))
+    }
+
+    private suspend fun creditCard(): AccountEntity? = accounts().filter { it.type == "credit_card" }.any()
+    private suspend fun cardPlan(): String? { val cards = accounts().filter { it.type == "credit_card" }.map { it.id }; return ana.db.plans().payments().filter { it.installmentPlanId != null && it.accountId in cards }.any()?.id }
+    private fun rate() = BigDecimal(listOf("0.9", "1.75", "2.5").random(random)).takeIf { chance(20) }
+    private fun AccountInput.withDays() = if (type != AccountType.CREDIT_CARD || chance(25)) this else copy(cutoffDay = random.nextInt(1, 32), paymentDay = random.nextInt(1, 32))
+
+    /** All of it, a part, more or everything that is owed; the bank may have charged something besides, now or always (FR-ACC-042, FR-ACC-044). */
+    private suspend fun cardPayment(): RuleResult<*>? {
+        val card = creditCard() ?: return null; val payer = accounts(debts = false).any() ?: return null
+        val kind = random.nextInt(6); val share = random.nextDouble(); val more = amount(); val mode = PrepayMode.entries.random(random); val first = random.nextInt(8); val charged = chance(30)
+        val out = amount(500) to amount(50)
+        suspend fun pay(): RuleResult<String> {
+            val book = ana.accounts.cardBook(card.id)!!
+            val asked = book.payments.firstOrNull()?.amountMinor ?: return RuleResult.rejected("BR-ACC-044", "nothing")
+            val amount = when (kind) { 0, 1, 2 -> asked; 3 -> 1 + (asked * share).toLong(); 4 -> asked + more; else -> CardPayments.everythingMinor(book) }
+            val said = CardPay(amount, mode, (book.charges.map { it.id } + CardPayments.REST).getOrNull(first), if (charged) CardBilling.read(book, amount)?.billed else null)
+            val paid = (CardPayments.pay(book, said) as? RuleResult.Ok)?.value?.takeIf { payer.currency != card.currency }
+            return ana.transactions.payCard(CardPaymentInput(card.id, payer.id, said, asked, out.first.takeIf { paid != null && paid.transferMinor > 0 }, out.second.takeIf { paid != null && paid.interestMinor + paid.lateInterestMinor > 0 }))
+        }
+        val learned = charging().takeIf { chance(15) } ?: return pay()
+        return ana.accounts.learnCharging(card.id, learned) { pay() }
+    }
+
+    /** What its last statement asks for, or what was calculated of it again (FR-ACC-043). */
+    private suspend fun statement(): RuleResult<*>? {
+        val card = creditCard() ?: return null; val book = ana.accounts.cardBook(card.id)?.takeIf(CardBilling::asks) ?: return null
+        val asked = CardStatement.calculatedMinor(book)
+        if (chance(20)) return ana.accounts.sayStatement(card.id, null, asked)
+        return ana.accounts.sayStatement(card.id, CardBilling.readStatement(book, (asked + amount(20_000) * if (chance(70)) 1 else -1).coerceAtLeast(1)) ?: return null, asked)
+    }
+
+    /** A purchase or cash advance recorded in one, or a part of what is owed without them (FR-ACC-038). */
+    private suspend fun deferral(): RuleResult<*>? {
+        val card = creditCard() ?: return null
+        val bought = movements().filter { (it.accountId == card.id && it.type == "expense" || it.sourceAccountId == card.id) && it.installments == 1 }.any()?.id?.takeIf { chance(60) }
+        val owed = ana.cardDebts.deferrable(card.id, bought)?.owedMinor ?: return null
+        val many = random.nextInt(1, 37).takeIf { chance(75) }
+        return ana.cardDebts.put(CardPartInput(card.id, CardPart(if (chance(60)) owed else random.nextLong(1, owed + 1), paidMinor = if (many == null) amount(200_000) else null, installments = many, advance = bought == null && chance(30), ratePercent = rate(), monthPaid = chance(20)), bought, name().takeIf { bought == null && chance(60) }))
     }
 
     private suspend fun budget() = BudgetInput(name(), null, BudgetPeriod.MONTHLY, amountMinor = amount(), currency = "COP", categoryIds = listOf(kind(TransactionType.EXPENSE)), accountIds = accounts().map { it.id }.filter { chance(30) }, tagIds = tags())
@@ -195,17 +259,31 @@ class AnyOrderTest : MirroredTest() {
     private fun seeds(): List<Int> = System.getenv("YFA_E2E_SEEDS")?.takeIf { it.isNotBlank() }?.split("-")?.map { it.toInt() }?.let { (it.first()..it.last()).toList() } ?: (1..6).toList()
 
     @Test
-    fun `whatever is done, in any order, ends the same everywhere`() {
+    fun `whatever is done, in any order, ends the same everywhere`() = histories(actions, days = 30, hours = 12) {
+        assertEquals("Done", ana.currencies.add("USD")::class.simpleName)
+        ok(ana.accounts.create(AccountInput(name = "Dollars", description = "", type = AccountType.SAVINGS, currency = "USD", color = "#2E7D32", initialBalanceMinor = 3_000_00)))
+        open("Main", 5_000_000_00); open("Cash", 1_000_000_00, AccountType.CASH); card(owed = 200_000_00)
+        ok(ana.people.create("Luis", "Prueba")); ok(ana.people.createBank("First bank"))
+    }
+
+    /** Eight months, in which statements are closed, paid, forgotten and corrected (FR-ACC-035 to FR-ACC-044). */
+    @Test
+    fun `whatever is done with credit cards, month after month, ends the same everywhere`() = histories(actions.filter { it.first in OF_CARDS }, days = 240, hours = 24 * 14) {
+        assertEquals("Done", ana.currencies.add("USD")::class.simpleName)
+        ok(ana.accounts.create(AccountInput(name = "Dollars", description = "", type = AccountType.SAVINGS, currency = "USD", color = "#2E7D32", initialBalanceMinor = 9_000_00)))
+        open("Main", 9_000_000_00); card(owed = 200_000_00)
+        ok(ana.accounts.create(AccountInput(name = "Plain", description = "", type = AccountType.CREDIT_CARD, currency = "COP", color = "#1A2B3C", creditLimitMinor = 6_000_000_00, interestRate = BigDecimal("2"), rateType = RateType.MV)))
+    }
+
+    /** One history for each seed: [begin] is [days] ago, and up to [hours] go by between what is sent at once. */
+    private fun histories(actions: List<Pair<String, suspend () -> RuleResult<*>?>>, days: Long, hours: Long, begin: suspend () -> Unit) {
         val failed = mutableListOf<String>()
         seeds().forEach { seed ->
             random = Random(seed); done.clear()
             if (seed != seeds().first()) { ana.db.close(); tablet.db.close(); phones() }
             runBlocking {
-                ana.behind = java.time.Duration.ofDays(30)
-                assertEquals("Done", ana.currencies.add("USD")::class.simpleName)
-                ok(ana.accounts.create(AccountInput(name = "Dollars", description = "", type = AccountType.SAVINGS, currency = "USD", color = "#2E7D32", initialBalanceMinor = 3_000_00)))
-                open("Main", 5_000_000_00); open("Cash", 1_000_000_00, AccountType.CASH); card(owed = 200_000_00)
-                ok(ana.people.create("Luis", "Prueba")); ok(ana.people.createBank("First bank"))
+                ana.behind = Duration.ofDays(days)
+                begin()
                 var step = 0
                 while (step < STEPS && found.isEmpty()) {
                     val problem = runCatching {
@@ -222,11 +300,11 @@ class AnyOrderTest : MirroredTest() {
                             if (result is RuleResult.Rejected) same(before, "$what, refused ${result.violation.ruleId}")
                             when (result) {
                                 null -> Unit
-                                is RuleResult.Ok -> { done += "$what ${result.value}"; accepted.merge(what, 1, Int::plus); sound() }
+                                is RuleResult.Ok -> { done += "${ana.planned.today()} $what ${result.value}"; accepted.merge(what, 1, Int::plus); sound() }
                                 is RuleResult.Rejected -> { done += "($what: ${result.violation.ruleId} ${result.violation.detail})"; refused.merge("$what: ${result.violation.ruleId} ${result.violation.detail}", 1, Int::plus) }
                             }
                         }
-                        ana.behind = ana.behind.minusHours(random.nextLong(0, 12)).coerceAtLeast(java.time.Duration.ZERO)
+                        ana.behind = ana.behind.minusHours(random.nextLong(0, hours)).coerceAtLeast(Duration.ZERO)
                         mirrored("step $step")
                     }.exceptionOrNull()
                     if (problem != null) found += "step $step: $problem"
@@ -235,6 +313,7 @@ class AnyOrderTest : MirroredTest() {
             if (found.isNotEmpty()) failed += "SEED $seed\n${found.take(12).joinToString("\n")}\nafter:\n${done.filter { !it.startsWith("(") }.takeLast(14).joinToString("\n")}"
             found.clear()
         }
+        println("accepted $accepted\nrefused $refused")
         assertEquals("", failed.joinToString("\n\n"))
         // Few histories leave out the rarest actions by chance.
         if (seeds().size < 16) return
@@ -242,5 +321,9 @@ class AnyOrderTest : MirroredTest() {
         assertEquals(emptySet(), never, "never accepted, because of ${refused.filterKeys { it.substringBefore(':') in never }}")
     }
 
-    private companion object { const val STEPS = 120 }
+    private companion object {
+        const val STEPS = 120
+        val OF_CARDS = setOf("how a card charges", "days of a card", "income", "expense", "transfer", "correct", "delete movement", "refund", "card cashback", "pay installment", "pay ahead", "pay card", "card statement",
+            "into installments", "other installments", "without installments again", "new term", "fee of a card", "pay fee")
+    }
 }
