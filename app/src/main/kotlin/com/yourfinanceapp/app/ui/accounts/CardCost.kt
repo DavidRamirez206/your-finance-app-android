@@ -53,8 +53,10 @@ import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardCharge
 import com.yourfinanceapp.rules.account.CardCost
+import com.yourfinanceapp.rules.account.CardPayment
 import com.yourfinanceapp.rules.interest.PlanIds
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -62,11 +64,11 @@ import kotlinx.coroutines.flow.mapLatest
 
 /**
  * FR-ACC-023, FR-ACC-035, UI-ACC-008: what the card asks for next and until when, what it owes and what that costs; all of it
- * is 0 while nothing is owed. [onPay] is null when there is nothing to pay by a transfer, and [onDefer], when nothing is left to
- * say of what the card was created owing (FR-ACC-038).
+ * is 0 while nothing is owed. [onPay] is there while it asks for something, and [onDefer] is null when nothing is left to say of
+ * what the card was created owing (FR-ACC-038).
  */
 @Composable
-fun CardCostPanel(book: CardBook, currency: String, onPay: (() -> Unit)?, onPurchases: () -> Unit, onDefer: (() -> Unit)? = null) = AppCard(Modifier.fillMaxWidth().testTag("card-cost")) {
+fun CardCostPanel(book: CardBook, currency: String, onPay: () -> Unit, onPurchases: () -> Unit, onDefer: (() -> Unit)? = null) = AppCard(Modifier.fillMaxWidth().testTag("card-cost")) {
     val display = LocalDisplay.current
     val payments = remember(book) { book.payments }
     val cost = remember(book) { book.cost }
@@ -74,11 +76,8 @@ fun CardCostPanel(book: CardBook, currency: String, onPay: (() -> Unit)?, onPurc
     Text(stringResource(R.string.acc_card_minimum), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     Money(minimum?.amountMinor ?: 0, currency, Modifier.testTag("card-minimum"), style = MaterialTheme.typography.headlineSmall)
     if (minimum != null) {
-        val until = minimum.date
-        val late = until != null && until < book.today
-        if (until != null) Text(stringResource(if (late) R.string.acc_card_pay_late else R.string.acc_card_pay_by, longDate(until.toString())), Modifier.testTag("card-pay-by"),
-            style = MaterialTheme.typography.bodyMedium, color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-        if (!late && minimum.lateMinor > 0) Text(stringResource(R.string.acc_card_part_late, display.shown(minimum.lateMinor, currency)), Modifier.testTag("card-late"),
+        PayBy(minimum, book.today, "card-pay-by")
+        if (!minimum.isLate(book.today) && minimum.lateMinor > 0) Text(stringResource(R.string.acc_card_part_late, display.shown(minimum.lateMinor, currency)), Modifier.testTag("card-late"),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         Text(stringResource(R.string.acc_card_next, display.shown(payments.getOrNull(1)?.amountMinor ?: 0, currency)), Modifier.testTag("card-next"), style = MaterialTheme.typography.bodyMedium)
     }
@@ -100,8 +99,19 @@ fun CardCostPanel(book: CardBook, currency: String, onPay: (() -> Unit)?, onPurc
     if (cycle != null) Text(stringResource(R.string.acc_card_next_cut, longDate(cycle.cutOf(book.today).toString())), Modifier.testTag("card-next-cut"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     else Hint(R.string.acc_card_no_days, "card-no-days")
     if (cost.owedMinor > 0) Hint(R.string.acc_card_once, "card-once")
-    if (onPay != null) PrimaryButton(stringResource(R.string.acc_card_pay), onPay, Modifier.fillMaxWidth().testTag("card-pay"), icon = "act_check")
+    if (minimum != null) PrimaryButton(stringResource(R.string.acc_card_pay), onPay, Modifier.fillMaxWidth().testTag("card-pay"), icon = "act_check")
     if (cost.owedMinor > 0 || book.charges.isNotEmpty()) SecondaryButton(stringResource(R.string.acc_card_by_purchase), onPurchases, Modifier.fillMaxWidth().testTag("card-purchases"), icon = "nav_records")
+}
+
+private fun CardPayment.isLate(today: LocalDate) = date.let { it != null && it < today }
+
+/** Until when [payment] is made, or since when it is late; nothing when it has no date. */
+@Composable
+internal fun PayBy(payment: CardPayment, today: LocalDate, tag: String) {
+    val until = payment.date ?: return
+    val late = payment.isLate(today)
+    Text(stringResource(if (late) R.string.acc_card_pay_late else R.string.acc_card_pay_by, longDate(until.toString())), Modifier.testTag(tag),
+        style = MaterialTheme.typography.bodyMedium, color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
 }
 
 /** BR-ACC-039: the interest expected and the interest paid; what was saved, only when there is something. */
@@ -129,13 +139,29 @@ private fun Hint(text: Int, tag: String) = Text(stringResource(text), Modifier.t
 data class PurchaseOrigin(val name: String?, val category: String?, val advance: Boolean, val icon: String?, val amountMinor: Long, val happenedAt: Long, val zone: String)
 
 /** FR-ACC-036: a purchase, a cash advance or another part of the debt of a card (FR-ACC-038), which has no [origin] and may have a [name] the user gave it. */
-data class CardPurchase(val charge: CardCharge, val name: String?, val origin: PurchaseOrigin?)
+data class CardPurchase(val charge: CardCharge, val name: String?, val origin: PurchaseOrigin?) {
+    /** What it is called: its note, what was bought, or what the user named it. */
+    @Composable
+    fun title(): String = origin?.run { name ?: if (advance) stringResource(R.string.acc_card_advance) else category } ?: name ?: stringResource(R.string.acc_card_already)
+}
 
 /**
  * What a card owes, one purchase and one cash advance at a time, the newest first, and what it owes without installments,
  * which can have them when [deferrable]. All of it can have a [newTerm] (FR-ACC-040).
  */
 data class CardPurchases(val currency: String, val purchases: List<CardPurchase>, val withoutInstallmentsMinor: Long, val deferrable: Boolean = false, val newTerm: Boolean = false)
+
+/** Each charge of [book], what the credit card [accountId] owes, with where it comes from. */
+suspend fun AppDatabase.purchasesOf(accountId: String, book: CardBook, names: DefaultCategoryNames): List<CardPurchase> {
+    val origins = ledger().inInstallmentsOf(accountId).associateBy { PlanIds.payment(PlanIds.forTransaction(it.id)) }
+    return book.charges.map { charge ->
+        val origin = origins[charge.id]?.let { t ->
+            val category = t.categoryId?.let { id -> ledger().category(id) }
+            PurchaseOrigin(t.note?.takeIf(String::isNotBlank), category?.let(names::nameOf), t.type == "transfer", category?.icon, t.amountMinor, t.happenedAt, t.recordedZone)
+        }
+        CardPurchase(charge, plans().payment(charge.id)?.takeUnless { it.nameAuto }?.name, origin)
+    }
+}
 
 @HiltViewModel
 class CardPurchasesViewModel @Inject constructor(
@@ -145,14 +171,7 @@ class CardPurchasesViewModel @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(accountId: String): Flow<CardPurchases?> = DataChanges.observe(db).mapLatest {
         val book = accounts.cardBook(accountId) ?: return@mapLatest null
-        val origins = db.ledger().inInstallmentsOf(accountId).associateBy { PlanIds.payment(PlanIds.forTransaction(it.id)) }
-        val purchases = book.charges.map { charge ->
-            val origin = origins[charge.id]?.let { t ->
-                val category = t.categoryId?.let { id -> db.ledger().category(id) }
-                PurchaseOrigin(t.note?.takeIf(String::isNotBlank), category?.let(names::nameOf), t.type == "transfer", category?.icon, t.amountMinor, t.happenedAt, t.recordedZone)
-            }
-            CardPurchase(charge, db.plans().payment(charge.id)?.takeUnless { it.nameAuto }?.name, origin)
-        }
+        val purchases = db.purchasesOf(accountId, book, names)
         CardPurchases(db.ledger().account(accountId)!!.currency, purchases.sortedByDescending { it.origin?.happenedAt ?: 0 }, book.withoutInstallmentsMinor, debts.deferrable(accountId) != null, debts.whole(accountId) != null)
     }
 }
@@ -186,7 +205,7 @@ private fun PurchaseCard(purchase: CardPurchase, currency: String, onOpen: () ->
             IconBadge(origin?.icon ?: "nav_records", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
-                Text(origin?.run { name ?: if (advance) stringResource(R.string.acc_card_advance) else category } ?: purchase.name ?: stringResource(R.string.acc_card_already), Modifier.testTag("$tag-name"),
+                Text(purchase.title(), Modifier.testTag("$tag-name"),
                     style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (origin != null) Text("${shortDate(origin.happenedAt, origin.zone)} · ${display.shown(origin.amountMinor, currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

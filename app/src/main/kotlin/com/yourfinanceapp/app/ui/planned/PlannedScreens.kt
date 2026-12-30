@@ -27,15 +27,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -84,6 +81,7 @@ import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.currencies.domain.recordParts
 import com.yourfinanceapp.app.ui.transactions.AccountOption
 import com.yourfinanceapp.app.ui.transactions.CategoryPickerSheet
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
@@ -96,8 +94,7 @@ import com.yourfinanceapp.app.ui.transactions.PayWith
 import com.yourfinanceapp.app.ui.transactions.sharedText
 import com.yourfinanceapp.app.ui.transactions.ContactPicker
 import com.yourfinanceapp.app.ui.transactions.overText
-import com.yourfinanceapp.rules.account.CreditCards
-import com.yourfinanceapp.rules.account.PayingAccount
+import com.yourfinanceapp.app.ui.transactions.payer
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
@@ -105,9 +102,7 @@ import com.yourfinanceapp.rules.ledger.Transactions
 import com.yourfinanceapp.rules.planned.PlannedConfirmation
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
 import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.TextStyle
 
 // ---------------------------------------------------------------- list (FR-PLN-002)
@@ -326,17 +321,12 @@ fun PayInstallmentSheet(
 ) {
     val display = LocalDisplay.current
     val total = principalMinor + interestMinor + insuranceMinor
-    var accountId by rememberSaveable { mutableStateOf(CreditCards.payer(accounts.map { PayingAccount(it.id, it.currency, it.payableMinor) }, currency, total, lastPayer)) }
+    var accountId by rememberSaveable { mutableStateOf(accounts.payer(currency, total, lastPayer)) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val account = accounts.firstOrNull { it.id == accountId }
     val exchange = rememberExchange(currency, account?.currency)
-    val principal = if (exchange == null || principalMinor == 0L) RuleResult.ok(principalMinor) else exchange.record(principalMinor)
-    val interest = if (exchange == null || interestMinor == 0L) RuleResult.ok(interestMinor) else exchange.record(interestMinor)
-    val leaves = when {
-        principal is RuleResult.Rejected -> principal
-        interest is RuleResult.Rejected -> interest
-        else -> RuleResult.ok((principal as RuleResult.Ok).value + (interest as RuleResult.Ok).value + insuranceMinor)
-    }
+    val parts = exchange.recordParts(principalMinor, interestMinor)
+    val leaves = when (parts) { is RuleResult.Rejected -> parts; is RuleResult.Ok -> RuleResult.ok(parts.value.first + parts.value.second + insuranceMinor) }
     val short = account != null && leaves is RuleResult.Ok && leaves.value > account.payableMinor
     val notice = LocalNotice.current
     val keep = keepLanguage()
@@ -362,7 +352,7 @@ fun PayInstallmentSheet(
                         leaves is RuleResult.Rejected -> notice.show(UserMessages.refusal(leaves.violation.ruleId, leaves.violation.detail), true)
                         short -> notice.show(if ((leaves as RuleResult.Ok).value <= account!!.balanceMinor) R.string.msg_pck_in_pockets else R.string.msg_c_insufficient_balance, true)
                         exchange == null -> onConfirm(OccurrencePayment(occurrenceId, payingAccountId = account.id))
-                        else -> onConfirm(OccurrencePayment(occurrenceId, payingAccountId = account.id, principalMinor = (principal as RuleResult.Ok).value, interestMinor = (interest as RuleResult.Ok).value))
+                        else -> (parts as RuleResult.Ok).value.let { (principal, interest) -> onConfirm(OccurrencePayment(occurrenceId, payingAccountId = account.id, principalMinor = principal, interestMinor = interest)) }
                     }
                 }, Modifier.fillMaxWidth().testTag("installment-confirm"), icon = "act_check")
                 Spacer(Modifier.height(Spacing.l))

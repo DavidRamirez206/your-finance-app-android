@@ -5,6 +5,7 @@ import com.yourfinanceapp.rules.account.CardPlans
 import com.yourfinanceapp.rules.account.CardTerms
 import com.yourfinanceapp.rules.account.CardUse
 import com.yourfinanceapp.rules.account.ChargedPlan
+import com.yourfinanceapp.rules.account.PaidCharge
 import com.yourfinanceapp.rules.account.PlanInCourse
 import com.yourfinanceapp.rules.planned.OccurrenceIds
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
@@ -70,7 +71,7 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
      */
     suspend fun inCourse(accountId: String): List<StoredPlan> {
         val origins = db.ledger().inInstallmentsOf(accountId).associateBy { PlanIds.forTransaction(it.id) }
-        val lowered = db.ledger().replacedInstallmentsOf(accountId).mapNotNull { t -> PrepaidPlan.decode(t.prepaidPlan)?.let { t to it } }.groupBy { it.second.paymentId }
+        val lowered = db.ledger().loweredPlans().flatMap { t -> PrepaidPlan.decode(t.prepaidPlan).map { t.id to it } }.groupBy { it.second.paymentId }
         return db.plans().paymentsOfAccount(accountId).filter { it.installmentPlanId != null }.mapNotNull { payment ->
             val terms = payment.terms ?: return@mapNotNull null
             val (pending, done) = db.plans().occurrencesOf(payment.id).partition { it.state == "pending" }
@@ -93,11 +94,22 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
     suspend fun change(before: StoredPlan, now: PlanInCourse) {
         db.plans().upsertPayment(before.payment.copy(planRate = now.terms.monthlyRate.toPlainString(), planMethod = now.terms.method.code, planFirstInterestFree = now.terms.firstInterestFree))
         before.lowered.zip(now.replaced).forEach { (movement, installments) ->
-            val (transaction, prepaid) = movement
-            db.ledger().updateTransactionRow(transaction.copy(prepaidPlan = prepaid.copy(amountMinor = installments.first().amountMinor, installments = installments).encode()))
+            val (transactionId, prepaid) = movement
+            keepAgain(transactionId) { if (it.paymentId == prepaid.paymentId) it.copy(amountMinor = installments.first().amountMinor, installments = installments) else it }
         }
         if (now.pending.isNotEmpty()) PendingInstallments(db).replace(before.payment.id, now.pending.first().amountMinor, now.pending)
     }
+
+    /** What the movement [transactionId] gives back when it is deleted, each plan as [now] makes it; one that is null no longer returns. */
+    private suspend fun keepAgain(transactionId: String, now: (PrepaidPlan) -> PrepaidPlan?) {
+        // Read again: the payment of a whole card gives back several plans, and another one may have changed.
+        val movement = db.ledger().transaction(transactionId) ?: return
+        db.ledger().updateTransactionRow(movement.copy(prepaidPlan = PrepaidPlan.encode(PrepaidPlan.decode(movement.prepaidPlan).mapNotNull(now))))
+    }
+
+    /** What lowered the installments of [paymentId], which are no more, has no plan to return to. */
+    suspend fun forgetLowered(paymentId: String) = db.ledger().loweredPlans().filter { t -> PrepaidPlan.decode(t.prepaidPlan).any { it.paymentId == paymentId } }
+        .forEach { movement -> keepAgain(movement.id) { it.takeIf { kept -> kept.paymentId != paymentId } } }
 
     /** BR-ACC-037: those with interest are charged as [charging] says. */
     suspend fun chargeAgain(accountId: String, charging: CardCharging) {
@@ -153,9 +165,6 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
 
     /** The purchase or cash advance of a credit card that [payment] pays; null for another part of its debt. */
     suspend fun originOf(payment: PlannedPaymentEntity): TransactionEntity? = db.ledger().inInstallmentsOf(payment.accountId).firstOrNull { PlanIds.forTransaction(it.id) == payment.installmentPlanId }
-
-    /** The payments ahead and refunds that lowered the installments of [paymentId], of the credit card [accountId]. */
-    suspend fun loweredBy(accountId: String, paymentId: String): List<TransactionEntity> = db.ledger().replacedInstallmentsOf(accountId).filter { PrepaidPlan.decode(it.prepaidPlan)?.paymentId == paymentId }
 
     /** BR-ACC-041: [plan], what [card] owed without installments, or its [purchase]; [name], what the user called it. */
     suspend fun writeForDebt(card: AccountEntity, planId: String, plan: ChargedPlan, name: String?, purchase: TransactionEntity?) =
@@ -219,8 +228,8 @@ class InstallmentSchedules(private val db: AppDatabase, private val names: Defau
     }
 }
 
-/** The [plan] of a credit card as the device keeps it: its [payment], the purchase or cash advance it is of, when it has one, and the payments ahead and refunds that [lowered] it. */
-class StoredPlan(val payment: PlannedPaymentEntity, val origin: TransactionEntity?, val lowered: List<Pair<TransactionEntity, PrepaidPlan>>, val plan: PlanInCourse)
+/** The [plan] of a credit card as the device keeps it: its [payment], the purchase or cash advance it is of, when it has one, and the movements that [lowered] it, each with what it gives back. */
+class StoredPlan(val payment: PlannedPaymentEntity, val origin: TransactionEntity?, val lowered: List<Pair<String, PrepaidPlan>>, val plan: PlanInCourse)
 
 /** The installments of a plan still to be paid, and what a payment ahead does to them (BR-ACC-029), exactly as the server does. */
 class PendingInstallments(private val db: AppDatabase) {
@@ -253,8 +262,37 @@ class PendingInstallments(private val db: AppDatabase) {
         it.source == com.yourfinanceapp.rules.debt.DebtSource.BANK_LOAN.code && PlanIds.forTransaction(it.planOrigin) == payment.installmentPlanId
     }
 
-    /** The payment ahead was deleted: the installments it replaced come back as they were. */
-    suspend fun restore(prepaid: PrepaidPlan) = replace(prepaid.paymentId, prepaid.amountMinor, prepaid.installments)
+    /**
+     * BR-ACC-044: what the payment of a whole card, whose main movement is [transactionId], does to a plan: the installments that
+     * it paid are confirmed and, when it was lowered, the rest are calculated again. Returns what it gives back when the payment
+     * is deleted, if it was lowered.
+     */
+    suspend fun pay(paid: PaidCharge, transactionId: String, interestRate: String?): PrepaidPlan? {
+        val kept = paid.replaced?.let { replaced ->
+            val shown = db.plans().payment(paid.id)!!.amountMinor
+            replace(paid.id, paid.left.firstOrNull()?.amountMinor ?: shown, (paid.pays + paid.left).sortedBy { it.dueDate })
+            PrepaidPlan(paid.id, shown, replaced)
+        }
+        val pays = paid.pays.associateBy { it.dueDate.toString() }
+        for (occurrence in db.plans().occurrencesOf(paid.id).filter { it.state == "pending" }) {
+            val installment = pays[occurrence.dueDate] ?: continue
+            db.plans().upsertOccurrence(occurrence.copy(state = "confirmed", transactionId = transactionId, effectiveRate = interestRate.takeIf { installment.interestMinor > 0 }))
+        }
+        return kept
+    }
+
+    /**
+     * BR-ACC-029, BR-ACC-045, BR-PLN-013: [movement] is deleted: the installments that it paid are pending again, and the plans
+     * that it lowered are as they were before it.
+     */
+    suspend fun giveBack(movement: TransactionEntity) {
+        db.plans().occurrencesOfTransaction(movement.id).forEach { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
+        for (kept in PrepaidPlan.decode(movement.prepaidPlan)) {
+            // Those that were asked for come before the ones it lowered.
+            val asked = of(kept.paymentId).filter { it.dueDate < kept.installments.first().dueDate }
+            replace(kept.paymentId, kept.amountMinor, asked + kept.installments)
+        }
+    }
 
     companion object {
         fun installment(index: Int, occurrence: OccurrenceEntity) =

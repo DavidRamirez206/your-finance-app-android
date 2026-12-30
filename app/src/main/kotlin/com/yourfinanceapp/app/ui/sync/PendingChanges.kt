@@ -61,6 +61,7 @@ class PendingChangesViewModel @Inject constructor(db: AppDatabase, private val u
 /** The kind of change, in words, from its command. */
 fun changeLabel(type: String): Int = when {
     type.startsWith("SetHome") || type == "SetCardPeriod" -> R.string.pending_kind_setting
+    type == "PayCard" -> R.string.trx_origin_card
     type.contains("Transaction") || type.contains("Occurrence") || type == "RefundExpense" || type == "RecordCardCashback" -> R.string.pending_kind_transaction
     type.contains("Debt") || type.contains("Part") || type == "ShareWithPerson" -> R.string.pending_kind_debt
     type.contains("Pocket") -> R.string.pending_kind_pocket

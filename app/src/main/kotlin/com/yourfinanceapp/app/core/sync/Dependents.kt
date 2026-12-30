@@ -2,8 +2,10 @@ package com.yourfinanceapp.app.core.sync
 
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.OutboxEntity
+import com.yourfinanceapp.rules.account.CardPaymentIds
 import com.yourfinanceapp.rules.debt.DebtAction
 import com.yourfinanceapp.rules.interest.PlanIds
+import com.yourfinanceapp.rules.interest.PrepaidPlan
 import com.yourfinanceapp.rules.ledger.AccountType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -75,7 +77,7 @@ class Dependents(private val db: AppDatabase) {
             return moved
         }
         if (!RECORDS.matches(change.type)) return moved
-        val transactions = if (change.type == CONFIRM) db.ledger().installmentTransactions(change.entityId).map { it.id } else listOf(change.entityId)
+        val transactions = if (change.type == CONFIRM || change.type == PAY_CARD) db.ledger().installmentTransactions(change.entityId).map { it.id } else listOf(change.entityId)
         for (id in transactions) {
             db.ledger().activeEntries(id).forEach { inAccount(it.accountId, it.deltaMinor) }
             db.pockets().movesOfIncome(id).forEach { inPocket(it.pocketId, it.deltaMinor) }
@@ -97,6 +99,7 @@ class Dependents(private val db: AppDatabase) {
     private suspend fun created(change: OutboxEntity, behind: List<OutboxEntity>): Set<String> {
         val ids = when {
             change.type == CONFIRM || change.type == "PrepayOccurrences" -> MOVEMENT_KEYS.mapNotNull { field(change, it) }
+            change.type == PAY_CARD -> CardPaymentIds.of(change.entityId)
             change.type == "PutInInstallments" -> {
                 val plan = putInInstallments(change.payload) ?: return emptySet()
                 return setOf(plan) + withOccurrences(listOf(PlanIds.payment(plan)))
@@ -127,7 +130,13 @@ class Dependents(private val db: AppDatabase) {
 
     private suspend fun withOccurrences(payments: List<String>): Set<String> = (payments + payments.flatMap { payment -> db.plans().occurrencesOf(payment).map { it.id } }).toSet()
 
-    private fun uses(change: OutboxEntity, gone: Set<String>): Boolean = gone.isNotEmpty() && (change.entityId in gone || texts(payload(change)).any { it in gone })
+    private suspend fun uses(change: OutboxEntity, gone: Set<String>): Boolean =
+        gone.isNotEmpty() && (change.entityId in gone || texts(payload(change)).any { it in gone } || paidByCard(change).any { it in gone })
+
+    /** The installments that the payment of a credit card paid and the debts that it lowered (FR-ACC-042), which its change does not say. */
+    private suspend fun paidByCard(change: OutboxEntity): List<String> = if (change.type != PAY_CARD) emptyList() else CardPaymentIds.of(change.entityId).flatMap { id ->
+        db.plans().occurrencesOfTransaction(id).map { it.id } + PrepaidPlan.decode(db.ledger().transaction(id)?.prepaidPlan).map { it.paymentId }
+    }
 
     private fun payload(change: OutboxEntity): JsonObject = runCatching { Json.parseToJsonElement(change.payload) as JsonObject }.getOrDefault(JsonObject(emptyMap()))
 
@@ -146,9 +155,10 @@ class Dependents(private val db: AppDatabase) {
         const val POCKET = "pocket:"
         const val DEBT = "debt:"
         const val CONFIRM = "ConfirmOccurrence"
+        const val PAY_CARD = "PayCard"
         val MOVEMENT_KEYS = listOf("transactionId", "transferId", "interestId", "insuranceId")
         /** The changes whose movements, all of them, exist because of them. */
-        val RECORDS = Regex("RecordTransaction|RecordCardCashback|RefundExpense|PrepayOccurrences|ConfirmOccurrence|CreateDebt|AddDebtRecord")
+        val RECORDS = Regex("RecordTransaction|RecordCardCashback|RefundExpense|PrepayOccurrences|ConfirmOccurrence|PayCard|CreateDebt|AddDebtRecord")
         val CREATES = Regex("Create.+|RecordTransaction|RecordCardCashback|RefundExpense|AddDebtRecord|AddShoppingItem|ShareWithPerson")
     }
 }

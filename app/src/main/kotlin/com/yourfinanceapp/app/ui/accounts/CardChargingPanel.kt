@@ -2,7 +2,6 @@ package com.yourfinanceapp.app.ui.accounts
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,10 +9,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -22,12 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.ViewModel
@@ -42,6 +37,7 @@ import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.common.rememberForm
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppTextField
+import com.yourfinanceapp.app.ui.components.ChoiceCard
 import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
@@ -152,8 +148,8 @@ fun ChargingSheet(view: ChargingView, onSave: (CardCharging, pendingToo: Boolean
             ) {
                 Text(stringResource(R.string.card_charging), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Hint(R.string.card_charging_intro)
-                Way(R.string.card_charging_same, R.string.card_charging_same_example, form.method == PlanMethod.FIXED_INSTALLMENT, "charging-same") { form.method = PlanMethod.FIXED_INSTALLMENT }
-                Way(R.string.card_charging_down, R.string.card_charging_down_example, form.method == PlanMethod.CONSTANT_PRINCIPAL, "charging-down") { form.method = PlanMethod.CONSTANT_PRINCIPAL }
+                ChoiceCard(stringResource(R.string.card_charging_same), stringResource(R.string.card_charging_same_example), form.method == PlanMethod.FIXED_INSTALLMENT, "charging-same") { form.method = PlanMethod.FIXED_INSTALLMENT }
+                ChoiceCard(stringResource(R.string.card_charging_down), stringResource(R.string.card_charging_down_example), form.method == PlanMethod.CONSTANT_PRINCIPAL, "charging-down") { form.method = PlanMethod.CONSTANT_PRINCIPAL }
                 SwitchRow(stringResource(R.string.card_charging_first), form.firstInterestFree, { form.firstInterestFree = it }, Modifier.testTag("charging-first-free"), description = stringResource(R.string.card_charging_first_hint))
                 SwitchRow(stringResource(R.string.card_charging_one), form.interestInOne, { form.interestInOne = it }, Modifier.testTag("charging-interest-in-one"), description = stringResource(R.string.card_charging_one_hint))
                 Text(stringResource(R.string.card_charging_fixed), style = MaterialTheme.typography.labelLarge)
@@ -191,18 +187,6 @@ private fun Hint(text: Int) = Text(stringResource(text), style = MaterialTheme.t
 @Composable
 private fun NumberField(value: String, onChange: (String) -> Unit, label: Int, tag: String) =
     AppTextField(value, onChange, stringResource(label), Modifier.fillMaxWidth().testTag(tag), keyboard = KeyboardType.Number, text = TextSpec.number(2, 1..Transactions.MAX_INSTALLMENTS, required = false))
-
-/** One of the two answers to a question, with an [example] of what it means. */
-@Composable
-internal fun Way(title: Int, example: Int, selected: Boolean, tag: String, onClick: () -> Unit) = AppCard(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(tag)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        RadioButton(selected, onClick = null)
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Hint(example)
-        }
-    }
-}
 
 /** The [ChargingPanel] of a credit card at work: every change is asked and told (SRC L60). */
 @Composable

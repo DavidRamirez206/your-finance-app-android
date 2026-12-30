@@ -139,7 +139,7 @@ class CardBooksTest : DatabaseTest() {
         // Taken back, the refund and the payment ahead leave the card as it was.
         runBlocking {
             later(); ok(transactions.delete(back))
-            val ahead = db.ledger().replacedInstallmentsOf(card).single().id
+            val ahead = db.ledger().loweredPlans().single().id
             later(); ok(transactions.delete(ahead))
         }
         assertEquals(before, book(card).cost)

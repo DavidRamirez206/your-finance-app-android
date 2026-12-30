@@ -254,8 +254,7 @@ class CardDebtUseCases(private val db: AppDatabase, private val outbox: Outbox, 
 
     /** What [payment] holds is owed without installments again, and its [purchase] is in one. */
     private suspend fun dissolve(payment: PlannedPaymentEntity, purchase: TransactionEntity?) {
-        // What lowered it has no plan to return to.
-        schedules.loweredBy(payment.accountId, payment.id).forEach { db.ledger().updateTransactionRow(it.copy(prepaidPlan = null)) }
+        schedules.forgetLowered(payment.id)
         schedules.forget(payment.installmentPlanId!!)
         purchase?.let { say(it.id, installments = 1, interest = false) }
     }

@@ -49,8 +49,6 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardPlans
 import com.yourfinanceapp.rules.account.TermChange
 import com.yourfinanceapp.rules.interest.RateType
-import com.yourfinanceapp.rules.interest.Rates
-import java.math.RoundingMode
 import java.util.UUID
 
 /** The terms that banks offer the most. */
@@ -98,7 +96,7 @@ fun NewTermSheet(debt: WholeDebt, onConfirm: (TermChange) -> Unit, onDismiss: ()
                 }
                 if (rate.isEmpty() && average != null) quiet(
                     if (average.signum() == 0) stringResource(R.string.trm_rate_none)
-                    else stringResource(R.string.trm_rate, RateInput.text(average.movePointRight(2).setScale(Rates.DECIMALS, RoundingMode.HALF_UP), format)),
+                    else stringResource(R.string.trm_rate, RateInput.monthly(average, format)),
                     "term-average",
                 )
                 if (more) RateField(rate, { rate = it }, RateType.MV, stringResource(R.string.def_rate), stringResource(R.string.chg_rate_hint), "term-rate")

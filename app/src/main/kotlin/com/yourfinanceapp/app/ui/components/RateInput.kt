@@ -36,6 +36,9 @@ object RateInput {
     fun text(rate: BigDecimal, format: NumberFormat): String =
         (if (rate.signum() == 0) BigDecimal.ZERO else rate.stripTrailingZeros()).toPlainString().replace('.', format.decimal)
 
+    /** The rate of each month, a fraction, as a percentage. */
+    fun monthly(rate: BigDecimal, format: NumberFormat): String = text(rate.movePointRight(2).setScale(Rates.DECIMALS, RoundingMode.HALF_UP), format)
+
     /** The text of what is wrong, or null while the rate is fine or still empty. */
     fun problem(text: String, format: NumberFormat, min: BigDecimal = BigDecimal.ZERO): Int? {
         if (text.isEmpty()) return null

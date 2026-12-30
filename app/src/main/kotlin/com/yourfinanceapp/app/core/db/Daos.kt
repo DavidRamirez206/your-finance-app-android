@@ -118,8 +118,11 @@ interface LedgerDao {
     @Update suspend fun updateTransactionRow(transaction: TransactionEntity)
     /** The purchases and cash advances of the credit card [accountId] that can have a plan (BR-ACC-013). */
     @Query("select * from `transaction` where :accountId in (accountId, sourceAccountId) and not deleted and (installments > 1 or interestInOne)") suspend fun inInstallmentsOf(accountId: String): List<TransactionEntity>
-    /** What lowered the pending installments of [accountId], with the ones it replaced (BR-ACC-029, BR-TRX-031). */
-    @Query("select * from `transaction` where :accountId in (accountId, destinationAccountId) and not deleted and prepaidPlan is not null") suspend fun replacedInstallmentsOf(accountId: String): List<TransactionEntity>
+    /**
+     * What lowered the pending installments of a plan, with the ones it replaced (BR-ACC-029, BR-TRX-031), the oldest first. Of
+     * any account: a payment of a card that only paid interest is a movement of the one that paid (BR-ACC-045).
+     */
+    @Query("select * from `transaction` where not deleted and prepaidPlan is not null order by recordedAt, recordSeq") suspend fun loweredPlans(): List<TransactionEntity>
     @Query("select max(recordSeq) from `transaction`") suspend fun maxRecordSeq(): Long?
 
     /**
@@ -159,8 +162,11 @@ interface LedgerDao {
     /** History order: newest first, ties by recording order (BR-TRX-025). */
     @Query("select * from `transaction` where not deleted order by happenedAt desc, recordedAt desc, recordSeq desc, id desc") fun observeHistory(): Flow<List<TransactionEntity>>
 
-    /** BR-ACC-034: what was charged to a card without a plan of installments from [since] on: purchases less what came back, and the cash advances from before they had one. */
-    @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and not interestInOne and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
+    /**
+     * BR-ACC-034: what was charged to a card without a plan of installments from [since] on: purchases less what came back, and the
+     * cash advances from before they had one. The interest that it paid with what it had in favor (BR-ACC-045) is not.
+     */
+    @Query("select coalesce(sum(amountMinor - refundedMinor), 0) from `transaction` where not deleted and installments = 1 and not interestInOne and origin <> 'installment' and happenedAt >= :since and ((accountId = :accountId and type = 'expense') or (sourceAccountId = :accountId and type = 'transfer'))")
     suspend fun cardSpentSince(accountId: String, since: Long): Long
 
     /** BR-ACC-028: the account the latest transfer to [accountId] came from. */
@@ -177,8 +183,11 @@ interface LedgerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertTransactionRow(transaction: TransactionEntity)
     @Query("delete from `transaction` where id = :id") suspend fun deleteTransactionRow(id: String)
 
-    /** What confirmed an occurrence: the transfer and the interest of an installment, or the transaction of a planned payment. */
-    /** What confirming an occurrence recorded, in that order; of an installment of a bank loan, its repayment first (BR-DBT-015). */
+    /**
+     * What confirming an occurrence recorded, in that order: the transfer and the interest of an installment, or the transaction of a
+     * planned payment; of an installment of a bank loan, its repayment first (BR-DBT-015). Also what the payment of a whole credit
+     * card did, whose id is then [occurrenceId] (BR-ACC-045).
+     */
     @Query("select * from `transaction` where not deleted and ((origin in ('installment', 'planned_payment') and originRef = :occurrenceId) or id = (select transactionId from occurrence where id = :occurrenceId)) order by type desc, recordSeq") suspend fun installmentTransactions(occurrenceId: String): List<TransactionEntity>
     @Query("update `transaction` set syncState = :state where originRef = :originRef") suspend fun setTransactionSyncByOrigin(originRef: String, state: SyncState)
     @Query("update `transaction` set syncState = :state where originRef is not null and originRef = (select originRef from `transaction` where id = :id)") suspend fun setSiblingSync(id: String, state: SyncState)
@@ -259,7 +268,8 @@ interface PlanDao {
             "and not exists (select 1 from share_payment s where s.occurrenceId = occurrence.id)",
     )
     suspend fun deleteFuturePending(paymentId: String, today: String)
-    @Query("select * from occurrence where transactionId = :transactionId") suspend fun occurrenceOfTransaction(transactionId: String): OccurrenceEntity?
+    /** Those that a movement paid: one, or several when it is the payment of a whole credit card (BR-ACC-045). */
+    @Query("select * from occurrence where transactionId = :transactionId order by dueDate") suspend fun occurrencesOfTransaction(transactionId: String): List<OccurrenceEntity>
     @Query("select * from planned_payment where frequency = 'recurring' and installmentPlanId is null and ownerId is null order by id") suspend fun recurringPayments(): List<PlannedPaymentEntity>
     @Query("select tagId from planned_payment_tag where plannedPaymentId = :paymentId order by tagId") suspend fun tagsOf(paymentId: String): List<String>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTags(tags: List<PlannedPaymentTagEntity>)

@@ -232,6 +232,27 @@ class HistoryScreenTest {
     }
 
     @Test
+    fun `BR-ACC-045 BR-PLN-013 what pays a card or an installment says so, and that all of it is deleted`() {
+        var facts by androidx.compose.runtime.mutableStateOf(TransactionFacts(origin = "installment", ofCardPayment = true))
+        content {
+            TransactionDialog(OpenedTransaction(salary, null, emptyList(), TransactionActions(fullEdit = false, reclassify = true, delete = true), facts), options, PlayedTags(),
+                onReclassify = { _, _, _ -> }, onDelete = {}, onClose = {})
+        }
+        val whole = "The whole payment is deleted, and its installments go back to how they were"
+        for ((origin, now) in listOf("Card payment" to facts, "Installment" to TransactionFacts(origin = "installment"))) {
+            facts = now
+            compose.onNodeWithText(origin).assertExists()
+            tap("transaction-delete")
+            compose.onNodeWithText(whole).assertExists()
+            tap("confirm-no")
+        }
+        facts = TransactionFacts()
+        tap("transaction-delete")
+        compose.onNodeWithTag("confirm-no").assertExists()
+        compose.onNodeWithText(whole).assertDoesNotExist()
+    }
+
+    @Test
     fun `FR-TRX-024 a line inside the detail host opens the detail of its transaction`() {
         val opened = mutableListOf<String>()
         content {

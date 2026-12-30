@@ -50,9 +50,7 @@ import com.yourfinanceapp.app.ui.transactions.PlanLines
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.InstallmentsChange
 import com.yourfinanceapp.rules.interest.RateType
-import com.yourfinanceapp.rules.interest.Rates
 import com.yourfinanceapp.rules.ledger.Transactions
-import java.math.RoundingMode
 
 /**
  * FR-ACC-039, UI-ACC-010: in how many installments what is left of something in a credit card is paid, and whether it has
@@ -91,7 +89,7 @@ fun ChangeInstallmentsSheet(view: Changeable, onConfirm: (InstallmentsChange) ->
                     if (view.stays.isNotEmpty()) quiet(pluralStringResource(R.plurals.chg_stays, view.stays.size, view.stays.size, longDate(view.stays.last().dueDate.toString())), "change-stays")
                     AppTextField(count, { count = it }, stringResource(R.string.def_left), Modifier.fillMaxWidth().testTag("change-left"),
                         keyboard = KeyboardType.Number, text = TextSpec.number(2, 1..Transactions.MAX_INSTALLMENTS))
-                    val has = RateInput.text(view.rate.movePointRight(2).setScale(Rates.DECIMALS, RoundingMode.HALF_UP), format)
+                    val has = RateInput.monthly(view.rate, format)
                     SwitchRow(stringResource(R.string.trx_interest), interest, { interest = it }, Modifier.testTag("change-interest"),
                         description = if (interest && rate.isEmpty()) stringResource(if (hadInterest) R.string.chg_rate else R.string.def_card_rate, has) else null)
                     if (interest && !more) QuietButton(stringResource(R.string.def_more), { more = true }, Modifier.testTag("change-more"))

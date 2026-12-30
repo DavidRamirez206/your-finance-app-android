@@ -276,6 +276,7 @@ abstract class RouteTest : SharedThingsTest() {
         CardsViewModel::class.java -> CardsViewModel(db, cards)
         com.yourfinanceapp.app.ui.accounts.CardChargingViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardChargingViewModel(db, accounts)
         com.yourfinanceapp.app.ui.accounts.CardPurchasesViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardPurchasesViewModel(db, accounts, names, cardDebts)
+        com.yourfinanceapp.app.ui.accounts.PayCardViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.PayCardViewModel(db, accounts, transactions, names)
         com.yourfinanceapp.app.ui.accounts.CardDebtViewModel::class.java -> com.yourfinanceapp.app.ui.accounts.CardDebtViewModel(cardDebts)
         PocketsViewModel::class.java -> PocketsViewModel(db, pockets)
         NewPersonViewModel::class.java -> NewPersonViewModel(people)

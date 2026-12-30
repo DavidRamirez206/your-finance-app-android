@@ -64,12 +64,10 @@ import com.yourfinanceapp.rules.account.CardPart
 import com.yourfinanceapp.rules.account.InstallmentsChange
 import com.yourfinanceapp.rules.account.TermChange
 import com.yourfinanceapp.rules.interest.PlanIds
-import com.yourfinanceapp.rules.interest.Rates
 import com.yourfinanceapp.rules.interest.RateType
 import com.yourfinanceapp.rules.ledger.Transactions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -186,7 +184,7 @@ fun DeferSheet(view: Deferrable, onConfirm: (CardPart, String?) -> Unit, onDismi
                 if (checked is RuleResult.Rejected) Text(stringResource(UserMessages.refusal(checked.violation.ruleId, checked.violation.detail)), Modifier.testTag("defer-problem"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 else Explanation(R.string.def_either, "defer-either")
-                val ofCard = RateInput.text((if (advance) view.terms.advances else view.terms.purchases).movePointRight(2).setScale(Rates.DECIMALS, RoundingMode.HALF_UP), format)
+                val ofCard = RateInput.monthly(if (advance) view.terms.advances else view.terms.purchases, format)
                 SwitchRow(stringResource(R.string.trx_interest), interest, { interest = it }, Modifier.testTag("defer-interest"),
                     description = if (interest && rate.isEmpty()) stringResource(R.string.def_card_rate, ofCard) else null)
                 if (closed != null) SwitchRow(stringResource(R.string.def_month_paid, longDate(closed.toString())), monthPaid, { monthPaid = it }, Modifier.testTag("defer-month-paid"), description = stringResource(R.string.def_month_paid_hint))

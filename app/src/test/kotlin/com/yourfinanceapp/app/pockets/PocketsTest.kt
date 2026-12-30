@@ -19,6 +19,7 @@ import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.support.SharedThingsTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.transactions.loadAccountOptions
+import com.yourfinanceapp.app.ui.transactions.payer
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.card.FeeFrequency
 import com.yourfinanceapp.rules.ledger.AccountType
@@ -167,10 +168,10 @@ class PocketsTest : SharedThingsTest() {
         val option = loadAccountOptions(db).single { it.id == nequi }
         assertEquals(listOf(500_000_00L, 200_000_00L, 300_000_00L, 300_000_00L), listOf(option.balanceMinor, option.pocketedMinor, option.availableMinor, option.payableMinor))
         // BR-ACC-028: a card is not proposed to be paid with what is set aside.
-        val card = visa(balance = -400_000_00); val other = account("Payroll", AccountType.SAVINGS, 400_000_00)
-        assertEquals(other, accounts.cardToPay(card)!!.payFrom)
+        val payroll = account("Payroll", AccountType.SAVINGS, 400_000_00)
+        assertEquals(payroll, loadAccountOptions(db).payer("COP", 400_000_00, usualId = nequi))
         ok(pockets.take(state(nequi).pockets.single().id, 100_000_00))
-        assertEquals(nequi, accounts.cardToPay(card)!!.payFrom)
+        assertEquals(nequi, loadAccountOptions(db).payer("COP", 400_000_00, usualId = nequi))
     }
 
     @Test

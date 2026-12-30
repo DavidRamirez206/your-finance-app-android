@@ -16,6 +16,8 @@ import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.rules.account.CardCharge
 import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardUse
+import com.yourfinanceapp.rules.account.CreditCards
+import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.account.PaymentChange
 import com.yourfinanceapp.rules.interest.Amortization
 import com.yourfinanceapp.rules.interest.Installment
@@ -69,6 +71,10 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     /** What it can pay now. */
     val payableMinor: Long get() = availableMinor ?: balanceMinor
 }
+
+/** BR-ACC-028: which of them is proposed to pay [amountMinor] of a debt in [currency]: the usual one, [usualId], while what it can pay is enough. */
+fun List<AccountOption>.payer(currency: String, amountMinor: Long, usualId: String?): String? =
+    CreditCards.payer(map { PayingAccount(it.id, it.currency, it.payableMinor) }, currency, amountMinor, usualId)
 
 /** A category as the form offers it: [path] is "Parent › Child" for a subcategory, [name] its own name; [both] serves for income and expense. */
 data class CategoryOption(

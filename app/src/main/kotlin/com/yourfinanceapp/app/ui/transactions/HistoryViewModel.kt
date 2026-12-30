@@ -14,6 +14,7 @@ import com.yourfinanceapp.app.transactions.domain.TransactionUseCases
 import com.yourfinanceapp.app.ui.home.AmountIn
 import com.yourfinanceapp.app.ui.home.TransactionRow
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardPaymentIds
 import com.yourfinanceapp.rules.ledger.History
 import com.yourfinanceapp.rules.ledger.TransactionActions
 import com.yourfinanceapp.rules.ledger.TransactionOrigin
@@ -52,6 +53,8 @@ data class TransactionFacts(
     val warrantyMonths: Int? = null,
     val warrantyProduct: String? = null,
     val origin: String = "manual",
+    /** BR-ACC-045: part of the payment of a whole credit card, and not of one of its installments. */
+    val ofCardPayment: Boolean = false,
     val pending: Boolean = false,
     /** DEC-190: the gross amount of an income and its operating costs (concept and amount), in the order typed. */
     val grossMinor: Long? = null,
@@ -186,6 +189,7 @@ class HistoryViewModel @Inject constructor(
             warrantyMonths = t.warrantyMonths,
             warrantyProduct = t.warrantyProduct,
             origin = t.origin,
+            ofCardPayment = t.originRef?.let { id in CardPaymentIds.of(it) } == true,
             pending = t.syncState != com.yourfinanceapp.app.core.db.SyncState.SYNCED,
             grossMinor = t.grossAmountMinor,
             operatingCosts = db.ledger().operatingCosts(id).map { it.concept to it.amountMinor },

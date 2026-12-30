@@ -72,6 +72,10 @@ class GiveUpQuestion @Inject constructor(private val db: AppDatabase, private va
         val shown = WaitingChange(change.position, change.type, change.recordedAt)
         val pocket = text("pocketId")?.let { db.pockets().pocket(it) }
         if (pocket != null) return shown.copy(name = pocket.name, amount = db.ledger().account(pocket.accountId)?.let { AmountIn(abs(text("deltaMinor")?.toLongOrNull() ?: 0), it.currency) })
+        if (change.type == "PayCard") {
+            val card = text("accountId")?.let { db.ledger().account(it) } ?: return shown
+            return shown.copy(name = card.name, amount = text("amountMinor")?.toLongOrNull()?.let { AmountIn(it, card.currency) })
+        }
         val movement = db.ledger().transaction(change.entityId) ?: db.ledger().installmentTransactions(change.entityId).firstOrNull()
             ?: return shown.copy(name = text("name") ?: text("firstName"))
         val name = movement.note?.takeIf { it.isNotBlank() } ?: movement.categoryId?.let { db.ledger().category(it) }?.let(names::nameOf)

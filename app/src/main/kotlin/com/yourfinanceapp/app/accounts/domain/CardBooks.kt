@@ -10,7 +10,7 @@ import com.yourfinanceapp.rules.card.FeeCharge
 import com.yourfinanceapp.rules.interest.PlanIds
 import com.yourfinanceapp.rules.interest.PrepaidPlan
 import com.yourfinanceapp.rules.ledger.AccountType
-import com.yourfinanceapp.rules.ledger.TransactionType
+import com.yourfinanceapp.rules.ledger.TransactionOrigin
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -24,16 +24,17 @@ class CardBooks(private val db: AppDatabase) {
         if (card.type != AccountType.CREDIT_CARD.code) return null
         val accountId = card.id
         val recordedIn = db.ledger().inInstallmentsOf(accountId).associate { PlanIds.payment(PlanIds.forTransaction(it.id)) to it.installments }
-        val lowered = db.ledger().replacedInstallmentsOf(accountId).sortedWith(compareBy({ it.recordedAt }, { it.recordSeq })).mapNotNull { t ->
-            PrepaidPlan.decode(t.prepaidPlan)?.let { it.paymentId to LoweredPlan(it.installments, ahead = t.type == TransactionType.TRANSFER.code) }
+        val lowered = db.ledger().loweredPlans().flatMap { t ->
+            PrepaidPlan.decode(t.prepaidPlan).map { it.paymentId to LoweredPlan(it.installments, ahead = t.origin == TransactionOrigin.INSTALLMENT.code) }
         }.groupBy({ it.first }, { it.second })
+        val terms = db.plans().paymentsOfAccount(accountId).associate { it.id to it.terms }
         val charges = db.plans().installmentsOf(accountId).groupBy { it.plannedPaymentId }.mapNotNull { (id, rows) ->
             fun those(state: String) = rows.filter { it.state == state }.mapIndexed(PendingInstallments::installment)
             val pending = those("pending").ifEmpty { return@mapNotNull null }
             val paid = those("confirmed")
             val before = lowered[id].orEmpty()
             // Any other part of its debt (BR-ACC-041) was in as many as it had before a payment ahead left it in fewer.
-            CardCharge(id, recordedIn[id] ?: (paid.size + maxOf(pending.size, before.maxOfOrNull { it.replaced.size } ?: 0)), pending, paid, before)
+            CardCharge(id, recordedIn[id] ?: (paid.size + maxOf(pending.size, before.maxOfOrNull { it.replaced.size } ?: 0)), pending, paid, before, terms[id])
         }
         val cycle = card.cycle
         val since = cycle?.lastCut(today)?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()

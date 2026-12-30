@@ -19,7 +19,6 @@ import java.time.ZoneId
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.CardEntity
-import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.core.db.removeOf
 import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.Outbox
@@ -33,11 +32,7 @@ import com.yourfinanceapp.rules.account.AccountDefinition
 import com.yourfinanceapp.rules.account.Accounts
 import com.yourfinanceapp.rules.account.CardCharging
 import com.yourfinanceapp.rules.account.CardBook
-import com.yourfinanceapp.rules.account.CardDebt
-import com.yourfinanceapp.rules.account.CardStatement
 import com.yourfinanceapp.rules.account.CardTerms
-import com.yourfinanceapp.rules.account.CreditCards
-import com.yourfinanceapp.rules.account.PayingAccount
 import com.yourfinanceapp.rules.account.PlanInCourse
 import com.yourfinanceapp.rules.account.Pockets
 import com.yourfinanceapp.rules.interest.RateType
@@ -73,16 +68,6 @@ data class AccountInput(
     /** BR-ACC-034: the days a credit card is cut and paid on. */
     val cutoffDay: Int? = null,
     val paymentDay: Int? = null,
-)
-
-/**
- * FR-ACC-023: what a credit card owes and the account proposed to pay it; [amountMinor] is what is proposed to be
- * paid, null when that account is in another currency.
- */
-data class CardToPay(
-    val debt: CardDebt, val payFrom: String?, val amountMinor: Long?,
-    /** BR-ACC-034: its last statement, when the card has its days. */
-    val statement: CardStatement? = null,
 )
 
 /**
@@ -296,25 +281,8 @@ class AccountUseCases(
         }
     }
 
-    /** FR-ACC-023, BR-ACC-028: null for any other account and for a card that owes nothing. */
-    suspend fun cardToPay(accountId: String): CardToPay? {
-        val card = db.ledger().account(accountId)?.takeIf { it.type == AccountType.CREDIT_CARD.code } ?: return null
-        val debt = CreditCards.debt(card.balanceMinor, db.plans().pendingPrincipal(accountId)).takeIf { it.owedMinor > 0 } ?: return null
-        val inPockets = db.pockets().pocketedByAccount()
-        val able = db.ledger().observeAccountsOnce().filter { !it.disabled && !AccountType.fromCode(it.type).isDebt }.map { PayingAccount(it.id, it.currency, Pockets.availableMinor(it.balanceMinor, inPockets[it.id] ?: 0)) }
-        val statement = card.cycle?.let { cycle ->
-            val now = clock.now()
-            val zone = java.time.ZoneId.of(now.zone)
-            val today = now.instant.atZone(zone).toLocalDate()
-            val after = db.ledger().cardSpentSince(accountId, cycle.lastCut(today).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
-            CreditCards.statement(debt.toPayMinor, after, cycle, today)
-        }
-        // BR-ACC-034: what its statement asks for comes first; without one, everything that is not in installments.
-        val amount = statement?.billedMinor?.takeIf { it > 0 } ?: debt.toPayMinor
-        // The account the user said it is paid from (DEC-247), or the last one that paid it.
-        val payer = CreditCards.payer(able, card.currency, amount, db.cards().card(accountId)?.accountId ?: db.ledger().lastPayer(accountId))
-        return CardToPay(debt, payer, amount.takeIf { able.firstOrNull { it.id == payer }?.currency == card.currency }, statement)
-    }
+    /** BR-ACC-028: the account proposed to pay the credit card [cardId]: the one the user said it is paid from (DEC-247), or the last one that paid it. */
+    suspend fun usualPayer(cardId: String): String? = db.cards().card(cardId)?.accountId ?: db.ledger().lastPayer(cardId)
 
     /** FR-ACC-035: what the credit card [accountId] owes today, to know its payments and what it costs; null for any other account. */
     suspend fun cardBook(accountId: String): CardBook? {

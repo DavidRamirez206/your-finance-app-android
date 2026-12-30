@@ -2633,4 +2633,24 @@
     <string name="fol_rate_too">También lo que ya debo</string>
     <string name="fol_rate_too_hint">Algunos bancos la cobran sobre toda la deuda</string>
     <string name="fol_rate_others">Lo que tiene otra tasa o no tiene intereses sigue igual</string>
+    <string name="trx_origin_card">Pago de tarjeta</string>
+    <string name="history_delete_payment_body">Se borra todo el pago y sus cuotas vuelven a como estaban</string>
+    <string name="msg_rule_acc_044">Revisa el pago de la tarjeta</string>
+    <string name="msg_c_card_pay_debt">Esa deuda ya está pagada</string>
+    <string name="msg_c_card_pay_below">Es menos que el pago mínimo</string>
+    <string name="msg_c_card_pay_changed">Cambió lo que pide la tarjeta. Revísalo otra vez</string>
+    <string name="msg_c_card_pay_account">Elige una cuenta que no sea de deuda</string>
+    <string name="pay_done">Pago de la tarjeta registrado</string>
+    <string name="pay_amount">Monto a pagar</string>
+    <string name="pay_minimum">Mínimo: %1$s</string>
+    <string name="pay_everything">Todo hoy: %1$s</string>
+    <string name="pay_ahead">Adelantas %1$s, que bajan tu deuda desde hoy</string>
+    <string name="pay_interest">Solo %1$s de intereses quedan como gasto: el resto paga lo que debes</string>
+    <string name="pay_same_interest">Los intereses no cambian</string>
+    <string name="pay_first">Baja primero: %1$s</string>
+    <string name="pay_first_title">¿Qué deuda baja primero?</string>
+    <string name="pay_debt">Debes %1$s · %2$s %% al mes</string>
+    <string name="pay_debt_free">Debes %1$s · Sin intereses</string>
+    <string name="pay_nothing_left">No quedas debiendo nada</string>
+    <string name="pay_in_favor">Quedan %1$s a tu favor</string>
 </resources>

@@ -365,10 +365,9 @@ class DebtUseCases(
             db.debts().deleteRecord(record.id)
             val reverted = Debts.revertRecord(DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status)), DebtAction.fromCode(record.action), record.amountMinor)
             db.debts().upsert(debt.copy(outstandingMinor = reverted.outstandingMinor, status = reverted.status.code))
-            // BR-ACC-029: one that paid installments of a bank loan ahead gives them back, with its due date.
-            com.yourfinanceapp.rules.interest.PrepaidPlan.decode(stored.prepaidPlan)?.let { com.yourfinanceapp.app.planned.domain.PendingInstallments(db).restore(it) }
-            // BR-PLN-013: one that paid an installment, without interest or insurance after it, leaves it pending again.
-            db.plans().occurrenceOfTransaction(transactionId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
+            // BR-ACC-029, BR-PLN-013: one that paid installments of a bank loan ahead gives them back, with its due date; one that
+            // paid an installment, without interest or insurance after it, leaves it pending again.
+            com.yourfinanceapp.app.planned.domain.PendingInstallments(db).giveBack(stored)
         } else {
             forget(debt)
         }

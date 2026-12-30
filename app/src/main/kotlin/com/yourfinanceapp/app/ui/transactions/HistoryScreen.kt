@@ -424,7 +424,7 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
                             SecondaryButton(stringResource(R.string.trx_see_costs, f.operatingCosts.size), { costs = true }, Modifier.fillMaxWidth().testTag("transaction-costs"), icon = "act_info")
                         }
                         if (f.warrantyMonths != null) Detail(R.string.trx_detail_warranty, listOfNotNull(f.warrantyProduct, "${f.warrantyMonths} ${androidx.compose.ui.res.pluralStringResource(R.plurals.rec_months, f.warrantyMonths)}").joinToString(" · "))
-                        originLabel(f.origin)?.let { Detail(R.string.trx_detail_origin, stringResource(it)) }
+                        originLabel(f)?.let { Detail(R.string.trx_detail_origin, stringResource(it)) }
                         if (f.recordedLater == null) Detail(R.string.history_date, com.yourfinanceapp.app.ui.home.dateAndTime(row.recordedAt, row.zone))
                         else {
                             Detail(R.string.history_date, shortDate(row.recordedAt, row.zone))
@@ -462,7 +462,9 @@ fun TransactionDialog(opened: OpenedTransaction, options: TransactionOptions, ta
         ReclassifyDialog(opened, options, tags, onSave = { note, category, chosen -> editing = false; onReclassify(note, category, chosen) }, onCancel = { editing = false })
     }
     if (deleting) {
-        ConfirmDialog(stringResource(R.string.history_delete_title), stringResource(R.string.history_delete_body), stringResource(R.string.history_delete), stringResource(R.string.action_cancel),
+        // BR-PLN-013, BR-ACC-029, BR-ACC-045: what goes with it, and what returns.
+        val body = if (opened.facts.origin == "installment") R.string.history_delete_payment_body else R.string.history_delete_body
+        ConfirmDialog(stringResource(R.string.history_delete_title), stringResource(body), stringResource(R.string.history_delete), stringResource(R.string.action_cancel),
             onConfirm = { deleting = false; onDelete() }, onDismiss = { deleting = false }, destructive = true)
     }
 }
@@ -500,9 +502,9 @@ private fun typeLabel(type: String): Int = when (type) {
     else -> R.string.trx_expense
 }
 
-private fun originLabel(origin: String): Int? = when (origin) {
+private fun originLabel(facts: TransactionFacts): Int? = when (facts.origin) {
     "planned_payment" -> R.string.trx_origin_planned
-    "installment" -> R.string.trx_origin_installment
+    "installment" -> if (facts.ofCardPayment) R.string.trx_origin_card else R.string.trx_origin_installment
     "debt" -> R.string.trx_origin_debt
     "card_cashback" -> R.string.trx_card_cashback_name
     else -> null

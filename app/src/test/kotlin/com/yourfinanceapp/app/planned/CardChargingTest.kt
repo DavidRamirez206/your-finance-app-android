@@ -176,7 +176,7 @@ class CardChargingTest : DatabaseTest() {
         ok(charge(card, same, pendingToo = true))
         assertEquals(7 to 630_000_00L, pending(laptop).let { left -> left.size to left.sumOf { it.principal } })
         assertEquals(1, pending(laptop).dropLast(1).map { it.amount }.distinct().size)
-        val kept = PrepaidPlan.decode(db.ledger().transaction(ahead)!!.prepaidPlan)!!
+        val kept = PrepaidPlan.decode(db.ledger().transaction(ahead)!!.prepaidPlan).single()
         assertEquals(110_263_89L to List(8) { 110_263_89L } + 110_263_92L, kept.amountMinor to kept.installments.map { it.amountMinor })
 
         delete(back)

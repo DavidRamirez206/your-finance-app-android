@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import com.yourfinanceapp.app.accounts.domain.CardBooks
 import com.yourfinanceapp.app.pockets.domain.AccountIncome
 import com.yourfinanceapp.app.pockets.domain.PocketIncome
 import com.yourfinanceapp.rules.interest.PlanIds
@@ -7,7 +8,6 @@ import com.yourfinanceapp.rules.debt.DebtAction
 import com.yourfinanceapp.rules.debt.DebtStatus
 import com.yourfinanceapp.rules.debt.DebtState
 import com.yourfinanceapp.rules.debt.Debts
-import com.yourfinanceapp.rules.debt.DebtSource
 import com.yourfinanceapp.app.core.db.checkEnabled
 import com.yourfinanceapp.app.core.db.insertTransaction
 import com.yourfinanceapp.app.core.db.updateTransaction
@@ -29,7 +29,6 @@ import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.TransactionOperatingCostEntity
-import com.yourfinanceapp.app.core.db.AccountEntryEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.SyncState
 import com.yourfinanceapp.app.core.db.TransactionEntity
@@ -44,8 +43,10 @@ import com.yourfinanceapp.rules.interest.PrepayMode
 import com.yourfinanceapp.rules.interest.Prepayment
 import com.yourfinanceapp.rules.interest.InstallmentPayment
 import com.yourfinanceapp.rules.RuleResult
+import com.yourfinanceapp.rules.account.CardPay
+import com.yourfinanceapp.rules.account.CardPaymentIds
+import com.yourfinanceapp.rules.account.CardPayments
 import com.yourfinanceapp.rules.currency.Conversion
-import com.yourfinanceapp.rules.ledger.AccountLimits
 import com.yourfinanceapp.rules.ledger.AccountRole
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.LatestTransaction
@@ -97,6 +98,14 @@ data class TransactionInput(
     val interestInOne: Boolean = false,
     /** BR-TRX-028: the debit card it is paid with. */
     val debitCardId: String? = null,
+)
+
+/**
+ * A payment of the credit card [cardId] from [payingAccountId], as the user [said] (FR-ACC-042). [askedMinor] is the minimum
+ * payment that they saw, and the last two, what leaves an account in another currency for the card and for the interest (BR-PLN-010).
+ */
+data class CardPaymentInput(
+    val cardId: String, val payingAccountId: String, val said: CardPay, val askedMinor: Long, val paidTransferMinor: Long? = null, val paidInterestMinor: Long? = null,
 )
 
 /**
@@ -198,8 +207,13 @@ class TransactionUseCases(
 
     private fun TransactionInput.accounts(): List<String?> = listOf(accountId, sourceAccountId, destinationAccountId)
 
-    private suspend fun accountsOf(transactionId: String): List<String?> =
-        db.ledger().transaction(transactionId)?.let { listOf(it.accountId, it.sourceAccountId, it.destinationAccountId) }.orEmpty()
+    private fun TransactionEntity.accounts(): List<String?> = listOf(accountId, sourceAccountId, destinationAccountId)
+
+    private suspend fun accountsOf(transactionId: String): List<String?> = db.ledger().transaction(transactionId)?.accounts().orEmpty()
+
+    /** What is deleted with [movement]: everything that paying an installment, or a whole credit card, recorded (BR-PLN-013, BR-ACC-045). */
+    private suspend fun deletedWith(movement: TransactionEntity): List<TransactionEntity> =
+        movement.originRef?.takeIf { movement.origin == TransactionOrigin.INSTALLMENT.code }?.let { db.ledger().installmentTransactions(it) } ?: listOf(movement)
 
     private suspend fun plannedAccount(occurrenceId: String): String? =
         db.plans().occurrence(occurrenceId)?.let { db.plans().payment(it.plannedPaymentId) }?.accountId
@@ -300,8 +314,9 @@ class TransactionUseCases(
         val transaction = db.ledger().transaction(id) ?: return@guardedSuspend TransactionActions(false, false, false)
         // BR-ACC-021, BR-ACC-024: only its author changes a transaction of a joint account.
         if (transaction.recordedBy != null || !transaction.authorKnown) return@guardedSuspend TransactionActions(false, false, false)
-        val accounts = db.ledger().activeEntries(id).map { it.accountId }
-        val latest = accounts.isNotEmpty() && accounts.all { db.ledger().latestEntry(it)?.transactionId == id }
+        val together = deletedWith(transaction).map { it.id }
+        val accounts = together.flatMap { db.ledger().activeEntries(it) }.map { it.accountId }.distinct()
+        val latest = accounts.isNotEmpty() && accounts.all { db.ledger().latestEntry(it)?.transactionId in together }
         val allowed = History.actions(latest, transaction.deleted)
         val manual = transaction.origin == TransactionOrigin.MANUAL.code || transaction.origin == TransactionOrigin.PLANNED_PAYMENT.code
         // DEC-175: the movement of a debt is deleted like any latest movement, through its debt (DebtUseCases).
@@ -429,12 +444,14 @@ class TransactionUseCases(
     }
 
     /** FR-TRX-027: soft delete, only while it is the latest of every account it affects. */
-    suspend fun delete(id: String): RuleResult<String> = online.throughJoint(db, { accountsOf(id) }) { deleteHere(id) }
+    suspend fun delete(id: String): RuleResult<String> =
+        online.throughJoint(db, { db.ledger().transaction(id)?.let { deletedWith(it) }.orEmpty().flatMap { it.accounts() } }) { deleteHere(id) }
 
     private suspend fun deleteHere(id: String): RuleResult<String> = change { now ->
         val current = stored(id)
         if (current.origin == TransactionOrigin.INSTALLMENT.code) {
-            if (current.prepaidPlan != null) deletePrepayment(current) else deleteInstallment(current)
+            // A payment ahead of one plan is alone; what pays an installment, or a whole card, goes together.
+            if (current.originRef == null) deletePrepayment(current) else deleteTogether(deletedWith(current))
             outbox.enqueue("DeleteTransaction", id, buildJsonObject { put("id", id) }, now)
             return@change id
         }
@@ -454,7 +471,7 @@ class TransactionUseCases(
         // BR-PLN-011: the planned payment of its plan disappears with the purchase.
         schedules.removeForTransaction(id)
         // FR-PLN-005: the occurrence it confirmed is pending again.
-        db.plans().occurrenceOfTransaction(id)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
+        pendingInstallments.giveBack(current)
         outbox.enqueue("DeleteTransaction", id, buildJsonObject { put("id", id) }, now)
         id
     }
@@ -588,6 +605,74 @@ class TransactionUseCases(
         occurrenceId
     }
 
+    /**
+     * FR-ACC-042: a credit card is paid whole, and what is beyond what it asks for lowers its debt (BR-ACC-044), exactly as the
+     * server does. It is recorded as one transfer to the card and one expense for the interest, all or nothing, and deleted
+     * together (BR-ACC-045). Answers with the first of them.
+     */
+    suspend fun payCard(input: CardPaymentInput): RuleResult<String> = online.throughJoint(db, { listOf(input.payingAccountId, input.cardId) }) { payCardHere(input) }
+
+    private suspend fun payCardHere(input: CardPaymentInput): RuleResult<String> = change { now ->
+        val card = db.ledger().account(input.cardId) ?: stop("BR-XCT-008", "the account no longer exists")
+        val paying = db.ledger().account(input.payingAccountId) ?: stop("BR-XCT-008", "the account no longer exists")
+        db.ledger().checkEnabled(paying.id, card.id).orStop()
+        if (AccountType.fromCode(paying.type).isDebt) stop(CardPayments.RECORDING, "paying_account")
+        val time = writer.notBeforeLatest(now, listOf(paying.id, card.id))
+        val recordedAt = time.instant.toEpochMilli()
+        val zone = ZoneId.of(time.zone)
+        val book = CardBooks(db).of(card, time.instant.atZone(zone).toLocalDate(), zone) ?: stop(CardPayments.RULE, "credit_card_only")
+        // Something changed since the user saw it: what they accepted would not be what is recorded.
+        if (book.payments.firstOrNull()?.amountMinor != input.askedMinor) stop(CardPayments.RULE, "changed")
+        val paid = CardPayments.pay(book, input.said).orStop()
+        val sameCurrency = paying.currency == card.currency
+        val out = InstallmentPayment.amounts(sameCurrency, paid.transferMinor, paid.interestMinor, input.paidTransferMinor, input.paidInterestMinor).orStop()
+
+        val id = UUID.randomUUID().toString()
+        fun interest(id: String, account: AccountEntity, amountMinor: Long, owedMinor: Long, categoryId: String?) = TransactionInput(
+            id = id, type = TransactionType.EXPENSE, amountMinor = amountMinor, accountId = account.id, categoryId = categoryId,
+            paymentMethod = Transactions.paymentMethods(TransactionType.EXPENSE, AccountType.fromCode(account.type)).let { methods -> methods.firstOrNull { it == PaymentMethod.BANK_TRANSFER } ?: methods.first() },
+            original = OriginalAmount.of(owedMinor, card.currency),
+        )
+        val category = db.ledger().categoryIdByKey(InstallmentSchedules.INTEREST_CATEGORY)
+        val movements = listOfNotNull(
+            TransactionInput(
+                id = CardPaymentIds.transfer(id), type = TransactionType.TRANSFER, amountMinor = out.principalMinor, sourceAccountId = paying.id, destinationAccountId = card.id,
+                destinationAmountMinor = paid.transferMinor.takeIf { !sameCurrency }, paymentMethod = PaymentMethod.BANK_TRANSFER,
+            ).takeIf { paid.transferMinor > 0 },
+            interest(CardPaymentIds.interest(id), paying, out.interestMinor, paid.interestMinor, category).takeIf { paid.interestMinor > 0 },
+            interest(CardPaymentIds.cardInterest(id), card, paid.cardInterestMinor, paid.cardInterestMinor, category).takeIf { paid.cardInterestMinor > 0 },
+        )
+        val first = movements.first().id
+        // BR-PLN-010: the rate of the interest paid in another currency; the transfer keeps its own.
+        val interestRate = if (!sameCurrency && out.interestMinor > 0) Conversion.effectiveRate(out.interestMinor, paid.interestMinor).toPlainString() else null
+        val lowered = PrepaidPlan.encode(paid.charges.mapNotNull { pendingInstallments.pay(it, first, interestRate) })
+        for (movement in movements) {
+            val prepared = prepare(movement)
+            db.ledger().insertTransaction(
+                entity(movement, prepared, recordedAt, time.zone, version = 0).copy(origin = TransactionOrigin.INSTALLMENT.code, originRef = id, prepaidPlan = lowered.takeIf { movement.id == first }),
+            )
+            writer.replaceEffects(movement.id, recordedAt, emptyMap(), prepared.deltas)
+        }
+        outbox.enqueue(
+            "PayCard", id,
+            buildJsonObject {
+                put("id", id)
+                put("accountId", card.id)
+                put("payingAccountId", paying.id)
+                put("amountMinor", input.said.amountMinor)
+                put("askedMinor", input.askedMinor)
+                put("mode", input.said.mode.code)
+                put("first", input.said.first)
+                if (!sameCurrency) {
+                    put("paidTransferMinor", out.principalMinor)
+                    put("paidInterestMinor", out.interestMinor)
+                }
+            },
+            time,
+        )
+        first
+    }
+
     // ---- money that comes back (FR-TRX-031) ----
 
     /** What [Refunds] needs to know of the expense [id]; null when it is not the user's. */
@@ -670,7 +755,7 @@ class TransactionUseCases(
         writer.requireLatest(current.id, old.keys)
         writer.replaceEffects(current.id, current.recordedAt, old, emptyMap())
         db.ledger().updateTransaction(current.copy(deleted = true, syncState = SyncState.PENDING))
-        PrepaidPlan.decode(current.prepaidPlan)?.let { pendingInstallments.restore(it) }
+        pendingInstallments.giveBack(current)
     }
 
     /**
@@ -738,21 +823,19 @@ class TransactionUseCases(
     }
 
     /**
-     * BR-PLN-013: the transfer and the interest expense of a confirmed installment are deleted together,
-     * while together they are the latest of every account they affect; the occurrence is pending again.
+     * BR-PLN-013, BR-ACC-045: [recorded], what paying an installment or a whole credit card recorded, in that order, is deleted
+     * together, while together it is the latest of every account it affects; the installments that it paid are pending again.
      */
-    private suspend fun deleteInstallment(current: TransactionEntity) {
-        val occurrenceId = current.originRef ?: stop("BR-XCT-008", "the installment is not known")
-        // In the order they were recorded: the principal, then the interest and the insurance.
-        val pair = db.ledger().installmentTransactions(occurrenceId)
-        val effects = pair.associate { t -> t.id to db.ledger().activeEntries(t.id).associate { it.accountId to it.deltaMinor } }
+    private suspend fun deleteTogether(recorded: List<TransactionEntity>) {
+        val effects = recorded.associate { t -> t.id to db.ledger().activeEntries(t.id).associate { it.accountId to it.deltaMinor } }
         val entries = effects.values.flatMap { it.keys }.distinct().associateWith { accountId ->
             db.ledger().entries(accountId).map { LedgerEntry(accountId, it.sequence, it.transactionId, it.deleted) }
         }
-        LatestTransaction.checkGroupDelete(pair.map { it.id }.toSet(), entries).orStop()
-        for (transaction in pair.reversed()) {
+        LatestTransaction.checkGroupDelete(recorded.map { it.id }.toSet(), entries).orStop()
+        for (transaction in recorded.reversed()) {
             writer.replaceEffects(transaction.id, transaction.recordedAt, effects.getValue(transaction.id), emptyMap())
             db.ledger().updateTransaction(transaction.copy(deleted = true, syncState = SyncState.PENDING))
+            pendingInstallments.giveBack(transaction)
             // BR-DBT-015: the principal of a bank loan is owed again.
             val record = db.debts().recordOf(transaction.id) ?: continue
             val debt = db.debts().debt(record.debtId) ?: continue
@@ -760,7 +843,6 @@ class TransactionUseCases(
             val before = Debts.revertRecord(DebtState(debt.outstandingMinor, DebtStatus.fromCode(debt.status)), DebtAction.fromCode(record.action), record.amountMinor)
             db.debts().upsert(debt.copy(outstandingMinor = before.outstandingMinor, status = before.status.code))
         }
-        db.plans().occurrence(occurrenceId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null, effectiveRate = null)) }
     }
 
     /**

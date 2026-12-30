@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.accounts.domain.CardFollow
+import com.yourfinanceapp.app.ui.components.ChoiceCard
 import com.yourfinanceapp.app.ui.components.FormSheet
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.home.longDate
@@ -55,8 +56,8 @@ fun CardFollowSheet(follow: CardFollow, onConfirm: (pendingToo: Boolean) -> Unit
                 }
                 if (follow.asksRate) {
                     Text(stringResource(R.string.fol_rate), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Way(R.string.fol_rate_new, R.string.fol_rate_new_hint, !pendingToo, "follow-new") { pendingToo = false }
-                    Way(R.string.fol_rate_too, R.string.fol_rate_too_hint, pendingToo, "follow-too") { pendingToo = true }
+                    ChoiceCard(stringResource(R.string.fol_rate_new), stringResource(R.string.fol_rate_new_hint), !pendingToo, "follow-new") { pendingToo = false }
+                    ChoiceCard(stringResource(R.string.fol_rate_too), stringResource(R.string.fol_rate_too_hint), pendingToo, "follow-too") { pendingToo = true }
                     if (pendingToo) {
                         ExtraInterest(follow.extraInterest, follow.currency, "follow-interest")
                         PaymentChanges(follow.changes, follow.currency)

@@ -4,35 +4,33 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
-import com.yourfinanceapp.app.core.db.upsertCategory
-import com.yourfinanceapp.app.accounts.domain.CardToPay
 import com.yourfinanceapp.app.core.Action
+import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.db.upsertCategory
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.shell.Route
-import com.yourfinanceapp.app.ui.transactions.NewTransactionRoute
-import com.yourfinanceapp.rules.account.CardDebt
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.time.PeriodOption
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
-/** Paying a credit card: what was bought with it is the expense, and paying it only moves money (DEC-236). */
+/** What a credit card owes and its payment (FR-ACC-023): what was bought with it is the expense, and paying it only moves money (DEC-236). */
 class PayCardRouteTest : RouteTest() {
     private val statistics by lazy { StatisticsUseCases(StatisticsSource(db, DeviceRates(db), clock)) }
 
-    private fun bought(card: String, amountMinor: Long, installments: Int = 1): String = runBlocking {
+    private fun bought(card: String, amountMinor: Long, installments: Int = 1, on: LocalDate? = null): String = runBlocking {
         later()
         ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amountMinor, accountId = card, categoryId = restaurant,
-            paymentMethod = PaymentMethod.CREDIT_CARD, installments = installments)))
+            paymentMethod = PaymentMethod.CREDIT_CARD, installments = installments, occurredOn = on)))
     }
 
     private fun paid(from: String, card: String, amountMinor: Long, arrives: Long? = null) = runBlocking {
@@ -42,23 +40,30 @@ class PayCardRouteTest : RouteTest() {
         later()
     }
 
-    private fun toPay(card: String): CardToPay? = runBlocking { accounts.cardToPay(card) }
+    private fun owed(card: String) = runBlocking { accounts.cardBook(card)!!.cost.owedMinor }
+    private fun says(tag: String, text: String) { node(tag).assert(hasAnyDescendant(hasText(text))) }
+    /** What the sheet proposes, which follows the card while it is open. */
+    private fun proposes(amount: String, from: String) = waitFor("$amount from $from") { shown("Minimum: $amount COP") && shown("Account that pays: $from") }
+
+    private fun openSheet(card: String) {
+        show { AccountDetailRoute(card) }
+        tap("card-pay")
+        node("pay-card")
+    }
 
     @Test
     fun `AC-ACC-023-01 a card says what it owes, what goes by installments and what is left to pay`() {
         me()
-        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
         val card = visa()
         bought(card, 40_000_000, installments = 4)
         bought(card, 20_000_000)
         show { AccountDetailRoute(card) }
-        node("card-owed-total").assert(hasAnyDescendant(hasText("600.000 COP")))
-        node("card-in-installments").assert(hasAnyDescendant(hasText("400.000 COP")))
-        node("card-to-pay").assert(hasAnyDescendant(hasText("200.000 COP")))
+        says("card-owed-total", "600.000 COP")
+        says("card-in-installments", "400.000 COP")
+        says("card-to-pay", "200.000 COP")
         node("card-once").assertTextEquals("Paying it is not an expense: what you bought with it is")
         tap("card-purchases")
-        tap("card-pay")
-        assertEquals(listOf(Route.CardPurchases(card), Route.NewTransaction(checking, type = "transfer", toAccountId = card, amountMinor = 20_000_000)), opened)
+        assertEquals(listOf<Route>(Route.CardPurchases(card)), opened)
     }
 
     @Test
@@ -68,15 +73,18 @@ class PayCardRouteTest : RouteTest() {
         val card = visa()
         bought(card, 60_000_000)
         later()
-        show { NewTransactionRoute(checking, "transfer", toAccountId = card, amountMinor = 60_000_000) }
-        waitFor("the card and what it owes") { shown("Visa") && shown("600.000,00") }
-        node("pays-debt").assertTextEquals("This pays what you owe: it is not a new expense")
-        // The amount is there to be read, not to be typed over.
-        assertFalse(exists("key-save"))
-        saved()
+        openSheet(card)
+        says("pay-amount", "600.000,00")
+        node("pay-interest").assertTextEquals("This pays what you owe: it is not a new expense")
+        node("pay-nothing-left").assertTextEquals("You will owe nothing")
+        assertFalse(exists("pay-everything") || exists("payment-first"), "the minimum is everything")
+        val before = notices.size
+        tap("pay-confirm")
+        told(Action.CARD_PAID.done, error = false, before)
+        closed("pay-card")
         assertEquals(listOf(40_000_000L, 0L), listOf(balance(checking), balance(card)))
         assertEquals(60_000_000L, runBlocking { statistics.cashFlow(PeriodOption.THIS_MONTH).expensesMinor })
-        assertNull(toPay(card))
+        waitFor("nothing to pay") { !exists("card-pay") }
     }
 
     @Test
@@ -86,38 +94,44 @@ class PayCardRouteTest : RouteTest() {
         val savings = account("Savings", AccountType.SAVINGS, 30_000_000)
         val card = visa()
         bought(card, 50_000_000)
-        assertEquals(checking, toPay(card)!!.payFrom)
-        paid(savings, card, 10_000_000)
+        openSheet(card)
+        proposes("500.000", from = "Checking")
         // 400,000.00 are left to pay and Savings has 200,000.00.
-        assertEquals(CardToPay(CardDebt(40_000_000, 0), checking, 40_000_000), toPay(card))
+        paid(savings, card, 10_000_000)
+        proposes("400.000", from = "Checking")
         paid(checking, card, 25_000_000)
         paid(savings, card, 5_000_000)
-        assertEquals(CardToPay(CardDebt(10_000_000, 0), savings, 10_000_000), toPay(card))
+        proposes("100.000", from = "Savings")
     }
 
     @Test
-    fun `AC-ACC-023-04 paid from an account in another currency, that account is proposed without an amount`() {
+    fun `AC-ACC-023-04 paid from an account in another currency, that account is proposed`() {
         me()
         currencies("USD" to "1", "COP" to "4000")
         account("Checking", AccountType.CHECKING, 500_000_000)
         val dollars = account("Dollars", AccountType.SAVINGS, 100_000, currency = "USD")
         val card = visa()
         bought(card, 50_000_000)
+        openSheet(card)
+        proposes("500.000", from = "Checking")
+        assertFalse(exists("pay-converted"))
         paid(dollars, card, 2_500, arrives = 10_000_000)
-        assertEquals(CardToPay(CardDebt(40_000_000, 0), dollars, null), toPay(card))
+        proposes("400.000", from = "Dollars")
+        node("pay-converted-amount").assertTextEquals("100,00 USD leave the account")
     }
 
     @Test
-    fun `AC-ACC-023-05 a purchase all in installments is paid from the planned payments, and a card without debt has nothing to pay`() {
+    fun `AC-ACC-023-05 a card with only installments asks for the first one, and one without debt has nothing to pay`() {
         me()
-        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        runBlocking { db.ledger().upsertCategory(CategoryEntity("cat-interest", null, "expense", null, "financial_expenses_loans_interest", "must", "cat_finance_loan_interest")) }
         val card = visa()
-        assertNull(toPay(card))
-        assertNull(toPay(checking))
-        bought(card, 40_000_000, installments = 4)
         show { AccountDetailRoute(card) }
-        node("card-purchases")
+        node("card-cost")
         assertFalse(exists("card-pay"))
+        bought(card, 40_000_000, installments = 4)
+        waitFor("its first installment") { shown("105.049,50 COP") }
+        tap("card-pay")
+        node("pay-interest").assertTextEquals("Only 8.000 COP of interest is an expense: the rest pays what you owe")
     }
 
     @Test
@@ -127,37 +141,36 @@ class PayCardRouteTest : RouteTest() {
         show(hide = true) { AccountDetailRoute(card) }
         node("card-owed-total")
         assertFalse(shown("300.000", substring = true))
+        tap("card-pay")
+        node("pay-minimum")
+        assertFalse(shown("300.000 COP", substring = true))
     }
 
     @Test
     fun `AC-ACC-030-03 the last statement is proposed first, and what was bought after the cut waits`() {
         me()
-        val checking = account("Checking", AccountType.CHECKING, 100_000_000)
+        account("Checking", AccountType.CHECKING, 100_000_000)
         val card = visa()
         val today = runBlocking { clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)).toLocalDate() } }
         // Cut yesterday, so what is bought today is in the next statement.
         val cut = today.minusDays(1)
         runBlocking { db.ledger().updateAccount(db.ledger().account(card)!!.copy(cutoffDay = cut.dayOfMonth, paymentDay = 5)) }
-        runBlocking {
-            later()
-            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 30_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, occurredOn = cut)))
-            later()
-            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 10_000_000, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD)))
-        }
-        val owed = toPay(card)!!
-        assertEquals(CardDebt(40_000_000, 0), owed.debt)
-        assertEquals(30_000_000L to 30_000_000L, owed.statement!!.billedMinor to owed.amountMinor)
-        assertEquals(checking, owed.payFrom)
+        bought(card, 30_000_000, on = cut)
+        bought(card, 10_000_000)
+        assertEquals(40_000_000L, owed(card))
         show { AccountDetailRoute(card) }
-        node("card-minimum").assert(hasAnyDescendant(hasText("300.000 COP")))
+        says("card-minimum", "300.000 COP")
         node("card-pay-by")
         node("card-next-cut")
+        tap("card-pay")
+        proposes("300.000", from = "Checking")
+        says("pay-everything", "Everything today: 400.000 COP")
     }
 
     @Test
     fun `AC-TRX-034-01 the cashback of a card is an income that lowers what it owes, and goes while it is the latest`() {
         me()
-        runBlocking { db.ledger().upsertCategory(com.yourfinanceapp.app.core.db.CategoryEntity("cat-refunds", null, "income", null, "income_refunds", icon = "cat_income_refund")) }
+        runBlocking { db.ledger().upsertCategory(CategoryEntity("cat-refunds", null, "income", null, "income_refunds", icon = "cat_income_refund")) }
         val checking = account("Checking", AccountType.CHECKING, 100_000_000)
         val card = visa()
         bought(card, 30_000_000)
@@ -167,7 +180,7 @@ class PayCardRouteTest : RouteTest() {
         amount("cashback-amount", "35000")
         tap("cashback-save")
         assertEquals(-26_500_000L, balance(card))
-        assertEquals(26_500_000L, toPay(card)!!.debt.owedMinor)
+        assertEquals(26_500_000L, owed(card))
         val made = runBlocking { db.ledger().transaction(db.ledger().latestEntry(card)!!.transactionId)!! }
         assertEquals(listOf("income", "card_cashback", null, "bank_transfer", "cat-refunds"), listOf(made.type, made.origin, made.originRef, made.paymentMethod, made.categoryId))
         assertEquals("RecordCardCashback", outbox().last().type)

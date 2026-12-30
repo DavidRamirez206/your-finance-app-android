@@ -2,11 +2,9 @@ package com.yourfinanceapp.app.ui.accounts
 
 import com.yourfinanceapp.app.ui.transactions.undone
 import com.yourfinanceapp.rules.RuleResult
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
-import com.yourfinanceapp.app.accounts.domain.CardToPay
 import com.yourfinanceapp.app.core.db.DataChanges
 import com.yourfinanceapp.rules.account.CardBook
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
@@ -86,11 +84,11 @@ data class AccountTotals(val local: String, val localMinor: Long, val missing: L
 
 
 /**
- * UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; of a credit card, how it is paid, [card] (FR-ACC-023),
- * what it costs, [book] (FR-ACC-035), and what it was created owing that nobody said how is paid (FR-ACC-038).
+ * UI-ACC-001: the account, its 30-day chart and its 5 newest transactions; of a credit card, what it asks for and what it costs,
+ * [book] (FR-ACC-035), and what it was created owing that nobody said how is paid (FR-ACC-038).
  */
 data class AccountDetail(
-    val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val card: CardToPay? = null, val pocketedMinor: Long = 0, val book: CardBook? = null, val unsaidMinor: Long = 0,
+    val account: AccountEntity, val chart: BalanceChart?, val latest: List<TransactionRow>, val pocketedMinor: Long = 0, val book: CardBook? = null, val unsaidMinor: Long = 0,
 )
 
 @HiltViewModel
@@ -131,7 +129,7 @@ class AccountDetailViewModel @Inject constructor(
                 val rows = TransactionRows.of(db, names)
                 val latest = history.filter { it.accountId == accountId || it.sourceAccountId == accountId || it.destinationAccountId == accountId }.take(5)
                     .map { rows.of(it, inAccount = accountId) }
-                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, attempt { accounts.cardToPay(accountId) }.getOrNull(), db.pockets().pocketedMinor(accountId),
+                _detail.value = AccountDetail(account, attempt { accounts.chart(accountId) }.getOrNull(), latest, db.pockets().pocketedMinor(accountId),
                     attempt { accounts.cardBook(accountId) }.getOrNull(), attempt { cardDebts.unsaidDebt(accountId) }.getOrNull() ?: 0)
             }
         }

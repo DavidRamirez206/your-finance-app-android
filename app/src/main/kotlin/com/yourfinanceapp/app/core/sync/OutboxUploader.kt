@@ -3,7 +3,6 @@ package com.yourfinanceapp.app.core.sync
 import com.yourfinanceapp.app.planned.domain.PendingInstallments
 import com.yourfinanceapp.app.pockets.domain.PocketIncome
 import com.yourfinanceapp.rules.interest.PlanIds
-import com.yourfinanceapp.rules.interest.PrepaidPlan
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.remove
@@ -134,22 +133,21 @@ class OutboxUploader(
             }
             "PrepayOccurrences", "RefundExpense" -> {
                 val movement = db.ledger().transaction(command.entityId)
-                val prepaid = PrepaidPlan.decode(movement?.prepaidPlan)
                 // BR-TRX-031: the expense counts whole again.
                 if (command.type == "RefundExpense") movement?.originRef?.let { db.ledger().transaction(it) }?.let { db.ledger().updateTransactionRow(it.copy(refundedMinor = it.refundedMinor - movement.amountMinor)) }
                 takeBack(command.entityId)
                 db.debts().recordOf(command.entityId)?.let { db.debts().deleteRecord(it.id) }
-                prepaid?.let { PendingInstallments(db).restore(it) }
+                movement?.let { PendingInstallments(db).giveBack(it) }
             }
-            "ConfirmOccurrence" -> {
+            "ConfirmOccurrence", "PayCard" -> {
                 // In reverse order: the insurance, the interest, then the principal.
                 for (transaction in db.ledger().installmentTransactions(command.entityId).reversed()) {
                     takeBack(transaction.id)
                     PocketIncome(db).forget(transaction.id)
                     // The repayment of a bank loan: what it owes returns when the device reloads.
                     db.debts().recordOf(transaction.id)?.let { db.debts().deleteRecord(it.id) }
+                    PendingInstallments(db).giveBack(transaction)
                 }
-                db.plans().occurrence(command.entityId)?.let { db.plans().upsertOccurrence(it.copy(state = "pending", transactionId = null)) }
             }
             "MovePocketMoney" -> {
                 val move = (Json.parseToJsonElement(command.payload).jsonObject["id"] as? JsonPrimitive)?.let { db.pockets().move(it.content) } ?: return
