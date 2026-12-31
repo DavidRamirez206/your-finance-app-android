@@ -40,8 +40,8 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
             val entry = db.notifications().notification(id) ?: return@withTransaction null
             if (!entry.read) {
                 db.notifications().markRead(id)
-                // An unsynced-transactions entry exists only here (BR-NOT-006): nothing to upload.
-                if (entry.type != UnsyncedNotifier.TYPE.code) outbox.enqueue("MarkNotificationsRead", id, buildJsonObject { putJsonArray("ids") { add(id) } }, time)
+                // What only this phone tells is not on the server (BR-NOT-006, BR-NOT-012): nothing to upload.
+                if (entry.type !in ONLY_HERE) outbox.enqueue("MarkNotificationsRead", id, buildJsonObject { putJsonArray("ids") { add(id) } }, time)
             }
             OpenedNotification(entry.targetType, entry.targetId, targetExists(entry))
         }
@@ -65,6 +65,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         val time = clock.now()
         db.withTransaction {
             db.notifications().clear(time.instant.toEpochMilli())
+            db.notices().clear()
             outbox.enqueue(CLEAR, ALL, buildJsonObject { put("until", time.instant.toString()) }, time)
         }
     }
@@ -83,7 +84,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         return RuleResult.ok(Unit)
     }
 
-    /** BR-NOT-006: only scheduled types have a time; BR-NOT-005: on the hour. */
+    /** BR-NOT-006: only scheduled types have a time; BR-NOT-005: to the minute. */
     suspend fun setReminderTime(type: String, reminderTime: LocalTime): RuleResult<Unit> = safely("notifications.setReminderTime") {
         val known = NotificationType.entries.firstOrNull { it.code == type } ?: return RuleResult.rejected("BR-NOT-001", "unknown type")
         when (val checked = ReminderTimes.check(known, reminderTime)) {
@@ -129,6 +130,9 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
     companion object {
         /** BR-NOT-001, BR-NOT-005: what a type has until the user changes it. */
         fun defaultsOf(type: NotificationType) = NotificationPreferenceEntity(type.code, type.enabledByDefault, type.defaultTime?.toString(), type.ordinal)
+
+        /** The types whose entries exist only on this phone. */
+        private val ONLY_HERE = setOf(UnsyncedNotifier.TYPE.code, NotificationType.WEEKLY_SUMMARY.code)
 
         /** Outbox entity ids of the changes that are not about one entry. */
         const val ALL = "notifications"

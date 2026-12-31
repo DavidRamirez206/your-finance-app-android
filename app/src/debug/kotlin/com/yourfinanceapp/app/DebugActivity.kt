@@ -23,6 +23,7 @@ import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
@@ -31,10 +32,11 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
-import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineExceptionHandler
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,29 +56,21 @@ class DebugActivity : ComponentActivity() {
     @Inject lateinit var notifications: NotificationUseCases
     @Inject lateinit var plannedPayments: PlannedPaymentUseCases
 
-    /**
-     * A planned payment due today with a same-day reminder, and the planned-payment reminder time set to the
-     * current hour, already reached: the next call to the hourly job sends it (FR-PLN-006).
-     */
+    /** A planned payment that reminds in two minutes, whatever happens to the app or the connection meanwhile (AC-NOT-009-01). */
     private suspend fun reminderTest(): String {
-        val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("HHmmss"))
+        val at = LocalDateTime.now().plusMinutes(2).truncatedTo(ChronoUnit.MINUTES)
+        val name = "Reminder " + at.format(DateTimeFormatter.ofPattern("HH:mm"))
         val currency = database.currencies().local()?.code ?: "COP"
-        val account = accounts.create(
-            AccountInput(name = "Reminder $stamp", description = "Debug", type = AccountType.CASH, currency = currency, color = "#2E7D32"),
-        )
+        val account = accounts.create(AccountInput(name = name, description = "Debug", type = AccountType.CASH, currency = currency, color = "#2E7D32"))
         val accountId = (account as? RuleResult.Ok)?.value ?: return account.toString()
         val planned = plannedPayments.create(
             PlannedPaymentInput(
-                type = TransactionType.EXPENSE, name = "Reminder $stamp", categoryId = database.ledger().categoryIdByKey("housing_rent")!!,
+                type = TransactionType.EXPENSE, name = name, categoryId = database.ledger().categoryIdByKey("housing_rent")!!,
                 accountId = accountId, amountMinor = 10_000, currency = currency, paymentMethod = PaymentMethod.CASH,
-                paymentDate = LocalDate.now(), reminder = "same_day",
+                paymentDate = at.toLocalDate(), reminders = listOf("same_day"), remindAt = at.toLocalTime(),
             ),
         )
-        if (planned !is RuleResult.Ok) return planned.toString()
-        val hour = LocalTime.of(LocalTime.now().hour, 0)
-        notifications.setReminderTime("planned_payments", hour)
-        UploadWorker.schedule(this)
-        return "reminder test ready; planned-payment reminder time is now $hour"
+        return if (planned is RuleResult.Ok) "it comes at ${at.toLocalTime()}" else planned.toString()
     }
 
     /** A cash account with a minimum alert at 5,000.00, then an expense that takes it below (BR-ACC-006). */
@@ -141,6 +135,10 @@ class DebugActivity : ComponentActivity() {
                 Text(stringResource(R.string.debug_pending_changes, pending))
                 Button(onClick = { scope.launch(failed) { status = balanceAlertTest() } }) { Text(stringResource(R.string.debug_balance_alert_test)) }
                 Button(onClick = { scope.launch(failed) { status = reminderTest() } }) { Text(stringResource(R.string.debug_reminder_test)) }
+                // DEC-319: only here, never in the app.
+                Button(onClick = { status = if (SystemNotifications(this@DebugActivity).example()) "test notification shown" else "the phone did not show it" }) {
+                    Text(stringResource(R.string.debug_notification_test))
+                }
                 Button(onClick = {
                     scope.launch(failed) {
                         status = notifications.setReminderTime("planned_payments", LocalTime.of(9, 0)).toString()

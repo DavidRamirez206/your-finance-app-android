@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What the app looks for by its name, which the optimizer cannot see and would take out of the package: the icons of every
+  key (ADR-0021, BR-XCT-015), the names of the default categories (BR-CAT-007), the sounds (ADR-0034) and the client that
+  signs in with Google, which the Firebase configuration writes (FR-AUT-015). KeptResourcesTest and check-package.sh watch over it.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/cat_*,@drawable/acc_type_*,@drawable/trx_*,@drawable/nav_*,@drawable/ntf_*,@drawable/act_*,@drawable/sts_*,@drawable/avatar_*,@string/category_*,@raw/sound_*,@string/default_web_client_id" />

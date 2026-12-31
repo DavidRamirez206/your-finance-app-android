@@ -21,6 +21,7 @@ import androidx.room.RoomDatabase
         PlanMemberEntity::class, SharePaymentEntity::class, HomeLayoutEntity::class,
         CreditLimitChangeEntity::class, CardEntity::class, PocketEntity::class, PocketMoveEntity::class, GoalPocketEntity::class,
         ChallengeEntity::class, ChallengeEntryEntity::class,
+        RaisedNotificationEntity::class, FiredAlertEntity::class, NoticeStateEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -50,9 +51,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun creditLimits(): CreditLimitDao
     abstract fun cards(): CardDao
     abstract fun pockets(): PocketDao
+    abstract fun notices(): NoticeDao
 
     companion object {
         const val NAME = "your-finance-app.db"
-        const val VERSION = 58
+        const val VERSION = 60
     }
 }

@@ -2,6 +2,9 @@ package com.yourfinanceapp.app.ui.shell
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -40,6 +43,7 @@ class AppShellTest {
     private val changes = mutableListOf<String>()
     private lateinit var back: OnBackPressedDispatcher
     private val stack = NavBackStack<NavKey>(Route.Home)
+    private var settled by mutableStateOf(true)
 
     /** Options of the side menu are clicked through their semantics: the drawer takes injected touches in Robolectric. */
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.tapInMenu() {
@@ -54,7 +58,7 @@ class AppShellTest {
                 AppShell(
                     ShellState("Ana Pérez", "avatar_fox", unread, dark = false, hideAmounts = false),
                     ShellActions({ changes += "dark=$it" }, { changes += "hide=$it" }),
-                    stack,
+                    stack, settled = settled,
                 )
             }
         }
@@ -71,6 +75,28 @@ class AppShellTest {
         compose.onNodeWithTag("back").performClick()
         compose.waitForIdle()
         assertEquals(listOf(Route.Home), stack.toList())
+    }
+
+    @Test
+    fun `NFR-PERF-001 the closed side menu is made once the first screen is still`() {
+        settled = false
+        show()
+        compose.onNodeWithTag("menu-nav_goals").assertDoesNotExist()
+        settled = true
+        compose.onNodeWithTag("menu-nav_goals").assertExists()
+        compose.onNodeWithText("Ana Pérez").assertIsNotDisplayed()
+        compose.onNodeWithTag("open-menu").performClick()
+        compose.onNodeWithText("Ana Pérez").assertIsDisplayed()
+    }
+
+    @Test
+    fun `NFR-PERF-001 the side menu asked for before that is made then`() {
+        settled = false
+        show()
+        compose.onNodeWithTag("open-menu").performClick()
+        compose.onNodeWithText("Ana Pérez").assertIsDisplayed()
+        compose.onNodeWithTag("menu-nav_goals").tapInMenu()
+        assertEquals(listOf(Route.Home, Route.Goals), stack.toList())
     }
 
     @Test

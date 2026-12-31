@@ -41,8 +41,13 @@ import com.yourfinanceapp.app.core.db.SyncStateEntity
 import com.yourfinanceapp.app.core.db.TagEntity
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.core.db.TransactionTagEntity
+import com.yourfinanceapp.app.core.net.ApiAnswer
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.rules.text.TextKey
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -50,6 +55,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.time.OffsetDateTime
 
 /** A row of the server created or changed after the cursor; [row] has the columns of its table. */
@@ -57,16 +63,40 @@ data class RemoteChange(val table: String, val version: Long, val row: JsonObjec
 
 data class RemoteTombstone(val table: String, val id: String, val version: Long)
 
-data class ChangePage(val changes: List<RemoteChange>, val tombstones: List<RemoteTombstone>, val cursor: Long, val more: Boolean)
+data class ChangePage(
+    val changes: List<RemoteChange>, val tombstones: List<RemoteTombstone>, val cursor: Long, val more: Boolean,
+    /** How many rows and deletions come after this page, when it was asked for. */
+    val remaining: Long? = null,
+) {
+    val items: Int get() = changes.size + tombstones.size
+}
 
 /** `GET /v1/changes?since=<cursor>`; null when the server could not be reached. */
 fun interface ChangeFeedApi {
+    /** The page after [since]; null when the server could not be reached. Throws [NobodyEntered]. */
     suspend fun changes(since: Long): ChangePage?
+}
+
+/** Nobody has entered the app: there is no session, or the email is still to be verified or the profile to be finished (BR-AUT-006). */
+class NobodyEntered : Exception()
+
+/** What a download ended in. */
+enum class Download {
+    /** The device has everything the server had. */
+    DONE,
+
+    /** The server could not be reached: it is tried again later. */
+    LATER,
+
+    /** Nobody has entered, so there is nothing to bring: entering starts a sync. */
+    NOBODY,
 }
 
 class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
     override suspend fun changes(since: Long): ChangePage? {
-        val answer = api.get("/v1/changes?since=$since")
+        // From the start, how many there are in all is asked too: the first download tells the user how much is here (DEC-322).
+        val answer = api.get("/v1/changes?since=$since&limit=$PAGE" + if (since == 0L) "&count=true" else "")
+        if (answer.code == ApiAnswer.SIGNED_OUT || answer.code == 403 && NOT_YET.any { it in answer.body }) throw NobodyEntered()
         if (answer.code != 200) return null
         return try {
             val page = Json.parseToJsonElement(answer.body).jsonObject
@@ -79,10 +109,19 @@ class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
                 },
                 cursor = page.getValue("cursor").jsonPrimitive.content.toLong(),
                 more = page.getValue("more").jsonPrimitive.content.toBoolean(),
+                remaining = page["remaining"]?.jsonPrimitive?.longOrNull,
             )
         } catch (e: RuntimeException) {
             null
         }
+    }
+
+    private companion object {
+        /** The most the server gives at once: a long download is a few answers, not many. */
+        const val PAGE = 1_000
+
+        /** The refusals of the server to somebody who has not finished entering. Any other one may pass. */
+        val NOT_YET = listOf("\"profile_required\"", "\"email_not_verified\"")
     }
 }
 
@@ -91,12 +130,32 @@ class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
  * waiting in the outbox is left as the user has it: it comes again when that change is accepted. After
  * the user discards a rejected change, and once nothing is waiting, everything is downloaded again and
  * whatever only this device had is removed.
+ *
+ * One download at a time. Each page is asked for while the one before is written, so a long download, such as the first one
+ * on a phone, waits for the network or for the writing and not for both (NFR-PERF-006).
  */
 class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedApi) {
     private val shared = SharedChanges(db)
+    private val one = Mutex()
 
-    /** True when the device has everything the server had; false when the server could not be reached. */
-    suspend fun download(): Boolean {
+    /** DEC-322: nothing of the account has arrived whole on this phone yet. */
+    suspend fun isFirst(): Boolean = db.sync().get()?.complete != true
+
+    /** The data of the account is here, whole: from now on the app shows it. */
+    suspend fun arrived() = db.sync().arrived()
+
+    /** True when the device has everything the server had. */
+    suspend fun download(): Boolean = bring() == Download.DONE
+
+    suspend fun bring(): Download = one.withLock {
+        try {
+            if (everything()) Download.DONE else Download.LATER
+        } catch (e: NobodyEntered) {
+            Download.NOBODY
+        }
+    }
+
+    private suspend fun everything(): Boolean {
         val reloading = db.withTransaction {
             val state = db.sync().get() ?: SyncStateEntity()
             val reload = state.resyncNeeded && db.outbox().count() == 0
@@ -106,15 +165,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
             reload
         }
-        while (true) {
-            val state = db.sync().get() ?: SyncStateEntity()
-            val page = api.changes(state.cursor) ?: return false
-            db.withTransaction {
-                apply(page, state.generation)
-                db.sync().save((db.sync().get() ?: state).copy(cursor = page.cursor))
-            }
-            if (!page.more) break
-        }
+        if (!pages()) return false
         db.sharing().deleteMembersOfUnshared()
         db.ledger().orderSameInstant()
         if (reloading) {
@@ -128,6 +179,28 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
         }
         return true
+    }
+
+    /** Every page the server has after the cursor; false when one did not come. What was written stays, and the next download goes on from it. */
+    private suspend fun pages(): Boolean = coroutineScope {
+        var page = api.changes(db.sync().get()?.cursor ?: 0) ?: return@coroutineScope false
+        do {
+            val current = page
+            val next = if (current.more) async { api.changes(current.cursor) } else null
+            db.withTransaction {
+                val state = db.sync().get() ?: SyncStateEntity()
+                apply(current, state.generation)
+                db.sync().save((db.sync().get() ?: state).after(current))
+            }
+            if (next != null) page = next.await() ?: return@coroutineScope false
+        } while (next != null)
+        true
+    }
+
+    private fun SyncStateEntity.after(page: ChangePage): SyncStateEntity {
+        if (complete) return copy(cursor = page.cursor)
+        val items = page.items.toLong()
+        return copy(cursor = page.cursor, received = received + items, total = page.remaining?.let { received + items + it } ?: total)
     }
 
     private suspend fun apply(page: ChangePage, generation: Int) {
@@ -270,6 +343,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 originalAmountMinor = row.number("original_amount_minor"), originalCurrency = row.text("original_currency")?.trim(),
                                 prepaidPlan = row.text("prepaid_plan"), occurredOn = row.text("occurred_on"),
                                 refundedMinor = row.number("refunded_minor") ?: 0, interestFree = row.flag("interest_free"), interestInOne = row.flag("interest_in_one"), debitCardId = row.text("debit_card_id"),
+                                warrantySetAt = row.moment("warranty_set_at"),
                             ),
                         )
                         ledger.deleteTags(id)
@@ -307,6 +381,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                     }
                     "planned_payment" -> {
                         val id = row.text("id")!!
+                        // What the user changed here and has not been uploaded stays, its reminders included.
+                        if (id in busy) continue
                         plans.upsertPayment(
                             PlannedPaymentEntity(
                                 id = id, type = row.text("type")!!, name = row.text("name")!!, categoryId = row.text("category_id"),
@@ -316,6 +392,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 nameAuto = row.flag("name_auto"), description = row.text("description"), counterpartyId = row.text("counterparty_id"),
                                 reminder = row.text("reminder") ?: "none",
                                 reminders = (row["reminders"] as? kotlinx.serialization.json.JsonArray)?.joinToString(",") { it.jsonPrimitive.content },
+                                remindAt = row.text("remind_at")?.take(5), remindSetAt = row.moment("remind_set_at"),
                                 recUnit = row.text("rec_unit"), recEvery = row.number("rec_every")?.toInt(),
                                 recWeekdays = row.number("rec_weekdays")?.toInt(), recMonthlyMode = row.text("rec_monthly_mode"),
                                 recMonthDay = row.number("rec_month_day")?.toInt(), recOrdinal = row.number("rec_ordinal")?.toInt(),
@@ -352,7 +429,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         }
                         // Read never turns unread again: a mark-read still waiting in the outbox is kept (BR-NOT-004).
                         val readHere = db.notifications().notification(id)?.read == true
-                        if (row.flag("cleared") || (clearedHere != null && row.instant("created_at") <= clearedHere)) db.notifications().delete(id)
+                        // Nor does one that this phone raised come back once it was cleared here (BR-NOT-010).
+                        val gone = row.flag("cleared") || (clearedHere != null && row.instant("created_at") <= clearedHere) || db.notices().raised(id)?.cleared == true
+                        if (gone) db.notifications().delete(id)
                         else db.notifications().upsert(
                             NotificationEntity(
                                 id = id, type = row.text("type")!!, title = row.text("title")!!, body = row.text("body")!!,
@@ -536,5 +615,6 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
     private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
     private fun JsonObject.other(): JsonObject? = obj("other")
     private fun JsonObject.obj(key: String): JsonObject? = this[key]?.takeIf { it !is JsonNull }?.jsonObject
-    private fun JsonObject.instant(key: String): Long = OffsetDateTime.parse(text(key)!!).toInstant().toEpochMilli()
+    private fun JsonObject.instant(key: String): Long = moment(key)!!
+    private fun JsonObject.moment(key: String): Long? = text(key)?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() }
 }

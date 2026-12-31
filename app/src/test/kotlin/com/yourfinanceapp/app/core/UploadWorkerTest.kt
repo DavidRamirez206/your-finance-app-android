@@ -26,13 +26,20 @@ import com.yourfinanceapp.app.support.SharedThingsTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The background sync: the outbox first, then, the download and what follows it (BR-XCT-005, FR-XCT-012). */
 class UploadWorkerTest : SharedThingsTest() {
     private var currencies: CurrencySnapshot? = CurrencySnapshot("COP", listOf("COP"), emptyList(), emptyList())
 
+    private var onRates: suspend () -> Unit = { }
+
     private val currencyApi = object : CurrencyApi {
-        override suspend fun currencies(ratesSince: String?) = currencies
+        override suspend fun currencies(ratesSince: String?): CurrencySnapshot? {
+            onRates()
+            return currencies
+        }
     }
     private val notificationApi = object : NotificationApi {
         override suspend fun preferences() = listOf(NotificationPreferenceEntity("budgets", true, null, 0))
@@ -92,6 +99,42 @@ class UploadWorkerTest : SharedThingsTest() {
         assertEquals(ListenableWorker.Result.success(), run())
         assertEquals(listOf("CreateAccount"), api.types())
         assertEquals(wallet, db.ledger().account(wallet)!!.id)
+    }
+
+    @Test
+    fun `AC-AUT-017-02 the first time the rates come beside the data, and then the data is here whole`() = runBlocking {
+        val before = mutableListOf<Boolean>()
+        onRates = { before += downloader.isFirst() }
+        assertEquals(ListenableWorker.Result.success(), run())
+        assertEquals(listOf(true), before)
+        assertFalse(downloader.isFirst())
+        // From then on they come after it, as always.
+        assertEquals(ListenableWorker.Result.success(), run())
+        assertEquals(listOf(true, false), before)
+    }
+
+    @Test
+    fun `AC-AUT-017-02 without the rates the data is shown all the same, and they are tried again`() = runBlocking {
+        currencies = null
+        assertEquals(ListenableWorker.Result.retry(), run())
+        assertFalse(downloader.isFirst())
+    }
+
+    @Test
+    fun `AC-AUT-017-04 a first download that did not end is still the first one`() = runBlocking {
+        feed.reachable = false
+        assertEquals(ListenableWorker.Result.retry(), run())
+        assertTrue(downloader.isFirst())
+    }
+
+    @Test
+    fun `ADR-0029 while nobody has entered the sync ends, and entering brings the data`() = runBlocking {
+        feed.entered = false
+        assertEquals(ListenableWorker.Result.success(), run())
+        assertTrue(downloader.isFirst())
+        feed.entered = true
+        assertEquals(ListenableWorker.Result.success(), run())
+        assertFalse(downloader.isFirst())
     }
 
     @Test

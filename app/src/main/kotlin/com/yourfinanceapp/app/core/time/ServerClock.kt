@@ -1,7 +1,6 @@
 package com.yourfinanceapp.app.core.time
 
 import com.yourfinanceapp.app.core.db.SyncDao
-import com.yourfinanceapp.app.core.db.SyncStateEntity
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -36,9 +35,9 @@ class ServerClock(
 ) {
     /** Every answer of the server carries its time (`Server-Time`). */
     suspend fun measured(serverTime: Instant, deviceTime: Instant = deviceNow()) {
-        val state = sync.get() ?: SyncStateEntity()
-        val samples = ClockOffsets.add(ClockOffsets.parse(state.offsetSamples), serverTime, deviceTime)
-        sync.save(state.copy(offsetSamples = ClockOffsets.format(samples)))
+        val samples = ClockOffsets.add(ClockOffsets.parse(sync.get()?.offsetSamples.orEmpty()), serverTime, deviceTime)
+        sync.start()
+        sync.setOffsets(ClockOffsets.format(samples))
     }
 
     suspend fun now(): RecordedTime {

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.statistics.domain
 
+import com.yourfinanceapp.app.core.Reading.Key.reading
 import com.yourfinanceapp.rules.time.CalendarUnit
 import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
 import com.yourfinanceapp.rules.statistics.DebtToIncome
@@ -48,6 +49,9 @@ data class CardUse(val id: String, val name: String, val period: CardUtilization
  */
 data class SmallExpensesView(val spending: SmallSpending?, val suggestedMinor: Long?, val chosen: Boolean)
 
+/** DEC-193: what the net of a period is compared with, [sameDays] when it is only the same days of the previous one, and its day with the largest expenses. */
+data class FlowExtras(val previousNetMinor: Long, val sameDays: Boolean, val topDay: Pair<java.time.LocalDate, Long>?)
+
 /**
  * Statistics on the device (FR-STA-004 to FR-STA-026): each card is computed by the shared rules from what
  * the device holds, with or without a connection. Spending, cash flow and the tables count only the
@@ -70,9 +74,9 @@ class StatisticsUseCases(private val source: StatisticsSource) {
      * FR-STA-004: the overall balance at the end of each sub-period of the chosen period (BR-STA-004);
      * sub-periods that have not started yet are left out, and the running one ends today.
      */
-    suspend fun balanceTrend(option: PeriodOption): List<Pair<Period, Long>> {
+    suspend fun balanceTrend(option: PeriodOption): List<Pair<Period, Long>> = reading {
         val today = source.today()
-        return SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }
+        SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }
             .map { part -> part to Balances.overallMinor(source.accountsAt(if (part.end.isAfter(today)) today else part.end)) }
     }
 
@@ -86,6 +90,9 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     /** DEC-168: the money available now, cash, checking, savings and general accounts (BR-STA-014) less what their pockets set aside (BR-ACC-032), in local currency. */
     suspend fun available(): Long = Balances.availableMinor(source.accounts())
 
+    /** BR-CUR-008: the currencies without a rate, whose accounts the balances leave out. */
+    suspend fun withoutRate(): List<String> = source.withoutRate()
+
     suspend fun netWorth(): NetWorth = source.debts().let { Balances.netWorth(source.accounts(), it.lentMinor, it.borrowedMinor) }
 
     // ---- cash flow and spending ----
@@ -93,11 +100,12 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     /** FR-STA-010. */
     suspend fun cashFlow(option: PeriodOption): CashFlow = Flows.cashFlow(source.transactions(), period(option))
 
-    /** DEC-193: the net of the previous period of the same length, and the day with the largest expenses. */
-    suspend fun cashFlowExtras(option: PeriodOption): Pair<Long, Pair<java.time.LocalDate, Long>?> {
+    /** DEC-193, BR-STA-011: the net of the previous period, of the same days while this one has not ended, and the day with the largest expenses. */
+    suspend fun cashFlowExtras(option: PeriodOption): FlowExtras {
         val transactions = source.transactions()
         val periods = comparison(option)
-        return Flows.cashFlow(transactions, periods.previous).netMinor to Flows.topExpenseDay(transactions, period(option))
+        val compared = Comparison.previousSoFar(periods, source.today())
+        return FlowExtras(Flows.cashFlow(transactions, compared).netMinor, compared != periods.previous, Flows.topExpenseDay(transactions, period(option)))
     }
 
     /** FR-STA-011: the cash flow of each part of the period. */
@@ -148,7 +156,7 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     }
 
     /** FR-STA-019. */
-    suspend fun moneyFlowTable(option: PeriodOption): MoneyFlowTable = Flows.moneyFlowTable(source.transactions(), period(option))
+    suspend fun moneyFlowTable(option: PeriodOption): MoneyFlowTable = Flows.moneyFlowTable(source.transactions(), period(option), source.today())
 
     /** FR-STA-020. */
     suspend fun ledger(option: PeriodOption): IncomeExpenseLedger = Flows.ledger(source.transactions(), period(option))
@@ -156,29 +164,26 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     // ---- outlook ----
 
     /** FR-STA-007. */
-    suspend fun plannedByCategory(option: PeriodOption): List<KeyAmount> = Outlook.plannedByCategory(source.occurrences(), period(option))
+    suspend fun plannedByCategory(option: PeriodOption): List<KeyAmount> = Outlook.plannedByCategory(source.occurrences(), period(option), source.today())
 
     /** FR-STA-008. */
-    suspend fun plannedTimeline(option: PeriodOption): List<TimelineEntry> = Outlook.timeline(source.occurrences(), period(option))
+    suspend fun plannedTimeline(option: PeriodOption): List<TimelineEntry> = Outlook.timeline(source.occurrences(), period(option), source.today())
 
     /**
      * FR-STA-009, BR-STA-005: where the balance will be at the end of the period: what is planned, plus what
      * is expected from the averages of up to three complete months; without a complete month there is no estimate.
      */
     suspend fun forecast(option: PeriodOption): Forecast {
-        val period = period(option)
+        val today = source.today()
         val transactions = source.transactions()
-        val occurrences = source.occurrences()
-        val months = Flows.completeMonths(source.today(), source.calculator(), transactions.minOfOrNull { it.date } ?: source.today())
-        return Outlook.forecast(
-            Balances.liquidMinor(source.accounts()),
-            Outlook.plannedTotalMinor(occurrences, period, TransactionType.EXPENSE),
-            Outlook.plannedTotalMinor(occurrences, period, TransactionType.INCOME),
-            Flows.averageMonthly(transactions, months, TransactionType.EXPENSE, excludePlanned = true),
-            Flows.averageMonthly(transactions, months, TransactionType.INCOME, excludePlanned = true),
-            ChronoUnit.DAYS.between(period.start, period.end).toInt() + 1,
-        )
+        return forecast(option, Balances.liquidMinor(source.accounts()), transactions, Flows.completeMonths(today, source.calculator(), transactions.minOfOrNull { it.date } ?: today))
     }
+
+    private suspend fun forecast(option: PeriodOption, liquidMinor: Long, transactions: List<StatTransaction>, months: List<Period>): Forecast = Outlook.forecast(
+        liquidMinor, source.occurrences(), period(option), source.today(),
+        Flows.averageMonthly(transactions, months, TransactionType.EXPENSE, excludePlanned = true),
+        Flows.averageMonthly(transactions, months, TransactionType.INCOME, excludePlanned = true),
+    )
 
     // ---- credit ----
 
@@ -201,17 +206,17 @@ class StatisticsUseCases(private val source: StatisticsSource) {
         return Credit.recurringDebtPayments(source.debtPayments(), period(option)).map { (names[it.key] ?: "") to it.amountMinor }
     }
 
-    /** FR-STA-012: the cumulative daily line of the period, the previous one and the same one last year. */
+    /** FR-STA-012: the cumulative daily line of the period, up to today, of the previous one and of the same one last year (BR-STA-011). */
     suspend fun comparisonLines(option: PeriodOption, view: ComparisonView): List<List<Long>> {
         val periods = comparison(option)
         val transactions = source.transactions()
-        return listOf(periods.current, periods.previous, periods.sameLastYear).map { Comparison.cumulative(transactions, it, view) }
+        return listOf(periods.current.until(source.today()), periods.previous, periods.sameLastYear).map { Comparison.cumulative(transactions, it, view) }
     }
 
     /** FR-STA-021, DEC-165: net worth at the end of each sub-period, with the accounts and the debts as they stood then. */
-    suspend fun netWorthTrend(option: PeriodOption): List<Pair<Period, Long>> {
+    suspend fun netWorthTrend(option: PeriodOption): List<Pair<Period, Long>> = reading {
         val today = source.today()
-        return SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }.map { part ->
+        SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }.map { part ->
             val day = if (part.end.isAfter(today)) today else part.end
             val debts = source.debtsAt(day)
             part to Balances.netWorth(source.accountsAt(day), debts.lentMinor, debts.borrowedMinor).netMinor
@@ -220,7 +225,7 @@ class StatisticsUseCases(private val source: StatisticsSource) {
 
     /** FR-STA-021: assets by account type, largest first, and the liquidity indicator. */
     suspend fun assetsByType(): List<Pair<AccountType, Long>> =
-        Balances.included(source.accounts()).filter { !it.type.isDebt && it.balanceMinor > 0 }.groupBy { it.type }
+        Balances.owned(source.accounts()).groupBy { it.type }
             .map { (type, list) -> type to Balances.overallMinor(list) }.sortedByDescending { it.second }
 
     suspend fun liquidity(): java.math.BigDecimal? = Balances.liquidity(source.accounts(), source.debts().lentMinor)
@@ -236,18 +241,17 @@ class StatisticsUseCases(private val source: StatisticsSource) {
         val calculator = source.calculator()
         val accounts = source.accounts()
         val transactions = source.transactions()
-        val occurrences = source.occurrences()
         val liquid = Balances.liquidMinor(accounts)
         val months = Flows.completeMonths(today, calculator, transactions.minOfOrNull { it.date } ?: today)
         val month = Flows.cashFlow(transactions, PeriodOption.THIS_MONTH.resolve(today, calculator))
-        val next = PeriodOption.NEXT_30_DAYS.resolve(today, calculator)
+        val ahead = forecast(PeriodOption.NEXT_30_DAYS, liquid, transactions, months)
         val debts = source.debts()
         val monthNow = calculator.current(CalendarUnit.MONTH, today)
         val ratio = debtToIncome()
         return listOf(
             Gauges.balance(liquid, Flows.averageMonthly(transactions, months, TransactionType.EXPENSE)),
             Gauges.cashFlow(month.incomeMinor, month.expensesMinor),
-            Gauges.outlook(liquid, Outlook.plannedTotalMinor(occurrences, next, TransactionType.INCOME), Outlook.plannedTotalMinor(occurrences, next, TransactionType.EXPENSE)),
+            Gauges.outlook(liquid, ahead.plannedIncomeMinor + ahead.expectedIncomeMinor, ahead.plannedExpensesMinor + ahead.expectedExpensesMinor),
             Gauges.expenses(
                 Flows.cashFlow(transactions, Period(monthNow.start, today)).expensesMinor, Flows.averageMonthly(transactions, months, TransactionType.EXPENSE),
                 ChronoUnit.DAYS.between(monthNow.start, today).toInt() + 1, ChronoUnit.DAYS.between(monthNow.start, monthNow.end).toInt() + 1,

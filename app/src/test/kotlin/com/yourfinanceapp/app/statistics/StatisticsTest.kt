@@ -148,6 +148,93 @@ class StatisticsTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-STA-007-03 what is planned in an account excluded from statistics does not count`() = runBlocking {
+        me()
+        val savings = account("Savings", AccountType.SAVINGS, 100_000_000)
+        val company = visa()
+        fun planned(id: String, account: String, amount: Long, plan: String? = null) =
+            PlannedPaymentEntity(id = id, type = "expense", name = id, categoryId = groceries, accountId = account, amountMinor = amount, currency = "COP", paymentMethod = "cash", paymentDate = "2026-03-15", installmentPlanId = plan)
+        db.plans().upsertPayment(planned("Electricity", savings, 12_000_000))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-light", "Electricity", "2026-03-15"))
+        db.plans().upsertPayment(planned("Phone", company, 30_000_000, plan = "plan"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-phone", "Phone", "2026-03-15", principalMinor = 28_000_000, interestMinor = 2_000_000))
+        suspend fun figures() = listOf(
+            statistics.plannedByCategory(PeriodOption.NEXT_30_DAYS).sumOf { it.amountMinor }, statistics.plannedTimeline(PeriodOption.NEXT_30_DAYS).sumOf { it.amountMinor },
+            statistics.forecast(PeriodOption.NEXT_30_DAYS).plannedExpensesMinor, statistics.recurringDebtPayments(PeriodOption.THIS_MONTH).sumOf { it.second },
+        )
+        assertEquals(listOf(42_000_000L, 42_000_000L, 42_000_000L, 30_000_000L), figures())
+        db.ledger().updateAccount(db.ledger().account(company)!!.copy(excludedFromStatistics = true))
+        assertEquals(listOf(12_000_000L, 12_000_000L, 12_000_000L, 0L), figures())
+    }
+
+    @Test
+    fun `AC-STA-022-10 the gauge of what is ahead is the forecast of the next 30 days`() = runBlocking {
+        me()
+        deviceNow = java.time.Instant.parse("2026-02-01T15:00:00Z")
+        val savings = account("Savings", AccountType.SAVINGS, 140_000_000)
+        record(TransactionType.INCOME, 30_000_000, savings, salary, PaymentMethod.BANK_TRANSFER)
+        record(TransactionType.EXPENSE, 70_000_000, savings, groceries, PaymentMethod.BANK_TRANSFER)
+        deviceNow = java.time.Instant.parse("2026-03-10T15:00:00Z")
+        suspend fun plan(id: String, type: String, amount: Long, due: String) {
+            db.plans().upsertPayment(PlannedPaymentEntity(id = id, type = type, name = id, categoryId = groceries, accountId = savings, amountMinor = amount, currency = "COP", paymentMethod = "cash", paymentDate = due))
+            db.plans().upsertOccurrence(OccurrenceEntity("o-$id", id, due))
+        }
+        plan("late", "expense", 20_000_000, "2026-03-05")
+        plan("rent", "expense", 60_000_000, "2026-03-20")
+        plan("sale", "income", 50_000_000, "2026-03-15")
+        // 1,000,000.00 + 500,000.00 planned + 300,000.00 usual, for 800,000.00 planned + 700,000.00 usual.
+        val gauge = statistics.gauges().single { it.kind == GaugeKind.OUTLOOK }
+        assertEquals(0, BigDecimal("1.2").compareTo(gauge.value))
+        assertEquals(Band.GOOD, gauge.band)
+        assertEquals(30_000_000L, statistics.forecast(PeriodOption.NEXT_30_DAYS).finalBalanceMinor)
+        // Next month starts from what is expected at the end of this one.
+        assertEquals(true to false, statistics.forecast(PeriodOption.NEXT_MONTH).initialExpected to statistics.forecast(PeriodOption.REST_OF_MONTH).initialExpected)
+    }
+
+    @Test
+    fun `AC-STA-010-04 AC-STA-019-02 a month that has not ended counts the days gone by`() = runBlocking {
+        me()
+        fun at(day: String) { deviceNow = java.time.Instant.parse("${day}T15:00:00Z") }
+        at("2026-02-01")
+        val savings = account("Savings", AccountType.SAVINGS, 500_000_000)
+        at("2026-02-03")
+        record(TransactionType.EXPENSE, 20_000_000, savings, groceries, PaymentMethod.BANK_TRANSFER)
+        at("2026-02-28")
+        record(TransactionType.INCOME, 300_000_000, savings, salary, PaymentMethod.BANK_TRANSFER)
+        at("2026-03-04")
+        record(TransactionType.EXPENSE, 15_000_000, savings, groceries, PaymentMethod.BANK_TRANSFER)
+        at("2026-03-05")
+        assertEquals(-20_000_000L to true, statistics.cashFlowExtras(PeriodOption.THIS_MONTH).let { it.previousNetMinor to it.sameDays })
+        assertEquals(3_000_000L, statistics.moneyFlowTable(PeriodOption.THIS_MONTH).expenses.averagePerDayMinor)
+        // February ended: it is compared with the whole of January, and its average has its 28 days.
+        assertEquals(0L to false, statistics.cashFlowExtras(PeriodOption.LAST_MONTH).let { it.previousNetMinor to it.sameDays })
+        assertEquals(714_286L, statistics.moneyFlowTable(PeriodOption.LAST_MONTH).expenses.averagePerDayMinor)
+    }
+
+    @Test
+    fun `AC-CUR-006-05 what has no rate yet is left out and named`() = runBlocking {
+        me()
+        account("Wallet", balance = 50_000_000)
+        assertEquals(emptyList(), statistics.withoutRate())
+        account("Euros", AccountType.SAVINGS, 10_000, "EUR")
+        account("Yen", AccountType.SAVINGS, 0, "JPY")
+        assertEquals(50_000_000L to 50_000_000L, statistics.netWorth().netMinor to statistics.available())
+        // An empty account leaves nothing out.
+        assertEquals(listOf("EUR"), statistics.withoutRate())
+    }
+
+    @Test
+    fun `AC-STA-021-06 a card with something in favor of the user is among what they own`() = runBlocking {
+        me()
+        account("Savings", AccountType.SAVINGS, 50_000_000)
+        val card = visa()
+        db.ledger().updateAccount(db.ledger().account(card)!!.copy(balanceMinor = 10_000_000))
+        assertEquals(60_000_000L to 0L, statistics.netWorth().let { it.assetsMinor to it.liabilitiesMinor })
+        assertEquals(listOf(AccountType.SAVINGS to 50_000_000L, AccountType.CREDIT_CARD to 10_000_000L), statistics.assetsByType())
+        assertEquals(statistics.netWorth().netMinor, statistics.balanceByAccount().sumOf { it.amountMinor })
+    }
+
+    @Test
     fun `FR-STA-021 net worth, credit and gauges`() = runBlocking {
         march()
         val worth = statistics.netWorth()
@@ -183,7 +270,8 @@ class StatisticsTest : SharedThingsTest() {
     fun `FR-STA-012 FR-STA-021 comparison lines, net worth trend and assets`() = runBlocking {
         march()
         val lines = statistics.comparisonLines(PeriodOption.THIS_MONTH, ComparisonView.CASH_FLOW)
-        assertEquals(listOf(31, 28, 31), lines.map { it.size })
+        // AC-STA-012-03: today is March 10, and the line of this month goes up to it.
+        assertEquals(listOf(10, 28, 31), lines.map { it.size })
         assertEquals(196_000_000L, lines[0].last())
         assertEquals(statistics.netWorth().netMinor, statistics.netWorthTrend(PeriodOption.THIS_MONTH).last().second)
         val assets = statistics.assetsByType()

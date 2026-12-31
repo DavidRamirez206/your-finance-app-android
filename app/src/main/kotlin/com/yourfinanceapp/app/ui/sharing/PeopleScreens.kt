@@ -62,12 +62,15 @@ import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.components.TextSpec
 import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.app.ui.notifications.NotifyOff
+import com.yourfinanceapp.app.ui.notifications.canNotify
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.social.Person
 import com.yourfinanceapp.app.ui.social.PersonPhoto
 import com.yourfinanceapp.app.ui.social.person
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.rules.notification.NotificationType
 import com.yourfinanceapp.rules.sharing.ShareKind
 import com.yourfinanceapp.rules.text.Search
 import java.time.Instant
@@ -162,8 +165,10 @@ fun PeopleScreen(state: PeopleState?, busy: Boolean, actions: PeopleActions, api
         }
         state.alerts?.let { a ->
             item(key = "alerts") {
-                AppCard(Modifier.fillMaxWidth().padding(top = Spacing.l).testTag("people-alerts"), onClick = actions.onAlerts) {
+                // FR-NOT-008: alerts nobody would see cannot be set.
+                AppCard(Modifier.fillMaxWidth().padding(top = Spacing.l).testTag("people-alerts"), onClick = actions.onAlerts.takeIf { canNotify(NotificationType.ACCOUNTS) }) {
                     Text(stringResource(R.string.ppl_alerts), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    NotifyOff(NotificationType.ACCOUNTS)
                     Text(stringResource(R.string.ppl_alerts_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (a.minEnabled) Text("${stringResource(R.string.ppl_alerts_min)}: ${display.shown(a.minThresholdMinor ?: 0, state.currency.orEmpty())}", style = MaterialTheme.typography.bodyMedium)
                     if (a.maxEnabled) Text("${stringResource(R.string.ppl_alerts_max)}: ${display.shown(a.maxThresholdMinor ?: 0, state.currency.orEmpty())}", style = MaterialTheme.typography.bodyMedium)
@@ -326,7 +331,7 @@ fun PeopleRoute(kindCode: String, thingId: String, model: PeopleViewModel = view
         asked = Asked(context.getString(R.string.ppl_invite_confirm), if (kind == ShareKind.ACCOUNT) context.getString(R.string.ppl_invite_account_hint) else "", context.getString(R.string.ppl_invite), destructive = false) { model.invite(ids) { text, error -> shown(text, error); if (!error) picking = false } }
     })
     val alerts = s?.alerts
-    if (alerting && alerts != null) MemberAlertsSheet(alerts, s.currency.orEmpty(), onDismiss = { alerting = false }, onSave = { a ->
+    if (alerting && alerts != null && canNotify(NotificationType.ACCOUNTS)) MemberAlertsSheet(alerts, s.currency.orEmpty(), onDismiss = { alerting = false }, onSave = { a ->
         asked = Asked(context.getString(R.string.ppl_alerts_confirm), "", context.getString(R.string.action_save), destructive = false) { model.setAlerts(a) { text, error -> shown(text, error); if (!error) alerting = false } }
     })
     asked?.let { a ->

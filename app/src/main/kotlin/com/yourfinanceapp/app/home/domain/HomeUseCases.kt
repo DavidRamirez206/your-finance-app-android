@@ -24,6 +24,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import java.time.LocalDate
 
 /** The home as it is shown: the fixed cards, then the movable ones in order (FR-HOM-002). */
 data class HomeView(val fixed: List<FixedCard>, val cards: List<CardKind>)
@@ -152,11 +153,14 @@ class HomeUseCases(
     /** FR-HOM-010, BR-HOM-003: the 5 newest transactions that are not deleted. */
     suspend fun latestTransactions(): List<TransactionEntity> = db.home().latest(LATEST)
 
-    /** FR-HOM-011: pending occurrences from today to the end of the card's period. */
+    /** FR-HOM-011: pending occurrences to the end of the card's period, the overdue ones first (BR-STA-019). */
     suspend fun upcomingPlannedPayments(): List<OccurrenceEntity> {
         val window = HomeLayout.upcoming(period(CardKind.UPCOMING_PLANNED_PAYMENTS)!!, source.today(), source.calculator())
-        return db.plans().pendingBetween(window.start.toString(), window.end.toString())
+        return db.plans().pendingBetween(LocalDate.ofEpochDay(0).toString(), window.end.toString())
     }
+
+    /** Today by the time the app records with: what is due before it is overdue. */
+    suspend fun today(): LocalDate = source.today()
 
     /** FR-STA-017 on the home: the same ratio as the payables gauge (DEC-154). */
     suspend fun debtToIncome(): DebtToIncomeRatio = statistics.debtToIncome()

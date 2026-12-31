@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
@@ -63,6 +64,9 @@ fun IconBadge(key: String, color: Color, onColor: Color, modifier: Modifier = Mo
     }
 }
 
+/** What cannot be used now looks so, and keeps what it holds in sight. */
+private fun Modifier.dimmed(enabled: Boolean): Modifier = if (enabled) this else alpha(0.45f)
+
 /** A row of a list: badge or icon, title, optional subtitle, and what goes at the end (an amount, a switch). */
 @Composable
 fun ListRow(
@@ -71,10 +75,11 @@ fun ListRow(
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
+    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        modifier.fillMaxWidth().dimmed(enabled).clip(MaterialTheme.shapes.medium).let { if (onClick != null) it.clickable(enabled, onClick = onClick) else it }
             .padding(horizontal = Spacing.l, vertical = Spacing.m),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
@@ -89,14 +94,14 @@ fun ListRow(
 
 /** A chip: rounded, with an optional dot of color when the text must not depend on the color (DEC-160). */
 @Composable
-fun AppChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, dot: Color? = null) {
+fun AppChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, dot: Color? = null, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
     val container = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
     val content = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     Row(
-        modifier.pressBounce(interaction).clip(CircleShape).background(container)
+        modifier.dimmed(enabled).pressBounce(interaction).clip(CircleShape).background(container)
             .border(if (selected) 0.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-            .clickable(interaction, null, onClick = onClick).semantics { this.selected = selected }.padding(horizontal = 14.dp, vertical = 8.dp),
+            .clickable(interaction, null, enabled, onClick = onClick).semantics { this.selected = selected }.padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         dot?.let { Box(Modifier.size(10.dp).clip(CircleShape).background(it)) }
@@ -139,10 +144,10 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) =
  * the switch and between consecutive rows, so nothing touches.
  */
 @Composable
-fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, description: String? = null, icon: String? = null) {
+fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, description: String? = null, icon: String? = null, enabled: Boolean = true) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(MaterialTheme.shapes.medium)
-            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+        modifier.fillMaxWidth().dimmed(enabled).heightIn(min = 56.dp).clip(MaterialTheme.shapes.medium)
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = Spacing.xs, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
@@ -151,7 +156,7 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modi
             Text(label, style = MaterialTheme.typography.titleMedium)
             description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        androidx.compose.material3.Switch(checked, null)
+        androidx.compose.material3.Switch(checked, null, enabled = enabled)
     }
 }
 

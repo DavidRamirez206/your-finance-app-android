@@ -40,15 +40,18 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import com.yourfinanceapp.app.core.Reading.Key.reading
+import com.yourfinanceapp.app.core.attempt
+import com.yourfinanceapp.app.core.settled
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -71,7 +74,10 @@ sealed interface StatContent {
     data class Timeline(val rows: List<TimelineRow>) : StatContent
     data class ForecastBars(val forecast: Forecast) : StatContent
     /** The cash flow; with a [statement], the detailed one is active and is what the card shows (FR-STA-025). */
-    data class Flow(val flow: CashFlow, val previousNetMinor: Long? = null, val topDay: Pair<LocalDate, Long>? = null, val statement: Statement? = null) : StatContent
+    data class Flow(
+        val flow: CashFlow, val previousNetMinor: Long? = null, val topDay: Pair<LocalDate, Long>? = null, val statement: Statement? = null,
+        /** BR-STA-011: the period has not ended, so it is compared with the same days of the previous one. */ val sameDays: Boolean = false,
+    ) : StatContent
     data class FlowTrend(val points: List<Pair<Period, CashFlow>>) : StatContent
     data class Comparison(val view: ComparisonView, val lines: List<List<Long>>) : StatContent
     /** Where the money goes, with what was spent in each part of the period and its largest expenses (FR-STA-013). */
@@ -84,7 +90,7 @@ sealed interface StatContent {
     data class CreditUse(val utilization: Utilization?) : StatContent
     data class Cards(val rows: List<CardUse>) : StatContent
     data class Ratio(val ratio: DebtToIncomeRatio) : StatContent
-    data class Table(val table: MoneyFlowTable, val days: Int) : StatContent
+    data class Table(val table: MoneyFlowTable) : StatContent
     data class Ledger(val incomeMinor: Long, val income: List<Named>, val expensesMinor: Long, val expenses: List<Named>) : StatContent
     data class Assets(val worth: NetWorth, val trend: List<TrendPoint>, val byType: List<Pair<AccountType, Long>>, val liquidity: BigDecimal?) : StatContent
 }
@@ -145,7 +151,7 @@ class DetailedFlowChoice @Inject constructor(@ApplicationContext context: Contex
     }
 }
 
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class StatisticsViewModel @Inject constructor(
     private val db: AppDatabase,
@@ -187,7 +193,7 @@ class StatisticsViewModel @Inject constructor(
 
     /** FR-STA-027: null until it is known. */
     val advice: StateFlow<AdviceView?> = combine(com.yourfinanceapp.app.core.db.DataChanges.observe(db), hiding) { _, n -> n }
-        .debounce(120).mapLatest { runCatching { advisor.view() }.getOrDefault(AdviceView()) }
+        .settled(key = { it }).mapLatest { attempt { reading { advisor.view() } }.getOrDefault(AdviceView()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun hideAdvice(advice: Advice, done: (text: Int, error: Boolean) -> Unit) {
@@ -198,18 +204,24 @@ class StatisticsViewModel @Inject constructor(
 
     /** The seven gauges (FR-STA-022), recomputed like the cards. */
     val gauges: StateFlow<List<com.yourfinanceapp.rules.statistics.Gauge>> = com.yourfinanceapp.app.core.db.DataChanges.observe(db)
-        .debounce(120).mapLatest { runCatching { statistics.gauges() }.getOrDefault(emptyList()) }
+        .settled().mapLatest { attempt { reading { statistics.gauges() } }.getOrDefault(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** BR-CUR-008: the currencies the balances leave out for lack of a rate. */
+    val missing: StateFlow<List<String>> = com.yourfinanceapp.app.core.db.DataChanges.observe(db)
+        .settled().mapLatest { attempt { reading { statistics.withoutRate() } }.getOrDefault(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Recomputed when the section, a card's choices, the history or the accounts change. */
     val cards: StateFlow<List<StatCard>?> = combine(_section, options, com.yourfinanceapp.app.core.db.DataChanges.observe(db)) { s, o, _ -> s to o }
-        .debounce(120)
-        .mapLatest { (section, choice) -> SECTION_CARDS.getValue(section).map { kind -> load(kind, choice) } }
+        .settled(key = { it })
+        // The cards of a section share what they read and are computed at the same time (NFR-PERF-005).
+        .mapLatest { (section, choice) -> reading { SECTION_CARDS.getValue(section).map { kind -> async { load(kind, choice) } }.awaitAll() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private suspend fun load(kind: CardKind, choice: CardOptions): StatCard {
         val period = home.period(kind)
-        val content = runCatching { loader.content(kind, period ?: PeriodOption.THIS_MONTH, choice) }.getOrNull()
+        val content = attempt { loader.content(kind, period ?: PeriodOption.THIS_MONTH, choice) }.getOrNull()
         return StatCard(kind, period, content)
     }
 }
@@ -244,11 +256,11 @@ class StatCardLoader @Inject constructor(
                 })
             }
             CardKind.BALANCE_FORECAST -> StatContent.ForecastBars(statistics.forecast(period))
-            CardKind.CASH_FLOW -> statistics.cashFlowExtras(period).let { (previous, top) ->
+            CardKind.CASH_FLOW -> statistics.cashFlowExtras(period).let { (previous, sameDays, top) ->
                 val statement = if (choice.detailed) statistics.cashStatement(period).let { (days, cash) ->
                     Statement(days, cash, cash.lines.map { it.line to category(it.categoryId).copy(amountMinor = it.amountMinor) })
                 } else null
-                StatContent.Flow(statistics.cashFlow(period), previous, top, statement)
+                StatContent.Flow(statistics.cashFlow(period), previous, top, statement, sameDays)
             }
             CardKind.INCOME_BY_SOURCE -> statistics.incomeBySource(period, choice.income).let { rows ->
                 StatContent.Income(choice.income, when (choice.income) {
@@ -280,9 +292,7 @@ class StatCardLoader @Inject constructor(
             CardKind.UTILIZATION_BY_CARD -> StatContent.Cards(statistics.utilizationByCard(period))
             CardKind.DEBT_TO_INCOME -> StatContent.Ratio(statistics.debtToIncome())
             CardKind.RECURRING_DEBT_PAYMENTS -> StatContent.Amounts(statistics.recurringDebtPayments(period).map { Named(it.first, it.second) })
-            CardKind.MONEY_FLOW -> statistics.period(period).let { p ->
-                StatContent.Table(statistics.moneyFlowTable(period), (java.time.temporal.ChronoUnit.DAYS.between(p.start, p.end) + 1).toInt())
-            }
+            CardKind.MONEY_FLOW -> StatContent.Table(statistics.moneyFlowTable(period))
             CardKind.INCOME_EXPENSE_LEDGER -> statistics.ledger(period).let { StatContent.Ledger(it.incomeMinor, byCategory(it.incomeByCategory), it.expensesMinor, byCategory(it.expensesByCategory)) }
             CardKind.ASSETS -> StatContent.Assets(
                 statistics.netWorth(), statistics.netWorthTrend(period).map { TrendPoint(it.first, it.second) }, statistics.assetsByType(), statistics.liquidity(),

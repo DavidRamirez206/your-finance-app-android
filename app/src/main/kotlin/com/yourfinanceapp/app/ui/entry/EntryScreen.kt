@@ -81,7 +81,7 @@ import kotlinx.coroutines.delay
 
 /**
  * The entry screens (UI-AUT-001, UI-AUT-002, DEC-163). [language] is the app's language; [chooseGoogleAccount]
- * opens Google's account chooser; [onError] plays the error sound.
+ * opens Google's account chooser; [onError] plays the error sound. [download] shows the last step whatever [model] is on.
  */
 @Composable
 fun EntryScreen(
@@ -91,17 +91,21 @@ fun EntryScreen(
     /** FR-AUT-016: the session ended by itself with this many changes waiting; null when nobody was signed in. */
     waitingChanges: Int? = null,
     onError: () -> Unit = {},
+    download: Download? = null,
 ) {
-    BackHandler(enabled = model.step != EntryStep.SignIn && model.step != EntryStep.Preparing) { model.back() }
+    val current = if (download != null) EntryStep.Preparing else model.step
+    // Who has just signed in sees the bar from 0; who opens the app halfway, from where it was (AC-AUT-017-05).
+    val halfway = remember { download != null }
+    BackHandler(enabled = current != EntryStep.SignIn && current != EntryStep.Preparing) { model.back() }
     LaunchedEffect(model.message) { if (model.message?.error == true) onError() }
     val reduce = LocalThemeChoice.current.reduceMotion
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing).imePadding().testTag("entry"),
     ) {
-        TopRow(model, language)
+        TopRow(model, current, language)
         AnimatedContent(
-            model.step,
+            current,
             Modifier.fillMaxSize(),
             transitionSpec = { stepTransition(initialState, targetState, reduce) },
             contentKey = { it.javaClass.simpleName + ((it as? EntryStep.Register)?.page ?: "") },
@@ -123,7 +127,8 @@ fun EntryScreen(
                         EntryStep.Verify -> Verify(model)
                         EntryStep.Recover -> Recover(model)
                         EntryStep.Complete -> Complete(model, language)
-                        EntryStep.Preparing -> Preparing()
+                        // Whoever comes back to their own data has it here already.
+                        EntryStep.Preparing -> if (waitingChanges == null) (download ?: Download()).let { Preparing(it, from = if (halfway) it.fraction else 0f) } else Returning()
                     }
                 }
             }
@@ -149,12 +154,12 @@ private fun stepTransition(from: EntryStep, to: EntryStep, reduce: Boolean): Con
 
 /** Back (except on the first screen) and the languages, each by its own name: anyone finds theirs at sight, before signing in (FR-AUT-011, DEC-228). */
 @Composable
-private fun TopRow(model: EntryModel, language: String) {
+private fun TopRow(model: EntryModel, step: EntryStep, language: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-        if (model.step != EntryStep.SignIn && model.step != EntryStep.Preparing) {
+        if (step != EntryStep.SignIn && step != EntryStep.Preparing) {
             IconButton({ model.back() }, Modifier.testTag("entry-back")) { AppIcon("act_back", stringResource(R.string.action_back)) }
         }
-        if (model.step != EntryStep.Preparing) {
+        if (step != EntryStep.Preparing) {
             val focus = LocalFocusManager.current
             FlowRow(
                 Modifier.weight(1f).testTag("languages"), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End),
@@ -209,7 +214,8 @@ private fun errorOf(model: EntryModel, field: EntryField): String? =
 @Composable
 private fun Busy(model: EntryModel, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        if (model.busy) CircularProgressIndicator(Modifier.size(40.dp).testTag("entry-busy")) else content()
+        // While this leaves for the next step, what was asked for is not offered again.
+        if (model.busy || model.step == EntryStep.Preparing) CircularProgressIndicator(Modifier.size(40.dp).testTag("entry-busy")) else content()
     }
 }
 
@@ -404,10 +410,8 @@ private fun Complete(model: EntryModel, language: String) {
     Busy(model) { PrimaryButton(stringResource(R.string.entry_complete_continue), model::complete, Modifier.fillMaxWidth().testTag("complete")) }
 }
 
+/** The moment between signing in again and the data that was waiting on the phone (FR-AUT-016). */
 @Composable
-private fun Preparing() {
-    Column(Modifier.fillMaxWidth().padding(top = 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
-        CircularProgressIndicator(Modifier.size(56.dp).testTag("preparing"))
-        Text(stringResource(R.string.entry_preparing), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-    }
+private fun Returning() = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    CircularProgressIndicator(Modifier.size(56.dp).testTag("returning"))
 }

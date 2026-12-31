@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 class DataRestartTest : DatabaseTest() {
     private val shown = mutableListOf<String>()
     private var syncs = 0
-    private val push = LocalPush { id, _, _ -> shown += id }
+    private val push = LocalPush { notice -> shown.add(notice.id) }
     private fun restart(notifications: LocalPush = push, sync: () -> Unit = { syncs++ }) =
         DataRestart(db, notifications, "Data downloaded again", "Changes not uploaded were lost.", sync, now = { 1_000L })
 
@@ -28,7 +28,7 @@ class DataRestartTest : DatabaseTest() {
         assertEquals(listOf(DataRestart.ID), shown)
         assertEquals(1, syncs)
         // A second restart replaces the entry; a notice that cannot be shown or a sync that cannot start is no crash.
-        restart(notifications = { _, _, _ -> error("no permission") }, sync = { error("no work manager") }).announce()
+        restart(notifications = { error("no permission") }, sync = { error("no work manager") }).announce()
         assertEquals(1, db.notifications().inbox().size)
     }
 

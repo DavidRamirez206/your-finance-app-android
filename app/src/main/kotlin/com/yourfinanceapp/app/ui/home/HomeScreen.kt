@@ -137,8 +137,6 @@ class HomeActions(
     val onHideSteps: () -> Unit = {},
     val onBudgets: () -> Unit = {},
     val onGoals: () -> Unit = {},
-    /** A touch on the streak shows its celebration again. */
-    val onStreak: () -> Unit = {},
     /** The choices inside a statistics card: by category or by tag, and the comparison view. */
     val onByTag: (Boolean) -> Unit = {},
     /** UI-HOM-007: the list of every account. */
@@ -157,20 +155,11 @@ class HomeActions(
 fun HomeScreen(state: HomeState, actions: HomeActions) {
     Box(Modifier.fillMaxSize().testTag("home")) {
         Summary(state, actions)
-        // UI-HOM-008: a new transaction from anywhere on the home, with the personal streak above it (DEC-168).
-        Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l), horizontalAlignment = Alignment.CenterHorizontally) {
-            state.streak?.let { count ->
-                Column(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = actions.onStreak).testTag("home-streak"), horizontalAlignment = Alignment.CenterHorizontally) {
-                    com.yourfinanceapp.app.ui.components.StreakFlame(count, size = 40.dp)
-                    Text("$count", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(Spacing.s))
-            }
-            FloatingActionButton(
-                actions.onNewTransaction, Modifier.testTag("new-transaction"),
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) { AppIcon("act_add", stringResource(R.string.home_new_transaction), tint = MaterialTheme.colorScheme.onPrimary) }
-        }
+        // UI-HOM-008: a new transaction from anywhere on the home.
+        FloatingActionButton(
+            actions.onNewTransaction, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l).testTag("new-transaction"),
+            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+        ) { AppIcon("act_add", stringResource(R.string.home_new_transaction), tint = MaterialTheme.colorScheme.onPrimary) }
     }
 }
 
@@ -353,10 +342,14 @@ private fun LatestCard(rows: List<TransactionRow>, loading: Boolean, actions: Ho
 
 // ---------------------------------------------------------------- net worth (DEC-168)
 
-/** A figure that is not known yet, or could not be computed, is a dash: a zero would say that there is no money. */
+/**
+ * A figure that is not known yet, or could not be computed, is a dash: a zero would say that there is no money. When the figure
+ * comes, the dash rolls to it.
+ */
 @Composable
 private fun KnownMoney(minor: Long?, currency: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle) {
-    if (minor == null) Text("—", modifier, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant) else Money(minor, currency, modifier, style = style)
+    val display = LocalDisplay.current
+    com.yourfinanceapp.app.ui.components.AmountText(minor?.let { display.money(it, currency) } ?: "—", minor != null && display.hideAmounts, modifier, style)
 }
 
 @Composable
@@ -374,6 +367,7 @@ private fun NetWorthCard(state: HomeState) {
             }
             KnownMoney(state.availableMinor, display.localCurrency, Modifier.testTag("available-value"), MaterialTheme.typography.titleMedium)
         }
+        com.yourfinanceapp.app.ui.currencies.MissingRates(state.missing)
     }
 }
 
@@ -414,7 +408,7 @@ private fun AccountsCard(state: HomeState, actions: HomeActions) {
         if (state.accounts.isEmpty() && !state.loading) {
             Text(stringResource(R.string.home_no_accounts_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        AccountGrid(state.accounts, actions)
+        AccountGrid(state.accounts, state.pocketed, actions)
         // UI-HOM-007: every account, from the bottom left like the other cards.
         if (state.ownAccounts.isNotEmpty()) QuietButton(stringResource(R.string.home_show_more), actions.onAllAccounts, Modifier.testTag("more-accounts"))
     }
@@ -426,14 +420,14 @@ private fun AccountsCard(state: HomeState, actions: HomeActions) {
  * three: a 2×2 grid with "Add account" last.
  */
 @Composable
-private fun AccountGrid(accounts: List<AccountEntity>, actions: HomeActions) {
+private fun AccountGrid(accounts: List<AccountEntity>, pocketed: Map<String, Long>, actions: HomeActions) {
     val chips: List<AccountEntity?> = accounts.take(3) + null
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         chips.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.CenterHorizontally)) {
                 row.forEach { account ->
                     val modifier = Modifier.weight(1f, fill = row.size == 2).let { if (row.size == 1) it.fillMaxWidth(0.5f) else it }
-                    if (account == null) AddAccountChip(actions.onNewAccount, modifier) else AccountChip(account, modifier) { actions.onOpenAccount(account.id) }
+                    if (account == null) AddAccountChip(actions.onNewAccount, modifier) else AccountChip(account, pocketed[account.id] ?: 0, modifier) { actions.onOpenAccount(account.id) }
                 }
             }
         }
@@ -441,7 +435,7 @@ private fun AccountGrid(accounts: List<AccountEntity>, actions: HomeActions) {
 }
 
 @Composable
-private fun AccountChip(account: AccountEntity, modifier: Modifier, onClick: () -> Unit) {
+private fun AccountChip(account: AccountEntity, pocketedMinor: Long, modifier: Modifier, onClick: () -> Unit) {
     val color = colorOf(account.shownColor, MaterialTheme.colorScheme.primaryContainer)
     val ink = inkOn(account.shownColor.takeIf { it.startsWith("#") && it.length == 7 } ?: "#888888")
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -457,6 +451,7 @@ private fun AccountChip(account: AccountEntity, modifier: Modifier, onClick: () 
         }
         Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.titleSmall.merge(ink), color = ink.color)
         LocalWorth(account.balanceMinor, account.currency, style = MaterialTheme.typography.bodySmall.merge(ink), color = ink.color)
+        com.yourfinanceapp.app.ui.accounts.InPockets(pocketedMinor, account.currency, MaterialTheme.typography.bodySmall.merge(ink), ink.color)
     }
 }
 
@@ -674,7 +669,10 @@ private fun UpcomingContent(card: HomeCard.Upcoming) {
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
                 Text(row.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(longDate(row.dueDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (row.overdue) longDate(row.dueDate) + " · " + stringResource(R.string.pln_overdue) else longDate(row.dueDate), style = MaterialTheme.typography.bodySmall,
+                    color = if (row.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = if (row.type == "income") com.yourfinanceapp.app.ui.theme.incomeText else MaterialTheme.colorScheme.onSurface)
         }

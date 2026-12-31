@@ -1,8 +1,12 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.budgets.domain.BudgetInput
 import com.yourfinanceapp.app.core.Action
@@ -10,6 +14,8 @@ import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.settings.WidgetSectionRoute
+import com.yourfinanceapp.app.ui.transactions.HistoryViewModel
+import com.yourfinanceapp.app.ui.transactions.TransactionDetailHost
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.StatisticsSection
 import com.yourfinanceapp.rules.budget.BudgetPeriod
@@ -23,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -49,6 +56,74 @@ class HomeRouteTest : RouteTest() {
         tap("steps-hide")
         told(R.string.steps_hidden, error = false)
         waitFor("the guide leaves") { !exists("first-steps") }
+    }
+
+    @Test
+    fun `AC-STK-003-03 the home says that it is ready only when it shows what the user has`() {
+        me()
+        account("Wallet", balance = 100_000_00)
+        var ready = 0
+        val still = mutableListOf<Int>()
+        show { HomeRoute(onLoaded = { ready++ }, onStill = { still += ready }) }
+        waitFor("the home is ready") { compose.waitForIdle(); ready > 0 }
+        assertTrue(shown("100.000 COP"), "its money is on it by then")
+        assertEquals(1, ready, "it says it once")
+        waitFor("its figures are in their places") { compose.waitForIdle(); still.isNotEmpty() }
+        assertEquals(listOf(1), still, "after it is ready, and once")
+    }
+
+    @Test
+    fun `DEC-322 the figures come in again for who signs in next, and not when coming back to the home`() {
+        me()
+        account("Wallet", balance = 100_000_00)
+        var there by mutableStateOf(true)
+        lateinit var home: HomeViewModel
+        show { home = viewModel(); if (there) HomeRoute(model = home) }
+        fun open(on: Boolean) { there = on; compose.waitForIdle() }
+        waitFor("the figures are in their places") { compose.waitForIdle(); home.arrival.over }
+        open(false)
+        open(true)
+        assertTrue(home.arrival.over)
+        open(false)
+        home.left()
+        assertFalse(home.arrival.over)
+        open(true)
+        waitFor("they come in again") { compose.waitForIdle(); home.arrival.over }
+    }
+
+    @Test
+    fun `DEC-322 whoever waits for the home opens it with everything the phone has by then`() {
+        me()
+        account("Wallet", balance = 100_000_00)
+        lateinit var home: HomeViewModel
+        show { home = viewModel() }
+        // Just made, and later on, as when another account comes in without the app having been closed.
+        runBlocking { withTimeout(10_000) { home.ready() } }
+        assertEquals(listOf("Wallet"), home.state.value.ownAccounts.map { it.name })
+        account("Savings", balance = 50_000_00)
+        runBlocking { withTimeout(10_000) { home.ready() } }
+        assertEquals(setOf("Wallet", "Savings"), home.state.value.ownAccounts.map { it.name }.toSet())
+    }
+
+    @Test
+    fun `NFR-PERF-001 what the detail of a transaction needs is read when the first one is opened, and its tags are named at once`() {
+        me()
+        val wallet = account("Wallet", balance = 100_000_00)
+        val trip = tag("Trip")
+        later()
+        val taxi = runBlocking {
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = 20_000_00, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH, tagIds = listOf(trip))))
+        }
+        show { TransactionDetailHost { HomeRoute() } }
+        node("trx-$taxi")
+        assertFalse(made(HistoryViewModel::class.java))
+        tap("trx-$taxi")
+        node("transaction-dialog")
+        assertTrue(shown("Trip"))
+        tap("transaction-close")
+        closed("transaction-dialog")
+        tap("trx-$taxi")
+        node("transaction-dialog")
     }
 
     @Test

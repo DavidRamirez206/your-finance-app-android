@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -73,11 +74,16 @@ import com.yourfinanceapp.app.ui.components.IconBadge
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
+import com.yourfinanceapp.app.ui.components.TimeDialog
+import com.yourfinanceapp.app.ui.components.timeLabel
 import com.yourfinanceapp.app.ui.currencies.ExchangeNote
 import com.yourfinanceapp.app.ui.currencies.RecordedNote
 import com.yourfinanceapp.app.ui.currencies.rememberExchange
 import com.yourfinanceapp.app.ui.debts.parseMinor
 import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.app.ui.notifications.NotifyOff
+import com.yourfinanceapp.app.ui.notifications.NotifyReason
+import com.yourfinanceapp.app.ui.notifications.canNotify
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -99,10 +105,14 @@ import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.ledger.Transactions
+import com.yourfinanceapp.rules.notification.NotificationType
 import com.yourfinanceapp.rules.planned.PlannedConfirmation
 import com.yourfinanceapp.rules.planned.RecurrenceSpec
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.TextStyle
 
 // ---------------------------------------------------------------- list (FR-PLN-002)
@@ -181,7 +191,8 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
                 }
                 if (changeable) IconButton(actions.onEdit, Modifier.testTag("planned-edit")) { AppIcon("act_edit", stringResource(R.string.action_edit)) }
             }
-            Money(p.amountMinor, p.currency, style = MaterialTheme.typography.headlineSmall)
+            // BR-PLN-020: of a plan of installments, the next one.
+            Money(detail.pending.firstOrNull()?.amountMinor(p) ?: p.amountMinor, p.currency, style = MaterialTheme.typography.headlineSmall)
             Fact(if (detail.destination == null) R.string.trx_account else R.string.trx_from_account, detail.account)
             Fact(R.string.trx_to_account, detail.destination?.name)
             Fact(R.string.trx_category, detail.category)
@@ -189,7 +200,8 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
             Fact(R.string.trx_method, PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }?.let { listOfNotNull(stringResource(methodLabel(it)), detail.debitCard).joinToString(" · ") })
             Fact(R.string.pln_repeats, if (p.recUnit == null) stringResource(R.string.pln_one_time) else recurrenceText(RecurrenceSpec(p.recUnit, p.recEvery ?: 1, p.recWeekdays, p.recMonthlyMode,
                 p.recMonthDay, p.recOrdinal, p.recWeekday, p.recEnd ?: "never", p.recUntil?.let(LocalDate::parse), p.recCount)))
-            Fact(R.string.pln_reminder, reminderText(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" }))
+            val reminders = p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" }
+            Fact(R.string.pln_reminder, listOfNotNull(reminderText(reminders), detail.remindAt?.takeIf { reminders.isNotEmpty() }?.let { timeLabel(it) }).joinToString(" · "))
             if (detail.tags.isNotEmpty()) Fact(R.string.trx_tags, detail.tags.joinToString())
             p.description?.let { Fact(R.string.acc_description, it) }
         }
@@ -203,6 +215,7 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
                 Row(Modifier.fillMaxWidth().testTag("occurrence-${o.id}"), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(longDate(o.dueDate), style = MaterialTheme.typography.bodyLarge)
+                        o.installmentMinor?.let { Money(it, p.currency, Modifier.testTag("occurrence-amount-${o.id}"), MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (due.isBefore(today)) Text(stringResource(R.string.pln_overdue), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         else if (due == today) Text(stringResource(R.string.pln_due_today), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
@@ -381,14 +394,17 @@ fun reminderLabel(code: String): Int = when (code) {
     "three_days" -> R.string.pln_reminder_three_days; "one_week" -> R.string.pln_reminder_one_week; else -> R.string.pln_reminder_none
 }
 
-private enum class PlanChoosing { ACCOUNT, CARD, DESTINATION, CATEGORY, PERSON, DATE, RECURRENCE, NEW_PERSON }
+private enum class PlanChoosing { ACCOUNT, CARD, DESTINATION, CATEGORY, PERSON, DATE, RECURRENCE, NEW_PERSON, TIME }
+
+/** What the reminders of a planned payment depend on besides itself: the notification settings of its type (FR-NOT-003) and the clock. */
+class Reminding(val on: Boolean = true, val general: LocalTime = NotificationType.PLANNED_PAYMENTS.defaultTime!!, val onSettings: () -> Unit = {}, val now: () -> Instant = Instant::now)
 
 /** Divided into containers; the first is the income or expense selector (UI-PLN-001). */
 @Composable
 fun EditPlannedScreen(
     form: PlannedForm, options: TransactionOptions, onSave: () -> Unit,
     tags: com.yourfinanceapp.app.ui.catalog.TagMaker, people: com.yourfinanceapp.app.ui.catalog.PersonMaker, cards: com.yourfinanceapp.app.ui.accounts.DebitCardMaker,
-    members: List<PlanPerson> = emptyList(), onNewAccount: (receives: Boolean) -> Unit = {},
+    members: List<PlanPerson> = emptyList(), reminding: Reminding = Reminding(), onNewAccount: (receives: Boolean) -> Unit = {},
 ) {
     var choosing by rememberSaveable { mutableStateOf<PlanChoosing?>(null) }
     Column(
@@ -429,18 +445,11 @@ fun EditPlannedScreen(
             }
             if (form.recurring) Pick(R.string.pln_repeats, recurrenceText(form.recurrence.spec()), "act_repeat", "pln-recurrence") { choosing = PlanChoosing.RECURRENCE }
             Text(stringResource(R.string.pln_reminder), style = MaterialTheme.typography.labelLarge)
+            // FR-NOT-008: a reminder nobody would see cannot be set.
+            NotifyOff(NotificationType.PLANNED_PAYMENTS)
             // DEC-145: a shared fixed expense reminds every member on its date.
             if (splits && form.split != null) { Text(stringResource(R.string.spl_reminder_hint), Modifier.testTag("pln-shared-reminder"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); return@AppCard }
-            // DEC-206: up to three reminders; "None" clears them.
-            var full by remember { mutableStateOf(false) }
-            Text(stringResource(R.string.pln_reminders_hint), style = MaterialTheme.typography.bodySmall,
-                color = if (full) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("pln-reminders-hint"))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                REMINDERS.forEach { r ->
-                    val on = if (r == "none") form.reminders.isEmpty() else r in form.reminders
-                    AppChip(stringResource(reminderLabel(r)), on, { full = !form.toggleReminder(r) }, Modifier.testTag("pln-reminder-$r"))
-                }
-            }
+            Reminders(form, reminding) { choosing = PlanChoosing.TIME }
         }
         AppCard(Modifier.fillMaxWidth()) {
             val from = options.accounts.firstOrNull { it.id == form.accountId }
@@ -466,14 +475,62 @@ fun EditPlannedScreen(
         PlanChoosing.NEW_PERSON -> com.yourfinanceapp.app.ui.catalog.NewPerson(people, onCreated = { form.personId = it }, onClose = { choosing = null })
         PlanChoosing.DATE -> com.yourfinanceapp.app.ui.components.DayDialog(form.paymentDate, onPick = { form.payOn(it); choosing = null }, onDismiss = { choosing = null }, from = minOf(form.paymentDate, LocalDate.now()))
         PlanChoosing.RECURRENCE -> RecurrenceSheet(form.recurrence) { choosing = null }
+        PlanChoosing.TIME -> if (canNotify(NotificationType.PLANNED_PAYMENTS)) TimeDialog(
+            stringResource(R.string.pln_remind_at), form.remindAt ?: reminding.general, onPick = { form.remindAt = it; choosing = null }, onDismiss = { choosing = null },
+            other = if (form.remindAt == null) null else stringResource(R.string.pln_remind_general) to { form.remindAt = null; choosing = null },
+        )
         null -> Unit
     }
 }
 
+/** DEC-206, DEC-311: up to three reminders, "None" clears them; their time, and when the next one comes, as with an alarm. */
 @Composable
-private fun Pick(label: Int, value: String?, icon: String, tag: String, onClick: () -> Unit) {
+private fun Reminders(form: PlannedForm, reminding: Reminding, onTime: () -> Unit) {
+    val can = canNotify(NotificationType.PLANNED_PAYMENTS)
+    var full by remember { mutableStateOf(false) }
+    Text(stringResource(R.string.pln_reminders_hint), style = MaterialTheme.typography.bodySmall,
+        color = if (full) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("pln-reminders-hint"))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        REMINDERS.forEach { r ->
+            val on = if (r == "none") form.reminders.isEmpty() else r in form.reminders
+            AppChip(stringResource(reminderLabel(r)), on, { full = !form.toggleReminder(r) }, Modifier.testTag("pln-reminder-$r"), enabled = can)
+        }
+    }
+    if (form.reminders.isEmpty()) return
+    val time = form.remindAt ?: reminding.general
+    Pick(R.string.pln_remind_at, timeLabel(time) + if (form.remindAt == null) " · " + stringResource(R.string.pln_remind_at_general) else "", "act_clock", "pln-remind-at", enabled = can, onClick = onTime)
+    when {
+        !can -> Unit
+        // BR-NOT-002: with the type off none of them comes, whatever this payment says.
+        !reminding.on -> NotifyReason(stringResource(R.string.pln_reminders_off), stringResource(R.string.not_settings_title), reminding.onSettings, tag = "pln-reminders-off")
+        else -> {
+            val zone = ZoneId.systemDefault()
+            val next = form.nextReminder(reminding.general, reminding.now(), zone)
+            Text(
+                if (next == null) stringResource(R.string.pln_reminders_passed) else stringResource(R.string.pln_next_reminder, momentLabel(next, reminding.now(), zone)),
+                Modifier.testTag("pln-next-reminder"), style = MaterialTheme.typography.bodySmall,
+                color = if (next == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** A moment as an alarm says it: "today · 9:00 a. m.", or with its date from the day after tomorrow. */
+@Composable
+private fun momentLabel(at: Instant, now: Instant, zone: ZoneId): String {
+    val moment = at.atZone(zone)
+    val day = when (moment.toLocalDate()) {
+        now.atZone(zone).toLocalDate() -> stringResource(R.string.moment_today)
+        now.atZone(zone).toLocalDate().plusDays(1) -> stringResource(R.string.moment_tomorrow)
+        else -> longDate(moment.toLocalDate().toString())
+    }
+    return "$day · ${timeLabel(moment.toLocalTime())}"
+}
+
+@Composable
+private fun Pick(label: Int, value: String?, icon: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = Spacing.s).testTag(tag),
+        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).clip(MaterialTheme.shapes.medium).clickable(enabled, onClick = onClick).padding(vertical = Spacing.s).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(icon, null, tint = MaterialTheme.colorScheme.primary)
@@ -697,7 +754,8 @@ fun EditPlannedRoute(planId: String?, model: EditPlannedViewModel = viewModel())
     LaunchedEffect(form.accountId, options) { members = model.members(form.accountId) }
     var receives by rememberSaveable { mutableStateOf(false) }
     val newAccount = com.yourfinanceapp.app.ui.accounts.rememberAccountMaker(options.accounts, options.loaded) { id -> if (receives) form.destinationId = id else form.accountId = id }
-    EditPlannedScreen(form, options, members = members, onNewAccount = { receives = it; newAccount(null) }, onSave = {
+    val reminding by model.reminding.collectAsState()
+    EditPlannedScreen(form, options, members = members, reminding = Reminding(reminding.enabled, LocalTime.parse(reminding.reminderTime), onSettings = { navigator.open(Route.NotificationSettings) }), onNewAccount = { receives = it; newAccount(null) }, onSave = {
         when (val input = form.input(options)) {
             is RuleResult.Rejected -> notice.show(UserMessages.refusal(input.violation.ruleId, input.violation.detail), true)
             is RuleResult.Ok -> model.check(input.value, editing) { refused -> if (refused != null) notice.show(refused.text, true) else confirming = input.value }

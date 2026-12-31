@@ -51,7 +51,7 @@ fun titleOf(route: Route): Int = when (route) {
     is Route.Card -> R.string.method_debit_card
     is Route.CardPurchases -> R.string.acc_card_purchases_title
     is Route.ShoppingListDetail -> R.string.shp_detail_title
-    is Route.AccountHistory -> R.string.menu_records
+    is Route.AccountHistory, is Route.WeekHistory -> R.string.menu_records
     Route.Categories, is Route.CategoryDetail -> R.string.set_categories
     is Route.EditCategory -> if (route.categoryId == null) (if (route.parentId == null) R.string.cat_new_title else R.string.cat_new_subcategory) else R.string.cat_edit_title
     Route.Tags -> R.string.set_tags
@@ -90,7 +90,7 @@ fun iconOf(route: Route): String = when (route) {
     is Route.NewTransaction -> "nav_records"
     is Route.EditAccount, is Route.AccountDetail, is Route.Card, is Route.CardPurchases -> "nav_accounts"
     is Route.ShoppingListDetail -> "nav_shopping_lists"
-    is Route.AccountHistory -> "nav_records"
+    is Route.AccountHistory, is Route.WeekHistory -> "nav_records"
     Route.Categories, is Route.CategoryDetail, is Route.EditCategory -> "cat_other_box"
     Route.Tags -> "act_tag"
     Route.People -> "nav_profile"

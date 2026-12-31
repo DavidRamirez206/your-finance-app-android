@@ -156,10 +156,12 @@ class PlanningScreensTest {
     @Test
     fun `FR-GOL-003 each goal shows saved of target and percentage, a reached one says so`() {
         val rows = listOf(
-            GoalRow(GoalEntity("g1", "Car", null, 10_000_000_00, "COP", 0, "2027-12-01", "#1565c0", "cat_vehicle_car"), GoalProgress(10_000_000_00, 2_500_000_00)),
+            GoalRow(GoalEntity("g1", "Car", null, 10_000_000_00, "COP", 0, "2027-12-01", "#1565c0", "cat_vehicle_car"), GoalProgress(10_000_000_00, 2_500_000_00), missing = listOf("EUR")),
             GoalRow(GoalEntity("g2", "Trip", null, 1_000_00, "COP", 0, "2027-06-01", "#e91e63", "cat_travel_travel"), GoalProgress(1_000_00, 1_000_00)),
         )
         content { GoalsScreen(rows, onOpen = { calls += it }, onNew = {}) }
+        // AC-GOL-003-04: only the goal that leaves something out says it.
+        compose.onNodeWithText("Left out, without a stored rate: EUR", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("25 %").assertExists()
         compose.onNodeWithText("2.500.000 COP of 10.000.000 COP").assertExists()
         compose.onNodeWithText("Reached").assertExists()

@@ -265,8 +265,27 @@ data class TransactionEntity(
     val interestInOne: Boolean = false,
     /** BR-TRX-028: the debit card it was paid with, when it is known; it may no longer exist. */
     val debitCardId: String? = null,
+    /** DEC-152: when its warranty was set (UTC milliseconds); null when it was with the transaction, or without one. */
+    val warrantySetAt: Long? = null,
     /** When it happened, for the history, the statistics and the rates; kept by the DAO writes. [recordedAt] still says which one is the latest. */
     val happenedAt: Long = recordedAt,
+)
+
+/** What the statistics and the budgets take of a transaction: they read all of them, and a whole row is three times this (NFR-PERF-001). */
+data class CountedTransaction(
+    val id: String,
+    val type: String,
+    val origin: String,
+    val happenedAt: Long,
+    val amountMinor: Long,
+    val refundedMinor: Long,
+    val grossAmountMinor: Long?,
+    val currency: String,
+    val localRate: String?,
+    val accountId: String?,
+    val categoryId: String?,
+    val counterpartyId: String?,
+    val installments: Int,
 )
 
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
@@ -301,6 +320,10 @@ data class PlannedPaymentEntity(
     val reminder: String = "none",
     /** DEC-206: every reminder, earliest first, comma separated; null keeps the single [reminder]. */
     val reminders: String? = null,
+    /** DEC-311: the time of its reminders, `HH:mm`; null, the one of its notification type. */
+    val remindAt: String? = null,
+    /** DEC-311: when the user set its dates, its reminders or their time (UTC milliseconds): what had passed by then does not come. */
+    val remindSetAt: Long? = null,
     /** The recurrence, as the columns of the server (`RecurrenceSpec`); null for a one-time planned payment. */
     val recUnit: String? = null,
     val recEvery: Int? = null,
@@ -360,6 +383,9 @@ data class OccurrenceEntity(
 ) {
     /** What an installment costs: principal, interest and insurance; null for any other occurrence. */
     val installmentMinor: Long? get() = principalMinor?.let { it + (interestMinor ?: 0) + insuranceMinor }
+
+    /** BR-PLN-020: what it is for: an installment, its own amount; any other occurrence, that of its [payment]. */
+    fun amountMinor(payment: PlannedPaymentEntity): Long = installmentMinor ?: payment.amountMinor
 }
 
 /** One account's view of a transaction, in recording order (BR-TRX-009). */
@@ -406,7 +432,30 @@ data class SyncStateEntity(
     val resyncNeeded: Boolean = false,
     /** Number of the current download round (see [AccountEntryEntity.generation]). */
     val generation: Int = 1,
-)
+    /** Rows and deletions of the first download: how many there are, 0 while it is not known, and how many are here (DEC-322). */
+    val total: Long = 0,
+    val received: Long = 0,
+    /** The data of the account arrived whole once; until then this phone has only a part of it (DEC-322). */
+    val complete: Boolean = false,
+) {
+    /** DEC-322: how much of the first download is here, from 0 to 1 and never the whole of it; null before its first rows and once it is complete. */
+    fun arriving(): Float? = when {
+        complete || cursor == 0L -> null
+        total == 0L -> 0f
+        else -> (received.toFloat() / total).coerceIn(0f, ALMOST)
+    }
+
+    private companion object {
+        /** What is left when every row is here: the rates, and the names in the language of the app. */
+        const val ALMOST = 0.99f
+    }
+}
+
+/**
+ * How much of the first download the app tells of an account it knows already; null once it is complete. The account and how much
+ * has come are stored together and read one after the other: until the second is read too, it is nothing and not all of it.
+ */
+fun SyncStateEntity?.telling(): Float? = if (this?.complete == true) null else this?.arriving() ?: 0f
 
 /** A currency the app offers (BR-CUR-003); [owned] marks the user's currencies and [isLocal] the local one. */
 @Entity(tableName = "currency")

@@ -1,6 +1,10 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import com.yourfinanceapp.app.core.Action
@@ -79,6 +83,27 @@ class HistoryRouteTest : RouteTest() {
         tap("calendar-unit")
         tap("unit-week")
         waitFor("the current week") { shown("This week") }
+    }
+
+    @Test
+    fun `AC-NOT-011-05 the week of the summary is on, by its dates, whatever period was on before`() {
+        me()
+        var week by mutableStateOf<LocalDate?>(null)
+        show { HistoryRoute(week = week) }
+        // The bar of the last days is on when the summary is opened.
+        compose.onNodeWithTag("filter-bars").performScrollToIndex(0)
+        tap("rolling-days_7")
+        val monday = LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).minusWeeks(1)
+        val sunday = monday.plusDays(6)
+        fun month(date: LocalDate) = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH).format(date).uppercase()
+        val dates = if (monday.month == sunday.month) "${monday.dayOfMonth} - ${sunday.dayOfMonth} ${month(sunday)} ${sunday.year}"
+            else "${monday.dayOfMonth} ${month(monday)} - ${sunday.dayOfMonth} ${month(sunday)} ${sunday.year}"
+        week = monday
+        waitFor("the dates of that week") { shown(dates) }
+        // Out of it, the period the user had.
+        week = null
+        waitFor("the last days again") { !shown(dates) }
+        node("rolling-days_7").assertIsSelected()
     }
 
     @Test

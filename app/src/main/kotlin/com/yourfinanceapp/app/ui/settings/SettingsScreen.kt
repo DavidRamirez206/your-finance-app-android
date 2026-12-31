@@ -22,6 +22,7 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppIcon
+import com.yourfinanceapp.app.ui.notifications.LocalNotify
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.Spacing
 
@@ -52,6 +53,8 @@ val OTHER = listOf(
 /** The settings list; [footer] goes after it (the route puts the log-out button there). */
 @Composable
 fun SettingsScreen(onOpen: (Route) -> Unit, footer: @Composable () -> Unit = {}) {
+    // FR-NOT-008: with the notifications off on the phone, their settings say so before opening them.
+    val notifyOff = !LocalNotify.current.state.allowed
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("settings"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         listOf(R.string.set_general to GENERAL, R.string.set_other to OTHER).forEach { (title, options) ->
             Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Spacing.s))
@@ -62,7 +65,9 @@ fun SettingsScreen(onOpen: (Route) -> Unit, footer: @Composable () -> Unit = {})
                         Spacer(Modifier.width(Spacing.m))
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(o.title), style = MaterialTheme.typography.bodyLarge)
-                            Text(stringResource(o.description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val off = notifyOff && o.route == Route.NotificationSettings
+                            Text(stringResource(if (off) R.string.notify_off_row else o.description), style = MaterialTheme.typography.bodySmall,
+                                color = if (off) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

@@ -45,7 +45,7 @@ class SafetySyncWorker(context: Context, parameters: WorkerParameters) : Corouti
     }
 }
 
-/** The app came to the foreground: what changed while it was away is downloaded. */
+/** The app came to the foreground: what changed while it was away is downloaded, with the latest rates the server stored (DEC-179). */
 class ForegroundSync(private val context: Context) : DefaultLifecycleObserver {
     override fun onStart(owner: LifecycleOwner) {
         guarded("foreground sync", Unit) { UploadWorker.schedule(context) }

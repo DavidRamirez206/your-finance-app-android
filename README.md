@@ -58,25 +58,26 @@ or `google-services.json` was downloaded before registering it.
 
 ### Manual test: notifications on a phone
 
-Steps 1 to 4 and 6 checked on 2026-12-07 with a Galaxy A15 (Android 16) and the debug build. Needs
+Checked on 2026-12-31 on an emulator with Android 15, with the debug build and its page of tests
+(`adb shell am start -n com.yourfinanceapp/com.yourfinanceapp.app.DebugActivity`). Needs
 `google-services.json` (with Cloud Messaging) in the app and, in the backend,
 `GOOGLE_APPLICATION_CREDENTIALS` pointing to the Firebase service account key.
 
-1. Sign in as in the previous test. On Android 13 or later allow notifications for the app in the
-   system settings (the app asks for it once its screens exist), or run
-   `adb shell pm grant com.yourfinanceapp android.permission.POST_NOTIFICATIONS`.
+1. Sign in as in the previous test. On Android 13 or later the app asks for its notifications each time it is
+   entered; closing the question leaves the rest to use, and every option about notifications is disabled and
+   says why. Allow them: one notification shows how they arrive.
 2. "Sync now". Expected: table `app.device` has a row for the user with a push token and the phone's time
    zone, and `app.app_user.time_zone` is that zone.
-3. With the app open, choose "Balance alert test". Expected, within seconds: a notification "Minimum
-   balance reached"; the unread count reads 1 and the entry is listed.
-4. Turn off Wi-Fi and mobile data, choose "Mark all as read" (pending changes: 1, unread: 0), turn them
-   on again and "Sync now". Expected: pending changes 0; `app.notification.read` is true.
-5. "Reminder test", "Sync now", then call the hourly job as the backend README shows
-   (`POST /internal/jobs/hourly` with `X-Jobs-Token`). Expected: `"plannedPaymentReminders":1` and a
-   notification "Planned payment". Calling it again sends nothing. Afterwards set the planned-payment
-   reminder time back to 09:00.
-6. Choose "Balance alert test" and go to the home screen at once. Expected: the system shows the
-   notification while the app is in the background.
+3. "Balance alert test". Expected, at once and also in airplane mode: "Minimum balance reached", in the phone
+   and in the inbox. With a connection again it is not told twice.
+4. "Reminder in two minutes", with a connection. Expected: it comes in its minute, once, and the backend logs
+   `push sent type=planned_payments devices=1 delivered=1`.
+5. The same in airplane mode, with the app closed (`adb shell am kill com.yourfinanceapp`) and the screen off,
+   and again restarting the phone before its time. Expected: in its minute with exact alarms allowed for the app;
+   without them, within the 10 minutes after.
+6. Touch the notification, "Pay" and "Skip". Expected: the payment, its sheet and its question.
+7. "In 2 hours", with the app closed and in airplane mode. Expected: the notification leaves, the phone says when it
+   comes again without opening the app, and 2 hours later it is there once more; the inbox still has one entry.
 
 ## Running against a local backend
 
@@ -205,12 +206,12 @@ plain HTTP and cannot change the address at run time.
 | `currencies.data` | `GET /v1/currencies`: offered currencies, the user's ones and their stored rates |
 | `currencies.domain` | Refresh after each download; conversions and proposed amounts with the rate of the day, also offline (FR-CUR-004, BR-CUR-005); adding and removing currencies, online only (FR-CUR-002, BR-CUR-004) |
 | `notifications.data` | `GET /v1/notification-preferences`, `POST /v1/devices` |
-| `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
-| `notifications.push` | Firebase Cloud Messaging: the channel, the service that shows a push while the app is open and starts a download, the push token |
+| `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); what the phone raises by itself, also without a connection (ADR-0044): `Reminders` with one alarm for the next one, the ones the user postponed (BR-NOT-013) and the weekly summary (FR-NOT-011) among them, `MoneyAlerts` after each change of the data, and `NoticeBoard`, where these and the pushes of the server meet so that each is told once (BR-NOT-010), the newest one about the same thing in the place of the one before (BR-NOT-014); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
+| `notifications.push` | What the phone does for them: its four channels, what it lets the app notify (`NotifyAccess`, FR-NOT-008), the alarm of the next reminder and the signals that set it again (a restart, a change of the clock or the time zone, an update, a reminder postponed from its notification), Firebase Cloud Messaging and its token |
 | `tags.domain` | Tags: create, rename, recolor and delete, listed by name and searched (FR-TAG-001 to FR-TAG-004) |
 | `settings.domain` | Preferences stored in the profile and applied at once (`SettingsUseCases`), the language of the names the app writes (`AppLanguage`), the app lock with a hashed PIN (`DeviceLock`), deleting all data or the profile after signing in again (`AccountDeletion`) |
 | `settings.data` | Secrets encrypted with an Android Keystore key; fingerprint support (ADR-0011) |
-| `goals.domain` | Goals: create, edit and delete offline, with their linked savings accounts; progress from the linked balances at the latest rate (FR-GOL-001 to FR-GOL-005). The server notifies when a goal is reached |
+| `goals.domain` | Goals: create, edit and delete offline, with their linked savings accounts; progress from the linked balances at the latest rate (FR-GOL-001 to FR-GOL-005). The server and the phone notify when a goal gets to half and when it is reached |
 | `budgets.domain` | Budgets: create, edit and delete offline, with their scope; progress and projection of the current period from the user's own transactions, exceeded budgets first (FR-BUD-001 to FR-BUD-005). The server sends the alerts |
 | `statistics.domain` | `StatisticsSource`, what statistics and budgets read from the device: the user's own transactions (never what others recorded in a joint account, BR-ACC-023), the accounts that count, planned occurrences and debts; `StatisticsUseCases`, each card computed by the shared rules (FR-STA-004 to FR-STA-023) |
 | `sharing.domain` (contributions) | `MemberContributions`: what each member put into anything that lives on a joint account (BR-SHR-007), reused by joint accounts and ready for shared goals, shared fixed expenses and linked debts |
@@ -251,22 +252,51 @@ Room, Hilt workers, the push service). It is signed with the key of `keystore.pr
 `storePassword`, `keyAlias`, `keyPassword`), a file of the developer's machine ignored by git; without it the
 build is unsigned.
 
-- **Automatic release** (`.github/workflows/release.yml`): every push to `master` that passes the tests creates the tag
-  `v<versionName>-<versionCode>` and a GitHub release with the signed `.aab` (the file Google Play takes), the signed
-  `.apk` and the R8 mapping. The version code is the number of the workflow's run plus 2; the version name is that of
-  `app/build.gradle.kts`. Changes of documentation only release nothing.
+- **Versions** (ADR-0045) are standard ones (SemVer, `MAJOR.MINOR.PATCH`), in `versionName` of `app/build.gradle.kts`: the
+  patch goes up when there are only corrections, the minor when there is something new, the major when something stops
+  being compatible. The version code is the number of the workflow's run plus 2: it goes in the names of the files and in
+  the text of the release, for Google Play.
+- **Automatic release** (`.github/workflows/release.yml`): every push that passes the tests, with a version above the last
+  one released, creates a tag and a GitHub release with the signed `.aab` (the file Google Play takes), the signed `.apk`
+  and the R8 mapping. Its notes come from the commits (`feat`, `perf`, `fix`). Without a higher version, or with changes of
+  documentation only, nothing is released.
+
+  | Branch | Release | Tag |
+  |---|---|---|
+  | `master` | the final version | `v1.2.0` |
+  | `develop` | a pre-release of the version that comes, to try it | `v1.2.0-7`, with its version code |
+
+  The first three (`v1.0.0-4`, `v1.1.0-5` and `v1.1.1-6`) came from `master` before this and keep their tags.
 - The key, its passwords and `google-services.json` are secrets of the `release` environment of the repository, which only
-  `master` can use: `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` and
+  the branches allowed in it can use (`master` and `develop`): `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` and
   `GOOGLE_SERVICES_BASE64`; the variable `YFA_RELEASE_API_URL` is the backend. GitHub never shows a secret again, so the
   key still needs a copy somewhere else.
 - Every release build copies its mapping file to `app/mappings/<versionName>-<versionCode>/mapping.txt`,
   which is committed: crash reports of that version are read with it (`retrace`).
-- The `minified` build is the release build signed with the debug key. Its smoke test runs on a phone:
+- R8 removes what it sees nobody use, and what is created or looked for by its name is not seen: a class needs a rule that
+  names its constructor (`app/proguard-rules.pro`), and a resource, its line in `app/src/main/res/raw/keep.xml`.
+  `KeptResourcesTest` watches over the second, and `.github/scripts/check-package.sh` looks for both in the bundle for Google
+  Play and in the package to install: nothing is published without them.
+- The `minified` build is the release build signed with the debug key. Its smoke test runs on a phone, and before a version is
+  uploaded to Google Play:
   `./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified`. It always checks that the app
-  starts and opens its encrypted database; with `yfa.smoke.email` and `yfa.smoke.password` of an account
+  starts, opens its encrypted database and works in the background; with `yfa.smoke.email` and `yfa.smoke.password` of an account
   for tests in `local.properties`, and the backend of `yfa.apiBaseUrl` running, it also signs in, syncs,
   writes a tag, removes it and signs out. It reaches the app only through `SmokeChecks`, kept by name.
   `app/proguard-minified-rules.pro` keeps the few libraries the test runner takes from the app's process.
+
+## Start-up profile
+
+`app/src/main/baseline-prof.txt` names the code that runs when the app opens and in its main screens. Google Play compiles that
+code when it installs or updates the app, so the first openings are as fast as the ones that follow (NFR-PERF-001); without it
+the phone interprets everything until it learns what is used. Every build carries it, and R8 follows the names it changes.
+
+It is made with the app itself, after a change in the opening, the home or the statistics: with the preview build installed on
+an emulator or a phone with Android 13 or later, signed in to an account with transactions,
+
+```bash
+scripts/startup-profile.sh
+```
 
 ## Local database versions
 

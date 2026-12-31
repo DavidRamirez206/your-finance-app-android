@@ -5,8 +5,10 @@ import com.yourfinanceapp.app.auth.GoogleSignInResult
 import com.yourfinanceapp.app.auth.PasswordAuthState
 import com.yourfinanceapp.app.auth.SignInState
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -237,6 +239,29 @@ class EntryModelTest {
         val m = model()
         m.setLanguage("es")
         assertEquals("language es", backend.calls.last())
+    }
+
+    @Test
+    fun `AC-AUT-017-07 what was there while signing in stays until the account is on the phone, 2 seconds at most`() {
+        backend.signInAnswer = PasswordAuthState.SignedIn(ANA)
+        val time = TestCoroutineScheduler()
+        val m = EntryModel(backend, CoroutineScope(UnconfinedTestDispatcher(time)), "CO")
+        fun signIn() { m.email = "ana@example.com"; m.password = "secreto12"; m.signIn() }
+        val account = CompletableDeferred<Unit>().also { backend.account = it }
+        signIn()
+        assertEquals(EntryStep.SignIn, m.step)
+        assertTrue(m.busy)
+        account.complete(Unit)
+        assertEquals(EntryStep.Preparing, m.step)
+        assertFalse(m.busy)
+        // The server does not answer.
+        backend.account = CompletableDeferred()
+        m.forget()
+        signIn()
+        time.advanceTimeBy(1_999)
+        assertEquals(EntryStep.SignIn, m.step)
+        time.advanceTimeBy(2)
+        assertEquals(EntryStep.Preparing, m.step)
     }
 
     @Test

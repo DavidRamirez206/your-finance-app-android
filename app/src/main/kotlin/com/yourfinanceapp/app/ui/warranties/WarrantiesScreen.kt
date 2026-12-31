@@ -36,6 +36,8 @@ import com.yourfinanceapp.app.ui.components.AppCard
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.app.ui.notifications.NotifyOff
+import com.yourfinanceapp.app.ui.notifications.canNotify
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.warranties.domain.WarrantyRow
 import com.yourfinanceapp.app.warranties.domain.WarrantyUseCases
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import com.yourfinanceapp.rules.notification.NotificationType
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -61,8 +64,13 @@ fun WarrantiesScreen(rows: List<WarrantyRow>, onOpen: (String) -> Unit, reminder
     // DEC-204: when the user is reminded, changed from here as in the notification settings.
     val remindersRow: @Composable () -> Unit = {
         reminders?.let { d ->
-            com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.war_reminders_title), Modifier.testTag("war-reminders-open"),
-                subtitle = if (remindersOn) com.yourfinanceapp.app.ui.notifications.warrantyDaysLabel(d) else stringResource(R.string.war_reminders_off), leading = { com.yourfinanceapp.app.ui.components.AppIcon("nav_notifications", null) }, onClick = onReminders)
+            Column {
+                com.yourfinanceapp.app.ui.components.ListRow(stringResource(R.string.war_reminders_title), Modifier.testTag("war-reminders-open"),
+                    subtitle = if (remindersOn) com.yourfinanceapp.app.ui.notifications.warrantyDaysLabel(d) else stringResource(R.string.war_reminders_off), leading = { com.yourfinanceapp.app.ui.components.AppIcon("nav_notifications", null) },
+                    enabled = canNotify(NotificationType.WARRANTIES), onClick = onReminders)
+                // FR-NOT-008: reminders nobody would see cannot be set.
+                NotifyOff(NotificationType.WARRANTIES)
+            }
         }
     }
     if (rows.isEmpty()) {
@@ -116,7 +124,7 @@ fun WarrantiesRoute(model: WarrantiesViewModel = viewModel(), notifications: com
     WarrantiesScreen(rows ?: return, onOpen = { id -> open?.invoke(id) }, reminders = days, remindersOn = on,
         // Turned off, choosing the days would change nothing: they are turned on where every notification is.
         onReminders = { if (on) choosing = true else navigator.open(com.yourfinanceapp.app.ui.shell.Route.NotificationSettings) })
-    if (choosing) com.yourfinanceapp.app.ui.notifications.WarrantyRemindersSheet(days.orEmpty(), onSave = { d ->
+    if (choosing && canNotify(NotificationType.WARRANTIES)) com.yourfinanceapp.app.ui.notifications.WarrantyRemindersSheet(days.orEmpty(), onSave = { d ->
         choosing = false
         notifications.setWarrantyDays(d) { r -> notice.show(com.yourfinanceapp.app.core.ActionMessages.of(com.yourfinanceapp.app.core.Action.NOTIFICATION_SETTINGS_SAVED, r), r is com.yourfinanceapp.rules.RuleResult.Rejected) }
     }, onDismiss = { choosing = false })

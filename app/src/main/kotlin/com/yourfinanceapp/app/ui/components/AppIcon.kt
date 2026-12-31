@@ -23,8 +23,11 @@ data class IconLayers(val base: Int, val accent: Int?)
 
 /** BR-XCT-015, ADR-0035: icons are found by key; a feminine icon not drawn yet shows its neutral version. */
 object IconResources {
+    /** Where each one is, looked for once: by its name it takes long, and every list draws many of them. */
+    private val ids = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     @SuppressLint("DiscouragedApi")
-    private fun id(context: Context, name: String): Int = context.resources.getIdentifier(name, "drawable", context.packageName)
+    private fun id(context: Context, name: String): Int = ids.getOrPut(name) { context.resources.getIdentifier(name, "drawable", context.packageName) }
 
     fun layers(context: Context, key: String, feminine: Boolean): IconLayers? {
         val neutral = id(context, IconCatalog.resourceName(key, feminine = false)).takeIf { it != 0 } ?: return null

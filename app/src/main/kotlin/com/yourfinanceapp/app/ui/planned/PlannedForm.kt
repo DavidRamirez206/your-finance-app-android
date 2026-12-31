@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
+import com.yourfinanceapp.app.planned.domain.NextReminder
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.ui.transactions.methods
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
@@ -21,7 +22,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
 /** The recurrence as the dialog of UI-PLN-001 fills it; [spec] is what the rules receive (BR-PLN-004, BR-PLN-005). */
 class RecurrenceDraft {
@@ -110,6 +114,13 @@ class PlannedForm(private val format: NumberFormat) {
     /** DEC-206: the chosen reminders, up to three; empty is none. A new payment comes with one on its day (DEC-259). */
     val reminders = mutableStateListOf(SAME_DAY)
 
+    /** DEC-311: the time of its reminders; null, the one of planned payments in the notification settings. */
+    var remindAt by mutableStateOf<LocalTime?>(null)
+
+    /** When it would remind next with what is written; null when none would come. [general] is the time without one of its own. */
+    fun nextReminder(general: LocalTime, now: Instant, zone: ZoneId): Instant? =
+        NextReminder.of(reminders, paymentDate, if (recurring) recurrence.spec() else null, remindAt ?: general, now, zone)
+
     /** DEC-206: a reminder is added or removed; a fourth is not taken. Returns false when it was not taken. */
     fun toggleReminder(code: String): Boolean {
         if (code == "none") { reminders.clear(); return true }
@@ -170,6 +181,7 @@ class PlannedForm(private val format: NumberFormat) {
         method = PaymentMethod.entries.firstOrNull { it.code == p.paymentMethod }; stored = p.accountId to method; payment.cardId = p.debitCardId; personId = p.counterpartyId
         tagIds.clear(); tagIds.addAll(tags); paymentDate = LocalDate.parse(p.paymentDate); reminder = p.reminder
         reminders.clear(); reminders.addAll(p.reminders?.split(',')?.filter { it.isNotEmpty() } ?: listOf(p.reminder).filter { it != "none" })
+        remindAt = p.remindAt?.let(LocalTime::parse)
         recurring = p.recUnit != null
         split = PlanSplit.of(p.split); wasShared = split != null
         perPerson.clear()
@@ -196,7 +208,7 @@ class PlannedForm(private val format: NumberFormat) {
                 id = id ?: java.util.UUID.randomUUID().toString(), type = type, name = name.trim(), description = description.trim().ifEmpty { null },
                 categoryId = category, accountId = account.id, amountMinor = Money.toMinor(value), currency = currency(options)!!,
                 paymentMethod = method.takeUnless { transfer }, debitCardId = payment.card().takeUnless { transfer }, counterpartyId = personId, destinationAccountId = destination, tagIds = tagIds.toList(), paymentDate = paymentDate, reminder = reminder,
-                recurrence = if (recurring) recurrence.spec() else null, reminders = reminders.toList(),
+                recurrence = if (recurring) recurrence.spec() else null, reminders = reminders.toList(), remindAt = remindAt.takeIf { reminders.isNotEmpty() },
                 split = shared, perPerson = each,
             ),
         )

@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 import kotlin.test.assertTrue
 
 /**
- * The build as R8 leaves it, on a phone: the app starts and opens its encrypted database; with the smoke
+ * The build as R8 leaves it, on a phone: the app starts, opens its encrypted database and works in the background; with the smoke
  * account of local.properties (`yfa.smoke.email`, `yfa.smoke.password`) and the backend of
  * `yfa.apiBaseUrl` reachable, it also signs in, syncs, writes a tag and removes it, and signs out.
  * Run with `./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified`.
@@ -26,6 +26,11 @@ class MinifiedSmokeTest {
     @Test
     fun startsAndOpensItsDatabase() = runBlocking {
         assertTrue(smoke.waitingChanges() >= 0)
+    }
+
+    @Test
+    fun worksInTheBackground() = runBlocking {
+        assertTrue(smoke.worksInTheBackground(), "a one-time work reached its end")
     }
 
     @Test

@@ -5,7 +5,6 @@ import com.yourfinanceapp.app.auth.DeviceAccountTraces
 import com.yourfinanceapp.app.auth.EndedSession
 import com.yourfinanceapp.app.auth.SessionKeeper
 import com.yourfinanceapp.app.auth.SessionTokens
-import com.yourfinanceapp.app.streaks.domain.StreakUseCases
 import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.streaks.data.HttpStreakApi
 import com.yourfinanceapp.app.core.sync.LiveSocket
@@ -51,10 +50,17 @@ import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
 import com.yourfinanceapp.app.currencies.data.HttpCurrencyApi
 import com.yourfinanceapp.app.notifications.data.HttpNotificationApi
+import com.yourfinanceapp.app.notifications.domain.MoneyAlerts
+import com.yourfinanceapp.app.notifications.domain.NoticeBoard
+import com.yourfinanceapp.app.notifications.domain.NoticeWatch
 import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.domain.ReminderFigures
+import com.yourfinanceapp.app.notifications.domain.Reminders
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.notifications.push.NotifyAccess
 import com.yourfinanceapp.app.notifications.push.SystemNotifications
+import com.yourfinanceapp.app.notifications.push.SystemReminderAlarm
 import com.yourfinanceapp.app.notifications.push.FirebasePushIdentity
 import com.yourfinanceapp.app.notifications.push.ResourceUnsyncedTexts
 import com.yourfinanceapp.app.notifications.push.PreferencesDeviceMemo
@@ -100,9 +106,12 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.UploadWorker
+import com.yourfinanceapp.rules.notification.UsageReminder
+import com.yourfinanceapp.rules.notification.WeeklySummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -111,20 +120,26 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+    /** The start-up is over by then, on any phone. */
+    private const val AFTER_START_MS = 10_000L
 
     /** The encrypted local database (ADR-0011). */
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase {
-        val opened = LocalDatabase(context, configure = { builder, passphrase ->
+        val local = LocalDatabase(context, configure = { builder, password ->
             // Only a debug build, and only from a schema older than the beta, may start again from an empty
             // database; from the beta on every version migrates (Migrations), in every build (see README).
             if (BuildConfig.DEBUG) {
-                SchemaReset.warnIfChangesWillBeLost(context, passphrase)
+                SchemaReset.warnIfChangesWillBeLost(context, password)
                 // Only the tables of the schema: dropping every table trips on the table named `transaction`.
                 builder.fallbackToDestructiveMigrationFrom(false, *Migrations.BEFORE_BETA)
             }
-        }).open()
+        })
+        val opened = local.open()
+        val later = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // ADR-0046: once, when the start-up of an older install is over.
+        later.launch { guardedSuspend("database key", Unit) { delay(AFTER_START_MS); local.prepareNextStart() } }
         if (opened.startedAgain) {
             // BR-XCT-021: the user is told, and everything is downloaded again.
             val texts = context.inAppLanguage()
@@ -133,7 +148,7 @@ object AppModule {
                 texts.getString(R.string.notification_data_restart_title), texts.getString(R.string.notification_data_restart_body),
                 sync = { UploadWorker.schedule(context) },
             )
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { guardedSuspend("data restart", Unit) { restart.announce() } }
+            later.launch { guardedSuspend("data restart", Unit) { restart.announce() } }
         }
         return opened.database
     }
@@ -262,8 +277,39 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun syncNotifier(@ApplicationContext context: Context, db: AppDatabase): SyncNotifier =
-        UnsyncedNotifier(db, SystemNotifications(context), ResourceUnsyncedTexts(context))
+    fun syncNotifier(@ApplicationContext context: Context, board: NoticeBoard): SyncNotifier = UnsyncedNotifier(board, ResourceUnsyncedTexts(context))
+
+    /** BR-NOT-010: every notification of this phone, once. */
+    @Provides
+    @Singleton
+    fun noticeBoard(@ApplicationContext context: Context, db: AppDatabase): NoticeBoard = NoticeBoard(db, SystemNotifications(context))
+
+    /** FR-NOT-008: what the phone lets the app notify. */
+    @Provides
+    @Singleton
+    fun notifyAccess(@ApplicationContext context: Context): NotifyAccess = NotifyAccess(context)
+
+    /** ADR-0044: the notifications that the phone raises by itself, with or without a connection. */
+    @Provides
+    @Singleton
+    fun noticeWatch(
+        @ApplicationContext context: Context, db: AppDatabase, board: NoticeBoard, access: NotifyAccess, ended: EndedSession,
+        plans: SharedPlanUseCases, budgets: BudgetUseCases, goals: GoalUseCases, statistics: StatisticsSource, names: DefaultCategoryNames,
+    ): NoticeWatch {
+        val active = { ended.userId.value == null }
+        val streak = com.yourfinanceapp.app.streaks.data.SharedStreakMemory(context)
+        val figures = ReminderFigures(
+            shareOf = { plan -> db.profile().myId().let { me -> plans.shares(plan).firstOrNull { it.userId == me }?.amountMinor } },
+            streakAtRisk = { day -> streak.read()?.let { UsageReminder.streakAtRisk(it.count, it.day, day) } },
+            week = { monday -> WeeklySummary.of(statistics.transactions(), monday) },
+            categoryName = { id -> db.ledger().category(id)?.let(names::nameOf) },
+        )
+        return NoticeWatch(
+            db, board,
+            Reminders(db, board, SystemReminderAlarm(context), figures, active),
+            MoneyAlerts(db, board, budgets::alerted, goals::progress, active), access.state,
+        )
+    }
 
     @Provides
     @Singleton
@@ -381,7 +427,11 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun appLanguage(@ApplicationContext context: Context): AppLanguage = AppLanguage { com.yourfinanceapp.app.core.LanguageMemo.keep(context, it) }
+    fun appLanguage(@ApplicationContext context: Context): AppLanguage = AppLanguage {
+        com.yourfinanceapp.app.core.LanguageMemo.keep(context, it)
+        // FR-XCT-009: what the phone's settings call the notifications of the app changes with it.
+        com.yourfinanceapp.app.core.guarded("notification channels", Unit) { com.yourfinanceapp.app.notifications.push.NoticeChannel.create(context) }
+    }
 
     @Provides
     @Singleton
@@ -410,16 +460,13 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun streaks(@ApplicationContext context: Context, api: ApiClient): StreakUseCases = StreakUseCases(HttpStreakApi(api)) { NetworkState.online(context) }
-
-    /** DEC-158: the only caller of the streak's opening; the application wires it to the foreground, the network and unlocking. */
-    @Provides
-    @Singleton
-    fun streakReporter(@ApplicationContext context: Context, api: ApiClient, identity: FirebaseIdentity, lock: DeviceLock): StreakReporter =
-        StreakReporter(HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }, com.yourfinanceapp.app.streaks.data.SharedStreakMemory(context)).also { reporter ->
-            // Unlocking with the PIN or the fingerprint tells the reporter (DEC-158).
-            lock.onUnlocked = { CoroutineScope(Dispatchers.IO).launch { guardedSuspend("streak unlock", Unit) { reporter.unlocked() } } }
-        }
+    fun streakReporter(@ApplicationContext context: Context, api: ApiClient, identity: FirebaseIdentity, lock: DeviceLock, clock: ServerClock): StreakReporter =
+        // DEC-158: the only caller of the streak's opening; the application wires it to the foreground, the network and unlocking.
+        StreakReporter(
+            HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }, com.yourfinanceapp.app.streaks.data.SharedStreakMemory(context),
+            now = { clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)) } },
+            scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO.limitedParallelism(1)),
+        ).also { reporter -> lock.onUnlocked = reporter::unlocked }
 
     @Provides
     @Singleton

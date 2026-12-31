@@ -1,7 +1,9 @@
 package com.yourfinanceapp.app.ui.transactions
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -29,9 +31,9 @@ suspend fun loadAccountOptions(db: AppDatabase, disabled: Boolean = false): List
 /**
  * The accounts the user records in, the joint ones of others included (BR-ACC-020), visible categories with their
  * paths, tags, people and the most frequent categories. DEC-177: a disabled account is not offered for new
- * movements; [disabled] includes them, to find the movements they have.
+ * movements; [disabled] includes them, to find the movements they have. Away from the thread that draws.
  */
-suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames, categoryCases: CategoryUseCases, disabled: Boolean = false): TransactionOptions {
+suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames, categoryCases: CategoryUseCases, disabled: Boolean = false): TransactionOptions = withContext(Dispatchers.Default) {
     val stored = db.ledger().categories()
     val byId = stored.associateBy { it.id }
     fun name(id: String?): String? = byId[id]?.let { names.nameOf(it) }
@@ -43,7 +45,7 @@ suspend fun loadTransactionOptions(db: AppDatabase, names: DefaultCategoryNames,
         }.sortedBy { it.path.lowercase() }
     }
     val (closed, open) = loadAccountOptions(db, disabled = true).partition { it.closed && !disabled }
-    return TransactionOptions(
+    TransactionOptions(
         accounts = open, categories = visible, hidden = hidden, closed = closed,
         tags = db.ledger().tags().map { NamedOption(it.id, it.name, it.color) },
         frequent = listOf(TransactionType.INCOME, TransactionType.EXPENSE).associateWith { t ->

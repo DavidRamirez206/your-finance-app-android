@@ -60,7 +60,7 @@ object StatSamples {
         CardKind.CREDIT_UTILIZATION -> StatContent.CreditUse(Utilization(BigDecimal("24"), 480_000_00, 2_000_000_00))
         CardKind.UTILIZATION_BY_CARD -> StatContent.Cards(listOf(CardUse("sample", label("Card"), CardUtilization(BigDecimal("18.5"), BigDecimal("32")), 480_000_00, 2_000_000_00, "COP")))
         CardKind.DEBT_TO_INCOME -> StatContent.Ratio(DebtToIncomeRatio(Period(today.withDayOfMonth(1), today), 960_000_00, RatioIncome(3_200_000_00, false), BigDecimal("30")))
-        CardKind.MONEY_FLOW -> StatContent.Table(MoneyFlowTable(FlowSummary(3, 3_200_000_00, 103_225_80, 1_066_666_67), FlowSummary(42, 2_450_000_00, 79_032_26, 58_333_33)), 31)
+        CardKind.MONEY_FLOW -> StatContent.Table(MoneyFlowTable(FlowSummary(3, 3_200_000_00, 103_225_80, 1_066_666_67), FlowSummary(42, 2_450_000_00, 79_032_26, 58_333_33)))
         CardKind.INCOME_EXPENSE_LEDGER -> StatContent.Ledger(3_200_000_00, listOf(Named(label("Salary"), 3_000_000_00), Named(label("Other"), 200_000_00)),
             2_450_000_00, listOf(Named(label("Food"), 850_000_00), Named(label("Transport"), 420_000_00)))
         CardKind.ASSETS -> StatContent.Assets(NetWorth(5_600_000_00, 900_000_00), months(6).zip(listOf(3_900_000_00L, 4_050_000_00, 4_200_000_00, 4_300_000_00, 4_550_000_00, 4_700_000_00)) { p, v -> TrendPoint(p, v) },

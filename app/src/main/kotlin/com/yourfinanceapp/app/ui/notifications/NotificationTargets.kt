@@ -3,9 +3,11 @@ package com.yourfinanceapp.app.ui.notifications
 import com.yourfinanceapp.app.notifications.domain.OpenedNotification
 import com.yourfinanceapp.app.notifications.domain.PushAnswer
 import com.yourfinanceapp.app.notifications.domain.PushHandler
+import com.yourfinanceapp.app.notifications.domain.Reminders
 import com.yourfinanceapp.app.ui.shell.PushTarget
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.ui.shell.Route
+import java.time.LocalDate
 
 /**
  * BR-NOT-004: where an inbox entry leads. [Target.Gone] when the record it is about no longer exists on the
@@ -30,6 +32,8 @@ object NotificationTargets {
             "goal" -> open(db.planning().goal(id)?.let { Route.EditGoal(id) })
             "list" -> open(db.shopping().list(id)?.let { Route.ShoppingListDetail(id) })
             "transaction" -> Target.Open(Route.Warranties)
+            // FR-NOT-011: the transactions of the week that the summary tells.
+            Reminders.WEEK -> open(runCatching { LocalDate.parse(id) }.getOrNull()?.let { Route.WeekHistory(it.toString()) })
             // The shares to answer and the debts a split made are in Debts; a linked debt too.
             // DEC-214: without social features their notifications open nothing.
             "split", "challenge", "friend_request", "invitation", "group", "shared_plan" -> if (!social) Target.Nowhere else socialTarget(db, type, id)

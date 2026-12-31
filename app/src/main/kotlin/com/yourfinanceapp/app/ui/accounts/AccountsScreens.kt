@@ -69,6 +69,8 @@ fun AccountsScreen(
     accounts: List<AccountEntity>?, onOpen: (String) -> Unit, onNew: () -> Unit,
     totals: AccountTotals? = null, currencies: List<com.yourfinanceapp.app.core.db.CurrencyEntity> = emptyList(), onToggleCurrency: (String) -> Boolean = { true },
     cards: List<CardView> = emptyList(), onCard: (String) -> Unit = {}, onNewDebit: () -> Unit = {}, onNewCredit: () -> Unit = {},
+    /** What the pockets of each account hold (BR-ACC-032). */
+    pocketed: Map<String, Long> = emptyMap(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(accounts, query) { Search.filter(accounts.orEmpty(), query) { listOf(it.name, it.description, it.currency) } }
@@ -93,7 +95,7 @@ fun AccountsScreen(
             val (credit, own) = shown.partition { it.type == AccountType.CREDIT_CARD.code }
             val debit = Search.filter(cards.filter { it.kind == CardKind.DEBIT }, query) { listOf(it.name, it.account?.name) }
             if (own.isNotEmpty()) item(key = "title-accounts") { ListTitle(R.string.menu_accounts) }
-            items(own, key = { it.id }) { AccountRow(it, Modifier.animateItem()) { onOpen(it.id) } }
+            items(own, key = { it.id }) { AccountRow(it, Modifier.animateItem(), pocketed[it.id] ?: 0) { onOpen(it.id) } }
             if (accounts != null && (query.isBlank() || credit.isNotEmpty() || debit.isNotEmpty())) item(key = "title-cards") { ListTitle(R.string.card_section) }
             items(debit, key = { "card-${it.id}" }) { CardRow(it, Modifier.animateItem()) { onCard(it.id) } }
             items(credit, key = { it.id }) { AccountRow(it, Modifier.animateItem()) { onOpen(it.id) } }
@@ -128,10 +130,12 @@ private fun Totals(accounts: List<AccountEntity>, totals: AccountTotals?, curren
             accounts.groupBy { it.currency }.mapValues { (_, list) -> list.sumOf { it.balanceMinor } }.toSortedMap().forEach { (currency, total) -> Money(total, currency, style = MaterialTheme.typography.headlineSmall) }
             return@AppCard
         }
-        Text(stringResource(R.string.acc_total_local, totals.local), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // DEC-321: what is owed in cards and loans is taken off, so it is not called what the user has.
+        val owes = accounts.any { !it.disabled && it.balanceMinor < 0 }
+        Text(stringResource(if (owes) R.string.acc_total_local_less else R.string.acc_total_local, totals.local), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Money(totals.localMinor, totals.local, Modifier.testTag("accounts-total-local"), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.acc_total_local_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (totals.missing.isNotEmpty()) Text(stringResource(R.string.acc_total_missing, totals.missing.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("accounts-total-missing"))
+        com.yourfinanceapp.app.ui.currencies.MissingRates(totals.missing)
         androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
         Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { choosing = true }.testTag("accounts-choose-currencies"), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.acc_total_by_currency), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
@@ -159,7 +163,7 @@ private fun Totals(accounts: List<AccountEntity>, totals: AccountTotals?, curren
 private fun ListTitle(text: Int) = Text(stringResource(text), Modifier.padding(top = Spacing.s), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
 
 @Composable
-private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -> Unit) {
+private fun AccountRow(account: AccountEntity, modifier: Modifier, pocketedMinor: Long = 0, onClick: () -> Unit) {
     val type = AccountType.fromCode(account.type)
     AppCard(modifier.fillMaxWidth().testTag("account-row-${account.id}"), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,9 +178,16 @@ private fun AccountRow(account: AccountEntity, modifier: Modifier, onClick: () -
             Column(horizontalAlignment = Alignment.End) {
                 Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.titleSmall)
                 LocalWorth(account.balanceMinor, account.currency)
+                InPockets(pocketedMinor, account.currency)
             }
         }
     }
+}
+
+/** DEC-321: how much of a balance is in the pockets of the account, which is not available; nothing when there is none. */
+@Composable
+internal fun InPockets(minor: Long, currency: String, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    if (minor > 0) Text(stringResource(R.string.pck_inside, com.yourfinanceapp.app.ui.common.LocalDisplay.current.shown(minor, currency)), Modifier.testTag("in-pockets"), style = style, color = color)
 }
 
 /** A stored color that is not "#rrggbb" is shown with a neutral gray rather than failing. */
@@ -271,9 +282,10 @@ fun AccountsRoute(model: AccountsViewModel = viewModel(), cardsModel: CardsViewM
     val navigator = LocalNavigator.current
     val totals by model.totals.collectAsState()
     val currencies by model.currencies.collectAsState()
+    val pocketed by model.pocketed.collectAsState()
     AccountsScreen(accounts, onOpen = { navigator.open(Route.AccountDetail(it)) }, onNew = { navigator.open(Route.EditAccount()) },
         totals = totals, currencies = currencies, onToggleCurrency = model::toggle, cards = cards.orEmpty(), onCard = { navigator.open(Route.Card(it)) },
-        onNewDebit = { newDebit = true }, onNewCredit = { navigator.open(Route.EditAccount(type = AccountType.CREDIT_CARD.code)) })
+        onNewDebit = { newDebit = true }, onNewCredit = { navigator.open(Route.EditAccount(type = AccountType.CREDIT_CARD.code)) }, pocketed = pocketed)
     // BR-ACC-027: without a savings, checking or general account it is created first; back here, the sheet goes on with it.
     val newAccount = rememberAccountMaker(spending.orEmpty(), loaded = spending != null) { newDebit = true }
     if (newDebit && spending != null) DebitCardSheet(spending.orEmpty(), rememberDebitCardMaker(cardsModel), onSaved = { newDebit = false }, onDismiss = { newDebit = false },

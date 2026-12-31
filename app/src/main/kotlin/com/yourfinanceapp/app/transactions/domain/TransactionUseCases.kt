@@ -264,7 +264,7 @@ class TransactionUseCases(
             recordedAt = recordedAt, recordedZone = zone, version = version, syncState = SyncState.PENDING,
             originalAmountMinor = draft.original?.amountMinor, originalCurrency = draft.original?.currency, localRate = prepared.exactLocalRate,
             occurredOn = day?.toString(), happenedAt = OccurredOn.instant(day, Instant.ofEpochMilli(recordedAt), zone).toEpochMilli(),
-            interestFree = draft.interestFree, interestInOne = draft.interestInOne,
+            interestFree = draft.interestFree, interestInOne = draft.interestInOne, warrantySetAt = recordedAt.takeIf { draft.warrantyMonths != null },
         )
     }
 
@@ -388,6 +388,8 @@ class TransactionUseCases(
             edited.copy(
                 localRate = edited.localRate ?: kept, origin = current.origin, originRef = current.originRef,
                 debitCardId = db.cards().debitCard(input.debitCardId, edited.accountId, edited.paymentMethod, kept = current.debitCardId.takeIf { edited.accountId == current.accountId }),
+                // DEC-152: another period is a warranty set now; the same one keeps its reminders.
+                warrantySetAt = if (edited.warrantyMonths == current.warrantyMonths) current.warrantySetAt else edited.warrantyMonths?.let { now.instant.toEpochMilli() },
             )
         }
         pocketIncome.share(input.id, now.instant.toEpochMilli(), before = AccountIncome.of(current), after = AccountIncome.of(entity))

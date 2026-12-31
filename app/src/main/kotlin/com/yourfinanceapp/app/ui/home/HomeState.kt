@@ -23,10 +23,12 @@ data class HomeState(
     /** DEC-168: net worth and available money now, in local currency; null while unknown. */
     val netWorthMinor: Long? = null,
     val availableMinor: Long? = null,
+    /** BR-CUR-008: the currencies both leave out for lack of a rate. */
+    val missing: List<String> = emptyList(),
+    /** What the pockets of each account hold (BR-ACC-032). */
+    val pocketed: Map<String, Long> = emptyMap(),
     /** DEC-185: the latest transactions, a fixed card always on the home. */
     val latest: List<TransactionRow> = emptyList(),
-    /** The personal streak, when the server answered (FR-STK-001). */
-    val streak: Int? = null,
 )
 
 /** A movable card and what it shows. */
@@ -92,4 +94,4 @@ data class TransactionRow(
 /** A movement of a debt, money [lent] by the user or borrowed, with [person]. */
 data class DebtSide(val lent: Boolean, val person: String)
 
-data class UpcomingRow(val id: String, val name: String, val type: String, val dueDate: String, val amountMinor: Long, val currency: String, val icon: String?)
+data class UpcomingRow(val id: String, val name: String, val type: String, val dueDate: String, val amountMinor: Long, val currency: String, val icon: String?, val overdue: Boolean = false)

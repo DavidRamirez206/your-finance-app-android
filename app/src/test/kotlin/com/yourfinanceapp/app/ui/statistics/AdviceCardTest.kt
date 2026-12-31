@@ -64,6 +64,12 @@ class AdviceCardTest {
     private fun reads(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).assertExists()
 
     @Test
+    fun `AC-STA-027-11 the payments that are not covered say how much of them the cards ask for`() {
+        content { AdviceCard(Advice.PaymentsShort(200_000_000, 185_000_000, cardsMinor = 60_000_000), {}) }
+        reads("Up to 30 days from now you have payments for 2.000.000 COP and can count on 1.850.000 COP, pockets included: 150.000 COP are missing. Of those payments, your cards ask for 600.000 COP for what is not in installments. If you expect an income, add it as a planned payment")
+    }
+
+    @Test
     fun `AC-STA-027-08 each piece of advice says why with its figures`() {
         all()
         reads("You borrow to cover your expenses")

@@ -57,7 +57,7 @@ data class GoalContribution(val userId: String?, val name: String?, val amountMi
 
 /**
  * Goals on the device (FR-GOL-001 to FR-GOL-005), offline: each change is written here and queued for the
- * server, which notifies when a goal is reached (FR-GOL-006). Each change has a check that writes nothing,
+ * server; when a goal is reached both tell it, once (FR-GOL-006, BR-NOT-010). Each change has a check that writes nothing,
  * run before asking to confirm (BR-XCT-010).
  */
 class GoalUseCases(
@@ -77,10 +77,20 @@ class GoalUseCases(
     suspend fun progress(goalId: String): GoalProgress? = guardedSuspend("goals.progress", null) {
         val goal = db.planning().goal(goalId) ?: return@guardedSuspend null
         val today = today()
-        val held = db.planning().goalAccounts(goalId).mapNotNull { db.ledger().account(it) }.map { it.balanceMinor to it.currency } +
-            db.pockets().ofGoal(goalId).mapNotNull { db.pockets().pocket(it) }.mapNotNull { pocket -> db.ledger().account(pocket.accountId)?.let { pocket.amountMinor to it.currency } }
-        val linked = held.mapNotNull { (amount, currency) -> rates.rate(currency, goal.currency, today)?.let { LinkedBalance(amount, it.rate) } }
+        val linked = held(goalId).mapNotNull { (amount, currency) -> rates.rate(currency, goal.currency, today)?.let { LinkedBalance(amount, it.rate) } }
         Goals.progress(goal.targetMinor, Goals.savedMinor(linked, goal.manualSavedMinor))
+    }
+
+    /** What each linked account and pocket of the goal holds, and its currency. */
+    private suspend fun held(goalId: String): List<Pair<Long, String>> =
+        db.planning().goalAccounts(goalId).mapNotNull { db.ledger().account(it) }.map { it.balanceMinor to it.currency } +
+            db.pockets().ofGoal(goalId).mapNotNull { db.pockets().pocket(it) }.mapNotNull { pocket -> db.ledger().account(pocket.accountId)?.let { pocket.amountMinor to it.currency } }
+
+    /** BR-CUR-008: the currencies of what the goal holds that [progress] leaves out because they have no rate yet. */
+    suspend fun withoutRate(goalId: String): List<String> = guardedSuspend("goals.rates", emptyList()) {
+        val goal = db.planning().goal(goalId) ?: return@guardedSuspend emptyList()
+        val today = today()
+        held(goalId).filter { it.first != 0L }.map { it.second }.distinct().filter { rates.rate(it, goal.currency, today) == null }.sorted()
     }
 
     /** BR-GOL-003: the amount saved is typed only while no account nor pocket is linked. */

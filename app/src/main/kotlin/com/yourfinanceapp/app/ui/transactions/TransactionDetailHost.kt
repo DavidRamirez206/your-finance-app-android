@@ -28,8 +28,11 @@ val LocalOpenTransaction = staticCompositionLocalOf<((String) -> Unit)?> { null 
 @Composable
 fun TransactionDetailHost(content: @Composable () -> Unit) {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    CompositionLocalProvider(LocalOpenTransaction provides { id -> opened = id }) { content() }
-    TransactionDetail(opened, viewModel(key = "transaction-detail")) { opened = null }
+    // NFR-PERF-001: every screen is inside one of these, so what a detail needs is read when the first one is opened. From then on it
+    // stays: what is started from it, such as a split, goes on after it closes.
+    var used by rememberSaveable { mutableStateOf(false) }
+    CompositionLocalProvider(LocalOpenTransaction provides { id -> used = true; opened = id }) { content() }
+    if (used) TransactionDetail(opened, viewModel(key = "transaction-detail")) { opened = null }
 }
 
 /** The detail of the transaction [id], or nothing while there is none; only its id is kept, so it is read again when the phone turns. */

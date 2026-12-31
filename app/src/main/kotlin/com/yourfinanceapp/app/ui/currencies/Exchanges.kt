@@ -103,3 +103,10 @@ fun LocalWorth(
     val local = exchange?.convert(minor) ?: return
     Text(stringResource(R.string.cur_local_worth, display.shown(local, exchange.to)), modifier.testTag("local-worth"), style = style, color = color, textAlign = textAlign)
 }
+
+/** BR-CUR-008: which currencies a figure leaves out for lack of a rate; nothing while none is missing. */
+@Composable
+fun MissingRates(currencies: List<String>, modifier: Modifier = Modifier) {
+    if (currencies.isEmpty()) return
+    Text(stringResource(R.string.acc_total_missing, currencies.joinToString(", ")), modifier.testTag("missing-rates"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+}

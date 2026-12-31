@@ -14,6 +14,8 @@ import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.PushIdentity
 import com.yourfinanceapp.app.notifications.domain.LocalPush
+import com.yourfinanceapp.app.notifications.domain.Notice
+import com.yourfinanceapp.app.notifications.domain.NoticeBoard
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
 import com.yourfinanceapp.app.notifications.domain.UnsyncedTexts
 import com.yourfinanceapp.app.core.sync.CommandResult
@@ -159,6 +161,9 @@ class NotificationsTest : DatabaseTest() {
         assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.GroupSharing), targets.of(db, "invitation", "i-1"))
         assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.Debts), targets.of(db, "split", "s-1"))
         assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.Challenges), targets.of(db, "challenge", "c-1"))
+        // FR-NOT-011: the weekly summary leads to the transactions of the week it tells.
+        assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.WeekHistory("2026-03-02")), targets.of(db, "week", "2026-03-02"))
+        assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Gone, targets.of(db, "week", "not a date"))
         assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Gone, targets.of(db, "debt", "gone"))
         assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Nowhere, targets.of(db, "conversation", "x"))
         // Opening the entry of a friend request leads to the friends.
@@ -172,9 +177,9 @@ class NotificationsTest : DatabaseTest() {
         val sync = NotificationSync(db, api, Identity(), Memo())
         assertFalse(sync.refreshPreferences())
         val shown = notifications.preferences().first()
-        assertEquals(11, shown.size)
+        assertEquals(12, shown.size)
         assertTrue(shown.all { it.enabled })
-        assertEquals(mapOf("usage_reminder" to "20:00", "planned_payments" to "09:00", "debts" to "09:00", "warranties" to "09:00"), shown.filter { it.reminderTime != null }.associate { it.type to it.reminderTime })
+        assertEquals(mapOf("usage_reminder" to "20:00", "weekly_summary" to "09:00", "planned_payments" to "09:00", "debts" to "09:00", "warranties" to "09:00"), shown.filter { it.reminderTime != null }.associate { it.type to it.reminderTime })
         // The server's settings replace them.
         api.remote = shown.map { if (it.type == "budgets") it.copy(enabled = false) else it }
         assertTrue(sync.refreshPreferences())
@@ -189,17 +194,19 @@ class NotificationsTest : DatabaseTest() {
         assertEquals(true to "07:00", db.notifications().preference("debts")!!.let { it.enabled to it.reminderTime })
         NotificationSync(db, FakeApi(), Identity(), Memo()).refreshPreferences()
         val shown = notifications.preferences().first()
-        assertEquals(11 to listOf("budgets"), shown.size to shown.filterNot { it.enabled }.map { it.type })
+        assertEquals(12 to listOf("budgets"), shown.size to shown.filterNot { it.enabled }.map { it.type })
         assertEquals("07:00", shown.first { it.type == "debts" }.reminderTime)
     }
 
     @Test
-    fun `AC-NOT-003-04 reminder times on the hour, offline`() = runBlocking {
+    fun `AC-NOT-003-04 a reminder comes at any minute of the day, chosen offline`() = runBlocking {
         NotificationSync(db, FakeApi(), Identity(), Memo()).refreshPreferences()
         assertEquals(RuleResult.ok(Unit), notifications.setReminderTime("planned_payments", LocalTime.of(7, 0)))
         assertEquals("07:00", db.notifications().preference("planned_payments")!!.reminderTime)
         assertEquals("UpdateNotificationPreferences" to """{"reminderTimes":{"planned_payments":"07:00"}}""", outbox().last().let { it.type to it.payload })
-        assertEquals("BR-NOT-005", (notifications.setReminderTime("planned_payments", LocalTime.of(7, 30)) as RuleResult.Rejected).violation.ruleId)
+        assertEquals(RuleResult.ok(Unit), notifications.setReminderTime("planned_payments", LocalTime.of(7, 30)))
+        assertEquals("07:30" to """{"reminderTimes":{"planned_payments":"07:30"}}""", db.notifications().preference("planned_payments")!!.reminderTime to outbox().last().payload)
+        assertEquals("BR-NOT-005", (notifications.setReminderTime("planned_payments", LocalTime.of(7, 30, 15)) as RuleResult.Rejected).violation.ruleId)
         // AC-NOT-003-05: event types have no time.
         assertEquals("BR-NOT-006", (notifications.setReminderTime("accounts", LocalTime.of(7, 0)) as RuleResult.Rejected).violation.ruleId)
     }
@@ -216,9 +223,7 @@ class NotificationsTest : DatabaseTest() {
 
     private class Shown : LocalPush {
         val titles = mutableListOf<String>()
-        override fun show(id: String, title: String, body: String) {
-            titles += title
-        }
+        override fun show(notice: Notice): Boolean = titles.add(notice.title)
     }
 
     private object Texts : UnsyncedTexts {
@@ -231,7 +236,7 @@ class NotificationsTest : DatabaseTest() {
     fun `AC-XCT-007-03 a change that stops uploading notifies once on this device`() = runBlocking {
         val shown = Shown()
         val api = FakeCommandApi()
-        val uploader = OutboxUploader(db, api, UnsyncedNotifier(db, shown, Texts))
+        val uploader = OutboxUploader(db, api, UnsyncedNotifier(NoticeBoard(db, shown), Texts))
         notifications.setEnabled("budgets", false)
         api.willAnswer(CommandResult.Rejected("BR-NOT-001", null))
         uploader.upload()
@@ -260,7 +265,7 @@ class NotificationsTest : DatabaseTest() {
         val api = FakeCommandApi()
         notifications.setEnabled("budgets", false)
         api.willAnswer(CommandResult.Rejected("BR-NOT-001", null))
-        OutboxUploader(db, api, UnsyncedNotifier(db, shown, Texts)).upload()
+        OutboxUploader(db, api, UnsyncedNotifier(NoticeBoard(db, shown), Texts)).upload()
         assertEquals(emptyList<String>(), shown.titles)
         assertEquals(emptyList<NotificationEntity>(), notifications.inbox().first())
     }
@@ -331,10 +336,10 @@ class NotificationsTest : DatabaseTest() {
         notifications.markAllRead()
         notifications.markAllRead()
         assertEquals(queued, outbox().size)
-        // Unknown types and times off the hour are refused.
+        // Unknown types and times that do not go to the minute are refused.
         assertEquals("BR-NOT-001", (notifications.setEnabled("weather", false) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
         assertEquals("BR-NOT-001", (notifications.setReminderTime("weather", java.time.LocalTime.of(9, 0)) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
-        assertEquals("BR-NOT-005", (notifications.setReminderTime("planned_payments", java.time.LocalTime.of(9, 30)) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
+        assertEquals("BR-NOT-005", (notifications.setReminderTime("planned_payments", java.time.LocalTime.of(9, 30, 1)) as com.yourfinanceapp.rules.RuleResult.Rejected).violation.ruleId)
     }
 
     @Test
