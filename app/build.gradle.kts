@@ -147,6 +147,8 @@ android {
             applicationIdSuffix = PREVIEW_SUFFIX
             resValue("string", "app_name", "YourFinanceApp Test")
             isDebuggable = false
+            // The phone's own tools can say where its time goes (simpleperf, Perfetto).
+            isProfileable = true
             enableUnitTestCoverage = false
             enableAndroidTestCoverage = false
             signingConfig = signingConfigs.getByName("debug")
