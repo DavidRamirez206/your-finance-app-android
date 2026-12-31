@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.components
 
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -28,6 +29,7 @@ import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Whether the phone shows its clock with 24 hours, whatever the language of the app. */
 @Composable
@@ -35,7 +37,11 @@ private fun hours24(): Boolean = DateFormat.is24HourFormat(LocalContext.current.
 
 /** A time as the phone's clock shows it, 9:00 a. m. or 9:00, in the language of the app. */
 @Composable
-fun timeLabel(time: LocalTime): String = time.format(DateTimeFormatter.ofPattern(if (hours24()) "H:mm" else "h:mm a", LocalResources.current.configuration.locales[0]))
+fun timeLabel(time: LocalTime): String = timeText(LocalContext.current, time, LocalResources.current.configuration.locales[0])
+
+/** [timeLabel] outside a screen. */
+fun timeText(context: Context, time: LocalTime, locale: Locale): String =
+    time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context.applicationContext)) "H:mm" else "h:mm a", locale))
 
 /** What the dial, its title and its answers take, also with large letters. */
 private const val HEIGHT_FOR_DIAL = 600

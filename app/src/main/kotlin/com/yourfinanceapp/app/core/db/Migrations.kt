@@ -228,7 +228,7 @@ object Migrations {
             "ALTER TABLE `planned_payment` ADD COLUMN `remindAt` TEXT",
             "ALTER TABLE `planned_payment` ADD COLUMN `remindSetAt` INTEGER",
             "ALTER TABLE `transaction` ADD COLUMN `warrantySetAt` INTEGER",
-            "CREATE TABLE IF NOT EXISTS `raised_notification` (`id` TEXT NOT NULL, `raisedAt` INTEGER NOT NULL, `shown` INTEGER NOT NULL, `cleared` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `raised_notification` (`id` TEXT NOT NULL, `raisedAt` INTEGER NOT NULL, `shown` INTEGER NOT NULL, `cleared` INTEGER NOT NULL, `againAt` INTEGER, `occurrenceId` TEXT, PRIMARY KEY(`id`))",
             "CREATE TABLE IF NOT EXISTS `fired_alert` (`key` TEXT NOT NULL, PRIMARY KEY(`key`))",
             "CREATE TABLE IF NOT EXISTS `notice_state` (`id` INTEGER NOT NULL, `remindedUntil` INTEGER, `alertedUntil` INTEGER, PRIMARY KEY(`id`))",
         ),

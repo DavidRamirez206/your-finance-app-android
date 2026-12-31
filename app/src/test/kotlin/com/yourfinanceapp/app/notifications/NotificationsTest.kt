@@ -161,6 +161,9 @@ class NotificationsTest : DatabaseTest() {
         assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.GroupSharing), targets.of(db, "invitation", "i-1"))
         assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.Debts), targets.of(db, "split", "s-1"))
         assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.Challenges), targets.of(db, "challenge", "c-1"))
+        // FR-NOT-011: the weekly summary leads to the transactions of the week it tells.
+        assertEquals(open(com.yourfinanceapp.app.ui.shell.Route.WeekHistory("2026-03-02")), targets.of(db, "week", "2026-03-02"))
+        assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Gone, targets.of(db, "week", "not a date"))
         assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Gone, targets.of(db, "debt", "gone"))
         assertEquals(com.yourfinanceapp.app.ui.notifications.Target.Nowhere, targets.of(db, "conversation", "x"))
         // Opening the entry of a friend request leads to the friends.
@@ -174,9 +177,9 @@ class NotificationsTest : DatabaseTest() {
         val sync = NotificationSync(db, api, Identity(), Memo())
         assertFalse(sync.refreshPreferences())
         val shown = notifications.preferences().first()
-        assertEquals(11, shown.size)
+        assertEquals(12, shown.size)
         assertTrue(shown.all { it.enabled })
-        assertEquals(mapOf("usage_reminder" to "20:00", "planned_payments" to "09:00", "debts" to "09:00", "warranties" to "09:00"), shown.filter { it.reminderTime != null }.associate { it.type to it.reminderTime })
+        assertEquals(mapOf("usage_reminder" to "20:00", "weekly_summary" to "09:00", "planned_payments" to "09:00", "debts" to "09:00", "warranties" to "09:00"), shown.filter { it.reminderTime != null }.associate { it.type to it.reminderTime })
         // The server's settings replace them.
         api.remote = shown.map { if (it.type == "budgets") it.copy(enabled = false) else it }
         assertTrue(sync.refreshPreferences())
@@ -191,7 +194,7 @@ class NotificationsTest : DatabaseTest() {
         assertEquals(true to "07:00", db.notifications().preference("debts")!!.let { it.enabled to it.reminderTime })
         NotificationSync(db, FakeApi(), Identity(), Memo()).refreshPreferences()
         val shown = notifications.preferences().first()
-        assertEquals(11 to listOf("budgets"), shown.size to shown.filterNot { it.enabled }.map { it.type })
+        assertEquals(12 to listOf("budgets"), shown.size to shown.filterNot { it.enabled }.map { it.type })
         assertEquals("07:00", shown.first { it.type == "debts" }.reminderTime)
     }
 

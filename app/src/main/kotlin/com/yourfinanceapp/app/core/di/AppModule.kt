@@ -55,6 +55,7 @@ import com.yourfinanceapp.app.notifications.domain.NoticeBoard
 import com.yourfinanceapp.app.notifications.domain.NoticeWatch
 import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.domain.ReminderFigures
 import com.yourfinanceapp.app.notifications.domain.Reminders
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
 import com.yourfinanceapp.app.notifications.push.NotifyAccess
@@ -105,6 +106,8 @@ import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.UploadWorker
+import com.yourfinanceapp.rules.notification.UsageReminder
+import com.yourfinanceapp.rules.notification.WeeklySummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -284,13 +287,20 @@ object AppModule {
     @Singleton
     fun noticeWatch(
         @ApplicationContext context: Context, db: AppDatabase, board: NoticeBoard, access: NotifyAccess, ended: EndedSession,
-        plans: SharedPlanUseCases, budgets: BudgetUseCases, goals: GoalUseCases,
+        plans: SharedPlanUseCases, budgets: BudgetUseCases, goals: GoalUseCases, statistics: StatisticsSource, names: DefaultCategoryNames,
     ): NoticeWatch {
         val active = { ended.userId.value == null }
+        val streak = com.yourfinanceapp.app.streaks.data.SharedStreakMemory(context)
+        val figures = ReminderFigures(
+            shareOf = { plan -> db.profile().myId().let { me -> plans.shares(plan).firstOrNull { it.userId == me }?.amountMinor } },
+            streakAtRisk = { day -> streak.read()?.let { UsageReminder.streakAtRisk(it.count, it.day, day) } },
+            week = { monday -> WeeklySummary.of(statistics.transactions(), monday) },
+            categoryName = { id -> db.ledger().category(id)?.let(names::nameOf) },
+        )
         return NoticeWatch(
             db, board,
-            Reminders(db, board, SystemReminderAlarm(context), { plan -> db.profile().myId().let { me -> plans.shares(plan).firstOrNull { it.userId == me }?.amountMinor } }, active),
-            MoneyAlerts(db, board, budgets::alerted, { goals.progress(it)?.reached }, active), access.state,
+            Reminders(db, board, SystemReminderAlarm(context), figures, active),
+            MoneyAlerts(db, board, budgets::alerted, goals::progress, active), access.state,
         )
     }
 

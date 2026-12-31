@@ -17,6 +17,10 @@ data class RaisedNotificationEntity(
     val shown: Boolean,
     /** The user cleared the inbox with it in: a later download does not bring it back (FR-NOT-007). */
     val cleared: Boolean = false,
+    /** The user postponed it: when it comes again (BR-NOT-013). */
+    val againAt: Long? = null,
+    /** The payment that a postponed one asks for. */
+    val occurrenceId: String? = null,
 )
 
 /**
@@ -49,13 +53,30 @@ interface NoticeDao {
     @Query("update raised_notification set shown = 1 where id = :id") suspend fun markShown(id: String)
 
     /** What is in the inbox, unread, still true and never shown since [since]: the phone did not let the app show it then. */
-    @Query("select n.* from notification n join raised_notification r on r.id = n.id where not r.shown and not n.read and r.raisedAt >= :since and not $SETTLED order by r.raisedAt, n.id")
+    @Query("select n.* from notification n join raised_notification r on r.id = n.id where not r.shown and r.againAt is null and not n.read and r.raisedAt >= :since and not $SETTLED order by r.raisedAt, n.id")
     suspend fun waiting(since: Long): List<NotificationEntity>
 
     /** What was shown since [since] and is no longer true. */
     @Query("select n.id from notification n join raised_notification r on r.id = n.id where r.shown and r.raisedAt >= :since and $SETTLED")
     suspend fun settled(since: Long): List<String>
+
+    /** The last ones of this [type] that were shown before [id], about [targetId] when it is given. A few are enough: each one took out the one before it. */
+    @Query("""select n.id from notification n join raised_notification r on r.id = n.id
+        where r.shown and n.id <> :id and n.type = :type and (:targetId is null or n.targetId = :targetId) order by r.raisedAt desc limit 5""")
+    suspend fun shownBefore(id: String, type: String, targetId: String? = null): List<String>
     @Query("update raised_notification set cleared = 1 where not cleared") suspend fun clear()
+
+    /** BR-NOT-013: what the user postponed, the next one first. */
+    @Query("select * from raised_notification where againAt is not null order by againAt, id") suspend fun postponed(): List<RaisedNotificationEntity>
+
+    /** It came again at [at]. */
+    @Query("update raised_notification set againAt = null, shown = 1, raisedAt = :at where id = :id") suspend fun cameAgain(id: String, at: Long)
+
+    /** The phone did not let the app show it when it had to come again: it waits for that. */
+    @Query("update raised_notification set shown = 0 where id = :id") suspend fun held(id: String)
+
+    /** What it asks was answered meanwhile, or there was nobody to ask. */
+    @Query("update raised_notification set againAt = null where id = :id") suspend fun notAgain(id: String)
 
     /** After [before] nobody raises it again: the server keeps nothing older either (BR-NOT-010). */
     @Query("delete from raised_notification where raisedAt < :before") suspend fun forget(before: Long)

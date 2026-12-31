@@ -200,7 +200,7 @@ class MainActivity : FragmentActivity() {
 
     /** DEC-314: turned on from the app, one notification shows how they arrive. */
     private fun showActivated() {
-        if (notifyAsk.takeActivated(notifyAccess.state.value)) SystemNotifications(this).example(R.string.notify_on, notifyAsk.channel)
+        if (notifyAsk.takeActivated(notifyAccess.state.value)) SystemNotifications(this).example(notifyAsk.channel)
     }
 
     @Composable
@@ -290,8 +290,7 @@ class MainActivity : FragmentActivity() {
         val asked = notifyAsk.asking && !notifyState.allowed
         var homeLoaded by remember(profile?.userId) { mutableStateOf(false) }
         val notify = remember(notifyState) {
-            NotifyOptions(notifyState, activate = ::activateNotifications, allowExact = { openPhone(PhoneSettings::exactAlarms) }, allowBackground = { openPhone(PhoneSettings::page) },
-                test = { SystemNotifications(this).example(R.string.notify_test_title) })
+            NotifyOptions(notifyState, activate = ::activateNotifications, allowExact = { openPhone(PhoneSettings::exactAlarms) }, allowBackground = { openPhone(PhoneSettings::page) })
         }
         // The language layer replaces the context: the screens find the activity's result registry (camera,
         // gallery, files) here, not through that context.

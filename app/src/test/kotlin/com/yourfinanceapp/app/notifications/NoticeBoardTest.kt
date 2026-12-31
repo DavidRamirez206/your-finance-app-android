@@ -1,14 +1,25 @@
 package com.yourfinanceapp.app.notifications
 
+import android.app.Application
+import android.content.Intent
+import android.provider.Settings
+import androidx.test.core.app.ApplicationProvider
+import com.yourfinanceapp.app.core.LanguageMemo
 import com.yourfinanceapp.app.core.db.DebtEntity
 import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.notifications.domain.LocalPush
 import com.yourfinanceapp.app.notifications.domain.MoneyAlerts
 import com.yourfinanceapp.app.notifications.domain.Notice
+import com.yourfinanceapp.app.notifications.domain.NoticeBoard
 import com.yourfinanceapp.app.notifications.domain.NoticeWatch
 import com.yourfinanceapp.app.notifications.domain.PushAnswer
+import com.yourfinanceapp.app.notifications.domain.ReminderFigures
 import com.yourfinanceapp.app.notifications.domain.Reminders
+import com.yourfinanceapp.app.notifications.push.ReminderReceiver
+import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import com.yourfinanceapp.rules.ledger.TransactionType
 import java.time.Instant
+import java.util.TimeZone
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -98,6 +109,61 @@ class NoticeBoardTest : NoticeTest() {
     }
 
     @Test
+    fun `AC-NOT-004-03 the newest one about the same payment takes the place of the one before, and the inbox keeps both`() {
+        val account = account("Checking", balance = 900_000_000)
+        val rent = "occurrence" to occurrence(plan("2026-03-10", "same_day", name = "Rent", account = account))
+        val water = "occurrence" to occurrence(plan("2026-03-10", "same_day", name = "Water", account = account))
+        raise(notice("n-today", "planned_payments", rent))
+        raise(notice("n-water", "planned_payments", water))
+        assertEquals(setOf("n-today", "n-water"), shade.keys)
+        at("2026-03-11T09:00")
+        raise(notice("n-yesterday", "planned_payments", rent))
+        assertEquals(setOf("n-water", "n-yesterday"), shade.keys)
+        assertEquals(setOf("n-today", "n-water", "n-yesterday"), inbox().map { it.id }.toSet())
+        // One that comes again two hours later takes the place of the others too.
+        runBlocking { board.again(notice("n-today", "planned_payments", rent)) }
+        assertEquals(setOf("n-water", "n-today"), shade.keys)
+    }
+
+    @Test
+    fun `BR-NOT-014 it is so for what tells how something stands, and never for what each one did`() {
+        // How it stands: the last one is the true one.
+        for ((type, target) in mapOf("accounts" to "account", "budgets" to "budget", "goals" to "goal", "warranties" to "transaction")) {
+            raise(notice("$type-1", type, target to "x"))
+            raise(notice("$type-2", type, target to "y"))
+            raise(notice("$type-3", type, target to "x"))
+            assertEquals(setOf("$type-2", "$type-3"), shade.keys.toSet(), type)
+            shade.clear()
+        }
+        // The reminder of the day and the summary of the week, whatever they are about.
+        raise(notice("w-1", "weekly_summary", "week" to "2026-03-02"))
+        raise(notice("w-2", "weekly_summary", "week" to "2026-03-09"))
+        raise(notice("u-1", "usage_reminder"))
+        raise(notice("u-2", "usage_reminder"))
+        assertEquals(setOf("w-2", "u-2"), shade.keys.toSet())
+        shade.clear()
+        // What happened: two budgets of one group, two movements of one account, two invitations, and one without a subject.
+        for ((type, target) in mapOf("budgets" to "group", "joint_account_activity" to "account", "sharing" to "invitation", "goals" to "challenge")) {
+            raise(notice("$type-a", type, target to "x"))
+            raise(notice("$type-b", type, target to "x"))
+        }
+        raise(notice("g-1", "goals"))
+        raise(notice("g-2", "goals"))
+        assertEquals(10, shade.size)
+    }
+
+    @Test
+    fun `BR-NOT-014 what the phone did not show takes nothing out`() {
+        raise(notice("a-1", "accounts", "account" to "x"))
+        allowed = false
+        raise(notice("a-2", "accounts", "account" to "x"))
+        assertEquals(setOf("a-1"), shade.keys.toSet())
+        allowed = true
+        runBlocking { board.showWaiting() }
+        assertEquals(setOf("a-2"), shade.keys.toSet())
+    }
+
+    @Test
     fun `BR-NOT-009 a reminder of what was already answered on this phone does not come, and an income waits as an income`() {
         val account = account("Checking", balance = 900_000_000)
         val rent = plan("2026-03-10", "same_day", account = account)
@@ -139,6 +205,41 @@ class NoticeBoardTest : NoticeTest() {
     }
 
     @Test
+    fun `BR-NOT-013 postponing from the notification says when it comes again, in the language of the app and on the clock of the phone`() = runBlocking {
+        val app: Application = ApplicationProvider.getApplicationContext()
+        fun signal(id: String?, occurrence: String? = "o-1") = Intent(ReminderReceiver.POSTPONE).putExtra(SystemNotifications.EXTRA_NOTIFICATION, id).putExtra(SystemNotifications.EXTRA_TARGET_ID, occurrence)
+        val before = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(zone))
+        try {
+            at("2026-03-10T21:10")
+            raise(notice("n-rent", "planned_payments"))
+            assertEquals("It comes again at 11:10 PM", ReminderReceiver.postponed(app, signal("n-rent"), board))
+            assertTrue(shade.isEmpty())
+            assertEquals(listOf("n-rent" to "o-1"), db.notices().postponed().map { it.id to it.occurrenceId })
+            // One that this phone had not noted, as a push it could not write, can also wait.
+            LanguageMemo.keep(app, "es")
+            Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, "24")
+            at("2026-03-10T09:05")
+            assertEquals("Te lo recordamos a las 11:05", ReminderReceiver.postponed(app, signal("n-other"), board))
+            assertEquals(2, db.notices().postponed().size)
+            // About none there is nothing to do nor to say.
+            assertEquals(null, ReminderReceiver.postponed(app, signal(null), board))
+            assertEquals(null, ReminderReceiver.postponed(app, signal("n-1", occurrence = null), board))
+            // The phone could not note it: the notification stays, and it is said.
+            raise(notice("n-stays"))
+            val broken = NoticeBoard(db, object : LocalPush {
+                override fun show(notice: Notice) = true
+                override fun withdraw(id: String) = error("no service")
+                override fun clearAll() = Unit
+            })
+            assertEquals("No se aplazó. Inténtalo de nuevo", ReminderReceiver.postponed(app, signal("n-stays"), broken))
+            assertTrue("n-stays" in shade && db.notices().postponed().size == 2)
+        } finally {
+            TimeZone.setDefault(before)
+        }
+    }
+
+    @Test
     fun `BR-NOT-010 what was told is remembered for sixty days`() = runBlocking {
         raise(notice())
         later(59L * 24 * 3600)
@@ -155,7 +256,7 @@ class NoticeBoardTest : NoticeTest() {
         val access = MutableStateFlow(false)
         allowed = false
         raise(notice("n-waiting"))
-        val reminders = Reminders(db, board, { alarms.trySend(it) }, { null }, { true }, { deviceNow }, { zone })
+        val reminders = Reminders(db, board, { alarms.trySend(it) }, ReminderFigures(), { true }, { deviceNow }, { zone })
         val watch = NoticeWatch(db, board, reminders, MoneyAlerts(db, board, { emptyList() }, { null }, { true }, { deviceNow }), access)
         suspend fun alarm(at: Instant) = withTimeout(10_000) { while (alarms.receive() != at) Unit }
         ok(settings.setEnabled("usage_reminder", false))

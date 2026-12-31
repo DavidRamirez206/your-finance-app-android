@@ -101,6 +101,32 @@ class NotificationScreensTest {
     }
 
     @Test
+    fun `FR-NOT-011 UI-NOT-008 the weekly summary says that it comes on Mondays, also when its time is confirmed`() {
+        val rows = listOf(PreferenceRow(NotificationType.WEEKLY_SUMMARY, true, LocalTime.of(9, 0)))
+        content("es") { NotificationSettingsScreen(rows, onToggle = { t, on -> calls += "${t.code}:$on" }, onTime = { t, time -> calls += "${t.code}@$time" }) }
+        compose.onNodeWithText("Resumen de la semana").assertExists()
+        compose.onNodeWithText("Cuánto gastaste la semana pasada y qué vence en esta").assertExists()
+        compose.onNodeWithText("Lunes a las 9:00", substring = true).assertExists()
+        chooseTime("nt-time-weekly_summary", "7", "30")
+        compose.onNodeWithText("¿Enviarlo los lunes a las 7:30", substring = true).assertExists()
+        tap("confirm-yes")
+        tap("nt-weekly_summary")
+        assertEquals(listOf("weekly_summary@07:30", "weekly_summary:false"), calls)
+    }
+
+    @Test
+    fun `UI-NOT-002 every type has its name, when it comes and its icon in both themes`() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val types = NotificationType.entries
+        assertEquals(types.size, types.map(::typeLabel).toSet().size)
+        assertEquals(types.size, types.map(::typeAbout).toSet().size)
+        for (type in types) for (feminine in listOf(false, true)) {
+            val layers = com.yourfinanceapp.app.ui.components.IconResources.layers(app, typeIcon(type), feminine)
+            assertTrue("${type.code} $feminine", layers != null && (!feminine || layers.accent != null))
+        }
+    }
+
+    @Test
     fun `BR-NOT-005 the time it already has is not asked nor saved again`() {
         content { NotificationSettingsScreen(listOf(PreferenceRow(NotificationType.USAGE_REMINDER, true, LocalTime.of(2, 0))), onToggle = { _, _ -> }, onTime = { t, time -> calls += "${t.code}@$time" }) }
         tap("nt-time-usage_reminder")

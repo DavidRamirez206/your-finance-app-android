@@ -66,7 +66,7 @@ class NotifyAskTest {
     }
 
     @Test
-    fun `AC-NOT-008-09 when the user turns them on from the app one shows how they arrive, once`() {
+    fun `FR-NOT-008 when the user turns them on from the app one shows how they arrive, once`() {
         ask.started()
         assertFalse(ask.takeActivated(NotifyState()))
         ask.activating(refused = false)

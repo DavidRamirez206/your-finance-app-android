@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 59,
-    "identityHash": "9b3232d4d6436012e6d3e8b078e90e17",
+    "identityHash": "5c749a1cb0477e5c77a3dd64007f3538",
     "entities": [
       {
         "tableName": "account",
@@ -4304,7 +4304,7 @@
       },
       {
         "tableName": "raised_notification",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `raisedAt` INTEGER NOT NULL, `shown` INTEGER NOT NULL, `cleared` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `raisedAt` INTEGER NOT NULL, `shown` INTEGER NOT NULL, `cleared` INTEGER NOT NULL, `againAt` INTEGER, `occurrenceId` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -4329,6 +4329,16 @@
             "columnName": "cleared",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "againAt",
+            "columnName": "againAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "occurrenceId",
+            "columnName": "occurrenceId",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -4387,7 +4397,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9b3232d4d6436012e6d3e8b078e90e17')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5c749a1cb0477e5c77a3dd64007f3538')"
     ]
   }
 }

@@ -23,6 +23,7 @@ import com.yourfinanceapp.app.accounts.domain.AccountInput
 import com.yourfinanceapp.app.accounts.domain.AccountUseCases
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
@@ -134,6 +135,10 @@ class DebugActivity : ComponentActivity() {
                 Text(stringResource(R.string.debug_pending_changes, pending))
                 Button(onClick = { scope.launch(failed) { status = balanceAlertTest() } }) { Text(stringResource(R.string.debug_balance_alert_test)) }
                 Button(onClick = { scope.launch(failed) { status = reminderTest() } }) { Text(stringResource(R.string.debug_reminder_test)) }
+                // DEC-319: only here, never in the app.
+                Button(onClick = { status = if (SystemNotifications(this@DebugActivity).example()) "test notification shown" else "the phone did not show it" }) {
+                    Text(stringResource(R.string.debug_notification_test))
+                }
                 Button(onClick = {
                     scope.launch(failed) {
                         status = notifications.setReminderTime("planned_payments", LocalTime.of(9, 0)).toString()

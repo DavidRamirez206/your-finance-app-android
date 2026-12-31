@@ -1,5 +1,10 @@
 package com.yourfinanceapp.app.transactions.domain
 
+import com.yourfinanceapp.rules.ledger.HistoryPeriod
+import com.yourfinanceapp.rules.time.CalendarUnit
+import com.yourfinanceapp.rules.time.PeriodCalculator
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +19,7 @@ import kotlinx.coroutines.flow.update
 class HistoryFilterState {
     private val state = MutableStateFlow(HistoryFilters())
     private var fromAccountDetail: String? = null
+    private var beforeWeek: HistoryFilters? = null
 
     val filters: StateFlow<HistoryFilters> = state.asStateFlow()
 
@@ -25,9 +31,23 @@ class HistoryFilterState {
         state.update { it.copy(accountIds = setOf(accountId)) }
     }
 
+    /** FR-NOT-011: the week that starts on [monday], with everything that was recorded in it. */
+    fun openWeek(monday: LocalDate, today: LocalDate) {
+        if (beforeWeek == null) beforeWeek = state.value
+        val current = PeriodCalculator().current(CalendarUnit.WEEK, today).start
+        state.value = HistoryFilters(period = HistoryPeriod.Calendar(CalendarUnit.WEEK, ChronoUnit.WEEKS.between(current, monday).toInt()))
+    }
+
+    /** Out of that week, the filters the user had before. */
+    fun leaveWeek() {
+        state.value = beforeWeek ?: return
+        beforeWeek = null
+    }
+
     /** DEC-159: after signing out, nothing of the previous account's filters stays. */
     fun reset() {
         fromAccountDetail = null
+        beforeWeek = null
         state.value = HistoryFilters()
     }
 

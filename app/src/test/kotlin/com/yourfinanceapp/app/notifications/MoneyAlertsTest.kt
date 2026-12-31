@@ -32,7 +32,7 @@ class MoneyAlertsTest : NoticeTest() {
     private val budgets by lazy { BudgetUseCases(db, Outbox(db.outbox()), clock, rates, StatisticsSource(db, rates, clock)) }
     private val goals by lazy { GoalUseCases(db, Outbox(db.outbox()), clock, rates, online) }
     private var signedIn = true
-    private val alerts by lazy { MoneyAlerts(db, board, budgets::alerted, { goals.progress(it)?.reached }, { signedIn }, { deviceNow }) }
+    private val alerts by lazy { MoneyAlerts(db, board, budgets::alerted, goals::progress, { signedIn }, { deviceNow }) }
 
     private fun look() = runBlocking { alerts.look() }
 
@@ -206,6 +206,46 @@ class MoneyAlertsTest : NoticeTest() {
         assertEquals("Goal reached" to "You reached your goal Trip", told.single().let { it.title to it.body })
         spend(fund, 5_000_000); look()
         earn(fund, 5_000_000); look()
+        assertEquals(1, told.size)
+    }
+
+    private fun goal(name: String, target: Long, fund: String) =
+        runBlocking { ok(goals.create(GoalInput(name, null, target, "COP", 0, LocalDate.parse("2027-06-30"), "#2E7D32", "goal_trip", listOf(fund)))) }
+
+    @Test
+    fun `AC-GOL-006-03 half of a goal is told once, with what brought it there`() {
+        val fund = watched("Car fund", AccountType.SAVINGS, balance = 140_000_000)
+        val car = goal("Car", 300_000_000, fund)
+        look()
+        val command = earn(fund, 10_000_000)
+        look()
+        assertEquals(idOf(NotificationKeys.goalHalfway(car, command)), told.single().id)
+        assertEquals("Halfway there" to "You already have half of your goal Car", told.single().let { it.title to it.body })
+        assertEquals("goal" to car, told.single().targetType to told.single().targetId)
+        spend(fund, 5_000_000); look()
+        earn(fund, 5_000_000); look()
+        assertEquals(1, told.size)
+        // Reached later, that is told too.
+        earn(fund, 150_000_000); look()
+        assertEquals("Goal reached", told.last().title)
+        assertEquals(2, told.size)
+    }
+
+    @Test
+    fun `AC-GOL-006-04 a goal that already had half when it was created, or that is reached at once, is not told of it`() {
+        val car = watched("Car fund", AccountType.SAVINGS, balance = 150_000_000)
+        val trip = watched("Trip fund", AccountType.SAVINGS, balance = 10_000_000)
+        look()
+        goal("Car", 300_000_000, car)
+        goal("Trip", 100_000_000, trip)
+        look()
+        earn(car, 10_000_000); look()
+        assertTrue(told.isEmpty())
+        earn(trip, 90_000_000); look()
+        assertEquals(listOf("Goal reached"), told.map { it.title })
+        // Below its half and back, it has nothing new to say.
+        spend(trip, 60_000_000); look()
+        earn(trip, 20_000_000); look()
         assertEquals(1, told.size)
     }
 

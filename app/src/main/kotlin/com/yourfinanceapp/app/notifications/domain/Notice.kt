@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.core.db.RaisedNotificationEntity
+import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.notification.Delivery
 import com.yourfinanceapp.rules.notification.NotificationType
@@ -42,6 +43,10 @@ data class Notice(
     /** When what it tells happened (UTC milliseconds). */
     val at: Long = System.currentTimeMillis(),
 )
+
+/** An amount stays with its symbol, and a number with its percent sign, when the text needs another line. */
+fun String.unbroken(): String = replace(BREAKS, "\u00A0")
+private val BREAKS = Regex("""(?<=\p{Sc}) (?=\d)|(?<=\d) (?=%)""")
 
 /** Shows a notification on this device. */
 fun interface LocalPush {
@@ -104,6 +109,31 @@ class NoticeBoard(
         }
     }
 
+    /**
+     * BR-NOT-013: the reminder [id] of the payment [occurrenceId] leaves the notifications of the phone and comes again
+     * [POSTPONED_MS] later ([Reminders] brings it). Answers when, or null when the phone could not note it: then it stays there.
+     */
+    suspend fun postpone(id: String, occurrenceId: String): Long? = one.withLock {
+        guardedSuspend("postpone notification", null) {
+            val at = now() + POSTPONED_MS
+            db.withTransaction {
+                val raised = db.notices().raised(id) ?: RaisedNotificationEntity(id, now(), shown = true)
+                db.notices().raise(raised.copy(shown = true, againAt = at, occurrenceId = occurrenceId))
+                push.withdraw(id)
+            }
+            at
+        }
+    }
+
+    /** BR-NOT-013: a postponed one, as it is said now, unless its type was turned off meanwhile. The inbox keeps the entry it had. */
+    suspend fun again(notice: Notice) = one.withLock {
+        when {
+            !wanted(notice.type) -> db.notices().notAgain(notice.id)
+            push.show(notice) -> { db.notices().cameAgain(notice.id, now()); replaceEarlier(notice) }
+            else -> db.notices().held(notice.id)
+        }
+    }
+
     /** What was told and is no longer true leaves the phone's notifications: a payment made or skipped, a debt paid. */
     suspend fun withdrawSettled() = one.withLock { db.notices().settled(startOfToday() - DAY_MS).forEach(push::withdraw) }
 
@@ -111,7 +141,19 @@ class NoticeBoard(
     suspend fun forgetOld() = db.notices().forget(now() - KEPT_DAYS * DAY_MS)
 
     private suspend fun show(notice: Notice) {
-        if (push.show(notice)) db.notices().markShown(notice.id)
+        if (!push.show(notice)) return
+        db.notices().markShown(notice.id)
+        replaceEarlier(notice)
+    }
+
+    /** BR-NOT-014: the earlier one about the same thing leaves the phone's notifications: "due today" is not true the day after. */
+    private suspend fun replaceEarlier(notice: Notice) {
+        val earlier = when {
+            notice.type in ONE_OF_ITS_TYPE -> db.notices().shownBefore(notice.id, notice.type)
+            notice.targetId != null && ONE_ABOUT_EACH[notice.type] == notice.targetType -> db.notices().shownBefore(notice.id, notice.type, notice.targetId)
+            else -> return
+        }
+        earlier.forEach(push::withdraw)
     }
 
     private suspend fun wanted(type: String): Boolean {
@@ -130,8 +172,17 @@ class NoticeBoard(
 
     private fun startOfToday(): Long = Instant.ofEpochMilli(now()).atZone(zone()).toLocalDate().atStartOfDay(zone()).toInstant().toEpochMilli()
 
-    private companion object {
-        const val DAY_MS = 86_400_000L
-        const val KEPT_DAYS = 60
+    companion object {
+        /** BR-NOT-013. */
+        const val POSTPONED_MS = 2 * 3_600_000L
+        private const val DAY_MS = 86_400_000L
+        private const val KEPT_DAYS = 60
+
+        /** BR-NOT-014: what tells how something stands, with what it is about. Of the others, each one tells something that happened. */
+        private val ONE_ABOUT_EACH = mapOf(
+            NotificationType.PLANNED_PAYMENTS.code to PushHandler.OCCURRENCE, NotificationType.WARRANTIES.code to "transaction",
+            NotificationType.ACCOUNTS.code to "account", NotificationType.BUDGETS.code to "budget", NotificationType.GOALS.code to "goal",
+        )
+        private val ONE_OF_ITS_TYPE = setOf(NotificationType.USAGE_REMINDER.code, NotificationType.WEEKLY_SUMMARY.code)
     }
 }

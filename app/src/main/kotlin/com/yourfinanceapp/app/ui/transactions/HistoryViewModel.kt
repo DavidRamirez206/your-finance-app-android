@@ -179,6 +179,8 @@ class HistoryViewModel @Inject constructor(
     fun update(change: (HistoryFilters) -> HistoryFilters) = state.update(change)
     fun openFromAccount(accountId: String) = state.openFromAccountDetail(accountId)
     fun leaveToAccount() = state.returnToAccountDetail()
+    fun openWeek(monday: LocalDate) = state.openWeek(monday, LocalDate.now())
+    fun leaveWeek() = state.leaveWeek()
 
     fun open(id: String, onOpened: (OpenedTransaction?) -> Unit) = viewModelScope.launch {
         val t = db.ledger().transaction(id) ?: return@launch onOpened(null)

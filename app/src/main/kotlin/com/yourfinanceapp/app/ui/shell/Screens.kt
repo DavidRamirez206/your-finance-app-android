@@ -51,6 +51,7 @@ fun AppScreen(route: Route, onHome: () -> Unit = {}) {
         is Route.UserProfile -> com.yourfinanceapp.app.ui.social.UserProfileRoute(route.userId)
         Route.Records -> com.yourfinanceapp.app.ui.transactions.HistoryRoute()
         is Route.AccountHistory -> com.yourfinanceapp.app.ui.transactions.HistoryRoute(route.accountId)
+        is Route.WeekHistory -> com.yourfinanceapp.app.ui.transactions.HistoryRoute(week = java.time.LocalDate.parse(route.monday))
         Route.Accounts -> com.yourfinanceapp.app.ui.accounts.AccountsRoute()
         is Route.AccountDetail -> com.yourfinanceapp.app.ui.accounts.AccountDetailRoute(route.accountId)
         is Route.Card -> com.yourfinanceapp.app.ui.accounts.CardRoute(route.cardId)

@@ -4,6 +4,8 @@ import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.FiredAlertEntity
 import com.yourfinanceapp.app.core.guardedSuspend
+import com.yourfinanceapp.rules.goal.GoalProgress
+import com.yourfinanceapp.rules.goal.Goals
 import com.yourfinanceapp.rules.ledger.AccountLimits
 import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.notification.AlertKind
@@ -23,7 +25,8 @@ data class BudgetStanding(val id: String, val name: String, val periodStart: Loc
 /**
  * ADR-0044: the alerts of the user's money that the phone raises by itself, with or without a connection: the minimum and
  * maximum balance of an account (BR-ACC-006, BR-ACC-007), a budget at risk or exceeded (FR-BUD-006, FR-BUD-007) and a goal
- * reached (FR-GOL-006). It compares what is true now with what was true the last time. What a change of the user made here
+ * that got to its half or was reached (FR-GOL-006). It compares what is true now with what was true the last time. What a
+ * change of the user made here
  * has just made true is told with the identity of that change, the same the server gives it (BR-NOT-010). What became true
  * without one, because it was downloaded or because the day changed, is only noted: the server tells it.
  */
@@ -32,8 +35,8 @@ class MoneyAlerts(
     private val board: NoticeBoard,
     /** The user's budgets that have an alert on. */
     private val budgets: suspend () -> List<BudgetStanding>,
-    /** Whether a goal has what it needs; null when it is gone. */
-    private val reached: suspend (goalId: String) -> Boolean?,
+    /** What a goal has of what it needs; null when it is gone. */
+    private val progress: suspend (goalId: String) -> GoalProgress?,
     private val active: () -> Boolean = { true },
     private val now: () -> Instant = Instant::now,
 ) {
@@ -116,8 +119,13 @@ class MoneyAlerts(
     /** Of the user's own goals; one of a joint account grows online. */
     private suspend fun goals(): Map<String, Alert> = buildMap {
         for (goal in db.planning().goals()) {
-            if (goal.ownerId != null || reached(goal.id) != true) continue
-            put("$GOAL${goal.id}", Alert(AlertedBy.GOALS) { command ->
+            val progress = if (goal.ownerId != null) null else progress(goal.id)
+            if (progress == null || !Goals.hasHalf(goal.targetMinor, progress.savedMinor)) continue
+            // BR-GOL-010: what reaches the target tells only that; its half is noted all the same, so it is not told later.
+            put("${GOAL}half:${goal.id}", Alert(if (progress.reached) emptySet() else AlertedBy.GOAL_HALFWAY) { command ->
+                writer.notice(NotificationType.GOALS, NotificationKeys.goalHalfway(goal.id, command), NotificationTexts.goalHalfway(writer.reader(), goal.name), now(), "goal", goal.id)
+            })
+            if (progress.reached) put("$GOAL${goal.id}", Alert(AlertedBy.GOALS) { command ->
                 writer.notice(NotificationType.GOALS, NotificationKeys.goal(goal.id, command), NotificationTexts.goalReached(writer.reader(), goal.name), now(), "goal", goal.id)
             })
         }

@@ -63,7 +63,7 @@ class PhoneNoticesTest {
         assertEquals(
             mapOf(
                 "reminders" to setOf("planned_payments", "debts", "warranties"), "alerts" to setOf("accounts", "budgets", "goals", "unsynced"),
-                "people" to setOf("sharing", "joint_account_activity", "friends"), "habit" to setOf("usage_reminder"),
+                "people" to setOf("sharing", "joint_account_activity", "friends"), "habit" to setOf("usage_reminder", "weekly_summary"),
             ),
             NotificationType.entries.groupBy({ NoticeChannel.of(it).id }, { it.code }).mapValues { it.value.toSet() },
         )
@@ -93,6 +93,15 @@ class PhoneNoticesTest {
         assertEquals("Recordatorios", manager.getNotificationChannel("reminders").name)
         language.current = "en"
         assertEquals("Reminders", manager.getNotificationChannel("reminders").name)
+    }
+
+    @Test
+    fun `UI-NOT-002 an amount stays with its symbol and a percentage with its sign when the text needs another line`() {
+        allow()
+        assertTrue(SystemNotifications(app).show(Notice("n-1", "weekly_summary", "Last week you spent $ 250,000", "20 % menos que la anterior · Esta semana vencen 3 pagos")))
+        val shown = shadowOf(manager).allNotifications.single().extras
+        assertEquals("Last week you spent $\u00A0250,000", shown.getString("android.title"))
+        assertEquals("20\u00A0% menos que la anterior · Esta semana vencen 3 pagos", shown.getString("android.text"))
     }
 
     @Test
@@ -127,17 +136,17 @@ class PhoneNoticesTest {
         // It is not shown, and the one that shows how they arrive takes a kind that is heard.
         val notifications = SystemNotifications(app)
         assertFalse(notifications.show(Notice("n-1", "budgets", "Budget exceeded", "Food went over")))
-        assertTrue(notifications.example(R.string.notify_test_title))
+        assertTrue(notifications.example())
         assertEquals(listOf("reminders"), shadowOf(manager).allNotifications.map { it.channelId })
         notifications.withdraw(SystemNotifications.EXAMPLE)
         // The one of a kind that was just turned on comes as that kind; silenced again, not as another one.
-        assertTrue(notifications.example(R.string.notify_on, NoticeChannel.HABIT))
+        assertTrue(notifications.example(NoticeChannel.HABIT))
         assertEquals(listOf("habit"), shadowOf(manager).allNotifications.map { it.channelId })
-        assertFalse(notifications.example(R.string.notify_on, NoticeChannel.ALERTS))
+        assertFalse(notifications.example(NoticeChannel.ALERTS))
         notifications.withdraw(SystemNotifications.EXAMPLE)
         listOf("reminders", "people", "habit").forEach(::silence)
         assertFalse(NotifyAccess.read(app).allowed)
-        assertFalse(notifications.example(R.string.notify_test_title))
+        assertFalse(notifications.example())
     }
 
     @Test

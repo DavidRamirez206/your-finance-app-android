@@ -16,7 +16,10 @@ import com.yourfinanceapp.rules.notification.Reader
 import com.yourfinanceapp.rules.notification.ReminderTimes
 import com.yourfinanceapp.rules.notification.ReminderWindow
 import com.yourfinanceapp.rules.notification.UsageReminder
+import com.yourfinanceapp.rules.notification.WeekSummary
+import com.yourfinanceapp.rules.notification.WeeklySummary
 import com.yourfinanceapp.rules.statistics.OccurrenceState
+import com.yourfinanceapp.rules.time.Period
 import com.yourfinanceapp.rules.warranty.Warranties
 import java.time.Instant
 import java.time.LocalDate
@@ -46,17 +49,28 @@ class NoticeWriter(private val db: AppDatabase) {
     ) = Notice(NotificationKeys.idOf(db.profile().myId(), key), type.code, text.title, text.body, targetType, targetId, answers, at.toEpochMilli())
 }
 
+/** What the reminders tell that other parts of the app work out. */
+class ReminderFigures(
+    /** What the user puts in a shared fixed expense (BR-PLN-015); null when they have no part in it. */
+    val shareOf: suspend (planId: String) -> Long? = { null },
+    /** The days of the streak that ends on this day unless the user opens the app; null when none does (BR-NOT-011). */
+    val streakAtRisk: suspend (day: LocalDate) -> Int? = { null },
+    /** The week that ended before this Monday; null without incomes nor expenses (BR-NOT-012). */
+    val week: suspend (monday: LocalDate) -> WeekSummary? = { null },
+    val categoryName: suspend (id: String) -> String? = { null },
+)
+
 /**
  * ADR-0044: the scheduled notifications (BR-NOT-006) that the phone raises by itself, with or without a connection: what
- * the server sends at the same moment, from what this phone knows, so also what was not uploaded yet. Nothing runs between
- * two of them: there is one alarm, for the next one, and it is set again when what it depends on changes.
+ * the server sends at the same moment, from what this phone knows, so also what was not uploaded yet, and the weekly
+ * summary, which only the phone tells. Nothing runs between two of them: there is one alarm, for the next one, and it is
+ * set again when what it depends on changes.
  */
 class Reminders(
     private val db: AppDatabase,
     private val board: NoticeBoard,
     private val alarm: ReminderAlarm,
-    /** What the user puts in a shared fixed expense (BR-PLN-015); null when they have no part in it. */
-    private val shareOf: suspend (planId: String) -> Long?,
+    private val figures: ReminderFigures,
     /** False while the session ended: nothing of an account is told until its user is back (FR-AUT-016). */
     private val active: () -> Boolean = { true },
     private val now: () -> Instant = Instant::now,
@@ -88,9 +102,25 @@ class Reminders(
         val due = moments.filter { if (it.lasting) context.window.passed(it.at) else it.at in context.window }.sortedBy { it.at }
         for (moment in due) guardedSuspend("reminder", Unit) { moment.notice(context.window.dayOf(moment.at))?.let { board.raise(it) } }
         db.notices().remindedUntil(now.toEpochMilli())
+        val postponed = guardedSuspend("postponed reminders", emptyList()) { postponed(context) }
         board.withdrawSettled()
         board.forgetOld()
-        alarm.set(moments.map { it.at }.filter { it > now }.minOrNull())
+        alarm.set((moments.map { it.at } + postponed).filter { it > now }.minOrNull())
+    }
+
+    /**
+     * BR-NOT-013: brings again what the user postponed until now, with what is true today and only while its payment is
+     * pending. Answers when the others come. One that the phone did not let the app show waits for that until its day ends.
+     */
+    private suspend fun postponed(now: Now): List<Instant> = db.notices().postponed().map { row ->
+        val at = Instant.ofEpochMilli(row.againAt!!)
+        if (at <= now.window.now) guardedSuspend("postponed reminder", Unit) {
+            val occurrence = row.occurrenceId?.let { db.plans().occurrence(it) }?.takeIf { it.state == OccurrenceState.PENDING.code }
+            val payment = occurrence?.let { db.plans().payment(it.plannedPaymentId) }
+            if (payment == null || !row.shown && now.window.dayOf(at) < now.today) db.notices().notAgain(row.id)
+            else board.again(plannedNotice(occurrence, payment, now.today, at, now).copy(id = row.id))
+        }
+        at
     }
 
     /** BR-NOT-002, BR-NOT-005: those of a type that is on, at the time the user chose for it. */
@@ -103,20 +133,21 @@ class Reminders(
             NotificationType.DEBTS -> overdue(time, now)
             NotificationType.WARRANTIES -> warranties(time, chosen?.reminderDays?.split(',')?.map { it.trim().toInt() } ?: Warranties.DEFAULT_REMINDER_DAYS, now)
             NotificationType.USAGE_REMINDER -> usage(time, now)
+            NotificationType.WEEKLY_SUMMARY -> weekly(time, now)
             else -> emptyList()
         }
     }
 
-    /** FR-PLN-006: each pending date, at the time of its planned payment or at the one of the type (DEC-311). */
+    /** FR-PLN-006: each pending date, and the day after it, at the time of its planned payment or at the one of the type (DEC-311, DEC-318). */
     private suspend fun planned(typeTime: LocalTime, now: Now): List<Moment> {
         val payments = db.plans().payments().associateBy { it.id }
-        return db.plans().pendingBetween(now.today.minusDays(1).toString(), FAR).flatMap { occurrence ->
+        return db.plans().pendingBetween(now.today.minusDays(1 + PlannedReminders.DAYS_AFTER).toString(), FAR).flatMap { occurrence ->
             val payment = payments[occurrence.plannedPaymentId] ?: return@flatMap emptyList()
             // A shared fixed expense reaches each member at the time of their own type (DEC-145).
             val time = payment.remindAt?.takeIf { payment.split == null }?.let(LocalTime::parse) ?: typeTime
-            PlannedReminders.moments(
+            PlannedReminders.all(
                 PlannedReminders.stored(payment.reminders, payment.reminder), LocalDate.parse(occurrence.dueDate), OccurrenceState.PENDING, time, now.zone,
-                payment.remindSetAt?.let(Instant::ofEpochMilli),
+                payment.remindSetAt?.let(Instant::ofEpochMilli), shared = payment.split != null,
             ).map { at -> Moment(at) { day -> plannedNotice(occurrence, payment, day, at, now) } }
         }
     }
@@ -137,7 +168,7 @@ class Reminders(
             val at = ReminderTimes.momentOf(LocalDate.parse(occurrence.dueDate), time, now.zone)
             Moment(at) { day ->
                 val plan = db.plans().payment(occurrence.plannedPaymentId)
-                val share = plan?.let { shareOf(it.id) }
+                val share = plan?.let { figures.shareOf(it.id) }
                 if (share == null) null else writer.notice(
                     NotificationType.PLANNED_PAYMENTS, NotificationKeys.share(day, occurrence.id),
                     NotificationTexts.shareReminder(now.reader, plan.name, writer.money(now.reader, share, plan.currency)), at, PushHandler.OCCURRENCE, occurrence.id,
@@ -172,21 +203,47 @@ class Reminders(
         }
     }
 
-    /** BR-NOT-003: on a day in which the user recorded nothing. */
+    /** BR-NOT-003, BR-NOT-011: on a day in which the user recorded nothing, with the streak that ends that day. */
     private suspend fun usage(time: LocalTime, now: Now): List<Moment> =
         (now.window.days + now.today.plusDays(1)).filter { UsageReminder.due(recordedOn(it, now.zone), sentToday = false) }.map { date ->
             val at = ReminderTimes.momentOf(date, time, now.zone)
-            Moment(at) { day -> writer.notice(NotificationType.USAGE_REMINDER, NotificationKeys.usage(day), NotificationTexts.usageReminder(now.reader, day), at) }
+            Moment(at) { day ->
+                writer.notice(NotificationType.USAGE_REMINDER, NotificationKeys.usage(day), NotificationTexts.usageReminder(now.reader, day, figures.streakAtRisk(day)), at)
+            }
         }
+
+    /** FR-NOT-011: on Mondays, how the week that ended went; one that could not come that day does not come another one (BR-NOT-012). */
+    private fun weekly(time: LocalTime, now: Now): List<Moment> =
+        (now.window.days + (1L..7L).map(now.today::plusDays)).filter(WeeklySummary::comesOn).map { monday ->
+            val at = ReminderTimes.momentOf(monday, time, now.zone)
+            Moment(at) { day ->
+                val week = figures.week(day) ?: return@Moment null
+                val spent = db.currencies().local()?.let { writer.money(now.reader, week.spentMinor, it.code) }
+                val category = week.topCategoryId?.let { figures.categoryName(it) }
+                val text = NotificationTexts.weeklySummary(now.reader, spent, spentNothing = week.spentMinor == 0L, week.change, category, dueIn(WeeklySummary.weekOf(day), now))
+                writer.notice(NotificationType.WEEKLY_SUMMARY, NotificationKeys.week(day), text, at, WEEK, day.minusWeeks(1).toString())
+            }
+        }
+
+    /** BR-NOT-012: what the user has to pay in [week]: what is pending of their own, but for incomes, and their shares of what is shared. */
+    private suspend fun dueIn(week: Period, now: Now): Int {
+        val payments = db.plans().payments().associateBy { it.id }
+        val own = db.plans().pendingBetween(week.start.toString(), week.end.toString())
+            .count { occurrence -> payments[occurrence.plannedPaymentId]?.let { it.split == null && it.type != TransactionType.INCOME.code } == true }
+        return own + db.sharedPlans().unconfirmed(now.me, week.start.toString()).filter { LocalDate.parse(it.dueDate) in week }.count { figures.shareOf(it.plannedPaymentId) != null }
+    }
 
     private suspend fun recordedOn(day: LocalDate, zone: ZoneId): Int =
         db.ledger().recordedBetween(day.atStartOfDay(zone).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
 
-    private companion object {
+    companion object {
+        /** What the weekly summary is about: the week that ended, by its Monday. */
+        const val WEEK = "week"
+
         /** After every date a planned payment can have. */
-        const val FAR = "9999-12-31"
-        const val LENT = "lent"
-        const val DEBT = "debt"
-        const val TRANSACTION = "transaction"
+        private const val FAR = "9999-12-31"
+        private const val LENT = "lent"
+        private const val DEBT = "debt"
+        private const val TRANSACTION = "transaction"
     }
 }

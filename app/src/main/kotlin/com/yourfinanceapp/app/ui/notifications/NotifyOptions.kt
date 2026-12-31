@@ -42,8 +42,6 @@ class NotifyOptions(
     val allowExact: () -> Unit = {},
     /** Opens the page of the app in the phone, where its battery use is chosen. */
     val allowBackground: () -> Unit = {},
-    /** Shows one notification, as the real ones; false when the phone did not show it. */
-    val test: () -> Boolean = { true },
 )
 
 /** Everything can be used until the activity says otherwise. */

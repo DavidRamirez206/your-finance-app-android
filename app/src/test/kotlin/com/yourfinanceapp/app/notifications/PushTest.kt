@@ -12,9 +12,11 @@ import com.yourfinanceapp.app.notifications.domain.LocalPush
 import com.yourfinanceapp.app.notifications.domain.Notice
 import com.yourfinanceapp.app.notifications.domain.PushAnswer
 import com.yourfinanceapp.app.notifications.domain.PushHandler
+import com.yourfinanceapp.app.notifications.push.ReminderReceiver
 import com.yourfinanceapp.app.notifications.push.ResourceUnsyncedTexts
 import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import com.yourfinanceapp.app.settings.domain.AppLanguage
+import com.yourfinanceapp.rules.notification.NotificationType
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -105,7 +107,7 @@ class PushTest {
     }
 
     @Test
-    fun `BR-NOT-009 a reminder with answers is shown by the app, each answer opening its question`() {
+    fun `BR-NOT-009 BR-NOT-013 a reminder with answers is shown by the app, each answer opening its question, and can come again later`() {
         allow(true)
         val notifications = SystemNotifications(app)
         val push = PushHandler(notifications, raise = { notifications.show(it) }) { syncs++ }
@@ -114,8 +116,15 @@ class PushTest {
         push.receive(data("answers" to "pay,skip,delete"))
         val shown = shadowOf(manager).allNotifications.single()
         assertEquals("Rent", shown.extras.getString("android.text"))
-        assertEquals(listOf("Pay", "Skip"), shown.actions.map { it.title.toString() })
-        val intents = shown.actions.map { shadowOf(it.actionIntent).savedIntent }
+        assertEquals(listOf("Pay", "Skip", "In 2 hours"), shown.actions.map { it.title.toString() })
+        // Postponing does not open the app: it goes to the one that listens to the reminders.
+        val later = shown.actions.last().actionIntent
+        assertTrue(later.isBroadcast && !shown.actions.first().actionIntent.isBroadcast)
+        assertEquals(
+            listOf(ReminderReceiver.POSTPONE, ReminderReceiver::class.java.name, "n-1", "o-1"),
+            shadowOf(later).savedIntent.let { listOf(it.action, it.component!!.className, it.getStringExtra(SystemNotifications.EXTRA_NOTIFICATION), it.getStringExtra(SystemNotifications.EXTRA_TARGET_ID)) },
+        )
+        val intents = shown.actions.take(2).map { shadowOf(it.actionIntent).savedIntent }
         assertEquals(listOf("pay", "skip"), intents.map { it.getStringExtra(SystemNotifications.EXTRA_ANSWER) })
         assertEquals(listOf("o-1", "o-1"), intents.map { it.getStringExtra(SystemNotifications.EXTRA_TARGET_ID) })
         assertNull(shadowOf(shown.contentIntent).savedIntent.getStringExtra(SystemNotifications.EXTRA_ANSWER))
@@ -123,9 +132,22 @@ class PushTest {
         assertTrue(shadowOf(manager).allNotifications.isEmpty())
         // An income is received, and only a planned payment can be answered.
         push.receive(data("answers" to "receive,skip"))
-        assertEquals(listOf("Received", "Skip"), shadowOf(manager).allNotifications.single().actions.map { it.title.toString() })
+        assertEquals(listOf("Received", "Skip", "In 2 hours"), shadowOf(manager).allNotifications.single().actions.map { it.title.toString() })
         push.receive(data("answers" to "pay", "targetType" to "budget"))
         assertNull(shadowOf(manager).allNotifications.single().actions)
+        // One without an identity could not come again.
+        notifications.clearAll()
+        push.receive(data("answers" to "pay,skip", "notificationId" to "../etc"))
+        assertEquals(listOf("Pay", "Skip"), shadowOf(manager).allNotifications.single().actions.map { it.title.toString() })
+    }
+
+    @Test
+    fun `UI-NOT-001 a notification has the icon of its type, and one of a type the app does not know has none`() {
+        allow(true)
+        val notifications = SystemNotifications(app)
+        fun icon(type: String) = notifications.run { clearAll(); show(Notice("n-1", type, "Title", "Body")); shadowOf(manager).allNotifications.single().getLargeIcon() }
+        NotificationType.entries.forEach { assertNotNull(icon(it.code), it.code) }
+        assertNull(icon("something_new"))
     }
 
     @Test
@@ -192,12 +214,12 @@ class PushTest {
         language.current = "es"
         assertEquals("Cambios sin sincronizar", texts.title())
         assertTrue(texts.refused("BR-ACC-004", null).contains("saldo", ignoreCase = true))
-        // The one that shows how they arrive (AC-NOT-008-09).
+        // The one that shows how they arrive (FR-NOT-008).
         val notifications = SystemNotifications(app)
-        assertTrue(notifications.example(R.string.notify_on))
+        assertTrue(notifications.example())
         assertEquals("Notificaciones activadas", shadowOf(manager).allNotifications.single().extras.getString("android.title"))
         language.current = "en"
-        assertTrue(notifications.example(R.string.notify_test_title))
-        assertEquals("This is how notifications arrive", shadowOf(manager).allNotifications.single().extras.getString("android.title"))
+        assertTrue(notifications.example())
+        assertEquals("Notifications are on", shadowOf(manager).allNotifications.single().extras.getString("android.title"))
     }
 }

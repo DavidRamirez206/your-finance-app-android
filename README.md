@@ -76,6 +76,8 @@ Checked on 2026-12-31 on an emulator with Android 15, with the debug build and i
    and again restarting the phone before its time. Expected: in its minute with exact alarms allowed for the app;
    without them, within the 10 minutes after.
 6. Touch the notification, "Pay" and "Skip". Expected: the payment, its sheet and its question.
+7. "In 2 hours", with the app closed and in airplane mode. Expected: the notification leaves, the phone says when it
+   comes again without opening the app, and 2 hours later it is there once more; the inbox still has one entry.
 
 ## Running against a local backend
 
@@ -204,12 +206,12 @@ plain HTTP and cannot change the address at run time.
 | `currencies.data` | `GET /v1/currencies`: offered currencies, the user's ones and their stored rates |
 | `currencies.domain` | Refresh after each download; conversions and proposed amounts with the rate of the day, also offline (FR-CUR-004, BR-CUR-005); adding and removing currencies, online only (FR-CUR-002, BR-CUR-004) |
 | `notifications.data` | `GET /v1/notification-preferences`, `POST /v1/devices` |
-| `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); what the phone raises by itself, also without a connection (ADR-0044): `Reminders` with one alarm for the next one, `MoneyAlerts` after each change of the data, and `NoticeBoard`, where these and the pushes of the server meet so that each is told once (BR-NOT-010); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
-| `notifications.push` | What the phone does for them: its four channels, what it lets the app notify (`NotifyAccess`, FR-NOT-008), the alarm of the next reminder and the signals that set it again (a restart, a change of the clock or the time zone, an update), Firebase Cloud Messaging and its token |
+| `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); what the phone raises by itself, also without a connection (ADR-0044): `Reminders` with one alarm for the next one, the ones the user postponed (BR-NOT-013) and the weekly summary (FR-NOT-011) among them, `MoneyAlerts` after each change of the data, and `NoticeBoard`, where these and the pushes of the server meet so that each is told once (BR-NOT-010), the newest one about the same thing in the place of the one before (BR-NOT-014); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
+| `notifications.push` | What the phone does for them: its four channels, what it lets the app notify (`NotifyAccess`, FR-NOT-008), the alarm of the next reminder and the signals that set it again (a restart, a change of the clock or the time zone, an update, a reminder postponed from its notification), Firebase Cloud Messaging and its token |
 | `tags.domain` | Tags: create, rename, recolor and delete, listed by name and searched (FR-TAG-001 to FR-TAG-004) |
 | `settings.domain` | Preferences stored in the profile and applied at once (`SettingsUseCases`), the language of the names the app writes (`AppLanguage`), the app lock with a hashed PIN (`DeviceLock`), deleting all data or the profile after signing in again (`AccountDeletion`) |
 | `settings.data` | Secrets encrypted with an Android Keystore key; fingerprint support (ADR-0011) |
-| `goals.domain` | Goals: create, edit and delete offline, with their linked savings accounts; progress from the linked balances at the latest rate (FR-GOL-001 to FR-GOL-005). The server notifies when a goal is reached |
+| `goals.domain` | Goals: create, edit and delete offline, with their linked savings accounts; progress from the linked balances at the latest rate (FR-GOL-001 to FR-GOL-005). The server and the phone notify when a goal gets to half and when it is reached |
 | `budgets.domain` | Budgets: create, edit and delete offline, with their scope; progress and projection of the current period from the user's own transactions, exceeded budgets first (FR-BUD-001 to FR-BUD-005). The server sends the alerts |
 | `statistics.domain` | `StatisticsSource`, what statistics and budgets read from the device: the user's own transactions (never what others recorded in a joint account, BR-ACC-023), the accounts that count, planned occurrences and debts; `StatisticsUseCases`, each card computed by the shared rules (FR-STA-004 to FR-STA-023) |
 | `sharing.domain` (contributions) | `MemberContributions`: what each member put into anything that lives on a joint account (BR-SHR-007), reused by joint accounts and ready for shared goals, shared fixed expenses and linked debts |

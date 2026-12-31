@@ -331,6 +331,29 @@ class HistoryTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-NOT-011-05 the summary of a week opens its transactions, and the filters the user had come back`() {
+        val state = HistoryFilterState()
+        state.update { it.copy(kind = KindFilter.NO_TRANSFERS, query = "rent") }
+        val before = state.filters.value
+        val wednesday = LocalDate.parse("2026-03-11")
+        state.openWeek(LocalDate.parse("2026-03-02"), wednesday)
+        assertEquals(HistoryFilters(period = HistoryPeriod.Calendar(CalendarUnit.WEEK, -1)), state.filters.value)
+        // Opened the week after, it is still that week; what is chosen meanwhile is not kept.
+        state.openWeek(LocalDate.parse("2026-03-02"), wednesday.plusWeeks(1))
+        assertEquals(HistoryPeriod.Calendar(CalendarUnit.WEEK, -2), state.filters.value.period)
+        state.update { it.copy(kind = KindFilter.FROM_PLANNED_PAYMENTS) }
+        state.leaveWeek()
+        assertEquals(before, state.filters.value)
+        // Nothing to bring back twice, nor of the account that was here before.
+        state.leaveWeek()
+        assertEquals(before, state.filters.value)
+        state.openWeek(LocalDate.parse("2026-03-02"), wednesday)
+        state.reset()
+        state.leaveWeek()
+        assertEquals(HistoryFilters(), state.filters.value)
+    }
+
+    @Test
     fun `AC-TRX-024-01 latest transaction offers everything`() = runBlocking {
         val wallet = account("Wallet", balance = 50_000_000)
         val expense = expense(wallet)

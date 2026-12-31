@@ -119,18 +119,18 @@ class NotificationsRouteTest : RouteTest() {
         settings(NotifyOptions(NotifyState(allowed = false), activate = { asked++ }))
         tap("notify-off-act")
         assertEquals(1, asked)
-        listOf("usage_reminder", "accounts", "unsynced", "budgets", "planned_payments", "debts", "goals", "warranties").forEach { type ->
+        listOf("usage_reminder", "weekly_summary", "accounts", "unsynced", "budgets", "planned_payments", "debts", "goals", "warranties").forEach { type ->
             compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("nt-$type"))
             node("nt-$type").assertIsNotEnabled()
         }
-        listOf("nt-days-warranties", "nt-time-warranties", "nt-time-debts", "nt-time-planned_payments", "nt-time-usage_reminder").forEach {
+        listOf("nt-days-warranties", "nt-time-warranties", "nt-time-debts", "nt-time-planned_payments", "nt-time-weekly_summary", "nt-time-usage_reminder").forEach {
             compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag(it))
             node(it).assertIsNotEnabled()
         }
         // What the user had chosen is still what they chose.
         compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("nt-budgets"))
         node("nt-budgets").assertIsOff()
-        assertTrue(!exists("notify-test") && !exists("notify-exact"))
+        assertTrue(!exists("notify-battery") && !exists("notify-exact"))
         assertTrue(notices.isEmpty() && outbox().isEmpty())
     }
 
@@ -158,19 +158,6 @@ class NotificationsRouteTest : RouteTest() {
     }
 
     @Test
-    fun `AC-NOT-008-09 a test notification is sent, and one that the phone does not show is said`() {
-        var shows = true
-        settings(NotifyOptions(test = { shows }))
-        compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("notify-test"))
-        tap("notify-test")
-        told(R.string.notify_test_sent, error = false)
-        shows = false
-        tap("notify-test")
-        told(R.string.notify_test_failed, before = 1)
-        assertTrue(outbox().isEmpty())
-    }
-
-    @Test
     fun `AC-NOT-008-11 restricted while it is closed it is said with the way to change it, and otherwise where it would be`() {
         var opened = 0
         settings(NotifyOptions(NotifyState(restricted = true), allowBackground = { opened++ }))
@@ -178,7 +165,7 @@ class NotificationsRouteTest : RouteTest() {
         assertEquals(1, opened)
         // Everything can be set all the same: the notifications of the server still arrive.
         node("nt-budgets").assertIsEnabled()
-        compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("notify-test"))
+        compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("nt-warranties"))
         assertTrue(!exists("notify-battery"))
     }
 

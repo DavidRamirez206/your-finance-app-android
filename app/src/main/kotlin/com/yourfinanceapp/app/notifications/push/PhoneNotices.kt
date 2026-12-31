@@ -9,6 +9,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -16,6 +19,8 @@ import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import com.yourfinanceapp.app.MainActivity
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.core.Features
@@ -24,6 +29,9 @@ import com.yourfinanceapp.app.core.inAppLanguage
 import com.yourfinanceapp.app.notifications.domain.LocalPush
 import com.yourfinanceapp.app.notifications.domain.Notice
 import com.yourfinanceapp.app.notifications.domain.PushAnswer
+import com.yourfinanceapp.app.notifications.domain.PushHandler
+import com.yourfinanceapp.app.notifications.domain.unbroken
+import com.yourfinanceapp.app.ui.components.IconResources
 import com.yourfinanceapp.rules.notification.NotificationType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +50,9 @@ enum class NoticeChannel(val id: String, @StringRes val label: Int, @StringRes v
         /** The only channel until the version 1.1.1. */
         const val SINGLE = "notifications"
 
+        /** The icon of a type is this and its code (ADR-0021). */
+        const val ICON = "ntf_"
+
         /** Those of this build (DEC-214). */
         val used: List<NoticeChannel> get() = entries.filter { it != PEOPLE || Features.social }
 
@@ -49,7 +60,7 @@ enum class NoticeChannel(val id: String, @StringRes val label: Int, @StringRes v
             NotificationType.PLANNED_PAYMENTS, NotificationType.DEBTS, NotificationType.WARRANTIES -> REMINDERS
             NotificationType.ACCOUNTS, NotificationType.BUDGETS, NotificationType.GOALS, NotificationType.UNSYNCED -> ALERTS
             NotificationType.SHARING, NotificationType.JOINT_ACCOUNT_ACTIVITY, NotificationType.FRIENDS -> PEOPLE
-            NotificationType.USAGE_REMINDER -> HABIT
+            NotificationType.USAGE_REMINDER, NotificationType.WEEKLY_SUMMARY -> HABIT
         }
 
         /** A type this version does not know yet is shown as an alert. */
@@ -157,9 +168,9 @@ class SystemNotifications(private val context: Context) : LocalPush {
         val builder = NotificationCompat.Builder(context, channel.id)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(context, R.color.notification))
-            .setContentTitle(notice.title)
-            .setContentText(notice.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
+            .setContentTitle(notice.title.unbroken())
+            .setContentText(notice.body.unbroken())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body.unbroken()))
             .setCategory(channel.category)
             .setWhen(notice.at)
             .setShowWhen(true)
@@ -171,17 +182,33 @@ class SystemNotifications(private val context: Context) : LocalPush {
         // BR-NOT-009: each answer opens the app on its question, behind the lock when there is one: nothing is recorded from here.
         val texts = context.inAppLanguage()
         notice.answers.forEach { answer -> builder.addAction(0, texts.getString(labelOf(answer)), open(notice, answer)) }
+        // BR-NOT-013: what can be answered can also wait, as an alarm; one without an entry of its own could not come again.
+        if (notice.answers.isNotEmpty() && notice.targetId != null && notice.id != PushHandler.UNNAMED) builder.addAction(0, texts.getString(R.string.push_later), later(notice.id, notice.targetId))
+        iconOf(notice.type)?.let(builder::setLargeIcon)
         NotificationManagerCompat.from(context).notify(notice.id, notice.id.hashCode(), builder.build())
         true
     }
 
-    /** FR-NOT-008: one that shows how they arrive, on [channel] or on the first one that the user did not silence; false when the phone did not show it. */
-    fun example(@StringRes title: Int, channel: NoticeChannel? = null): Boolean {
+    /** The icon of its kind on a disc, so what it is about is seen before it is read; none for a type this version does not know. */
+    private fun iconOf(type: String): Bitmap? = guarded("notification icon", null) {
+        val icon = IconResources.layers(context, NoticeChannel.ICON + type, feminine = false)?.let { ContextCompat.getDrawable(context, it.base) }?.mutate() ?: return@guarded null
+        val size = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
+        val glyph = size * 5 / 9
+        createBitmap(size, size).applyCanvas {
+            drawCircle(size / 2f, size / 2f, size / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.notification) })
+            icon.setTint(Color.WHITE)
+            icon.setBounds((size - glyph) / 2, (size - glyph) / 2, (size + glyph) / 2, (size + glyph) / 2)
+            icon.draw(this)
+        }
+    }
+
+    /** FR-NOT-008: the user just allowed them: one that shows how they arrive, on [channel] or on the first one that they did not silence; false when the phone did not show it. */
+    fun example(channel: NoticeChannel? = null): Boolean {
         val state = NotifyAccess.read(context)
         val type = NotificationType.entries.filter { state.can(it) && (channel ?: NoticeChannel.of(it)) == NoticeChannel.of(it) }.minByOrNull(NoticeChannel::of) ?: return false
         val texts = context.inAppLanguage()
         withdraw(EXAMPLE)
-        return show(Notice(EXAMPLE, type.code, texts.getString(title), texts.getString(R.string.notify_test_body)))
+        return show(Notice(EXAMPLE, type.code, texts.getString(R.string.notify_on), texts.getString(R.string.notify_on_body)))
     }
 
     override fun withdraw(id: String) {
@@ -212,6 +239,12 @@ class SystemNotifications(private val context: Context) : LocalPush {
         answer?.let { intent.putExtra(EXTRA_ANSWER, it.code) }
         // One request per answer: with the same one, the last would replace the others.
         return PendingIntent.getActivity(context, (notice.id + answer?.code.orEmpty()).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** BR-NOT-013: it does not open the app: the phone notes it and takes the notification away until then. */
+    private fun later(id: String, occurrenceId: String): PendingIntent {
+        val intent = Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.POSTPONE).putExtra(EXTRA_NOTIFICATION, id).putExtra(EXTRA_TARGET_ID, occurrenceId)
+        return PendingIntent.getBroadcast(context, (id + ReminderReceiver.POSTPONE).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     companion object {
