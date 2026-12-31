@@ -6,6 +6,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -73,6 +75,30 @@ class ArrivalTest {
         assertTrue(arrival.over)
         assertEquals(0f, top(FIRST).value, 0.5f)
         assertTrue(top(SECOND) < from.second - 10.dp)
+    }
+
+    @Test
+    fun `DEC-322 a figure on its way is seen only in its own line, never over the one below`() {
+        show()
+        val line = compose.onNodeWithText(FIRST).getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        compose.onNodeWithText(FIRST).assertIsNotDisplayed()
+        inSight = true
+        after(60)
+        after(60)
+        val seen = compose.onNodeWithText(FIRST).getBoundsInRoot()
+        assertTrue("some of it is out by now", seen.bottom > seen.top)
+        assertTrue("and nothing of it below its line, which ends at $line: ${seen.bottom}", seen.bottom <= line + 0.5.dp)
+    }
+
+    @Test
+    fun `DEC-322 the arrival ends with its last figure, not later`() {
+        show()
+        inSight = true
+        after(0)
+        after(400)
+        assertFalse(arrival.over)
+        after(350)
+        assertTrue("two figures take less than a whole screen of them", arrival.over)
     }
 
     @Test

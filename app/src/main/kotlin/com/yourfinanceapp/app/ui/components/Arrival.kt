@@ -40,8 +40,11 @@ class Arrival {
         if (begun) return
         val place = waiting++
         snapshotFlow { begun }.first { it }
-        delay((place * STEP_MS).coerceAtMost(LAST_MS))
+        delay(wait(place))
     }
+
+    /** What a figure waits for the ones before it. */
+    private fun wait(place: Int) = (place * STEP_MS).coerceIn(0L, LAST_MS)
 
     /** Lets the figures in, once the screen has its data and is in sight; it ends with the last one in its place. */
     suspend fun begin() {
@@ -50,7 +53,7 @@ class Arrival {
             // The ones drawn together with the data ask for their turn first.
             withFrameNanos { }
             begun = true
-            delay(LAST_MS + SETTLE_MS)
+            delay(wait(waiting - 1) + SETTLE_MS)
         } finally {
             // Leaving the screen halfway ends it too: it is not seen twice.
             over = true
@@ -58,8 +61,8 @@ class Arrival {
     }
 
     private companion object {
-        const val STEP_MS = 35L
-        const val LAST_MS = 450L
+        const val STEP_MS = 45L
+        const val LAST_MS = 540L
         const val SETTLE_MS = 600L
     }
 }
@@ -78,17 +81,17 @@ fun arriving(): Arrival? {
     return remember { arrival?.takeIf { !it.over && !still } }
 }
 
-/** A figure that comes in with its screen rises into its place; at any other moment it is just there. */
+/** A figure that comes in with its screen rises out of its own line, never over what is below; at any other moment it is just there. */
 @Composable
 fun Modifier.rising(): Modifier {
     val arrival = arriving() ?: return this
     val place = remember { Animatable(0f) }
     LaunchedEffect(arrival) {
         arrival.turn()
-        place.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 260f))
+        place.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 180f))
     }
-    return graphicsLayer {
-        alpha = place.value.coerceIn(0f, 1f)
+    return graphicsLayer { clip = place.value < 1f }.graphicsLayer {
+        alpha = (place.value * 2).coerceIn(0f, 1f)
         translationY = (1f - place.value) * size.height
     }
 }
