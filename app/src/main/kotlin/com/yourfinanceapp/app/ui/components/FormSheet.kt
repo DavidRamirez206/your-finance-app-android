@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.common.LocalNoticeHost
+import com.yourfinanceapp.app.ui.common.NoticeHost
 import kotlinx.coroutines.launch
 
 /**
@@ -44,7 +44,7 @@ fun FormSheet(onDismiss: () -> Unit, dirty: Boolean = false, content: @Composabl
         Box {
             Column { content() }
             // The sheet is a window over the screen, where the message would stay hidden behind it.
-            LocalNoticeHost.current?.let { SnackbarHost(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().testTag("sheet-notice")) }
+            LocalNoticeHost.current?.let { NoticeHost(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().testTag("sheet-notice")) }
         }
         if (asking) {
             ConfirmDialog(stringResource(R.string.form_discard_title), stringResource(R.string.form_discard_body),

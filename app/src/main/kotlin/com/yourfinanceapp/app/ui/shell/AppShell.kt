@@ -46,12 +46,13 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.platform.LocalContext
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.common.LocalNoticeHost
+import com.yourfinanceapp.app.ui.common.NoticeHost
+import com.yourfinanceapp.app.ui.common.NoticeVisuals
 import com.yourfinanceapp.app.ui.common.Navigator
 import com.yourfinanceapp.app.ui.common.Notice
 import androidx.compose.runtime.getValue
@@ -230,7 +231,7 @@ private fun ShellContent(
                 sound(text, error)
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar(if (values.isEmpty()) context.getString(text) else context.getString(text, *values.toTypedArray()), withDismissAction = false, duration = SnackbarDuration.Short)
+                    snackbar.showSnackbar(NoticeVisuals(context.resources, text, values))
                 }
             }
 
@@ -238,7 +239,7 @@ private fun ShellContent(
                 sound(text, false)
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    val answer = snackbar.showSnackbar(context.getString(text), context.getString(R.string.action_undo), withDismissAction = false, duration = SnackbarDuration.Long)
+                    val answer = snackbar.showSnackbar(NoticeVisuals(context.resources, text, action = R.string.action_undo, duration = SnackbarDuration.Long))
                     if (answer == androidx.compose.material3.SnackbarResult.ActionPerformed) undo().let { (told, error) -> show(told, error) }
                 }
             }
@@ -286,7 +287,7 @@ private fun ShellContent(
                 )
             },
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("notice")) },
+            snackbarHost = { NoticeHost(snackbar, Modifier.testTag("notice")) },
         ) { padding ->
             val reduce = LocalThemeChoice.current.reduceMotion
             Column(Modifier.padding(padding)) {
