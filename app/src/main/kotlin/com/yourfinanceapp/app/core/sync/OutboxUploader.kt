@@ -66,13 +66,14 @@ class OutboxUploader(
     }
 
     /**
-     * DEC-187: a command stopped by technical failures only (the server unreachable, never a rule) goes back
-     * to the queue with its attempts reset and its id kept; a rejected one stays for the user.
+     * DEC-187: what only technical failures hold back (the server unreachable, never a rule) starts its attempts again,
+     * with its id kept, stopped already or not: they are those of one sync, each after a longer wait, and several
+     * changes in a row would use them up in seconds. A rejected one stays for the user.
      */
     suspend fun resumeTechnical() {
         db.withTransaction {
             val head = db.outbox().head() ?: return@withTransaction
-            if (head.state != OutboxState.FAILED || head.failureRuleId != null) return@withTransaction
+            if (head.attempts == 0 || head.failureRuleId != null) return@withTransaction
             db.outbox().update(head.copy(state = OutboxState.PENDING, attempts = 0, failureMessageKey = null))
             mark(head.entityId, SyncState.PENDING)
         }

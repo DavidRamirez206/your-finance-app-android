@@ -139,6 +139,24 @@ class SyncTest : DatabaseTest() {
     }
 
     @Test
+    fun `DEC-187 several changes in a row while the server does not answer are not the five attempts of one of them`() = runBlocking {
+        val wallet = account("Wallet", balance = 10_000_000)
+        api.willAnswer(*Array(8) { CommandResult.TechnicalFailure("http_503") })
+        repeat(8) {
+            // Each change saved starts a sync of its own, with no wait between them.
+            uploader.resumeTechnical()
+            assertEquals(UploadOutcome.RETRY, uploader.upload())
+            expense(wallet, 1_000)
+        }
+        assertEquals(emptyList(), notifier.failed)
+        assertEquals(1, outbox().first().attempts)
+        // The server is back: everything goes up, once.
+        uploader.resumeTechnical()
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(emptyList(), outbox())
+    }
+
+    @Test
     fun `BR-XCT-005 retrying a stopped change lets the queue continue`() = runBlocking {
         val wallet = account("Wallet", balance = 10_000_000)
         val first = expense(wallet, 1_000)
