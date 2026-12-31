@@ -25,14 +25,16 @@ import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
 
 /**
  * A line of values drawn from left to right, with a soft fill under it; a null value is a gap (a day before
- * the account existed). It draws itself in once (ADR-0033), at once when animations are removed.
+ * the account existed). A line that ends before the last place has a dot at its end. [scale] are the values that set its height:
+ * lines drawn one over the other share theirs. It draws itself in once (ADR-0033), at once when animations are removed.
  */
 @Composable
-fun LineChart(values: List<Long?>, modifier: Modifier = Modifier, height: Dp = 140.dp, color: Color = MaterialTheme.colorScheme.primary, tip: ((Int) -> String)? = null) {
+fun LineChart(values: List<Long?>, modifier: Modifier = Modifier, height: Dp = 140.dp, color: Color = MaterialTheme.colorScheme.primary, tip: ((Int) -> String)? = null, scale: List<Long?> = values) {
     val reduce = LocalThemeChoice.current.reduceMotion
     val progress = remember(values) { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(values) { if (!reduce) progress.animateTo(1f, tween(700)) }
     val known = values.filterNotNull()
+    val heights = scale.filterNotNull()
     val axis = MaterialTheme.colorScheme.outlineVariant
     // The touched day gets a guide and a dot, with its detail above.
     val pick = rememberChartPick(values)
@@ -40,8 +42,8 @@ fun LineChart(values: List<Long?>, modifier: Modifier = Modifier, height: Dp = 1
     if (tip != null) ChartTip(picked?.let(tip))
     Canvas(modifier.fillMaxWidth().height(height).testTag("line-chart").pickAlong(values.size, pick, tip != null)) {
         if (known.isEmpty() || values.size < 2) return@Canvas
-        val min = minOf(known.min(), 0L).toFloat()
-        val max = known.max().toFloat().let { if (it == min) min + 1f else it }
+        val min = minOf(heights.min(), 0L).toFloat()
+        val max = heights.max().toFloat().let { if (it == min) min + 1f else it }
         fun x(i: Int) = size.width * i / (values.size - 1)
         fun y(v: Long) = size.height - (v - min) / (max - min) * size.height * 0.9f - size.height * 0.05f
         if (min < 0) drawLine(axis, Offset(0f, y(0)), Offset(size.width, y(0)), strokeWidth = 1.dp.toPx())
@@ -58,6 +60,7 @@ fun LineChart(values: List<Long?>, modifier: Modifier = Modifier, height: Dp = 1
             val fill = Path().apply { addPath(line); lineTo(lastX, size.height); lineTo(firstX, size.height); close() }
             drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0f))))
             drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            values.indexOfLast { it != null }.takeIf { it < values.lastIndex }?.let { drawCircle(color, 4.dp.toPx(), Offset(x(it), y(values[it]!!))) }
         }
         picked?.let { i ->
             drawLine(axis, Offset(x(i), 0f), Offset(x(i), size.height), strokeWidth = 1.dp.toPx())

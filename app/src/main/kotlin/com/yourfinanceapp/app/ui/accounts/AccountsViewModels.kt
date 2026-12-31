@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
@@ -34,6 +35,10 @@ class AccountsViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
 ) : ViewModel() {
     val accounts: StateFlow<List<AccountEntity>?> = db.ledger().observeAccounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** BR-ACC-032: what the pockets of each account hold. */
+    val pocketed: StateFlow<Map<String, Long>> = db.pockets().observePocketed().map { all -> all.associate { it.accountId to it.amountMinor } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val prefs = context.getSharedPreferences("accounts_totals", android.content.Context.MODE_PRIVATE)
     private val chosen = MutableStateFlow(prefs.getString(KEY, null)?.split(',')?.filter { it.isNotBlank() })

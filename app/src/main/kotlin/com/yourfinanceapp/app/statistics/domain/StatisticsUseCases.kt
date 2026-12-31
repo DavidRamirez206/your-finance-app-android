@@ -48,6 +48,9 @@ data class CardUse(val id: String, val name: String, val period: CardUtilization
  */
 data class SmallExpensesView(val spending: SmallSpending?, val suggestedMinor: Long?, val chosen: Boolean)
 
+/** DEC-193: what the net of a period is compared with, [sameDays] when it is only the same days of the previous one, and its day with the largest expenses. */
+data class FlowExtras(val previousNetMinor: Long, val sameDays: Boolean, val topDay: Pair<java.time.LocalDate, Long>?)
+
 /**
  * Statistics on the device (FR-STA-004 to FR-STA-026): each card is computed by the shared rules from what
  * the device holds, with or without a connection. Spending, cash flow and the tables count only the
@@ -86,6 +89,9 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     /** DEC-168: the money available now, cash, checking, savings and general accounts (BR-STA-014) less what their pockets set aside (BR-ACC-032), in local currency. */
     suspend fun available(): Long = Balances.availableMinor(source.accounts())
 
+    /** BR-CUR-008: the currencies without a rate, whose accounts the balances leave out. */
+    suspend fun withoutRate(): List<String> = source.withoutRate()
+
     suspend fun netWorth(): NetWorth = source.debts().let { Balances.netWorth(source.accounts(), it.lentMinor, it.borrowedMinor) }
 
     // ---- cash flow and spending ----
@@ -93,11 +99,12 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     /** FR-STA-010. */
     suspend fun cashFlow(option: PeriodOption): CashFlow = Flows.cashFlow(source.transactions(), period(option))
 
-    /** DEC-193: the net of the previous period of the same length, and the day with the largest expenses. */
-    suspend fun cashFlowExtras(option: PeriodOption): Pair<Long, Pair<java.time.LocalDate, Long>?> {
+    /** DEC-193, BR-STA-011: the net of the previous period, of the same days while this one has not ended, and the day with the largest expenses. */
+    suspend fun cashFlowExtras(option: PeriodOption): FlowExtras {
         val transactions = source.transactions()
         val periods = comparison(option)
-        return Flows.cashFlow(transactions, periods.previous).netMinor to Flows.topExpenseDay(transactions, period(option))
+        val compared = Comparison.previousSoFar(periods, source.today())
+        return FlowExtras(Flows.cashFlow(transactions, compared).netMinor, compared != periods.previous, Flows.topExpenseDay(transactions, period(option)))
     }
 
     /** FR-STA-011: the cash flow of each part of the period. */
@@ -148,7 +155,7 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     }
 
     /** FR-STA-019. */
-    suspend fun moneyFlowTable(option: PeriodOption): MoneyFlowTable = Flows.moneyFlowTable(source.transactions(), period(option))
+    suspend fun moneyFlowTable(option: PeriodOption): MoneyFlowTable = Flows.moneyFlowTable(source.transactions(), period(option), source.today())
 
     /** FR-STA-020. */
     suspend fun ledger(option: PeriodOption): IncomeExpenseLedger = Flows.ledger(source.transactions(), period(option))
@@ -198,11 +205,11 @@ class StatisticsUseCases(private val source: StatisticsSource) {
         return Credit.recurringDebtPayments(source.debtPayments(), period(option)).map { (names[it.key] ?: "") to it.amountMinor }
     }
 
-    /** FR-STA-012: the cumulative daily line of the period, the previous one and the same one last year. */
+    /** FR-STA-012: the cumulative daily line of the period, up to today, of the previous one and of the same one last year (BR-STA-011). */
     suspend fun comparisonLines(option: PeriodOption, view: ComparisonView): List<List<Long>> {
         val periods = comparison(option)
         val transactions = source.transactions()
-        return listOf(periods.current, periods.previous, periods.sameLastYear).map { Comparison.cumulative(transactions, it, view) }
+        return listOf(periods.current.until(source.today()), periods.previous, periods.sameLastYear).map { Comparison.cumulative(transactions, it, view) }
     }
 
     /** FR-STA-021, DEC-165: net worth at the end of each sub-period, with the accounts and the debts as they stood then. */

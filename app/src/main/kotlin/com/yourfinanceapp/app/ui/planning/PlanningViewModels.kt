@@ -139,14 +139,14 @@ class EditBudgetViewModel @Inject constructor(
 
 // ---------------------------------------------------------------- goals
 
-/** A goal with its progress (FR-GOL-003); [progress] is null while it cannot be computed yet. */
-data class GoalRow(val goal: GoalEntity, val progress: GoalProgress?)
+/** A goal with its progress (FR-GOL-003), null while it cannot be computed yet; [missing] are the currencies it leaves out for lack of a rate (BR-CUR-008). */
+data class GoalRow(val goal: GoalEntity, val progress: GoalProgress?, val missing: List<String> = emptyList())
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class GoalsViewModel @Inject constructor(db: AppDatabase, goals: GoalUseCases) : ViewModel() {
     val rows: StateFlow<List<GoalRow>?> = combine(goals.observe(), com.yourfinanceapp.app.core.db.DataChanges.observe(db)) { list, _ -> list }
-        .debounce(80).mapLatest { list -> list.map { GoalRow(it, goals.progress(it.id)) } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .debounce(80).mapLatest { list -> list.map { GoalRow(it, goals.progress(it.id), goals.withoutRate(it.id)) } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
 /** A goal as the form of UI-GOL-001 fills it. */

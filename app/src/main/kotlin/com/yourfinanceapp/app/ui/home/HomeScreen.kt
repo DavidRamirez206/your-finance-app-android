@@ -363,6 +363,7 @@ private fun NetWorthCard(state: HomeState) {
             }
             KnownMoney(state.availableMinor, display.localCurrency, Modifier.testTag("available-value"), MaterialTheme.typography.titleMedium)
         }
+        com.yourfinanceapp.app.ui.currencies.MissingRates(state.missing)
     }
 }
 
@@ -403,7 +404,7 @@ private fun AccountsCard(state: HomeState, actions: HomeActions) {
         if (state.accounts.isEmpty() && !state.loading) {
             Text(stringResource(R.string.home_no_accounts_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        AccountGrid(state.accounts, actions)
+        AccountGrid(state.accounts, state.pocketed, actions)
         // UI-HOM-007: every account, from the bottom left like the other cards.
         if (state.ownAccounts.isNotEmpty()) QuietButton(stringResource(R.string.home_show_more), actions.onAllAccounts, Modifier.testTag("more-accounts"))
     }
@@ -415,14 +416,14 @@ private fun AccountsCard(state: HomeState, actions: HomeActions) {
  * three: a 2×2 grid with "Add account" last.
  */
 @Composable
-private fun AccountGrid(accounts: List<AccountEntity>, actions: HomeActions) {
+private fun AccountGrid(accounts: List<AccountEntity>, pocketed: Map<String, Long>, actions: HomeActions) {
     val chips: List<AccountEntity?> = accounts.take(3) + null
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         chips.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.CenterHorizontally)) {
                 row.forEach { account ->
                     val modifier = Modifier.weight(1f, fill = row.size == 2).let { if (row.size == 1) it.fillMaxWidth(0.5f) else it }
-                    if (account == null) AddAccountChip(actions.onNewAccount, modifier) else AccountChip(account, modifier) { actions.onOpenAccount(account.id) }
+                    if (account == null) AddAccountChip(actions.onNewAccount, modifier) else AccountChip(account, pocketed[account.id] ?: 0, modifier) { actions.onOpenAccount(account.id) }
                 }
             }
         }
@@ -430,7 +431,7 @@ private fun AccountGrid(accounts: List<AccountEntity>, actions: HomeActions) {
 }
 
 @Composable
-private fun AccountChip(account: AccountEntity, modifier: Modifier, onClick: () -> Unit) {
+private fun AccountChip(account: AccountEntity, pocketedMinor: Long, modifier: Modifier, onClick: () -> Unit) {
     val color = colorOf(account.shownColor, MaterialTheme.colorScheme.primaryContainer)
     val ink = inkOn(account.shownColor.takeIf { it.startsWith("#") && it.length == 7 } ?: "#888888")
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -446,6 +447,7 @@ private fun AccountChip(account: AccountEntity, modifier: Modifier, onClick: () 
         }
         Money(account.balanceMinor, account.currency, style = MaterialTheme.typography.titleSmall.merge(ink), color = ink.color)
         LocalWorth(account.balanceMinor, account.currency, style = MaterialTheme.typography.bodySmall.merge(ink), color = ink.color)
+        com.yourfinanceapp.app.ui.accounts.InPockets(pocketedMinor, account.currency, MaterialTheme.typography.bodySmall.merge(ink), ink.color)
     }
 }
 

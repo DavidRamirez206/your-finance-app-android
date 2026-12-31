@@ -192,6 +192,38 @@ class StatisticsTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-STA-010-04 AC-STA-019-02 a month that has not ended counts the days gone by`() = runBlocking {
+        me()
+        fun at(day: String) { deviceNow = java.time.Instant.parse("${day}T15:00:00Z") }
+        at("2026-02-01")
+        val savings = account("Savings", AccountType.SAVINGS, 500_000_000)
+        at("2026-02-03")
+        record(TransactionType.EXPENSE, 20_000_000, savings, groceries, PaymentMethod.BANK_TRANSFER)
+        at("2026-02-28")
+        record(TransactionType.INCOME, 300_000_000, savings, salary, PaymentMethod.BANK_TRANSFER)
+        at("2026-03-04")
+        record(TransactionType.EXPENSE, 15_000_000, savings, groceries, PaymentMethod.BANK_TRANSFER)
+        at("2026-03-05")
+        assertEquals(-20_000_000L to true, statistics.cashFlowExtras(PeriodOption.THIS_MONTH).let { it.previousNetMinor to it.sameDays })
+        assertEquals(3_000_000L, statistics.moneyFlowTable(PeriodOption.THIS_MONTH).expenses.averagePerDayMinor)
+        // February ended: it is compared with the whole of January, and its average has its 28 days.
+        assertEquals(0L to false, statistics.cashFlowExtras(PeriodOption.LAST_MONTH).let { it.previousNetMinor to it.sameDays })
+        assertEquals(714_286L, statistics.moneyFlowTable(PeriodOption.LAST_MONTH).expenses.averagePerDayMinor)
+    }
+
+    @Test
+    fun `AC-CUR-006-05 what has no rate yet is left out and named`() = runBlocking {
+        me()
+        account("Wallet", balance = 50_000_000)
+        assertEquals(emptyList(), statistics.withoutRate())
+        account("Euros", AccountType.SAVINGS, 10_000, "EUR")
+        account("Yen", AccountType.SAVINGS, 0, "JPY")
+        assertEquals(50_000_000L to 50_000_000L, statistics.netWorth().netMinor to statistics.available())
+        // An empty account leaves nothing out.
+        assertEquals(listOf("EUR"), statistics.withoutRate())
+    }
+
+    @Test
     fun `AC-STA-021-06 a card with something in favor of the user is among what they own`() = runBlocking {
         me()
         account("Savings", AccountType.SAVINGS, 50_000_000)
@@ -238,7 +270,8 @@ class StatisticsTest : SharedThingsTest() {
     fun `FR-STA-012 FR-STA-021 comparison lines, net worth trend and assets`() = runBlocking {
         march()
         val lines = statistics.comparisonLines(PeriodOption.THIS_MONTH, ComparisonView.CASH_FLOW)
-        assertEquals(listOf(31, 28, 31), lines.map { it.size })
+        // AC-STA-012-03: today is March 10, and the line of this month goes up to it.
+        assertEquals(listOf(10, 28, 31), lines.map { it.size })
         assertEquals(196_000_000L, lines[0].last())
         assertEquals(statistics.netWorth().netMinor, statistics.netWorthTrend(PeriodOption.THIS_MONTH).last().second)
         val assets = statistics.assetsByType()

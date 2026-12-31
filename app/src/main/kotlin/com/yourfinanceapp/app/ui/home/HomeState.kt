@@ -23,6 +23,10 @@ data class HomeState(
     /** DEC-168: net worth and available money now, in local currency; null while unknown. */
     val netWorthMinor: Long? = null,
     val availableMinor: Long? = null,
+    /** BR-CUR-008: the currencies both leave out for lack of a rate. */
+    val missing: List<String> = emptyList(),
+    /** What the pockets of each account hold (BR-ACC-032). */
+    val pocketed: Map<String, Long> = emptyMap(),
     /** DEC-185: the latest transactions, a fixed card always on the home. */
     val latest: List<TransactionRow> = emptyList(),
 )

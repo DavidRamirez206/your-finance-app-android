@@ -110,6 +110,10 @@ class GoalsTest : SharedThingsTest() {
         // 2,000,000 COP + 500.00 USD at 4,000.00 = 4,000,000 COP (40 %); the euros have no rate yet.
         assertEquals(400_000_000, goals.progress(id)!!.savedMinor)
         assertNull(goals.progress("g-none"))
+        // AC-GOL-003-04: and the goal says so.
+        assertEquals(listOf("EUR"), goals.withoutRate(id))
+        ok(goals.update(id, input(pesos, dollars)))
+        assertEquals(emptyList(), goals.withoutRate(id) + goals.withoutRate("g-none"))
     }
 
     @Test

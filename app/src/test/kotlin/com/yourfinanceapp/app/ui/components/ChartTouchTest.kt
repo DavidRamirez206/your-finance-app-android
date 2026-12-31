@@ -1,5 +1,11 @@
 package com.yourfinanceapp.app.ui.components
 
+import kotlin.test.assertTrue
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.click
@@ -41,6 +47,20 @@ class ChartTouchTest {
         } }
         compose.onNodeWithTag("line-chart").performTouchInput { click(Offset(width * 0.1f, height / 2f)) }
         compose.onNodeWithText("day 0").assertExists()
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `DEC-321 a line drawn with the scale of others is as high as its money`() {
+        var scale by mutableStateOf<List<Long?>>(listOf(0, 100))
+        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { LineChart(listOf(0, 10, null), color = Color.Red, scale = scale) } }
+        fun top(): Float = compose.onNodeWithTag("line-chart").captureToImage().toPixelMap().let { image ->
+            (0 until image.height).first { y -> (0 until image.width).any { x -> image[x, y].let { it.red > 0.9f && it.green < 0.2f && it.blue < 0.2f } } } / image.height.toFloat()
+        }
+        // A tenth of the largest one stays near the bottom; alone it would reach the top.
+        assertTrue(top() > 0.75f)
+        scale = listOf(0, 10)
+        assertTrue(top() < 0.1f)
     }
 
     @Test

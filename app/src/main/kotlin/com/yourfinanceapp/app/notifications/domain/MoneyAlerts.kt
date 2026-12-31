@@ -3,6 +3,7 @@ package com.yourfinanceapp.app.notifications.domain
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.FiredAlertEntity
+import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.rules.goal.GoalProgress
 import com.yourfinanceapp.rules.goal.Goals
@@ -76,14 +77,15 @@ class MoneyAlerts(
 
     /** Of the user's own accounts. A joint account changes online: the server tells its members (BR-ACC-020). */
     private suspend fun balances(): Map<String, Alert> = buildMap {
+        val inPockets = db.pockets().pocketedByAccount()
         for (account in db.planning().accounts()) {
             if (account.ownerId != null) continue
             for ((kind, threshold) in thresholds(account)) {
-                val limits = AccountLimits(AccountType.fromCode(account.type), account.creditLimitMinor)
+                val limits = AccountLimits(AccountType.fromCode(account.type), account.creditLimitMinor, inPockets[account.id] ?: 0)
                 if (threshold == null || !BalanceAlerts.offered(kind, limits.type)) continue
                 val watched = BalanceAlerts.watchedMinor(kind, limits, account.balanceMinor)
                 if (!BalanceAlerts.evaluate(kind, enabled = true, thresholdMinor = threshold, watchedMinor = watched, armed = true).notify) continue
-                put("$BALANCE${kind.code}:${account.id}", Alert(AlertedBy.BALANCE) { command -> balanceNotice(kind, account, limits.type, watched, command) })
+                put("$BALANCE${kind.code}:${account.id}", Alert(AlertedBy.BALANCE) { command -> balanceNotice(kind, account, limits, watched, command) })
             }
         }
     }
@@ -93,11 +95,11 @@ class MoneyAlerts(
         AlertKind.MAXIMUM to account.maxAlertThresholdMinor.takeIf { account.maxAlertEnabled },
     )
 
-    private suspend fun balanceNotice(kind: AlertKind, account: AccountEntity, type: AccountType, watched: Long, command: String): Notice {
+    private suspend fun balanceNotice(kind: AlertKind, account: AccountEntity, limits: AccountLimits, watched: Long, command: String): Notice {
         val reader = writer.reader()
         val amount = writer.money(reader, watched, account.currency)
         val text = when (kind) {
-            AlertKind.MINIMUM -> NotificationTexts.minimumBalance(reader, account.name, amount, credit = type == AccountType.CREDIT_CARD)
+            AlertKind.MINIMUM -> NotificationTexts.minimumBalance(reader, account.name, amount, credit = limits.type == AccountType.CREDIT_CARD, pocketed = limits.pocketedMinor > 0)
             AlertKind.MAXIMUM -> NotificationTexts.maximumBalance(reader, account.name, amount)
         }
         return writer.notice(NotificationType.ACCOUNTS, NotificationKeys.balance(kind, account.id, command), text, now(), "account", account.id)

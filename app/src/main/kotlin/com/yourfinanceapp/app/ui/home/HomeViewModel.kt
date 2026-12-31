@@ -7,6 +7,7 @@ import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.attempt
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.home.domain.HomeUseCases
 import com.yourfinanceapp.app.ui.transactions.TransactionRows
 import com.yourfinanceapp.rules.RuleResult
@@ -104,6 +105,8 @@ class HomeViewModel @Inject constructor(
             latest = latest,
             netWorthMinor = attempt { statistics.netWorth().netMinor }.getOrNull(),
             availableMinor = attempt { statistics.available() }.getOrNull(),
+            missing = attempt { statistics.withoutRate() }.getOrDefault(emptyList()),
+            pocketed = db.pockets().pocketedByAccount(),
         )
     }
 

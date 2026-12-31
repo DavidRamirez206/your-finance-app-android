@@ -645,7 +645,7 @@
     <string name="acc_rate_hint">Confirma la tasa y su tipo con tu banco. De 0 a 100, hasta 4 decimales</string>
     <string name="acc_term">Plazo, meses</string>
     <string name="acc_min_alert">Alerta de saldo mínimo</string>
-    <string name="acc_min_alert_hint">Te avisa cuando el saldo llega a este monto</string>
+    <string name="acc_min_alert_hint">Te avisa cuando el saldo, sin contar sus bolsillos, llega a este monto</string>
     <string name="acc_min_alert_card_hint">Te avisa cuando el cupo disponible llega a este monto</string>
     <string name="acc_max_alert">Alerta de saldo máximo</string>
     <string name="acc_max_alert_hint">Te avisa cuando el saldo llega a este monto</string>
@@ -913,7 +913,7 @@
     <string name="bud_spent">Gastado %1$s</string>
     <string name="bud_left">Quedan %1$s</string>
     <string name="bud_over">%1$s de más</string>
-    <string name="bud_at_risk">Tiende a excederse</string>
+    <string name="bud_at_risk">A este ritmo te pasarías</string>
     <string name="bud_finished">Terminado</string>
     <string name="bud_delete">Borrar presupuesto</string>
     <string name="bud_confirm_new">¿Crear este presupuesto?</string>
@@ -950,9 +950,9 @@
     <string name="sta_explain_planned_by_category">Lo que costarán tus pagos planificados en el período, por categoría. Lo vencido sin pagar cuenta en los períodos que empiezan hoy</string>
     <string name="sta_explain_planned_timeline">Tus próximos pagos planificados por fecha, con el total acumulado bajo cada monto. Lo vencido sin pagar va primero en los períodos que empiezan hoy</string>
     <string name="sta_explain_balance_forecast">Lo que tienes hoy en cuentas generales, de efectivo, corrientes y de ahorros, con sus bolsillos, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del período. El próximo mes empieza con lo que tendrías al terminar este. Lo que compras a cuotas cuenta en sus cuotas</string>
-    <string name="sta_explain_cash_flow">Lo que entró, lo que salió y lo que quedó en el período</string>
+    <string name="sta_explain_cash_flow">Lo que entró, lo que salió y lo que quedó en el período. Lo que compras con tarjeta de crédito cuenta el día de la compra</string>
     <string name="sta_explain_cash_flow_trend">Ingresos y gastos de cada parte del período; la línea es lo que quedó</string>
-    <string name="sta_explain_period_comparison">Cómo va este período día a día, frente al anterior y al mismo del año pasado</string>
+    <string name="sta_explain_period_comparison">Cómo va este período día a día, hasta hoy, frente al anterior y al mismo del año pasado</string>
     <string name="sta_explain_spending_by_category">A dónde se fue tu dinero: las cinco categorías o etiquetas más grandes del período, lo que gastaste en cada parte de él y tus cinco gastos más grandes</string>
     <string name="sta_spending_trend">Lo que gastaste a lo largo del período</string>
     <string name="sta_largest_expenses">Gastos más grandes</string>
@@ -962,7 +962,7 @@
     <string name="sta_explain_utilization_by_card" formatted="false">Cuánto del cupo de cada tarjeta debes ahora y cuánto usaste en el período. Menos del 30 % es sano; más del 50 %, alto</string>
     <string name="sta_explain_debt_to_income">Tus pagos recurrentes de deudas del mes frente a tus ingresos de ese mes</string>
     <string name="sta_explain_recurring_debt_payments">Las cuotas y pagos de préstamos que vencen en el período</string>
-    <string name="sta_explain_money_flow">Cuántos movimientos registraste y sus promedios por día y por registro</string>
+    <string name="sta_explain_money_flow">Cuántos movimientos registraste y sus promedios por registro y por día, contando solo los días que ya pasaron</string>
     <string name="sta_explain_income_expense_ledger">Tus ingresos y tus gastos del período con sus categorías principales</string>
     <string name="sta_explain_assets">Lo que tienes menos lo que debes, cómo cambió y cuánto está disponible o en bolsillos</string>
     <string name="sta_initial_balance">Saldo inicial</string>
@@ -1124,7 +1124,7 @@
     <string name="gauge_explain_expenses">Ritmo de gasto del mes frente a tu mes habitual: gasto hasta hoy ÷ lo habitual para los días transcurridos. Bajo más de 110 %, medio de 90 a 110 %, bueno menos de 90 %</string>
     <string name="gauge_explain_credit">Cuánto debes de los cupos de tus tarjetas: deuda ÷ cupos. Bajo más de 50 %, medio de 30 a 50 %, bueno menos de 30 %</string>
     <string name="gauge_explain_receivables">Parte de lo que te deben que ya venció: vencido ÷ total prestado pendiente. Bajo más de 25 %, medio más de 0 hasta 25 %, bueno 0 %</string>
-    <string name="gauge_explain_payables">Pagos recurrentes de deudas del mes ÷ ingresos del mes. Bajo más de 43 %, medio de 36 a 43 %, bueno menos de 36 %</string>
+    <string name="gauge_explain_payables">Pagos recurrentes de deudas ÷ ingresos del último mes completo, o de este mes si aún no hay uno. Bajo más de 43 %, medio de 36 a 43 %, bueno menos de 36 %</string>
     <string name="set_lock_after">Volver a pedir al salir de la app</string>
     <string name="set_lock_after_hint">La app siempre lo pide al abrirse</string>
     <string name="lock_after_immediately">Inmediatamente</string>
@@ -1291,6 +1291,7 @@
     <string name="sta_savings_rate">Tasa de ahorro</string>
     <string name="sta_top_day">Día de mayor gasto: %1$s</string>
     <string name="sta_vs_previous">Variación del neto frente al período anterior</string>
+    <string name="sta_vs_previous_days">Variación del neto frente a los mismos días del período anterior</string>
     <string name="trx_method_by_account">Definido por el tipo de cuenta</string>
     <string name="acc_goal_locked_hint">El tipo y el saldo inicial no se pueden cambiar mientras la cuenta tenga una meta vinculada</string>
     <string name="upload_no_connection">Sin conexión a internet. El cambio se enviará automáticamente cuando vuelva la conexión</string>
@@ -1415,7 +1416,8 @@
     <string name="rates_provider_down">El proveedor de tasas no respondió. Se conservan las tasas guardadas</string>
     <string name="set_number_format_hint">Cómo se escriben y se digitan los montos en toda la app: el primer signo separa los miles y el segundo los centavos. Los montos guardados no cambian</string>
     <string name="set_month_start_example">Por ejemplo, con el día 25, el mes de diciembre va del 25 de diciembre al 24 de enero. En un mes sin ese día, el mes empieza en su último día</string>
-    <string name="acc_total_local">Todo tu dinero en %1$s</string>
+    <string name="acc_total_local">Total de tus cuentas en %1$s</string>
+    <string name="acc_total_local_less">Total de tus cuentas en %1$s, menos lo que debes en ellas</string>
     <string name="acc_total_local_hint">El saldo de todas tus cuentas habilitadas convertido a tu moneda local con la última tasa guardada. Las deudas de tarjetas y préstamos se restan</string>
     <string name="acc_total_missing">Sin incluir, por falta de tasa: %1$s</string>
     <string name="acc_total_by_currency">Saldo por moneda</string>
@@ -2262,6 +2264,7 @@
     <string name="pck_edit">Editar bolsillo</string>
     <string name="pck_available">Disponible</string>
     <string name="pck_in_pockets">En bolsillos</string>
+    <string name="pck_inside">En bolsillos: %1$s</string>
     <string name="pck_name_hint">Para qué es el dinero: un viaje, el arriendo</string>
     <string name="pck_put">Meter dinero</string>
     <string name="pck_take">Sacar dinero</string>

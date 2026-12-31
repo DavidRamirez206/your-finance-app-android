@@ -646,7 +646,7 @@
     <string name="acc_rate_hint">Confirm the rate and its type with your bank. From 0 to 100, up to 4 decimals</string>
     <string name="acc_term">Term, months</string>
     <string name="acc_min_alert">Minimum balance alert</string>
-    <string name="acc_min_alert_hint">Notifies you when the balance reaches this amount</string>
+    <string name="acc_min_alert_hint">Notifies you when the balance, without its pockets, reaches this amount</string>
     <string name="acc_min_alert_card_hint">Notifies you when the credit you have left reaches this amount</string>
     <string name="acc_max_alert">Maximum balance alert</string>
     <string name="acc_max_alert_hint">Notifies you when the balance reaches this amount</string>
@@ -914,7 +914,7 @@
     <string name="bud_spent">Spent %1$s</string>
     <string name="bud_left">%1$s left</string>
     <string name="bud_over">%1$s over</string>
-    <string name="bud_at_risk">Tends to exceed</string>
+    <string name="bud_at_risk">At this pace you would go over</string>
     <string name="bud_finished">Finished</string>
     <string name="bud_delete">Delete budget</string>
     <string name="bud_confirm_new">Create this budget?</string>
@@ -951,9 +951,9 @@
     <string name="sta_explain_planned_by_category">What your planned payments will cost in the period, by category. What is overdue counts in the periods that start today</string>
     <string name="sta_explain_planned_timeline">Your next planned payments in date order, with the running total below each amount. What is overdue goes first in the periods that start today</string>
     <string name="sta_explain_balance_forecast">What you have today in general, cash, checking and savings accounts, pockets included, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period. Next month starts with what you would have at the end of this one. What you buy in installments counts in its installments</string>
-    <string name="sta_explain_cash_flow">What came in, what went out and what was left in the period</string>
+    <string name="sta_explain_cash_flow">What came in, what went out and what was left in the period. What you buy with a credit card counts on the day of the purchase</string>
     <string name="sta_explain_cash_flow_trend">Income and expenses of each part of the period; the line is what was left</string>
-    <string name="sta_explain_period_comparison">How this period goes day by day, against the previous one and the same one last year</string>
+    <string name="sta_explain_period_comparison">How this period goes day by day, up to today, against the previous one and the same one last year</string>
     <string name="sta_explain_spending_by_category">Where your money went: the five largest categories or tags of the period, what you spent in each part of it and your five largest expenses</string>
     <string name="sta_spending_trend">What you spent through the period</string>
     <string name="sta_largest_expenses">Largest expenses</string>
@@ -963,7 +963,7 @@
     <string name="sta_explain_utilization_by_card" formatted="false">How much of each card\'s limit you owe now, and how much you used in the period. Below 30 % is healthy; above 50 %, high</string>
     <string name="sta_explain_debt_to_income">Your recurring debt payments of the month against your income of that month</string>
     <string name="sta_explain_recurring_debt_payments">The installments and loan payments due in the period</string>
-    <string name="sta_explain_money_flow">How many transactions you recorded and their averages per day and per record</string>
+    <string name="sta_explain_money_flow">How many transactions you recorded and their averages per record and per day, counting only the days gone by</string>
     <string name="sta_explain_income_expense_ledger">Your income and your expenses of the period with their main categories</string>
     <string name="sta_explain_assets">What you own minus what you owe, how it changed, and how much of it is available or in pockets</string>
     <string name="sta_initial_balance">Initial balance</string>
@@ -1125,7 +1125,7 @@
     <string name="gauge_explain_expenses">This month\'s spending pace against your usual month: spending so far ÷ the usual for the days gone by. Low above 110 %, medium 90 to 110 %, good under 90 %</string>
     <string name="gauge_explain_credit">How much of your credit card limits you owe: debt ÷ limits. Low above 50 %, medium 30 to 50 %, good under 30 %</string>
     <string name="gauge_explain_receivables">Share of what people owe you that is past its due date: overdue ÷ outstanding lent. Low above 25 %, medium above 0 up to 25 %, good 0 %</string>
-    <string name="gauge_explain_payables">Recurring debt payments of the month ÷ income of the month. Low above 43 %, medium 36 to 43 %, good under 36 %</string>
+    <string name="gauge_explain_payables">Recurring debt payments ÷ income of the last complete month, or of this one while there is none. Low above 43 %, medium 36 to 43 %, good under 36 %</string>
     <string name="set_lock_after">Ask again after leaving the app</string>
     <string name="set_lock_after_hint">The app always asks when it starts</string>
     <string name="lock_after_immediately">Immediately</string>
@@ -1287,6 +1287,7 @@
     <string name="sta_savings_rate">Savings rate</string>
     <string name="sta_top_day">Highest spending day: %1$s</string>
     <string name="sta_vs_previous">Net change from the previous period</string>
+    <string name="sta_vs_previous_days">Net change from the same days of the previous period</string>
     <string name="trx_method_by_account">Set by the account type</string>
     <string name="acc_goal_locked_hint">The type and initial balance cannot be changed while a goal is linked to this account</string>
     <string name="upload_no_connection">No internet connection. The change will be sent automatically when the connection returns</string>
@@ -1411,7 +1412,8 @@
     <string name="rates_provider_down">The rates provider did not answer. The stored rates are kept</string>
     <string name="set_number_format_hint">How amounts are written and typed in the whole app: the first sign separates thousands and the second one the cents. The amounts stored do not change</string>
     <string name="set_month_start_example">For example, with day 25 the month of December runs from December 25 to January 24. In a month without that day, the month starts on its last day</string>
-    <string name="acc_total_local">Everything you have, in %1$s</string>
+    <string name="acc_total_local">Total of your accounts in %1$s</string>
+    <string name="acc_total_local_less">Total of your accounts in %1$s, less what you owe in them</string>
     <string name="acc_total_local_hint">The balance of every enabled account converted to your local currency at the latest stored rate. Debts on cards and loans are subtracted</string>
     <string name="acc_total_missing">Left out, without a stored rate: %1$s</string>
     <string name="acc_total_by_currency">Balance by currency</string>
@@ -2255,6 +2257,7 @@
     <string name="pck_edit">Edit pocket</string>
     <string name="pck_available">Available</string>
     <string name="pck_in_pockets">In pockets</string>
+    <string name="pck_inside">In pockets: %1$s</string>
     <string name="pck_name_hint">What the money is for: a trip, the rent</string>
     <string name="pck_put">Put money in</string>
     <string name="pck_take">Take money out</string>

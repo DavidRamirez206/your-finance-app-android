@@ -231,6 +231,13 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         }
     }
 
+    /** BR-CUR-008: the currencies of the money that [accounts] leaves out because they have no rate yet. */
+    suspend fun withoutRate(): List<String> {
+        val local = localCurrency() ?: return emptyList()
+        val today = today()
+        return db.planning().accounts().filter { it.balanceMinor != 0L && !it.excludedFromStatistics }.map { it.currency }.distinct().filter { rates.rate(it, local, today) == null }.sorted()
+    }
+
     /**
      * FR-STA-004: the same accounts as [accounts] as they stood at the end of [day]: today's balance less
      * what was recorded after that day, at that day's rate (BR-CUR-006). An account created after that

@@ -356,6 +356,14 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `AC-HOM-007-03 AC-CUR-006-05 an account says what is in its pockets, and the figures what they leave out`() {
+        show(full.copy(pocketed = mapOf(wallet.id to 200_000_00L), missing = listOf("EUR", "JPY")))
+        compose.onNodeWithText("Left out, without a stored rate: EUR, JPY", useUnmergedTree = true).assertExists()
+        reach("accounts-card")
+        compose.onNodeWithText("In pockets: 200.000 COP", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `DEC-256 while the home loads no figure is shown as zero, nor are there said to be no transactions`() {
         show(HomeState(loading = true))
         compose.onNodeWithTag("net-worth-value").assertTextEquals("—")

@@ -22,6 +22,8 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.yourfinanceapp.app.pockets.domain.PocketInput
+import com.yourfinanceapp.app.pockets.domain.PocketUseCases
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
@@ -97,6 +99,27 @@ class MoneyAlertsTest : NoticeTest() {
         earn(wallet, 10_000_000); look()
         val here = spend(wallet, 10_000_000); look()
         runBlocking { board.raise(Notice(idOf(NotificationKeys.balance(AlertKind.MINIMUM, wallet, here)), "accounts", "Minimum balance reached", "Body")) }
+        assertEquals(2, told.size)
+    }
+
+    @Test
+    fun `AC-ACC-004-07 what goes to a pocket can no longer be used, so it can reach the minimum`() {
+        val savings = watched("Savings", AccountType.SAVINGS, balance = 50_000_000, min = 10_000_000)
+        val pockets = PocketUseCases(db, Outbox(db.outbox()), clock)
+        val trip = runBlocking { ok(pockets.create(PocketInput(savings, "Trip", "#1565C0", "nav_goals"))) }
+        look()
+        fun move(command: suspend () -> com.yourfinanceapp.rules.RuleResult<String>): String = runBlocking { later(); ok(command()); outbox().last().commandId }
+        move { pockets.put(trip, 30_000_000) }
+        look()
+        assertTrue(told.isEmpty())
+        val put = move { pockets.put(trip, 15_000_000) }
+        look()
+        assertEquals(idOf(NotificationKeys.balance(AlertKind.MINIMUM, savings, put)) to "Savings has $ 50,000 without its pockets", told.single().let { it.id to it.body })
+        // Once the money is out of the pocket it can be told again.
+        move { pockets.take(trip, 45_000_000) }
+        look()
+        move { pockets.put(trip, 45_000_000) }
+        look()
         assertEquals(2, told.size)
     }
 

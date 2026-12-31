@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.ui.accounts
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
@@ -80,13 +83,31 @@ class AccountScreensTest {
     }
 
     @Test
+    fun `AC-ACC-007-03 an account with money in pockets says how much, and one without says nothing`() {
+        content { AccountsScreen(list, onOpen = {}, onNew = {}, pocketed = mapOf("a1" to 50_00L)) }
+        compose.onAllNodesWithTag("in-pockets", useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithText("In pockets: 50 COP", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `DEC-321 the total says that what is owed is taken off only when something is owed`() {
+        val totals = AccountTotals("COP", 3_000_000, emptyList(), listOf("COP" to 150_00L))
+        var shown by androidx.compose.runtime.mutableStateOf(list)
+        content { AccountsScreen(shown, onOpen = {}, onNew = {}, totals = totals) }
+        compose.onNodeWithText("Total of your accounts in COP").assertExists()
+        shown = list + list.first().copy(id = "a9", name = "Visa", type = "credit_card", balanceMinor = -100_00, creditLimitMinor = 1_000_00)
+        compose.onNodeWithText("Total of your accounts in COP, less what you owe in them").assertExists()
+        compose.onNodeWithTag("missing-rates").assertDoesNotExist()
+    }
+
+    @Test
     fun `DEC-201 the total in the local currency, and up to three chosen currencies searched among the user's`() {
         val picked = mutableListOf<String>()
         val totals = AccountTotals("COP", 3_000_000, listOf("EUR"), listOf("COP" to 150_00L, "USD" to 7_00L))
         val currencies = listOf("COP", "EUR", "USD").map { com.yourfinanceapp.app.core.db.CurrencyEntity(it, it, "$it name", "$it nombre", true, true, it == "COP") }
         content { AccountsScreen(list, onOpen = {}, onNew = {}, totals = totals, currencies = currencies, onToggleCurrency = { picked += it; true }) }
         compose.onNodeWithTag("accounts-total-local").assertExists()
-        compose.onNodeWithTag("accounts-total-missing").assertExists()
+        compose.onNodeWithTag("missing-rates").assertExists()
         compose.onNodeWithTag("accounts-total-USD").assertExists()
         tap("accounts-choose-currencies")
         compose.onNodeWithTag("pick-currency-search", useUnmergedTree = true).performTextInput("eur")

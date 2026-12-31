@@ -241,6 +241,7 @@ fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Uni
             row.progress?.let { p ->
                 LinearProgressIndicator({ (p.savedMinor.toFloat() / p.targetMinor.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = color)
                 Text(stringResource(R.string.gol_of, display.shown(p.savedMinor, g.currency), display.shown(p.targetMinor, g.currency)), style = MaterialTheme.typography.bodySmall)
+                com.yourfinanceapp.app.ui.currencies.MissingRates(row.missing)
                 // DEC-211: a reached goal can be shared.
                 if (p.reached) androidx.compose.material3.TextButton({ onAchievement(row) }, Modifier.testTag("goal-share-${g.id}")) { Text(stringResource(R.string.ach_share)) }
             }
