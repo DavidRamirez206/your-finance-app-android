@@ -168,7 +168,7 @@ class StatisticsScreenTest {
     @Test
     fun `AC-STA-003-01 the cushion gauge explains the months it measures and its limits of 1 and 3 months`() {
         content { StatisticsScreen(StatisticsSection.GAUGES, emptyList(), actions, gauges = listOf(com.yourfinanceapp.rules.statistics.Gauge(com.yourfinanceapp.rules.statistics.GaugeKind.BALANCE, java.math.BigDecimal("2.0"), com.yourfinanceapp.rules.statistics.Band.MEDIUM))) }
-        compose.onNodeWithText("Months of your usual expenses that your available money covers", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Months of your usual expenses that your money covers", substring = true, useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Low under 1 month, medium 1 to 3, good 3 or more", substring = true, useUnmergedTree = true).assertExists()
     }
 

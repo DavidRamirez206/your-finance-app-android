@@ -83,7 +83,7 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     suspend fun balanceByCurrency(): List<CurrencyBalance> = Balances.byCurrency(source.accounts())
 
     /** FR-STA-021: assets, liabilities and net worth, with what the user lent and borrowed. */
-    /** DEC-168: the money available now, cash, checking and savings (BR-STA-014) less what their pockets set aside (BR-ACC-032), in local currency. */
+    /** DEC-168: the money available now, cash, checking, savings and general accounts (BR-STA-014) less what their pockets set aside (BR-ACC-032), in local currency. */
     suspend fun available(): Long = Balances.availableMinor(source.accounts())
 
     suspend fun netWorth(): NetWorth = source.debts().let { Balances.netWorth(source.accounts(), it.lentMinor, it.borrowedMinor) }

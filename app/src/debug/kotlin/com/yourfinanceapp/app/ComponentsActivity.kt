@@ -13,7 +13,6 @@ import com.yourfinanceapp.rules.settings.AppearanceMode
 import com.yourfinanceapp.rules.settings.DarkIconColors
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +67,7 @@ import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SectionTitle
 import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.components.inkOn
+import com.yourfinanceapp.app.ui.shell.drawBehindSystemBars
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.Ink
 import com.yourfinanceapp.app.ui.theme.LocalAppColors
@@ -83,7 +83,7 @@ import com.yourfinanceapp.rules.icon.IconCatalog
 class ComponentsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        drawBehindSystemBars()
         setContent { ComponentsPage() }
     }
 }

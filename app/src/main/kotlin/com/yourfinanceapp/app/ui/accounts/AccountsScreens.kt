@@ -274,7 +274,7 @@ fun AccountsRoute(model: AccountsViewModel = viewModel(), cardsModel: CardsViewM
     AccountsScreen(accounts, onOpen = { navigator.open(Route.AccountDetail(it)) }, onNew = { navigator.open(Route.EditAccount()) },
         totals = totals, currencies = currencies, onToggleCurrency = model::toggle, cards = cards.orEmpty(), onCard = { navigator.open(Route.Card(it)) },
         onNewDebit = { newDebit = true }, onNewCredit = { navigator.open(Route.EditAccount(type = AccountType.CREDIT_CARD.code)) })
-    // BR-ACC-027: without a savings or checking account it is created first; back here, the sheet goes on with it.
+    // BR-ACC-027: without a savings, checking or general account it is created first; back here, the sheet goes on with it.
     val newAccount = rememberAccountMaker(spending.orEmpty(), loaded = spending != null) { newDebit = true }
     if (newDebit && spending != null) DebitCardSheet(spending.orEmpty(), rememberDebitCardMaker(cardsModel), onSaved = { newDebit = false }, onDismiss = { newDebit = false },
         onNewAccount = { type, _ -> newDebit = false; newAccount(type) })

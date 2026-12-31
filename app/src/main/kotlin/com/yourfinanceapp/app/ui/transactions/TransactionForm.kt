@@ -55,7 +55,7 @@ data class AccountOption(val id: String, val name: String, val type: AccountType
     /** FR-ACC-037: what a credit card owes, to say how its payments change; null where nothing is recorded with it. */
     val book: CardBook? = null,
 ) {
-    /** BR-ACC-027: whether a debit card can be registered here to pay with: a savings or checking account without one of the user. */
+    /** BR-ACC-027: whether a debit card can be registered here to pay with: a savings, checking or general account without one of the user. */
     val takesDebitCard: Boolean get() = type.acceptsDebitCard && debitCards.isEmpty()
 
     /** DEC-235: what is suggested to pay from it: its debit card, for an expense. */

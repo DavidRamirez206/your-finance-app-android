@@ -18,7 +18,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 
-/** The debit card of a savings or checking account, from where it is registered to what is paid with it (DEC-247). */
+/** The debit card of a savings, checking or general account, from where it is registered to what is paid with it (DEC-247). */
 class DebitCardRouteTest : RouteTest() {
     private fun card(account: String): String? = runBlocking { db.cards().of(account).firstOrNull()?.name }
     private fun setCard(account: String, name: String): String = runBlocking { ok(cards.createDebit(name, account)) }
@@ -32,7 +32,7 @@ class DebitCardRouteTest : RouteTest() {
         val wallet = account("Wallet")
         show { EditAccountRoute(null) }
         tap("acc-type-debit_card")
-        waitFor("what a debit card is") { shown("comes out of a savings or checking account", substring = true) }
+        waitFor("what a debit card is") { shown("comes out of a savings, checking or general account", substring = true) }
         // Only the accounts a debit card can take its money from.
         node("debit-account-$other")
         assertFalse(exists("debit-account-$wallet"))
@@ -96,6 +96,22 @@ class DebitCardRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-ACC-022-08 an account shows its debit cards and the credit cards paid from it, with what they owe`() {
+        me()
+        val bank = account("Nequi", AccountType.GENERAL, balance = 500_000_00)
+        val gold = visa(balance = -300_000_00)
+        val black = runBlocking { ok(accounts.create(com.yourfinanceapp.app.accounts.domain.AccountInput(name = "Black", description = "Black", type = AccountType.CREDIT_CARD, currency = "COP", color = "#2E7D32", creditLimitMinor = 100_000_00, interestRate = java.math.BigDecimal("24"), rateType = com.yourfinanceapp.rules.interest.RateType.NAMV))) }
+        val debit = setCard(bank, "Visa debit"); runBlocking { ok(cards.update(gold, "", bank)) }
+        show { AccountDetailRoute(bank) }
+        node("account-cards")
+        assertEquals(1, compose.onAllNodes(androidx.compose.ui.test.hasText("300.000 COP", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertFalse(exists("card-row-$black"))
+        tap("card-row-$gold")
+        tap("card-row-$debit")
+        assertEquals(listOf<Route>(Route.AccountDetail(gold), Route.Card(debit)), opened)
+    }
+
+    @Test
     fun `AC-ACC-022-04 from the list of accounts, without a savings or checking one it is created first`() {
         me()
         account("Wallet")
@@ -103,6 +119,7 @@ class DebitCardRouteTest : RouteTest() {
         reach("accounts-list", "cards-new-debit")
         tap("cards-new-debit")
         node("debit-needs-account")
+        node("debit-new-general")
         tap("debit-new-checking")
         assertEquals(listOf<Route>(Route.EditAccount(type = "checking")), opened)
         val checking = account("Payroll", AccountType.CHECKING)

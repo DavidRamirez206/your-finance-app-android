@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window of the app: it draws behind the system bars, whose colors come from here and never from code,
+         where Android 15 deprecates them. From Android 15 on the system ignores both. -->
+    <style name="Theme.YourFinanceApp" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

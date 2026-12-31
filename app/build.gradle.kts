@@ -4,7 +4,6 @@ import java.util.Properties
 plugins {
     jacoco
     id("com.android.application")
-    kotlin("android")
     kotlin("plugin.compose")
     kotlin("plugin.serialization")
     id("com.google.devtools.ksp")
@@ -88,7 +87,7 @@ android {
         targetSdk = 36
         // The release workflow gives each version its own (README); this one is for the builds of a developer's machine.
         versionCode = setting("YFA_VERSION_CODE", "3").toInt()
-        versionName = "1.1.0"
+        versionName = "1.1.1"
         // ADR-0017: instrumented tests, on a phone or an emulator (see README).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The smoke test's account, from local.properties only (never in the repository).
@@ -180,17 +179,17 @@ android {
     }
 
     sourceSets {
-        getByName("main").java.srcDir("src/main/kotlin")
-        getByName("test").java.srcDir("src/test/kotlin")
+        getByName("main").kotlin.directories += "src/main/kotlin"
+        getByName("test").kotlin.directories += "src/test/kotlin"
         // The exported Room schemas, for the migration tests (MigrationTestHelper reads them as assets). Unit
         // tests see the debug build's assets, so they go there; a release build never carries them.
-        getByName("debug").assets.srcDir("$projectDir/schemas")
-        getByName("androidTest").assets.srcDir("$projectDir/schemas")
-        getByName("androidTest").java.srcDir("src/androidTest/kotlin")
-        getByName("debug").java.srcDir("src/debug/kotlin")
+        getByName("debug").assets.directories += "$projectDir/schemas"
+        getByName("androidTest").assets.directories += "$projectDir/schemas"
+        getByName("androidTest").kotlin.directories += "src/androidTest/kotlin"
+        getByName("debug").kotlin.directories += "src/debug/kotlin"
         getByName("preview") {
-            java.srcDir("src/debug/kotlin")
-            res.srcDir("src/debug/res")
+            kotlin.directories += "src/debug/kotlin"
+            res.directories += "src/debug/res"
             manifest.srcFile("src/debug/AndroidManifest.xml")
         }
     }
@@ -253,8 +252,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     // ADR-0011: the system biometric prompt.
     implementation("androidx.biometric:biometric:1.1.0")
-    implementation("com.google.dagger:hilt-android:2.58")
-    ksp("com.google.dagger:hilt-compiler:2.58")
+    implementation("com.google.dagger:hilt-android:2.59.2")
+    ksp("com.google.dagger:hilt-compiler:2.59.2")
     implementation("androidx.hilt:hilt-work:1.2.0")
     ksp("androidx.hilt:hilt-compiler:1.2.0")
 
@@ -327,7 +326,7 @@ fun JacocoReport.coverageOf(instrumented: Boolean) {
         "**/DebugActivity*.*",
     )
     classDirectories.setFrom(
-        fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) { exclude(generated) },
+        fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")) { exclude(generated) },
     )
     sourceDirectories.setFrom(files("src/main/kotlin"))
     executionData.setFrom(

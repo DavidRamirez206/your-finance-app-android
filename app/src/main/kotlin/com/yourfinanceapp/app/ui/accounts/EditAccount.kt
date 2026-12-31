@@ -172,6 +172,10 @@ class AccountForm(private val format: NumberFormat) {
     /** DEC-177: a linked goal locks the type and the initial balance (not the currency). */
     var goalLinked by mutableStateOf(false)
 
+    /** DEC-310: the type the account has, which it can keep even when new accounts are not offered it. */
+    private var storedType by mutableStateOf<AccountType?>(null)
+    val types: List<AccountType> get() = AccountType.entries.filter { if (typeLocked) it == type else it.offered || it == storedType }
+
     /** DEC-177: whether the account is disabled now. */
     var disabled by mutableStateOf(false)
     val typeLocked: Boolean get() = locked || goalLinked
@@ -188,7 +192,7 @@ class AccountForm(private val format: NumberFormat) {
     }
 
     fun fill(account: AccountEntity, locked: Boolean) {
-        id = account.id; name = account.name; description = account.description; type = AccountType.fromCode(account.type)
+        id = account.id; name = account.name; description = account.description; type = AccountType.fromCode(account.type); storedType = type
         currency = account.currency; color = account.color; initial = text(kotlin.math.abs(account.initialBalanceMinor))
         creditLimit = account.creditLimitMinor?.let(::text).orEmpty(); rate = stored(account.interestRate); advanceRate = stored(account.cashAdvanceRate)
         cutoffDay = account.cutoffDay; paymentDay = account.paymentDay
@@ -321,7 +325,7 @@ class EditAccountViewModel @Inject constructor(
     /** FR-CUR-002: every currency, the user's first; one not added yet is added when chosen. */
     val currencies: StateFlow<List<com.yourfinanceapp.app.core.db.CurrencyEntity>> = db.currencies().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    /** BR-ACC-027: the savings and checking accounts, the ones a card can have. */
+    /** BR-ACC-027: the savings, checking and general accounts, the ones a card can have. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val forCards: StateFlow<List<com.yourfinanceapp.app.ui.transactions.AccountOption>> = db.ledger().observeAccounts()
         .mapLatest { com.yourfinanceapp.app.ui.transactions.loadAccountOptions(db).filter { it.type.acceptsDebitCard } }
@@ -414,7 +418,8 @@ fun EditAccountScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 // BR-ACC-008: with transactions only the account's own type is shown, and it cannot change.
                 // DEC-172: loans and mortgages are debts with a bank now; an existing account keeps its own type.
-                AccountType.entries.filter { (!form.typeLocked || it == form.type) && (it !in setOf(AccountType.LOAN, AccountType.MORTGAGE) || it == form.type && form.id != null) }.forEach { t ->
+                // DEC-310: nor bonus, insurance and investment, whose value would have to be kept up to date by hand.
+                form.types.forEach { t ->
                     AppChip(stringResource(Labels.accountType(t)), !form.typeMissing && t == form.type, { if (!form.typeLocked) form.type = t }, Modifier.testTag("acc-type-${t.code}"))
                 }
                 // DEC-235: a debit card is not an account; it asks which one it takes the money from.

@@ -630,7 +630,7 @@
     <string name="acc_max_alert_hint">Te avisa cuando el saldo llega a este monto</string>
     <string name="acc_threshold">Monto</string>
     <string name="acc_excluded">Excluir de las estadísticas</string>
-    <string name="acc_excluded_hint">Sus movimientos no cuentan en estadísticas, presupuestos ni velocímetros</string>
+    <string name="acc_excluded_hint">Sus movimientos no cuentan en estadísticas, presupuestos ni velocímetros, y su saldo no está en tu dinero disponible</string>
     <string name="acc_delete">Borrar cuenta</string>
     <string name="acc_confirm_new">¿Crear esta cuenta?</string>
     <string name="acc_confirm_edit">¿Guardar los cambios?</string>
@@ -928,7 +928,7 @@
     <string name="sta_explain_balance_by_currency">Tu dinero en cada moneda y su valor en tu moneda local</string>
     <string name="sta_explain_planned_by_category">Lo que costarán tus pagos planificados en el período, por categoría</string>
     <string name="sta_explain_planned_timeline">Tus próximos pagos planificados por fecha, con el total acumulado bajo cada monto</string>
-    <string name="sta_explain_balance_forecast">Lo que tienes hoy en efectivo, cuenta corriente y ahorros, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del período. Lo que compras a cuotas cuenta en sus cuotas</string>
+    <string name="sta_explain_balance_forecast">Lo que tienes hoy en cuentas generales, de efectivo, corrientes y de ahorros, con sus bolsillos, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del período. Lo que compras a cuotas cuenta en sus cuotas</string>
     <string name="sta_explain_cash_flow">Lo que entró, lo que salió y lo que quedó en el período</string>
     <string name="sta_explain_cash_flow_trend">Ingresos y gastos de cada parte del período; la línea es lo que quedó</string>
     <string name="sta_explain_period_comparison">Cómo va este período día a día, frente al anterior y al mismo del año pasado</string>
@@ -943,7 +943,7 @@
     <string name="sta_explain_recurring_debt_payments">Las cuotas y pagos de préstamos que vencen en el período</string>
     <string name="sta_explain_money_flow">Cuántos movimientos registraste y sus promedios por día y por registro</string>
     <string name="sta_explain_income_expense_ledger">Tus ingresos y tus gastos del período con sus categorías principales</string>
-    <string name="sta_explain_assets">Lo que tienes menos lo que debes, cómo cambió y cuánto es dinero disponible</string>
+    <string name="sta_explain_assets">Lo que tienes menos lo que debes, cómo cambió y cuánto está disponible o en bolsillos</string>
     <string name="sta_initial_balance">Saldo inicial</string>
     <string name="sta_planned_expenses">Gastos planificados</string>
     <string name="sta_planned_income">Ingresos planificados</string>
@@ -971,7 +971,7 @@
     <string name="sta_net_worth">Patrimonio</string>
     <string name="sta_assets">Lo que tienes</string>
     <string name="sta_liabilities">Lo que debes</string>
-    <string name="sta_liquidity">Dinero disponible</string>
+    <string name="sta_liquidity">Dinero disponible y en bolsillos</string>
     <string name="sta_overdue">Vencido</string>
     <string name="msg_c_share_failed">No se pudo compartir la imagen</string>
     <string name="not_mark_all">Marcar todo como leído</string>
@@ -1063,7 +1063,7 @@
     <string name="home_net_worth">Patrimonio neto</string>
     <string name="home_net_worth_hint">Lo que tienes menos lo que debes, incluidas las deudas con personas</string>
     <string name="home_available">Dinero disponible</string>
-    <string name="home_available_hint">Efectivo, cuentas corrientes y de ahorros</string>
+    <string name="home_available_hint">Cuentas generales, de efectivo, corrientes y de ahorros. No incluye lo que guardas en bolsillos</string>
     <string name="home_sample">Ejemplo con datos</string>
     <string name="sample_savings">Ahorros</string>
     <string name="sample_wallet">Billetera</string>
@@ -1080,9 +1080,9 @@
     <string name="sample_other">Otros</string>
     <string name="menu_gauges">Velocímetros</string>
     <string name="sta_gauges_intro">Cada velocímetro ubica una parte de tus finanzas en zona baja, media o buena. Toca uno para ver su sección</string>
-    <string name="gauge_explain_balance">Meses de tus gastos habituales que cubre tu dinero disponible: dinero disponible ÷ gasto mensual promedio de los últimos 3 meses completos. Bajo menos de 1 mes, medio de 1 a 3, bueno 3 o más. Empieza tras un mes completo con gastos</string>
+    <string name="gauge_explain_balance">Meses de tus gastos habituales que cubre tu dinero: disponible y en bolsillos ÷ gasto mensual promedio de los últimos 3 meses completos. Bajo menos de 1 mes, medio de 1 a 3, bueno 3 o más. Empieza tras un mes completo con gastos</string>
     <string name="gauge_explain_cash_flow">Parte de los ingresos del mes que queda tras los gastos: (ingresos − gastos) ÷ ingresos. Bajo menos de 0 %, medio de 0 a 20 %, bueno 20 % o más</string>
-    <string name="gauge_explain_outlook">Cómo tu dinero disponible y los ingresos planificados cubren los gastos planificados de los próximos 30 días: (disponible + ingresos planificados) ÷ gastos planificados. Bajo menos de 1, medio de 1 a 1,2, bueno 1,2 o más</string>
+    <string name="gauge_explain_outlook">Cómo tu dinero y los ingresos planificados cubren los gastos planificados de los próximos 30 días: (disponible y en bolsillos + ingresos planificados) ÷ gastos planificados. Bajo menos de 1, medio de 1 a 1,2, bueno 1,2 o más</string>
     <string name="gauge_explain_expenses">Ritmo de gasto del mes frente a tu mes habitual: gasto hasta hoy ÷ lo habitual para los días transcurridos. Bajo más de 110 %, medio de 90 a 110 %, bueno menos de 90 %</string>
     <string name="gauge_explain_credit">Cuánto debes de los cupos de tus tarjetas: deuda ÷ cupos. Bajo más de 50 %, medio de 30 a 50 %, bueno menos de 30 %</string>
     <string name="gauge_explain_receivables">Parte de lo que te deben que ya venció: vencido ÷ total prestado pendiente. Bajo más de 25 %, medio más de 0 hasta 25 %, bueno 0 %</string>
@@ -1885,18 +1885,19 @@
     <string name="acc_debit_has_hint">Lo que compras con la tarjeta sale de esta cuenta</string>
     <string name="acc_debit_name">Nombre de la tarjeta</string>
     <string name="acc_debit_name_hint">Como la reconoces, hasta 30 caracteres. Por ejemplo: Tarjeta del día a día</string>
-    <string name="acc_debit_what">No tiene dinero propio: lo que compras con ella sale de una cuenta de ahorros o corriente</string>
+    <string name="acc_debit_what">No tiene dinero propio: lo que compras con ella sale de una cuenta de ahorros, corriente o general</string>
     <string name="acc_debit_which">¿De qué cuenta es?</string>
     <string name="acc_debit_choose">Elige de qué cuenta es la tarjeta</string>
     <string name="acc_debit_new_savings">Nueva cuenta de ahorros</string>
     <string name="acc_debit_new_checking">Nueva cuenta corriente</string>
+    <string name="acc_debit_new_general">Nueva cuenta general</string>
     <string name="acc_debit_confirm">¿Agregar esta tarjeta débito?</string>
     <string name="acc_debit_confirm_body">Lo que compres con ella saldrá de %1$s</string>
     <string name="acc_debit_added">Tarjeta débito agregada</string>
     <string name="msg_c_debit_card_missing">Escribe el nombre de la tarjeta débito</string>
-    <string name="msg_rule_acc_027">La tarjeta débito usa una cuenta de ahorros o corriente</string>
-    <string name="msg_rule_trx_028">Solo las cuentas de ahorros y corrientes pagan con tarjeta débito</string>
-    <string name="acc_about_general">Dinero que no encaja en otro tipo</string>
+    <string name="msg_rule_acc_027">La tarjeta débito usa una cuenta de ahorros, corriente o general</string>
+    <string name="msg_rule_trx_028">Solo las cuentas de ahorros, corrientes y generales pagan con tarjeta débito</string>
+    <string name="acc_about_general">Billeteras digitales y dinero que no encaja en otro tipo. Puede tener tarjeta débito</string>
     <string name="acc_about_cash">Los billetes y monedas que llevas contigo o guardas en casa</string>
     <string name="acc_about_checking">Una cuenta del banco para mover dinero seguido. Puede tener tarjeta débito</string>
     <string name="acc_about_credit_card">El banco te presta hasta un cupo y después se lo pagas. Lo que compras con ella es una deuda, no dinero tuyo</string>
@@ -1952,7 +1953,7 @@
     <string name="adv_borrowing">Pides prestado para cubrir tus gastos</string>
     <string name="adv_borrowing_why">En los últimos %1$d días gastaste %2$s, ganaste %3$s y pediste prestado %4$s. Lo que pides también hay que devolverlo: antes de pedir otra vez, busca un gasto que puedas bajar</string>
     <string name="adv_payments">No te alcanza para tus próximos pagos</string>
-    <string name="adv_payments_why">De aquí a 30 días tienes pagos por %1$s y cuentas con %2$s: te faltan %3$s. Si esperas un ingreso, agrégalo como pago planificado</string>
+    <string name="adv_payments_why">De aquí a 30 días tienes pagos por %1$s y cuentas con %2$s, incluidos tus bolsillos: te faltan %3$s. Si esperas un ingreso, agrégalo como pago planificado</string>
     <string name="adv_overspending">Gastas más de lo que ganas</string>
     <string name="adv_overspending_why">En los últimos %1$d días gastaste %2$s más de lo que ganaste. Si sigue así, se acabarán tus ahorros o tendrás que pedir prestado</string>
     <string name="adv_debt_load">Tus deudas se llevan mucho de lo que ganas</string>
@@ -1977,9 +1978,9 @@
         <item quantity="other">Te quedan %1$s para %2$d días: unos %3$s por día</item>
     </plurals>
     <plurals name="adv_cushion_why">
-        <item quantity="one">Lo que tienes disponible cubre %1$d día de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
-        <item quantity="many">Lo que tienes disponible cubre %1$d días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
-        <item quantity="other">Lo que tienes disponible cubre %1$d días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
+        <item quantity="one">Lo que tienes disponible y en bolsillos cubre %1$d día de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
+        <item quantity="many">Lo que tienes disponible y en bolsillos cubre %1$d días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
+        <item quantity="other">Lo que tienes disponible y en bolsillos cubre %1$d días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: %2$s</item>
     </plurals>
     <!-- DEC-239: widgets -->
     <string name="widget_section">En la pantalla de inicio de tu teléfono</string>
@@ -2033,7 +2034,7 @@
     <string name="learn_intro">Ideas cortas para entender tu dinero. Los montos son ejemplos</string>
     <string name="learn_open">Ir a %1$s</string>
     <string name="learn_available">El dinero que puedes usar hoy</string>
-    <string name="learn_available_body">Es lo que tienes en efectivo, cuentas corrientes y de ahorros, sin lo que apartaste en bolsillos. El cupo de una tarjeta de crédito no es dinero tuyo: es un préstamo</string>
+    <string name="learn_available_body">Es lo que tienes en cuentas generales, de efectivo, corrientes y de ahorros, sin lo que apartaste en bolsillos. El cupo de una tarjeta de crédito no es dinero tuyo: es un préstamo</string>
     <string name="learn_available_example">Ejemplo: con 100 en efectivo, 400 en el banco y una tarjeta con cupo de 1.000, puedes usar 500</string>
     <string name="learn_transfer">Mover dinero no es gastarlo</string>
     <string name="learn_transfer_body">Cuando retiras efectivo o pagas tu tarjeta, el dinero cambia de lugar. Regístralo como transferencia para no contar dos veces el mismo gasto</string>
@@ -2101,7 +2102,7 @@
     <string name="shp_record_hint">Queda como un gasto tuyo. La registra solo quien pagó</string>
     <string name="card_section">Tarjetas</string>
     <string name="card_section_credit">La tarjeta</string>
-    <string name="card_needs_account">Una tarjeta débito necesita una cuenta de ahorros o corriente. Crea una primero</string>
+    <string name="card_needs_account">Una tarjeta débito necesita una cuenta de ahorros, corriente o general. Crea una primero</string>
     <string name="card_see_account">Ver la cuenta</string>
     <string name="card_updated">Tarjeta actualizada</string>
     <string name="card_deleted">Tarjeta eliminada</string>
