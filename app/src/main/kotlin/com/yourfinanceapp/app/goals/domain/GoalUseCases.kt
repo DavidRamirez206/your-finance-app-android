@@ -57,7 +57,7 @@ data class GoalContribution(val userId: String?, val name: String?, val amountMi
 
 /**
  * Goals on the device (FR-GOL-001 to FR-GOL-005), offline: each change is written here and queued for the
- * server, which notifies when a goal is reached (FR-GOL-006). Each change has a check that writes nothing,
+ * server; when a goal is reached both tell it, once (FR-GOL-006, BR-NOT-010). Each change has a check that writes nothing,
  * run before asking to confirm (BR-XCT-010).
  */
 class GoalUseCases(

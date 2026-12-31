@@ -58,25 +58,24 @@ or `google-services.json` was downloaded before registering it.
 
 ### Manual test: notifications on a phone
 
-Steps 1 to 4 and 6 checked on 2026-12-07 with a Galaxy A15 (Android 16) and the debug build. Needs
+Checked on 2026-12-31 on an emulator with Android 15, with the debug build and its page of tests
+(`adb shell am start -n com.yourfinanceapp/com.yourfinanceapp.app.DebugActivity`). Needs
 `google-services.json` (with Cloud Messaging) in the app and, in the backend,
 `GOOGLE_APPLICATION_CREDENTIALS` pointing to the Firebase service account key.
 
-1. Sign in as in the previous test. On Android 13 or later allow notifications for the app in the
-   system settings (the app asks for it once its screens exist), or run
-   `adb shell pm grant com.yourfinanceapp android.permission.POST_NOTIFICATIONS`.
+1. Sign in as in the previous test. On Android 13 or later the app asks for its notifications each time it is
+   entered; closing the question leaves the rest to use, and every option about notifications is disabled and
+   says why. Allow them: one notification shows how they arrive.
 2. "Sync now". Expected: table `app.device` has a row for the user with a push token and the phone's time
    zone, and `app.app_user.time_zone` is that zone.
-3. With the app open, choose "Balance alert test". Expected, within seconds: a notification "Minimum
-   balance reached"; the unread count reads 1 and the entry is listed.
-4. Turn off Wi-Fi and mobile data, choose "Mark all as read" (pending changes: 1, unread: 0), turn them
-   on again and "Sync now". Expected: pending changes 0; `app.notification.read` is true.
-5. "Reminder test", "Sync now", then call the hourly job as the backend README shows
-   (`POST /internal/jobs/hourly` with `X-Jobs-Token`). Expected: `"plannedPaymentReminders":1` and a
-   notification "Planned payment". Calling it again sends nothing. Afterwards set the planned-payment
-   reminder time back to 09:00.
-6. Choose "Balance alert test" and go to the home screen at once. Expected: the system shows the
-   notification while the app is in the background.
+3. "Balance alert test". Expected, at once and also in airplane mode: "Minimum balance reached", in the phone
+   and in the inbox. With a connection again it is not told twice.
+4. "Reminder in two minutes", with a connection. Expected: it comes in its minute, once, and the backend logs
+   `push sent type=planned_payments devices=1 delivered=1`.
+5. The same in airplane mode, with the app closed (`adb shell am kill com.yourfinanceapp`) and the screen off,
+   and again restarting the phone before its time. Expected: in its minute with exact alarms allowed for the app;
+   without them, within the 10 minutes after.
+6. Touch the notification, "Pay" and "Skip". Expected: the payment, its sheet and its question.
 
 ## Running against a local backend
 
@@ -205,8 +204,8 @@ plain HTTP and cannot change the address at run time.
 | `currencies.data` | `GET /v1/currencies`: offered currencies, the user's ones and their stored rates |
 | `currencies.domain` | Refresh after each download; conversions and proposed amounts with the rate of the day, also offline (FR-CUR-004, BR-CUR-005); adding and removing currencies, online only (FR-CUR-002, BR-CUR-004) |
 | `notifications.data` | `GET /v1/notification-preferences`, `POST /v1/devices` |
-| `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
-| `notifications.push` | Firebase Cloud Messaging: the channel, the service that shows a push while the app is open and starts a download, the push token |
+| `notifications.domain` | Inbox newest first, unread count, open and mark all as read, types on or off and reminder times, all offline through the outbox (FR-NOT-001 to FR-NOT-003, BR-NOT-005); what the phone raises by itself, also without a connection (ADR-0044): `Reminders` with one alarm for the next one, `MoneyAlerts` after each change of the data, and `NoticeBoard`, where these and the pushes of the server meet so that each is told once (BR-NOT-010); refresh of the settings and registration of the device with its push token and time zone after each download (ADR-0012) |
+| `notifications.push` | What the phone does for them: its four channels, what it lets the app notify (`NotifyAccess`, FR-NOT-008), the alarm of the next reminder and the signals that set it again (a restart, a change of the clock or the time zone, an update), Firebase Cloud Messaging and its token |
 | `tags.domain` | Tags: create, rename, recolor and delete, listed by name and searched (FR-TAG-001 to FR-TAG-004) |
 | `settings.domain` | Preferences stored in the profile and applied at once (`SettingsUseCases`), the language of the names the app writes (`AppLanguage`), the app lock with a hashed PIN (`DeviceLock`), deleting all data or the profile after signing in again (`AccountDeletion`) |
 | `settings.data` | Secrets encrypted with an Android Keystore key; fingerprint support (ADR-0011) |

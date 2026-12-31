@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 13 and later: pushes are shown only once the user allows them (FR-NOT-004 A1). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- ADR-0044: a reminder comes at the minute the user chose, and its alarm is set again when the phone is turned on. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- ADR-0011: app data is never copied to cloud backups or to another device. -->
     <application
@@ -20,10 +23,13 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         tools:targetApi="36">
 
-        <!-- Pushes (ADR-0012): the channel created at start-up and the small icon. -->
+        <!-- Pushes (ADR-0012): one of the channels created at start-up, the small icon and its color. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="notifications" />
+            android:value="alerts" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_notification" />
@@ -74,6 +80,21 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- The reminders of this phone (ADR-0044): their alarm, and what loses it, moves it or lets the app notify. -->
+        <receiver
+            android:name=".notifications.push.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED" />
+                <action android:name="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- The widgets of the phone's home screen (FR-HOM-015, ADR-0041). -->
         <receiver

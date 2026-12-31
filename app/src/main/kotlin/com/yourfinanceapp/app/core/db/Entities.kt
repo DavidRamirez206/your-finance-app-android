@@ -265,6 +265,8 @@ data class TransactionEntity(
     val interestInOne: Boolean = false,
     /** BR-TRX-028: the debit card it was paid with, when it is known; it may no longer exist. */
     val debitCardId: String? = null,
+    /** DEC-152: when its warranty was set (UTC milliseconds); null when it was with the transaction, or without one. */
+    val warrantySetAt: Long? = null,
     /** When it happened, for the history, the statistics and the rates; kept by the DAO writes. [recordedAt] still says which one is the latest. */
     val happenedAt: Long = recordedAt,
 )
@@ -301,6 +303,10 @@ data class PlannedPaymentEntity(
     val reminder: String = "none",
     /** DEC-206: every reminder, earliest first, comma separated; null keeps the single [reminder]. */
     val reminders: String? = null,
+    /** DEC-311: the time of its reminders, `HH:mm`; null, the one of its notification type. */
+    val remindAt: String? = null,
+    /** DEC-311: when the user set its dates, its reminders or their time (UTC milliseconds): what had passed by then does not come. */
+    val remindSetAt: Long? = null,
     /** The recurrence, as the columns of the server (`RecurrenceSpec`); null for a one-time planned payment. */
     val recUnit: String? = null,
     val recEvery: Int? = null,

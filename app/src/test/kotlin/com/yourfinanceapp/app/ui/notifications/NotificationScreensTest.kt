@@ -7,9 +7,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.hasTestTag
 import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.support.typeTime
 import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
@@ -38,6 +37,13 @@ class NotificationScreensTest {
     private fun tap(tag: String) {
         compose.onNodeWithTag(tag, useUnmergedTree = true).also { runCatching { it.performScrollTo() } }.performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
+    }
+
+    /** Types a time on the clock that [tag] opens, and saves it. */
+    private fun chooseTime(tag: String, hour: String, minute: String) {
+        tap(tag)
+        compose.typeTime(hour, minute)
+        tap("time-save")
     }
 
     private val inbox = listOf(
@@ -81,29 +87,30 @@ class NotificationScreensTest {
             PreferenceRow(NotificationType.BUDGETS, true, null),
         )
         content { NotificationSettingsScreen(rows, onToggle = { t, on -> calls += "${t.code}:$on" }, onTime = { t, time -> calls += "${t.code}@$time" }) }
-        compose.onNodeWithText("Time 20:00").assertExists()
+        compose.onNodeWithText("Time 8:00 PM").assertExists()
         compose.onNodeWithTag("nt-time-budgets", useUnmergedTree = true).assertDoesNotExist()
         tap("nt-budgets")
-        tap("nt-time-usage_reminder")
-        compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).let { runCatching { it.performScrollToNode(hasTestTag("nt-hours-07:00")) } }
-        tap("nt-hours-07:00")
+        chooseTime("nt-time-usage_reminder", "7", "15")
         // AC-XCT-002-04: the time asks first; declined, nothing is saved.
         assertEquals(listOf("budgets:false"), calls)
+        compose.onNodeWithText("7:15 PM", substring = true).assertExists()
         tap("confirm-no")
-        tap("nt-time-usage_reminder")
-        compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).let { runCatching { it.performScrollToNode(hasTestTag("nt-hours-07:00")) } }
-        tap("nt-hours-07:00")
+        chooseTime("nt-time-usage_reminder", "7", "15")
         tap("confirm-yes")
-        assertEquals(listOf("budgets:false", "usage_reminder@07:00"), calls)
+        assertEquals(listOf("budgets:false", "usage_reminder@19:15"), calls)
     }
 
     @Test
-    fun `BR-NOT-005 the hour it already has is not asked nor saved again`() {
+    fun `BR-NOT-005 the time it already has is not asked nor saved again`() {
         content { NotificationSettingsScreen(listOf(PreferenceRow(NotificationType.USAGE_REMINDER, true, LocalTime.of(2, 0))), onToggle = { _, _ -> }, onTime = { t, time -> calls += "${t.code}@$time" }) }
         tap("nt-time-usage_reminder")
-        tap("nt-hours-02:00")
+        tap("time-save")
         compose.onNodeWithTag("confirm-yes").assertDoesNotExist()
-        compose.onNodeWithTag("nt-hours-list", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("time-dialog", useUnmergedTree = true).assertDoesNotExist()
+        // Leaving the clock changes nothing either.
+        tap("nt-time-usage_reminder")
+        tap("time-cancel")
+        compose.onNodeWithTag("time-dialog", useUnmergedTree = true).assertDoesNotExist()
         assertEquals(emptyList<String>(), calls)
     }
 

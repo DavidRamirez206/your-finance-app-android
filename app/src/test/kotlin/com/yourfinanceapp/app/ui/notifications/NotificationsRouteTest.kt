@@ -1,13 +1,15 @@
 package com.yourfinanceapp.app.ui.notifications
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.yourfinanceapp.app.R
@@ -16,7 +18,8 @@ import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
-import com.yourfinanceapp.app.notifications.push.PushChannel
+import com.yourfinanceapp.app.notifications.push.NoticeChannel
+import com.yourfinanceapp.app.notifications.push.NotifyState
 import com.yourfinanceapp.app.support.RouteTest
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.app.ui.shell.Route
@@ -27,7 +30,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
-import org.robolectric.Shadows.shadowOf
 
 /** The bell: what each entry opens and what stays afterwards. */
 class NotificationsRouteTest : RouteTest() {
@@ -104,57 +106,112 @@ class NotificationsRouteTest : RouteTest() {
         assertTrue(outbox().none { it.type == "RecordTransaction" } && opened.isEmpty())
     }
 
-    private val phone = ApplicationProvider.getApplicationContext<android.app.Application>()
-    private val manager = phone.getSystemService(NotificationManager::class.java)
-
-    /** The settings screen under a lifecycle of its own, to leave it and come back as the user does. */
-    private fun showSettings(): LifecycleRegistry {
+    private fun settings(notify: NotifyOptions = NotifyOptions()) {
         me()
-        val owner = object : LifecycleOwner {
-            val registry = LifecycleRegistry(this)
-            override val lifecycle: Lifecycle get() = registry
-        }
-        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
-        show { CompositionLocalProvider(LocalLifecycleOwner provides owner) { NotificationSettingsRoute(model) } }
+        show { CompositionLocalProvider(LocalNotify provides notify) { NotificationSettingsRoute(model) } }
         node("nt-budgets")
-        return owner.registry
     }
 
     @Test
-    fun `AC-NOT-008-01 AC-NOT-008-02 blocked by the phone it is said with a way to its settings, and no longer once allowed there`() {
-        shadowOf(manager).setNotificationsEnabled(false)
-        val screen = showSettings()
-        node("nt-blocked")
-        tap("nt-phone-settings")
-        val asked = shadowOf(phone).nextStartedActivity
-        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS to phone.packageName, asked.action to asked.getStringExtra(Settings.EXTRA_APP_PACKAGE))
-        compose.runOnUiThread { screen.currentState = Lifecycle.State.STARTED }
-        shadowOf(manager).setNotificationsEnabled(true)
-        compose.runOnUiThread { screen.currentState = Lifecycle.State.RESUMED }
-        waitFor("the notice to leave") { !exists("nt-blocked") }
+    fun `AC-NOT-008-01 AC-NOT-008-06 off on the phone the settings say so, lead to turn them on and none of them can be changed`() {
+        var asked = 0
+        runBlocking { ok(NotificationUseCases(db, Outbox(db.outbox()), clock).setEnabled("budgets", false)); db.outbox().deleteAll() }
+        settings(NotifyOptions(NotifyState(allowed = false), activate = { asked++ }))
+        tap("notify-off-act")
+        assertEquals(1, asked)
+        listOf("usage_reminder", "accounts", "unsynced", "budgets", "planned_payments", "debts", "goals", "warranties").forEach { type ->
+            compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("nt-$type"))
+            node("nt-$type").assertIsNotEnabled()
+        }
+        listOf("nt-days-warranties", "nt-time-warranties", "nt-time-debts", "nt-time-planned_payments", "nt-time-usage_reminder").forEach {
+            compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag(it))
+            node(it).assertIsNotEnabled()
+        }
+        // What the user had chosen is still what they chose.
+        compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("nt-budgets"))
+        node("nt-budgets").assertIsOff()
+        assertTrue(!exists("notify-test") && !exists("notify-exact"))
         assertTrue(notices.isEmpty() && outbox().isEmpty())
     }
 
     @Test
-    fun `AC-NOT-008-01 the app allowed but its only channel silenced is also blocked`() {
-        manager.createNotificationChannel(NotificationChannel(PushChannel.ID, "Notifications", NotificationManager.IMPORTANCE_NONE))
-        showSettings()
-        node("nt-blocked")
+    fun `AC-NOT-008-03 allowed by the phone nothing is said and everything can be changed`() {
+        settings()
+        assertTrue(!exists("notify-off") && !exists("notify-exact"))
+        tap("nt-budgets")
+        told(R.string.msg_done_not_saved, error = false)
+        assertEquals("UpdateNotificationPreferences", outbox().single().type)
     }
 
     @Test
-    fun `AC-NOT-008-03 allowed by the phone nothing is said`() {
-        PushChannel.create(phone)
-        showSettings()
-        assertTrue(!exists("nt-blocked"))
+    fun `AC-NOT-008-07 one kind silenced on the phone stops only its options, and says which one it is`() {
+        val asked = mutableListOf<NoticeChannel?>()
+        settings(NotifyOptions(NotifyState(silenced = setOf(NoticeChannel.ALERTS)), activate = { asked += it }))
+        node("nt-usage_reminder").assertIsEnabled()
+        node("nt-budgets").assertIsNotEnabled()
+        waitFor("which kind it is") { shown("Alerts", substring = true) }
+        // It leads to turn on that one, not all of them.
+        compose.onAllNodesWithTag("notify-off-act", useUnmergedTree = true)[0].performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf<NoticeChannel?>(NoticeChannel.ALERTS), asked)
+        compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("nt-planned_payments"))
+        node("nt-planned_payments").assertIsEnabled()
     }
 
     @Test
-    fun `FR-NOT-008 a phone without that screen says it could not be opened`() {
-        shadowOf(manager).setNotificationsEnabled(false)
-        shadowOf(phone).checkActivities(true)
-        showSettings()
-        tap("nt-phone-settings")
-        told(R.string.not_blocked_unopened)
+    fun `AC-NOT-008-09 a test notification is sent, and one that the phone does not show is said`() {
+        var shows = true
+        settings(NotifyOptions(test = { shows }))
+        compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("notify-test"))
+        tap("notify-test")
+        told(R.string.notify_test_sent, error = false)
+        shows = false
+        tap("notify-test")
+        told(R.string.notify_test_failed, before = 1)
+        assertTrue(outbox().isEmpty())
+    }
+
+    @Test
+    fun `AC-NOT-008-11 restricted while it is closed it is said with the way to change it, and otherwise where it would be`() {
+        var opened = 0
+        settings(NotifyOptions(NotifyState(restricted = true), allowBackground = { opened++ }))
+        tap("notify-restricted-act")
+        assertEquals(1, opened)
+        // Everything can be set all the same: the notifications of the server still arrive.
+        node("nt-budgets").assertIsEnabled()
+        compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("notify-test"))
+        assertTrue(!exists("notify-battery"))
+    }
+
+    @Test
+    fun `AC-NOT-008-11 where the phone says nothing the settings always tell where to allow it`() {
+        var opened = 0
+        settings(NotifyOptions(allowBackground = { opened++ }))
+        assertTrue(!exists("notify-restricted"))
+        compose.onNodeWithTag("notification-settings").performScrollToNode(hasTestTag("notify-battery"))
+        tap("notify-battery")
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun `AC-NOT-008-10 without the leave for exact alarms it is said with the way to give it`() {
+        var asked = 0
+        settings(NotifyOptions(NotifyState(exact = false), allowExact = { asked++ }))
+        tap("notify-exact-act")
+        assertEquals(1, asked)
+        // The reminders can be set all the same.
+        node("nt-time-usage_reminder").assertIsEnabled()
+    }
+
+    @Test
+    fun `FR-NOT-001 the bell can be read without notifications on the phone, and says that they only come there`() {
+        var asked = 0
+        me()
+        arrived("n-1", null, null)
+        show { CompositionLocalProvider(LocalNotify provides NotifyOptions(NotifyState(allowed = false), activate = { asked++ })) { NotificationsRoute(model) } }
+        node("not-n-1")
+        tap("notify-off-act")
+        assertEquals(1, asked)
+        tap("not-n-1")
+        waitFor("it to be read") { unread().isEmpty() }
     }
 }

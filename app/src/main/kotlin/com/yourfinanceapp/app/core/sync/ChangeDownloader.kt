@@ -270,6 +270,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 originalAmountMinor = row.number("original_amount_minor"), originalCurrency = row.text("original_currency")?.trim(),
                                 prepaidPlan = row.text("prepaid_plan"), occurredOn = row.text("occurred_on"),
                                 refundedMinor = row.number("refunded_minor") ?: 0, interestFree = row.flag("interest_free"), interestInOne = row.flag("interest_in_one"), debitCardId = row.text("debit_card_id"),
+                                warrantySetAt = row.moment("warranty_set_at"),
                             ),
                         )
                         ledger.deleteTags(id)
@@ -307,6 +308,8 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                     }
                     "planned_payment" -> {
                         val id = row.text("id")!!
+                        // What the user changed here and has not been uploaded stays, its reminders included.
+                        if (id in busy) continue
                         plans.upsertPayment(
                             PlannedPaymentEntity(
                                 id = id, type = row.text("type")!!, name = row.text("name")!!, categoryId = row.text("category_id"),
@@ -316,6 +319,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                                 nameAuto = row.flag("name_auto"), description = row.text("description"), counterpartyId = row.text("counterparty_id"),
                                 reminder = row.text("reminder") ?: "none",
                                 reminders = (row["reminders"] as? kotlinx.serialization.json.JsonArray)?.joinToString(",") { it.jsonPrimitive.content },
+                                remindAt = row.text("remind_at")?.take(5), remindSetAt = row.moment("remind_set_at"),
                                 recUnit = row.text("rec_unit"), recEvery = row.number("rec_every")?.toInt(),
                                 recWeekdays = row.number("rec_weekdays")?.toInt(), recMonthlyMode = row.text("rec_monthly_mode"),
                                 recMonthDay = row.number("rec_month_day")?.toInt(), recOrdinal = row.number("rec_ordinal")?.toInt(),
@@ -352,7 +356,9 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
                         }
                         // Read never turns unread again: a mark-read still waiting in the outbox is kept (BR-NOT-004).
                         val readHere = db.notifications().notification(id)?.read == true
-                        if (row.flag("cleared") || (clearedHere != null && row.instant("created_at") <= clearedHere)) db.notifications().delete(id)
+                        // Nor does one that this phone raised come back once it was cleared here (BR-NOT-010).
+                        val gone = row.flag("cleared") || (clearedHere != null && row.instant("created_at") <= clearedHere) || db.notices().raised(id)?.cleared == true
+                        if (gone) db.notifications().delete(id)
                         else db.notifications().upsert(
                             NotificationEntity(
                                 id = id, type = row.text("type")!!, title = row.text("title")!!, body = row.text("body")!!,
@@ -536,5 +542,6 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
     private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
     private fun JsonObject.other(): JsonObject? = obj("other")
     private fun JsonObject.obj(key: String): JsonObject? = this[key]?.takeIf { it !is JsonNull }?.jsonObject
-    private fun JsonObject.instant(key: String): Long = OffsetDateTime.parse(text(key)!!).toInstant().toEpochMilli()
+    private fun JsonObject.instant(key: String): Long = moment(key)!!
+    private fun JsonObject.moment(key: String): Long? = text(key)?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() }
 }

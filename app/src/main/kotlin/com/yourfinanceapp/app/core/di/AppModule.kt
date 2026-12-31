@@ -51,10 +51,16 @@ import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
 import com.yourfinanceapp.app.currencies.data.HttpCurrencyApi
 import com.yourfinanceapp.app.notifications.data.HttpNotificationApi
+import com.yourfinanceapp.app.notifications.domain.MoneyAlerts
+import com.yourfinanceapp.app.notifications.domain.NoticeBoard
+import com.yourfinanceapp.app.notifications.domain.NoticeWatch
 import com.yourfinanceapp.app.notifications.domain.NotificationSync
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+import com.yourfinanceapp.app.notifications.domain.Reminders
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import com.yourfinanceapp.app.notifications.push.NotifyAccess
 import com.yourfinanceapp.app.notifications.push.SystemNotifications
+import com.yourfinanceapp.app.notifications.push.SystemReminderAlarm
 import com.yourfinanceapp.app.notifications.push.FirebasePushIdentity
 import com.yourfinanceapp.app.notifications.push.ResourceUnsyncedTexts
 import com.yourfinanceapp.app.notifications.push.PreferencesDeviceMemo
@@ -262,8 +268,32 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun syncNotifier(@ApplicationContext context: Context, db: AppDatabase): SyncNotifier =
-        UnsyncedNotifier(db, SystemNotifications(context), ResourceUnsyncedTexts(context))
+    fun syncNotifier(@ApplicationContext context: Context, board: NoticeBoard): SyncNotifier = UnsyncedNotifier(board, ResourceUnsyncedTexts(context))
+
+    /** BR-NOT-010: every notification of this phone, once. */
+    @Provides
+    @Singleton
+    fun noticeBoard(@ApplicationContext context: Context, db: AppDatabase): NoticeBoard = NoticeBoard(db, SystemNotifications(context))
+
+    /** FR-NOT-008: what the phone lets the app notify. */
+    @Provides
+    @Singleton
+    fun notifyAccess(@ApplicationContext context: Context): NotifyAccess = NotifyAccess(context)
+
+    /** ADR-0044: the notifications that the phone raises by itself, with or without a connection. */
+    @Provides
+    @Singleton
+    fun noticeWatch(
+        @ApplicationContext context: Context, db: AppDatabase, board: NoticeBoard, access: NotifyAccess, ended: EndedSession,
+        plans: SharedPlanUseCases, budgets: BudgetUseCases, goals: GoalUseCases,
+    ): NoticeWatch {
+        val active = { ended.userId.value == null }
+        return NoticeWatch(
+            db, board,
+            Reminders(db, board, SystemReminderAlarm(context), { plan -> db.profile().myId().let { me -> plans.shares(plan).firstOrNull { it.userId == me }?.amountMinor } }, active),
+            MoneyAlerts(db, board, budgets::alerted, { goals.progress(it)?.reached }, active), access.state,
+        )
+    }
 
     @Provides
     @Singleton
@@ -381,7 +411,11 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun appLanguage(@ApplicationContext context: Context): AppLanguage = AppLanguage { com.yourfinanceapp.app.core.LanguageMemo.keep(context, it) }
+    fun appLanguage(@ApplicationContext context: Context): AppLanguage = AppLanguage {
+        com.yourfinanceapp.app.core.LanguageMemo.keep(context, it)
+        // FR-XCT-009: what the phone's settings call the notifications of the app changes with it.
+        com.yourfinanceapp.app.core.guarded("notification channels", Unit) { com.yourfinanceapp.app.notifications.push.NoticeChannel.create(context) }
+    }
 
     @Provides
     @Singleton

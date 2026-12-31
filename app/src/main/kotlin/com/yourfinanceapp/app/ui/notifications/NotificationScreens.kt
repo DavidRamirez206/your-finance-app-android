@@ -35,7 +35,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfinanceapp.app.R
@@ -44,7 +43,6 @@ import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.NotificationEntity
 import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
-import com.yourfinanceapp.app.notifications.push.PhoneNotifications
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.components.AppCard
@@ -54,9 +52,9 @@ import com.yourfinanceapp.app.ui.components.EmptyState
 import com.yourfinanceapp.app.ui.components.QuietButton
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
-import com.yourfinanceapp.app.ui.components.SearchSheet
-import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.components.TimeDialog
+import com.yourfinanceapp.app.ui.components.timeLabel
 import com.yourfinanceapp.app.ui.home.shortDate
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -162,6 +160,7 @@ fun NotificationsScreen(items: List<NotificationEntity>?, zone: String, onOpen: 
             if (items.orEmpty().isNotEmpty()) QuietButton(stringResource(R.string.not_clear), { clearing = true }, Modifier.testTag("not-clear"))
             IconButton(onSettings, Modifier.testTag("not-settings")) { AppIcon("nav_settings", stringResource(R.string.not_settings_title)) }
         }
+        NotifyOffBar()
         if (items != null && items.isEmpty()) {
             EmptyState("nav_notifications", stringResource(R.string.not_empty_title), stringResource(R.string.not_empty_body), Modifier.padding(Spacing.l)) {}
         }
@@ -203,48 +202,66 @@ fun typeLabel(type: NotificationType): Int = when (type) {
 }
 
 /**
- * FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen among the 24 hours.
- * [blocked]: the phone does not show the app's notifications, whatever the switches say (FR-NOT-008).
+ * FR-NOT-003, UI-NOT-002: one switch per type; reminders show their time, chosen on a clock (BR-NOT-005). What the phone
+ * does not let the app notify cannot be changed until it does, and says why (FR-NOT-008).
  */
 @Composable
 fun NotificationSettingsScreen(
     rows: List<PreferenceRow>, onToggle: (NotificationType, Boolean) -> Unit, onTime: (NotificationType, LocalTime) -> Unit, onDays: (List<Int>) -> Unit = {},
-    blocked: Boolean = false, onPhoneSettings: () -> Unit = {},
+    onTest: () -> Unit = {},
 ) {
+    val notify = LocalNotify.current
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingDays by rememberSaveable { mutableStateOf(false) }
     var timing by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     LazyColumn(Modifier.fillMaxSize().testTag("notification-settings"), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        if (blocked) item(key = "blocked") {
-            AppCard(Modifier.fillMaxWidth().testTag("nt-blocked")) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon("act_info", null, tint = MaterialTheme.colorScheme.error)
-                    Text(stringResource(R.string.not_blocked), Modifier.weight(1f).padding(start = Spacing.s), style = MaterialTheme.typography.bodyMedium)
-                }
-                QuietButton(stringResource(R.string.not_blocked_open), onPhoneSettings, Modifier.testTag("nt-phone-settings"))
-            }
+        if (!notify.state.allowed) item(key = "off") {
+            AppCard(Modifier.fillMaxWidth()) { NotifyReason(stringResource(R.string.notify_off), stringResource(R.string.notify_activate), { notify.activate(null) }, tag = "notify-off") }
+        }
+        // ADR-0044: restricted, the phone keeps the reminders until the app is opened.
+        if (notify.state.allowed && notify.state.restricted) item(key = "restricted") {
+            AppCard(Modifier.fillMaxWidth()) { NotifyReason(stringResource(R.string.notify_restricted), stringResource(R.string.notify_battery_open), notify.allowBackground, tag = "notify-restricted") }
+        }
+        // ADR-0044: without it the phone chooses when a reminder comes, within the minutes after its time.
+        if (notify.state.allowed && !notify.state.exact) item(key = "exact") {
+            AppCard(Modifier.fillMaxWidth()) { NotifyReason(stringResource(R.string.notify_exact), stringResource(R.string.notify_exact_allow), notify.allowExact, tag = "notify-exact") }
         }
         items(rows, key = { it.type.code }) { row ->
+            val can = notify.state.can(row.type)
             AppCard(Modifier.fillMaxWidth()) {
-                SwitchRow(stringResource(typeLabel(row.type)), row.enabled, { onToggle(row.type, it) }, Modifier.testTag("nt-${row.type.code}"))
+                SwitchRow(stringResource(typeLabel(row.type)), row.enabled, { onToggle(row.type, it) }, Modifier.testTag("nt-${row.type.code}"), enabled = can)
                 row.time?.let { t ->
-                    QuietButton(stringResource(R.string.not_time, t.toString()), { choosing = row.type.code }, Modifier.testTag("nt-time-${row.type.code}"))
+                    QuietButton(stringResource(R.string.not_time, timeLabel(t)), { choosing = row.type.code }, Modifier.testTag("nt-time-${row.type.code}"), enabled = can)
                 }
-                row.days?.let { d -> QuietButton(warrantyDaysLabel(d), { choosingDays = true }, Modifier.testTag("nt-days-${row.type.code}")) }
+                row.days?.let { d -> QuietButton(warrantyDaysLabel(d), { choosingDays = true }, Modifier.testTag("nt-days-${row.type.code}"), enabled = can) }
+                // The whole app says it above; a kind that the user silenced on its own, here.
+                if (notify.state.allowed) NotifyOff(row.type)
+            }
+        }
+        // After the types: alone until they are read, the list would stay on it, at the end.
+        if (notify.state.allowed && rows.isNotEmpty()) item(key = "test") {
+            Column(Modifier.fillMaxWidth().padding(vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                SecondaryButton(stringResource(R.string.notify_test), onTest, Modifier.fillMaxWidth().testTag("notify-test"), icon = "nav_notifications")
+                Text(stringResource(R.string.notify_test_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Some makers close the apps by themselves without telling them: where to allow it, always at hand.
+                if (!notify.state.restricted) {
+                    Text(stringResource(R.string.notify_battery), Modifier.padding(top = Spacing.m), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    QuietButton(stringResource(R.string.notify_battery_open), notify.allowBackground, Modifier.testTag("notify-battery"))
+                }
             }
         }
     }
-    val type = NotificationType.entries.firstOrNull { it.code == choosing }
-    if (type != null) {
-        val current = rows.firstOrNull { it.type == type }?.time
-        SearchSheet(stringResource(typeLabel(type)), (0..23).map { h -> LocalTime.of(h, 0).toString().let { SheetRow(it, it, selected = current?.hour == h) } },
-            onPick = { choosing = null; if (LocalTime.parse(it) != current) timing = type.code to it }, onDismiss = { choosing = null }, tag = "nt-hours")
+    // FR-NOT-008: what was open to change it closes when the phone stops letting it notify.
+    NotificationType.entries.firstOrNull { it.code == choosing && notify.state.can(it) }?.let { type ->
+        val current = rows.firstOrNull { it.type == type }?.time ?: return@let
+        TimeDialog(stringResource(typeLabel(type)), current, onPick = { choosing = null; if (it != current) timing = type.code to it.toString() }, onDismiss = { choosing = null })
     }
-    if (choosingDays) WarrantyRemindersSheet(rows.firstOrNull { it.type == NotificationType.WARRANTIES }?.days.orEmpty(), onSave = { choosingDays = false; onDays(it) }, onDismiss = { choosingDays = false })
+    if (choosingDays && notify.state.can(NotificationType.WARRANTIES)) WarrantyRemindersSheet(rows.firstOrNull { it.type == NotificationType.WARRANTIES }?.days.orEmpty(), onSave = { choosingDays = false; onDays(it) }, onDismiss = { choosingDays = false })
     // DEC-166: a switch applies at once; a reminder time is not in that list, so it asks first.
     timing?.let { (code, time) ->
         val t = NotificationType.entries.first { it.code == code }
-        ConfirmDialog(stringResource(R.string.not_time_confirm, time), stringResource(typeLabel(t)), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
+        if (!notify.state.can(t)) return@let
+        ConfirmDialog(stringResource(R.string.not_time_confirm, timeLabel(LocalTime.parse(time))), stringResource(typeLabel(t)), stringResource(R.string.action_save), stringResource(R.string.action_cancel),
             onConfirm = { timing = null; onTime(t, LocalTime.parse(time)) }, onDismiss = { timing = null })
     }
 }
@@ -278,17 +295,11 @@ fun NotificationsRoute(model: NotificationsViewModel = viewModel()) {
 fun NotificationSettingsRoute(model: NotificationsViewModel = viewModel()) {
     val rows by model.preferences.collectAsState()
     val notice = LocalNotice.current
+    val notify = LocalNotify.current
     fun report(r: RuleResult<Unit>) = notice.show(ActionMessages.of(com.yourfinanceapp.app.core.Action.NOTIFICATION_SETTINGS_SAVED, r), r is RuleResult.Rejected)
-    // Read again when the user comes back from the phone's settings.
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var blocked by remember { mutableStateOf(PhoneNotifications.blocked(context)) }
-    LifecycleResumeEffect(Unit) {
-        blocked = PhoneNotifications.blocked(context)
-        onPauseOrDispose { }
-    }
     NotificationSettingsScreen(rows, onToggle = { t, on -> model.setEnabled(t, on, ::report) }, onTime = { t, time -> model.setTime(t, time, ::report) },
         onDays = { model.setWarrantyDays(it, ::report) },
-        blocked = blocked, onPhoneSettings = { if (!PhoneNotifications.openSettings(context)) notice.show(R.string.not_blocked_unopened, true) })
+        onTest = { val shown = notify.test(); notice.show(if (shown) R.string.notify_test_sent else R.string.notify_test_failed, !shown) })
 }
 
 /**

@@ -65,6 +65,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         val time = clock.now()
         db.withTransaction {
             db.notifications().clear(time.instant.toEpochMilli())
+            db.notices().clear()
             outbox.enqueue(CLEAR, ALL, buildJsonObject { put("until", time.instant.toString()) }, time)
         }
     }
@@ -83,7 +84,7 @@ class NotificationUseCases(private val db: AppDatabase, private val outbox: Outb
         return RuleResult.ok(Unit)
     }
 
-    /** BR-NOT-006: only scheduled types have a time; BR-NOT-005: on the hour. */
+    /** BR-NOT-006: only scheduled types have a time; BR-NOT-005: to the minute. */
     suspend fun setReminderTime(type: String, reminderTime: LocalTime): RuleResult<Unit> = safely("notifications.setReminderTime") {
         val known = NotificationType.entries.firstOrNull { it.code == type } ?: return RuleResult.rejected("BR-NOT-001", "unknown type")
         when (val checked = ReminderTimes.check(known, reminderTime)) {

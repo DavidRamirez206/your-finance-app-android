@@ -1,6 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notification_channel_name">Notificaciones</string>
+    <string name="channel_reminders">Recordatorios</string>
+    <string name="channel_reminders_about">Pagos planificados, deudas y garantías</string>
+    <string name="channel_alerts">Alertas</string>
+    <string name="channel_alerts_about">Saldos, presupuestos, metas y cambios sin sincronizar</string>
+    <string name="channel_people">Otras personas</string>
+    <string name="channel_people_about">Amigos, invitaciones y cuentas conjuntas</string>
+    <string name="channel_habit">Registrar el día</string>
+    <string name="channel_habit_about">El recordatorio de los días en que no registras nada</string>
+    <string name="notify_ask_title">Activa las notificaciones</string>
+    <string name="notify_ask_body">Sin ellas no te llegan los recordatorios de tus pagos, deudas y garantías, ni las alertas de tus cuentas y presupuestos</string>
+    <string name="notify_activate">Activar</string>
+    <string name="notify_off">Las notificaciones de la app están desactivadas en este celular: actívalas para usar estas opciones</string>
+    <string name="notify_off_inbox">Las notificaciones de la app están desactivadas en este celular: solo las ves aquí</string>
+    <string name="notify_off_row">Desactivadas en este celular</string>
+    <string name="notify_channel_off">Este celular silencia «%1$s»: actívalo en sus ajustes para usar estas opciones</string>
+    <string name="notify_exact">Permite las alarmas exactas para que los recordatorios lleguen justo a su hora; sin ellas pueden tardar hasta 10 minutos</string>
+    <string name="notify_exact_allow">Permitir</string>
+    <string name="notify_restricted">Este celular restringe la app cuando está cerrada: sus recordatorios pueden no llegar hasta que la abras</string>
+    <string name="notify_battery">Si no llegan con la app cerrada, quítale las restricciones de batería en los ajustes del celular</string>
+    <string name="notify_battery_open">Abrir los ajustes del celular</string>
+    <string name="notify_test">Enviar una notificación de prueba</string>
+    <string name="notify_test_hint">Llega de inmediato, igual que las de verdad</string>
+    <string name="notify_test_title">Así te llegan las notificaciones</string>
+    <string name="notify_test_body">Los recordatorios y las alertas aparecen aquí</string>
+    <string name="notify_test_sent">Notificación de prueba enviada</string>
+    <string name="notify_test_failed">El celular no la mostró</string>
+    <string name="notify_on">Notificaciones activadas</string>
     <string name="notification_unsynced_title">Cambios sin sincronizar</string>
     <string name="notification_unsynced_body">Un cambio no se pudo subir. Abre la app para revisarlo; los cambios posteriores esperan hasta entonces</string>
     <string name="notification_unsynced_refused">Un cambio no fue aceptado. %1$s Abre la app para revisarlo; los cambios posteriores esperan hasta entonces</string>
@@ -110,7 +136,7 @@
     <string name="msg_rule_gol_002">Solo se vinculan cuentas de ahorro libres</string>
     <string name="msg_rule_gol_004">Elige una fecha posterior a hoy</string>
     <string name="msg_rule_not_001">Actualiza la app para usar esto</string>
-    <string name="msg_rule_not_005">Elige una hora en punto</string>
+    <string name="msg_rule_not_005">Elige una hora válida</string>
     <string name="msg_rule_not_006">Solo los recordatorios tienen hora</string>
     <string name="msg_rule_pln_001">Revisa el pago planificado: falta un dato</string>
     <string name="msg_rule_pln_002">Elige hoy o una fecha posterior</string>
@@ -417,7 +443,7 @@
     <string name="msg_c_card_on_home">Ya está en tu inicio</string>
     <string name="msg_c_card_unknown">Tarjeta desconocida</string>
     <string name="msg_c_update_app">Actualiza la app para usar esto</string>
-    <string name="msg_c_time_on_hour">Elige una hora en punto</string>
+    <string name="msg_c_time_valid">Elige una hora válida</string>
     <string name="msg_c_only_reminders_time">Solo los recordatorios tienen hora</string>
     <string name="msg_c_date_not_past">Elige hoy o una fecha posterior</string>
     <string name="msg_c_weekday_missing">Elige al menos un día de la semana</string>
@@ -1405,6 +1431,14 @@
     <string name="about_link_failed">Ninguna app de este teléfono puede abrir el enlace</string>
     <string name="legal_copy_failed">No se pudo copiar el correo</string>
     <string name="pln_reminders_hint">Hasta 3 recordatorios</string>
+    <string name="pln_remind_at">Hora del recordatorio</string>
+    <string name="pln_remind_at_general">hora general</string>
+    <string name="pln_remind_general">Usar la general</string>
+    <string name="pln_next_reminder">Próximo recordatorio: %1$s</string>
+    <string name="pln_reminders_passed">La hora de sus recordatorios ya pasó: no llegará ninguno</string>
+    <string name="pln_reminders_off">Los recordatorios de pagos planificados están apagados en los ajustes de notificaciones</string>
+    <string name="moment_today">hoy</string>
+    <string name="moment_tomorrow">mañana</string>
     <string name="entry_number_format_hint">Cómo se escriben y digitan los montos. Puedes cambiarlo en Ajustes</string>
     <string name="msg_rule_war_003">Hasta 3 recordatorios, cada uno con menos días que el anterior</string>
     <string name="ach_share">Compartir logro</string>
@@ -1546,8 +1580,6 @@
     <string name="not_clear_confirm">¿Vaciar el historial de notificaciones?</string>
     <string name="not_clear_body">Se quitan todas las notificaciones recibidas hasta ahora en todos tus dispositivos</string>
     <string name="not_cleared">Historial vaciado</string>
-    <string name="not_blocked">Este celular bloquea las notificaciones de la app: solo las ves dentro de ella</string>
-    <string name="not_blocked_open">Abrir los ajustes del celular</string>
     <string name="not_blocked_unopened">No se pudieron abrir los ajustes del celular</string>
     <string name="chl_need_goal_title">Necesitas una meta</string>
     <string name="chl_need_goal_body">Únete con una meta tuya que aún no hayas alcanzado. Créala y vuelve al reto</string>

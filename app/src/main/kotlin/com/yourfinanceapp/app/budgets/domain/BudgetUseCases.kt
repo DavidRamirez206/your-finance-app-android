@@ -11,6 +11,7 @@ import com.yourfinanceapp.app.core.safely
 import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
+import com.yourfinanceapp.app.notifications.domain.BudgetStanding
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.budget.BudgetListItem
@@ -44,16 +45,18 @@ data class BudgetInput(
     val exceededAlert: Boolean = false,
 )
 
-/** A budget with where it stands in its current period (FR-BUD-003, BR-BUD-006). */
-/** [kept]: the last period that ended without being exceeded, to share as an achievement (DEC-211); null otherwise. */
-class BudgetStatus(val budget: BudgetEntity, val progress: BudgetProgress, val projection: BudgetProjection, val kept: KeptPeriod? = null)
+/**
+ * A budget with where it stands in its current period, which starts on [periodStart] (FR-BUD-003, BR-BUD-006).
+ * [kept]: the last period that ended without being exceeded, to share as an achievement (DEC-211); null otherwise.
+ */
+class BudgetStatus(val budget: BudgetEntity, val progress: BudgetProgress, val projection: BudgetProjection, val kept: KeptPeriod? = null, val periodStart: LocalDate? = null)
 
 /** DEC-211: a budget period that ended without being exceeded. */
 data class KeptPeriod(val start: LocalDate, val end: LocalDate, val spentMinor: Long)
 
 /**
  * Budgets on the device (FR-BUD-001 to FR-BUD-005), offline: each change is written here and queued; the
- * server sends the alerts (FR-BUD-006, FR-BUD-007). Progress is computed here from the user's own
+ * server sends the alerts and the phone also raises them by itself (FR-BUD-006, FR-BUD-007, ADR-0044). Progress is computed here from the user's own
  * transactions (BR-ACC-023). Each change has a check that writes nothing, run before asking to confirm.
  */
 class BudgetUseCases(
@@ -74,7 +77,8 @@ class BudgetUseCases(
      */
     suspend fun list(): List<BudgetStatus> = guardedSuspend("budgets.list", emptyList()) {
         val today = source.today()
-        val statuses = db.planning().budgets().mapNotNull { status(it.id) }
+        val own = source.ownTransactions()
+        val statuses = db.planning().budgets().mapNotNull { status(it.id, own) }
         val order = Budgets.listOrder(
             statuses.map { BudgetListItem(it.budget.id, it.budget.name, it.progress.amountMinor, it.progress.spentMinor, it.budget.endDate?.let(LocalDate::parse)?.isBefore(today) == true) },
         ).map { it.id }
@@ -86,7 +90,23 @@ class BudgetUseCases(
      * user's own expenses that match the scope count, in the budget's currency at the rate of each
      * expense's date (BR-BUD-003 to BR-BUD-005); one without a known rate does not count yet.
      */
-    suspend fun status(budgetId: String): BudgetStatus? = guardedSuspend("budgets.status", null) {
+    suspend fun status(budgetId: String): BudgetStatus? = status(budgetId, null)
+
+    /** FR-BUD-006, FR-BUD-007: where the budgets with an alert on stand, for the phone to tell it (ADR-0044). */
+    suspend fun alerted(): List<BudgetStanding> {
+        val watched = db.planning().budgets().filter { it.tendencyAlert || it.exceededAlert }
+        if (watched.isEmpty()) return emptyList()
+        val own = source.ownTransactions()
+        return watched.mapNotNull { status(it.id, own) }.map {
+            BudgetStanding(
+                it.budget.id, it.budget.name, it.periodStart!!, atRisk = it.projection.atRisk, exceeded = it.progress.spentMinor > it.progress.amountMinor,
+                tendencyAlert = it.budget.tendencyAlert, exceededAlert = it.budget.exceededAlert,
+            )
+        }
+    }
+
+    /** [own]: the user's transactions, when they were already read for several budgets. */
+    private suspend fun status(budgetId: String, own: List<com.yourfinanceapp.app.statistics.domain.OwnTransaction>?): BudgetStatus? = guardedSuspend("budgets.status", null) {
         val budget = db.planning().budget(budgetId) ?: return@guardedSuspend null
         val today = source.today()
         val period = Budgets.currentPeriod(
@@ -95,11 +115,11 @@ class BudgetUseCases(
         val scope = BudgetScope(
             db.planning().scope(budgetId, CATEGORY).toSet(), db.planning().scope(budgetId, ACCOUNT).toSet(), db.planning().scope(budgetId, TAG).toSet(),
         )
-        val counted = source.ownTransactions().mapNotNull { own ->
-            val rate = rates.rate(own.currency, budget.currency, own.date)?.rate ?: return@mapNotNull null
+        val counted = (own ?: source.ownTransactions()).mapNotNull { t ->
+            val rate = rates.rate(t.currency, budget.currency, t.date)?.rate ?: return@mapNotNull null
             BudgetTransaction(
-                own.type, own.origin, deleted = false, accountExcludedFromStatistics = own.accountExcluded, date = own.date, amountMinor = own.amountMinor,
-                rateToBudgetCurrency = rate, categoryId = own.categoryId, parentCategoryId = own.topCategoryId, accountId = own.accountId, tagIds = own.tagIds,
+                t.type, t.origin, deleted = false, accountExcludedFromStatistics = t.accountExcluded, date = t.date, amountMinor = t.amountMinor,
+                rateToBudgetCurrency = rate, categoryId = t.categoryId, parentCategoryId = t.topCategoryId, accountId = t.accountId, tagIds = t.tagIds,
             )
         }
         val spent = Budgets.spentMinor(scope, period, counted)
@@ -110,7 +130,7 @@ class BudgetUseCases(
             else if (BudgetPeriod.fromCode(budget.period) == BudgetPeriod.ONE_TIME) null
             else Budgets.currentPeriod(BudgetPeriod.fromCode(budget.period), period.start.minusDays(1), source.monthStartDay())
         val kept = ended?.takeIf { created == null || !created.isAfter(it.end) }?.let { p -> Budgets.spentMinor(scope, p, counted).takeIf { it in 1..budget.amountMinor }?.let { KeptPeriod(p.start, p.end, it) } }
-        BudgetStatus(budget, Budgets.progress(budget.amountMinor, spent), Budgets.projection(budget.amountMinor, spent, period, today), kept)
+        BudgetStatus(budget, Budgets.progress(budget.amountMinor, spent), Budgets.projection(budget.amountMinor, spent, period, today), kept, period.start)
     }
 
     /** BR-BUD-003: the categories, accounts and tags a budget counts, to fill its form again. */

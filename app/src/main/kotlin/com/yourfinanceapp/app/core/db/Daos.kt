@@ -163,6 +163,9 @@ interface LedgerDao {
 
     @Query("select * from `transaction` where id = :id") suspend fun transaction(id: String): TransactionEntity?
     @Query("select * from `transaction` where warrantyMonths is not null and not deleted and recordedBy is null") suspend fun warranties(): List<TransactionEntity>
+
+    /** BR-NOT-003: how many the user recorded from [from] and before [to]; what other members record in a joint account is not theirs. */
+    @Query("select count(*) from `transaction` where recordedAt >= :from and recordedAt < :to and recordedBy is null") suspend fun recordedBetween(from: Long, to: Long): Int
     @Query("select tagId from transaction_tag where transactionId = :transactionId order by tagId") suspend fun tagIds(transactionId: String): List<String>
     @Query("delete from transaction_tag where transactionId = :transactionId") suspend fun deleteTags(transactionId: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertOperatingCosts(costs: List<TransactionOperatingCostEntity>)

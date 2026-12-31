@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.yourfinanceapp.app.notifications.domain.LocalPush
+import com.yourfinanceapp.app.notifications.domain.Notice
+import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /** The local database and whether it had to start again empty (BR-XCT-021). */
@@ -68,18 +71,19 @@ class LocalDatabase(
  */
 class DataRestart(
     private val db: AppDatabase,
-    private val notifications: com.yourfinanceapp.app.notifications.domain.LocalPush,
+    private val notifications: LocalPush,
     private val title: String,
     private val body: String,
     private val sync: () -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun announce() {
-        val type = com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier.TYPE
+        val type = UnsyncedNotifier.TYPE
         val enabled = db.notifications().preference(type.code)?.enabled ?: type.enabledByDefault
         if (com.yourfinanceapp.rules.notification.Delivery.shouldDeliver(enabled)) {
-            db.notifications().upsert(NotificationEntity(id = ID, type = type.code, title = title, body = body, targetType = null, targetId = null, createdAt = now()))
-            com.yourfinanceapp.app.core.guarded("data restart notice", Unit) { notifications.show(ID, title, body) }
+            val notice = Notice(ID, type.code, title, body, at = now())
+            db.notifications().upsert(NotificationEntity(id = ID, type = type.code, title = title, body = body, targetType = null, targetId = null, createdAt = notice.at))
+            com.yourfinanceapp.app.core.guarded("data restart notice", Unit) { notifications.show(notice) }
         }
         com.yourfinanceapp.app.core.guarded("data restart sync", Unit) { sync() }
     }

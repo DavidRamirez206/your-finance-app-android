@@ -22,6 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -65,6 +66,45 @@ class PlannedPaymentsTest : DatabaseTest() {
         val payload = Json.parseToJsonElement(outbox().last().payload).jsonObject
         assertEquals(listOf("one_week", "same_day"), payload.getValue("reminders").jsonArray.map { it.jsonPrimitive.content })
         assertEquals("BR-PLN-006", rule(planned.create(input(checking, "2026-03-20").copy(reminders = listOf("same_day", "one_day", "three_days", "one_week")))))
+    }
+
+    @Test
+    fun `AC-PLN-006-07 DEC-311 a time of its own is stored to the minute and sent, and without it the general one`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING)
+        fun sent() = Json.parseToJsonElement(outbox().last().payload).jsonObject.getValue("remindAt").jsonPrimitive.content
+        val own = ok(planned.create(input(checking, "2026-03-20").copy(reminders = listOf("same_day"), remindAt = LocalTime.of(7, 5))))
+        assertEquals("07:05" to "07:05", db.plans().payment(own)!!.remindAt to sent())
+        assertEquals("BR-NOT-005", rule(planned.create(input(checking, "2026-03-20").copy(remindAt = LocalTime.of(7, 5, 30)))))
+        // Back to the general one: an empty time, which an older app never sends.
+        ok(planned.update(input(checking, "2026-03-20", id = own).copy(reminders = listOf("same_day"))))
+        assertEquals(null to "", db.plans().payment(own)!!.remindAt to sent())
+    }
+
+    @Test
+    fun `AC-PLN-006-06 DEC-311 the reminders count as set when their time, their days or the dates change, and not with anything else`() = runBlocking {
+        setUpRent()
+        val checking = account("Checking", AccountType.CHECKING)
+        fun reminded(id: String) = runBlocking { db.plans().payment(id)!!.remindSetAt!! }
+        val first = input(checking, "2026-03-20", recurrence = monthly).copy(reminders = listOf("same_day"))
+        val id = ok(planned.create(first))
+        assertEquals(deviceNow.toEpochMilli(), reminded(id))
+        var kept = reminded(id)
+        fun change(what: PlannedPaymentInput, counts: Boolean) {
+            later()
+            ok(runBlocking { planned.update(what) })
+            assertEquals(if (counts) deviceNow.toEpochMilli() else kept, reminded(id), what.toString())
+            kept = reminded(id)
+        }
+        val named = first.copy(id = id, name = "Rent of March", amountMinor = 160_000_000)
+        change(named, counts = false)
+        val timed = named.copy(remindAt = LocalTime.of(8, 15))
+        change(timed, counts = true)
+        change(timed.copy(description = "Flat"), counts = false)
+        val sooner = timed.copy(reminders = listOf("one_day", "same_day"))
+        change(sooner, counts = true)
+        change(sooner.copy(paymentDate = d("2026-03-21")), counts = true)
+        change(sooner.copy(paymentDate = d("2026-03-21"), recurrence = RecurrenceSpec("week")), counts = true)
     }
 
     @Test

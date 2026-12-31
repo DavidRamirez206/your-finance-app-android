@@ -1,6 +1,10 @@
 package com.yourfinanceapp.app
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +16,7 @@ import com.yourfinanceapp.app.ui.currencies.RateSource
 import com.yourfinanceapp.app.ui.shell.AppScreen
 import com.yourfinanceapp.rules.money.NumberFormat
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import com.yourfinanceapp.app.auth.FirebaseIdentity
 import com.yourfinanceapp.app.ui.entry.EntryScreen
@@ -32,11 +37,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.inAppLanguage
+import com.yourfinanceapp.app.notifications.push.NoticeChannel
+import com.yourfinanceapp.app.notifications.push.NotifyAccess
+import com.yourfinanceapp.app.notifications.push.PhoneSettings
+import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import com.yourfinanceapp.app.core.db.PreferencesEntity
 import com.yourfinanceapp.app.auth.SignOut
 import com.yourfinanceapp.app.settings.domain.AccountDeletion
@@ -44,6 +55,10 @@ import com.yourfinanceapp.app.settings.domain.DeletionScope
 import com.yourfinanceapp.app.settings.domain.DeviceLock
 import com.yourfinanceapp.app.settings.domain.LockRecovery
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
+import com.yourfinanceapp.app.ui.notifications.LocalNotify
+import com.yourfinanceapp.app.ui.notifications.NotifyAsk
+import com.yourfinanceapp.app.ui.notifications.NotifyAskDialog
+import com.yourfinanceapp.app.ui.notifications.NotifyOptions
 import com.yourfinanceapp.app.ui.shell.AppShell
 import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.shell.LockExits
@@ -82,6 +97,14 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var api: com.yourfinanceapp.app.core.net.ApiClient
     @Inject lateinit var rateRefresher: com.yourfinanceapp.app.currencies.domain.CurrencyRefresher
     @Inject lateinit var notifications: com.yourfinanceapp.app.notifications.domain.NotificationUseCases
+    @Inject lateinit var notifyAccess: NotifyAccess
+
+    /** DEC-314: the question of each entry while the phone does not let the app notify. */
+    private val notifyAsk: NotifyAsk by viewModels()
+    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notifyAccess.refresh()
+        if (notifyAsk.onlySettings(granted, refusesNotify())) openPhone { PhoneSettings.notifications(it) } else showActivated()
+    }
 
     /** What the app was opened for from a notification or a widget, until it is followed. */
     private val openings = com.yourfinanceapp.app.ui.shell.Openings()
@@ -137,11 +160,47 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         lock.onForeground()
         locked.value = lock.locked
+        notifyAccess.refresh()
+        notifyAsk.started()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        notifyAsk.resumed()
+        showActivated()
     }
 
     override fun onStop() {
         lock.onBackground()
+        notifyAsk.stopped(isChangingConfigurations)
         super.onStop()
+    }
+
+    /** What the app itself opens for an answer, such as the camera: coming back from it is not entering the app again. */
+    @Deprecated("Called by the system's own way of opening a screen for a result")
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        notifyAsk.opening()
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    /** FR-NOT-008: asks for the permission to notify or, when the app has it and is silenced, or only one [channel] is, opens the phone's settings. */
+    private fun activateNotifications(channel: NoticeChannel? = null) {
+        notifyAsk.activating(refusesNotify(), channel)
+        if (NotifyAccess.granted(this)) return openPhone { PhoneSettings.notifications(it, channel) }
+        guarded("notify permission", Unit) { askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    }
+
+    /** Whether the user refused the permission once: the phone still shows its question. */
+    private fun refusesNotify(): Boolean = ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.POST_NOTIFICATIONS)
+
+    private fun openPhone(settings: (Context) -> Boolean) {
+        if (!settings(this)) Toast.makeText(this, inAppLanguage().getString(R.string.not_blocked_unopened), Toast.LENGTH_LONG).show()
+    }
+
+    /** DEC-314: turned on from the app, one notification shows how they arrive. */
+    private fun showActivated() {
+        if (notifyAsk.takeActivated(notifyAccess.state.value)) SystemNotifications(this).example(R.string.notify_on, notifyAsk.channel)
     }
 
     @Composable
@@ -166,14 +225,9 @@ class MainActivity : FragmentActivity() {
         }
         // A sign-out shows the entry from its first step, never the step it was left on (such as "Preparing").
         var hadProfile by remember { mutableStateOf(false) }
-        // FR-NOT-004: since Android 13 nothing is shown without this permission, pushes included; asked once signed in.
-        val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
         LaunchedEffect(signedIn) {
             if (signedIn) {
                 hadProfile = true
-                if (com.yourfinanceapp.app.notifications.push.NotifyPermission.needed(this@MainActivity)) {
-                    com.yourfinanceapp.app.core.guarded("notify permission", Unit) { askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-                }
                 // DEC-158: signing in in the foreground is an opening of the day.
                 com.yourfinanceapp.app.core.guardedSuspend("streak sign-in", Unit) { streakReporter.signedIn() }
             }
@@ -206,7 +260,7 @@ class MainActivity : FragmentActivity() {
             val pushed = openings.takeTarget()
             // Taking it changes the key of this effect, which would stop it halfway: the rest runs on its own.
             scope.launch {
-                com.yourfinanceapp.app.notifications.push.SystemNotifications(this@MainActivity).answered(id)
+                SystemNotifications(this@MainActivity).withdraw(id)
                 val route = com.yourfinanceapp.app.ui.notifications.NotificationTargets.follow(db, notifications.open(id), pushed) ?: return@launch
                 if (backStack.lastOrNull() != route) backStack.add(route)
             }
@@ -230,6 +284,12 @@ class MainActivity : FragmentActivity() {
         androidx.compose.runtime.LaunchedEffect(signedIn) {
             if (!signedIn) shown.removeState(SHELL)
             if (!signedIn && (backStack.size != 1 || backStack.firstOrNull() != Route.Home)) { backStack.clear(); backStack.add(Route.Home) }
+        }
+        // FR-NOT-008: what the phone lets the app notify, for every screen with an option about notifications.
+        val notifyState by notifyAccess.state.collectAsState()
+        val notify = remember(notifyState) {
+            NotifyOptions(notifyState, activate = ::activateNotifications, allowExact = { openPhone(PhoneSettings::exactAlarms) }, allowBackground = { openPhone(PhoneSettings::page) },
+                test = { SystemNotifications(this).example(R.string.notify_test_title) })
         }
         // The language layer replaces the context: the screens find the activity's result registry (camera,
         // gallery, files) here, not through that context.
@@ -257,7 +317,7 @@ class MainActivity : FragmentActivity() {
                             onError = { feedback.play(SoundEvent.ERROR) },
                         )
                         // Around the whole shell: what opens over a screen, such as a transaction's detail, shows figures too (BR-SET-002, BR-SET-003).
-                        else -> CompositionLocalProvider(LocalDisplay provides display, LocalRates provides storedRates) { shown.SaveableStateProvider(SHELL) { AppShell(
+                        else -> CompositionLocalProvider(LocalDisplay provides display, LocalRates provides storedRates, LocalNotify provides notify) { shown.SaveableStateProvider(SHELL) { AppShell(
                             ShellState(
                                 name = listOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { profile.username },
                                 profileIcon = profile.profileIcon.ifBlank { ProfileIcons.DEFAULT },
@@ -282,7 +342,10 @@ class MainActivity : FragmentActivity() {
                             onRetryOnline = online::retry,
                             onGiveUpOnline = online::giveUp,
                             screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
-                        ) } }
+                        )
+                            // DEC-314: at each entry without the permission; closing it leaves the rest of the app to use.
+                            if (notifyAsk.asking && !notifyState.allowed) NotifyAskDialog(onActivate = { activateNotifications() }, onClose = notifyAsk::close)
+                        } }
                     }
                     NavigationBarScrim()
                 }

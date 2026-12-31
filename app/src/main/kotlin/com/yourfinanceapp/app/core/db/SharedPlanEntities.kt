@@ -38,6 +38,13 @@ interface SharedPlanDao {
     @Query("select p.* from planned_payment p join occurrence o on o.plannedPaymentId = p.id where o.id = :occurrenceId and p.split is not null")
     suspend fun planOf(occurrenceId: String): PlannedPaymentEntity?
     @Query("select coalesce((select state from occurrence where id = :occurrenceId), '')") suspend fun state(occurrenceId: String): String
+
+    /** FR-PLN-010: the dates from [from] of the shared fixed expenses whose share [userId] has not confirmed, but for the skipped ones. */
+    @Query(
+        "select o.* from occurrence o join planned_payment p on p.id = o.plannedPaymentId where p.split is not null and o.state <> 'skipped' and o.dueDate >= :from " +
+            "and not exists (select 1 from share_payment s where s.occurrenceId = o.id and s.userId = :userId) order by o.dueDate, o.id",
+    )
+    suspend fun unconfirmed(userId: String, from: String): List<OccurrenceEntity>
     @Query("select exists (select 1 from planned_payment where id = :id and split is not null and ownerId is null and categoryId is null)")
     suspend fun needsCategory(id: String): Boolean
     /** AC-PLN-009-08: only the owner is offered changing it. */

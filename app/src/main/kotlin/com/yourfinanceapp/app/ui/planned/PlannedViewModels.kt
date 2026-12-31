@@ -9,9 +9,11 @@ import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.db.AccountEntity
 import com.yourfinanceapp.app.core.db.AppDatabase
+import com.yourfinanceapp.app.core.db.NotificationPreferenceEntity
 import com.yourfinanceapp.app.core.db.OccurrenceEntity
 import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.dryRun
+import com.yourfinanceapp.app.notifications.domain.NotificationUseCases
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentInput
 import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.ui.catalog.Outcome
@@ -24,6 +26,7 @@ import com.yourfinanceapp.rules.ledger.AccountType
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import com.yourfinanceapp.rules.ledger.Transactions
+import com.yourfinanceapp.rules.notification.NotificationType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -33,11 +36,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
+
+/** The notification settings of planned payments: the stored ones or the defaults of the type (BR-NOT-001, BR-NOT-005). */
+private fun remindersOf(stored: List<NotificationPreferenceEntity>): NotificationPreferenceEntity {
+    val defaults = NotificationUseCases.defaultsOf(NotificationType.PLANNED_PAYMENTS)
+    return stored.firstOrNull { it.type == defaults.type }?.let { it.copy(reminderTime = it.reminderTime ?: defaults.reminderTime) } ?: defaults
+}
 
 private fun outcome(action: Action, r: RuleResult<*>) = Outcome(ActionMessages.of(action, r), r is RuleResult.Rejected, r is RuleResult.Ok)
 
@@ -81,6 +92,8 @@ data class PlannedDetail(
     val ofCard: Boolean = false,
     /** FR-ACC-039: what is left of its installments can be paid in others: it is of an enabled credit card, and its rate is on the device. */
     val otherInstallments: Boolean = false,
+    /** DEC-311: the time of its reminders, its own or the one of its type. */
+    val remindAt: LocalTime? = null,
 )
 
 /**
@@ -124,7 +137,8 @@ class PlannedDetailViewModel @Inject constructor(
             lastPayer = account?.takeIf { p.installmentPlanId != null && AccountType.fromCode(it.type).isDebt }?.let { db.ledger().lastPayer(it.id) }, today = plans.today(),
             chargeable = chargeable(p), destination = p.destinationAccountId?.let { id -> loadAccountOptions(db, disabled = true).firstOrNull { it.id == id } },
             debitCard = p.debitCardId?.let { db.cards().card(it) }?.name,
-            ofCard = ofCard, otherInstallments = ofCard && p.planRate != null && pending.isNotEmpty())
+            ofCard = ofCard, otherInstallments = ofCard && p.planRate != null && pending.isNotEmpty(),
+            remindAt = LocalTime.parse(p.remindAt?.takeIf { p.split == null } ?: remindersOf(db.notifications().preferences()).reminderTime))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _gone = MutableStateFlow(false)
@@ -178,6 +192,10 @@ class EditPlannedViewModel @Inject constructor(
             viewModelScope.keepOptionsFresh(db, _options) { loadTransactionOptions(db, names, categories) }
         }
     }
+
+    /** FR-NOT-003: whether planned payments remind, and the time of those without one of their own. */
+    val reminding: StateFlow<NotificationPreferenceEntity> = db.notifications().observePreferences().map(::remindersOf)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), remindersOf(emptyList()))
 
     /** The planned payment as it is stored, or the first account for a new one. */
     suspend fun fill(form: PlannedForm, planId: String?) {
