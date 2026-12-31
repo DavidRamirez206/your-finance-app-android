@@ -37,6 +37,8 @@ class SameChoicesTest : RouteTest() {
         type("person-first", "Bakery")
         tap("person-sheet-save")
         tap("contact-save")
+        // The sheet already shows what was typed in it: the company is stored once it closes.
+        closed("person-first")
         waitFor("the company in the form") { shown("Bakery") }
         val made = runBlocking { db.counterparties().all().single { it.firstName == "Bakery" } }
         assertEquals("company" to true, made.kind to made.saved)
