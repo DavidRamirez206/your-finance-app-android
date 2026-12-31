@@ -1,6 +1,7 @@
 package com.yourfinanceapp.app.statistics
 
 import com.yourfinanceapp.app.accounts.domain.AccountInput
+import com.yourfinanceapp.app.core.Reading.Key.reading
 import com.yourfinanceapp.app.core.db.CreditLimitChangeEntity
 import com.yourfinanceapp.app.core.db.DebtEntity
 import com.yourfinanceapp.app.core.db.DebtLinkEntity
@@ -74,6 +75,26 @@ class StatisticsHistoryTest : SharedThingsTest() {
         db.creditLimits().upsert(CreditLimitChangeEntity("old", card, 100_000_000, ms("2026-02-01T15:00:00Z")))
         val days = source.cardDays(listOf(d("2026-03-09"), d("2026-03-10"))).entries.single { it.key.id == card }.value
         assertEquals(listOf(200_000_000L), days.map { it.limitMinor })
+    }
+
+    @Test
+    fun `NFR-PERF-005 the balances of many days come from what was read once`() = runBlocking {
+        me()
+        val wallet = account("Wallet", balance = 10_000_000)
+        suspend fun spent(amountMinor: Long, at: String) {
+            deviceNow = Instant.parse(at)
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amountMinor, accountId = wallet, categoryId = groceries, paymentMethod = PaymentMethod.CASH)))
+        }
+        spent(1_000_000, "2026-03-12T15:00:00Z")
+        spent(2_000_000, "2026-03-14T15:00:00Z")
+        suspend fun on(day: String) = source.accountsAt(d(day)).single().balanceMinor
+        reading {
+            assertEquals(listOf(10_000_000L, 9_000_000L), listOf(on("2026-03-11"), on("2026-03-13")))
+            // What is recorded while the figures are computed is of the next time: all of them tell the same moment.
+            spent(4_000_000, "2026-03-15T15:00:00Z")
+            assertEquals(7_000_000L, on("2026-03-14"))
+        }
+        assertEquals(listOf(10_000_000L, 9_000_000L, 7_000_000L, 3_000_000L), listOf("2026-03-11", "2026-03-13", "2026-03-14", "2026-03-15").map { on(it) })
     }
 
     @Test

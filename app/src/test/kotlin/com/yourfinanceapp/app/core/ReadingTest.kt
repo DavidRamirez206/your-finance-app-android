@@ -32,6 +32,11 @@ class ReadingTest {
     }
 
     @Test
+    fun `NFR-PERF-001 a calculation inside another shares what it read`() = runBlocking {
+        assertEquals(listOf(1, 1, 1), reading { listOf(accounts(), reading { accounts() }, accounts()) })
+    }
+
+    @Test
     fun `NFR-PERF-001 each thing is read on its own`() = runBlocking {
         assertEquals(listOf("debts", "goals"), reading { listOf(once("debts") { "debts" }, once("goals") { "goals" }) })
     }

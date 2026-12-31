@@ -29,8 +29,8 @@ class Reading private constructor() : AbstractCoroutineContextElement(Reading) {
     }
 
     companion object Key : CoroutineContext.Key<Reading> {
-        /** Computes [block] away from the thread that draws, reading once whatever its figures share. */
-        suspend fun <T> reading(block: suspend CoroutineScope.() -> T): T = withContext(Dispatchers.Default + Reading(), block)
+        /** Computes [block] away from the thread that draws, reading once whatever its figures share; one inside another is the same one. */
+        suspend fun <T> reading(block: suspend CoroutineScope.() -> T): T = withContext(Dispatchers.Default + (currentCoroutineContext()[Reading] ?: Reading()), block)
 
         /** What [read] gives, the same for every figure of the reading under way that asks for [key]. */
         @Suppress("UNCHECKED_CAST")

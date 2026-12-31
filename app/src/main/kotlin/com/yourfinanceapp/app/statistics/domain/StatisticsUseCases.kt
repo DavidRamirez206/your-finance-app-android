@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.statistics.domain
 
+import com.yourfinanceapp.app.core.Reading.Key.reading
 import com.yourfinanceapp.rules.time.CalendarUnit
 import com.yourfinanceapp.rules.statistics.DebtToIncomeRatio
 import com.yourfinanceapp.rules.statistics.DebtToIncome
@@ -73,9 +74,9 @@ class StatisticsUseCases(private val source: StatisticsSource) {
      * FR-STA-004: the overall balance at the end of each sub-period of the chosen period (BR-STA-004);
      * sub-periods that have not started yet are left out, and the running one ends today.
      */
-    suspend fun balanceTrend(option: PeriodOption): List<Pair<Period, Long>> {
+    suspend fun balanceTrend(option: PeriodOption): List<Pair<Period, Long>> = reading {
         val today = source.today()
-        return SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }
+        SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }
             .map { part -> part to Balances.overallMinor(source.accountsAt(if (part.end.isAfter(today)) today else part.end)) }
     }
 
@@ -213,9 +214,9 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     }
 
     /** FR-STA-021, DEC-165: net worth at the end of each sub-period, with the accounts and the debts as they stood then. */
-    suspend fun netWorthTrend(option: PeriodOption): List<Pair<Period, Long>> {
+    suspend fun netWorthTrend(option: PeriodOption): List<Pair<Period, Long>> = reading {
         val today = source.today()
-        return SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }.map { part ->
+        SubPeriods.split(period(option), source.calculator()).filter { !it.start.isAfter(today) }.map { part ->
             val day = if (part.end.isAfter(today)) today else part.end
             val debts = source.debtsAt(day)
             part to Balances.netWorth(source.accountsAt(day), debts.lentMinor, debts.borrowedMinor).netMinor
