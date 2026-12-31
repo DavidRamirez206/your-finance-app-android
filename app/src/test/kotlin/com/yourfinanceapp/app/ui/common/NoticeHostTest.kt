@@ -34,6 +34,12 @@ class NoticeHostTest {
     private fun tell(visuals: NoticeVisuals) {
         compose.setContent { Localized(language) { NoticeHost(state) } }
         CoroutineScope(Dispatchers.Main).launch { answer = state.showSnackbar(visuals) }
+        after()
+    }
+
+    private fun after() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(300)
         compose.waitForIdle()
     }
 
@@ -41,10 +47,9 @@ class NoticeHostTest {
     fun `BR-XCT-017 the message of a change of language is in the new one`() {
         compose.mainClock.autoAdvance = false
         tell(NoticeVisuals(compose.activity.resources, R.string.msg_done_set_saved))
-        compose.mainClock.advanceTimeBy(300)
         compose.onNodeWithText("Ajuste guardado").assertExists()
         language = "en"
-        compose.mainClock.advanceTimeBy(300)
+        after()
         compose.onNodeWithText("Setting saved").assertExists()
         compose.onNodeWithText("Ajuste guardado").assertDoesNotExist()
     }
@@ -53,10 +58,9 @@ class NoticeHostTest {
     fun `BR-XCT-010 what can be taken back says so in the language of the app, with what fills the message`() {
         compose.mainClock.autoAdvance = false
         tell(NoticeVisuals(compose.activity.resources, R.string.home_percent, listOf("40"), R.string.action_undo, SnackbarDuration.Long))
-        compose.mainClock.advanceTimeBy(300)
         compose.onNodeWithText("40 %").assertExists()
         compose.onNodeWithText("Deshacer").performClick()
-        compose.mainClock.advanceTimeBy(300)
+        after()
         assertEquals(SnackbarResult.ActionPerformed, answer)
     }
 }

@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performTextInput
@@ -366,8 +368,8 @@ class HomeScreenTest {
     @Test
     fun `DEC-256 while the home loads no figure is shown as zero, nor are there said to be no transactions`() {
         show(HomeState(loading = true))
-        compose.onNodeWithTag("net-worth-value").assertTextEquals("—")
-        compose.onNodeWithTag("available-value").assertTextEquals("—")
+        compose.onNodeWithTag("net-worth-value").assert(hasAnyDescendant(hasText("—")))
+        compose.onNodeWithTag("available-value").assert(hasAnyDescendant(hasText("—")))
         reach("card-latest_transactions")
         compose.onNodeWithText("No transactions yet").assertDoesNotExist()
         compose.onNodeWithTag("more-latest_transactions").assertDoesNotExist()

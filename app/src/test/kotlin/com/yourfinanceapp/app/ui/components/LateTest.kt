@@ -22,14 +22,20 @@ class LateTest {
         var section by mutableStateOf("balance")
         var told = false
         compose.setContent { told = late(section) }
-        compose.mainClock.advanceTimeBy(LATE_MS - 50)
+        after(LATE_MS - 50)
         assertFalse(told)
-        compose.mainClock.advanceTimeBy(100)
+        after(100)
         assertTrue(told)
         section = "spending"
-        compose.mainClock.advanceTimeBy(LATE_MS - 50)
+        after(LATE_MS - 50)
         assertFalse(told)
-        compose.mainClock.advanceTimeBy(100)
+        after(100)
         assertTrue(told)
+    }
+
+    private fun after(ms: Long) {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
     }
 }

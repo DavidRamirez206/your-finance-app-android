@@ -39,7 +39,7 @@ class LocalDataKeysTest {
     private fun local() = LocalDatabase(context, key(), name)
     private fun open() = local().open()
 
-    /** What an install up to 1.2.0 leaves: a passphrase, and its database with a change waiting. */
+    /** What an install before 1.2.0 leaves: a passphrase, and its database with a change waiting. */
     private fun olderInstall() {
         passphrase.writeBytes(key().sealed(ByteArray(32) { (it * 7).toByte() }))
         open().database.also(::write).close()
