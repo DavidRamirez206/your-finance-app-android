@@ -40,18 +40,18 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import com.yourfinanceapp.app.core.Reading.Key.reading
+import com.yourfinanceapp.app.core.attempt
+import com.yourfinanceapp.app.core.settled
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -151,7 +151,7 @@ class DetailedFlowChoice @Inject constructor(@ApplicationContext context: Contex
     }
 }
 
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class StatisticsViewModel @Inject constructor(
     private val db: AppDatabase,
@@ -193,7 +193,7 @@ class StatisticsViewModel @Inject constructor(
 
     /** FR-STA-027: null until it is known. */
     val advice: StateFlow<AdviceView?> = combine(com.yourfinanceapp.app.core.db.DataChanges.observe(db), hiding) { _, n -> n }
-        .debounce(120).mapLatest { runCatching { reading { advisor.view() } }.getOrDefault(AdviceView()) }
+        .settled(key = { it }).mapLatest { attempt { reading { advisor.view() } }.getOrDefault(AdviceView()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun hideAdvice(advice: Advice, done: (text: Int, error: Boolean) -> Unit) {
@@ -204,24 +204,24 @@ class StatisticsViewModel @Inject constructor(
 
     /** The seven gauges (FR-STA-022), recomputed like the cards. */
     val gauges: StateFlow<List<com.yourfinanceapp.rules.statistics.Gauge>> = com.yourfinanceapp.app.core.db.DataChanges.observe(db)
-        .debounce(120).mapLatest { runCatching { reading { statistics.gauges() } }.getOrDefault(emptyList()) }
+        .settled().mapLatest { attempt { reading { statistics.gauges() } }.getOrDefault(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** BR-CUR-008: the currencies the balances leave out for lack of a rate. */
     val missing: StateFlow<List<String>> = com.yourfinanceapp.app.core.db.DataChanges.observe(db)
-        .debounce(120).mapLatest { runCatching { reading { statistics.withoutRate() } }.getOrDefault(emptyList()) }
+        .settled().mapLatest { attempt { reading { statistics.withoutRate() } }.getOrDefault(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Recomputed when the section, a card's choices, the history or the accounts change. */
     val cards: StateFlow<List<StatCard>?> = combine(_section, options, com.yourfinanceapp.app.core.db.DataChanges.observe(db)) { s, o, _ -> s to o }
-        .debounce(120)
+        .settled(key = { it })
         // The cards of a section share what they read and are computed at the same time (NFR-PERF-005).
         .mapLatest { (section, choice) -> reading { SECTION_CARDS.getValue(section).map { kind -> async { load(kind, choice) } }.awaitAll() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private suspend fun load(kind: CardKind, choice: CardOptions): StatCard {
         val period = home.period(kind)
-        val content = runCatching { loader.content(kind, period ?: PeriodOption.THIS_MONTH, choice) }.getOrNull()
+        val content = attempt { loader.content(kind, period ?: PeriodOption.THIS_MONTH, choice) }.getOrNull()
         return StatCard(kind, period, content)
     }
 }

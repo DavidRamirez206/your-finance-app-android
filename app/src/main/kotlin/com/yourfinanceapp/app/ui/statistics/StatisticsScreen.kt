@@ -73,6 +73,7 @@ import com.yourfinanceapp.app.ui.components.BarRow
 import com.yourfinanceapp.app.ui.components.DonutChart
 import com.yourfinanceapp.app.ui.components.FittingText
 import com.yourfinanceapp.app.ui.components.HorizontalBars
+import com.yourfinanceapp.app.ui.components.late
 import com.yourfinanceapp.app.ui.components.LegendItem
 import com.yourfinanceapp.app.ui.components.LineChart
 import com.yourfinanceapp.app.ui.components.QuietButton
@@ -768,12 +769,14 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     LaunchedEffect(byTag) { model.byTag(byTag) }
     LaunchedEffect(income) { model.income(income) }
     val computed by model.cards.collectAsState()
-    // While the cards of a section are computed they show as loading, never those of the section before.
+    // The cards of a section come whole, never those of the section before; only when they are late does each say that it is on its way.
     val kinds = SECTION_CARDS.getValue(current)
-    val cards = computed?.takeIf { all -> all.map { it.kind } == kinds } ?: kinds.map { StatCard(it, null, null) }
-    val gauges by model.gauges.collectAsState()
-    val advice by model.advice.collectAsState()
-    val missing by model.missing.collectAsState()
+    val late = late(current)
+    val cards = computed?.takeIf { all -> all.map { it.kind } == kinds } ?: if (late) kinds.map { StatCard(it, null, null) } else emptyList()
+    // Each section asks only for what it shows.
+    val gauges = if (current == StatisticsSection.GAUGES) model.gauges.collectAsState().value else emptyList()
+    val advice = if (current == StatisticsSection.ADVICE) model.advice.collectAsState().value else null
+    val missing = if (current in WITH_BALANCES) model.missing.collectAsState().value else emptyList()
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current

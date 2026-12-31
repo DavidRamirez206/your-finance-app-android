@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.CategoryUseCases
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
+import com.yourfinanceapp.app.core.settled
 import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.db.AccountEntity
@@ -29,13 +30,11 @@ import com.yourfinanceapp.rules.ledger.Transactions
 import com.yourfinanceapp.rules.notification.NotificationType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -55,14 +54,14 @@ private fun outcome(action: Action, r: RuleResult<*>) = Outcome(ActionMessages.o
 /** A line of the planned payments list (FR-PLN-002). */
 data class PlannedRow(val id: String, val name: String, val type: String, val amountMinor: Long, val currency: String, val icon: String?, val account: String?, val nextDue: LocalDate?, val recurring: Boolean, val installment: Boolean)
 
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlannedListViewModel @Inject constructor(db: AppDatabase, private val plans: PlannedPaymentUseCases) : ViewModel() {
     val query = MutableStateFlow("")
 
     /** Any change to the planned payments or their occurrences lists again, with the current search. */
     val rows: StateFlow<List<PlannedRow>?> = combine(query, db.plans().observePayments(), db.plans().observeOccurrences()) { q, _, _ -> q }
-        .debounce(60)
+        .settled(key = { it })
         .mapLatest { q ->
             plans.list(q).map { item ->
                 val p = item.payment

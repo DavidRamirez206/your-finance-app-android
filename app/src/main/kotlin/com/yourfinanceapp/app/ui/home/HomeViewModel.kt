@@ -7,6 +7,7 @@ import com.yourfinanceapp.app.core.Action
 import com.yourfinanceapp.app.core.ActionMessages
 import com.yourfinanceapp.app.core.Reading.Key.reading
 import com.yourfinanceapp.app.core.attempt
+import com.yourfinanceapp.app.core.settled
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.home.domain.HomeUseCases
@@ -23,7 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,11 +67,10 @@ class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch { detailedFlow.observe().collect { on -> choice.value = choice.value.copy(detailed = on) } }
         viewModelScope.launch {
-            @OptIn(kotlinx.coroutines.FlowPreview::class)
             // Any write to the finance tables (the first download included) recomputes what the home shows.
             kotlinx.coroutines.flow.combine(com.yourfinanceapp.app.core.db.DataChanges.observe(db), choice) { _, c -> c }
                 // The writes of one change are computed together; what the phone already has when the app opens waits for nothing.
-                .debounce { if (_state.value.loading) 0L else TOGETHER_MS }
+                .settled(key = { it })
                 // A change that comes while the home is computed waits for it to end: cancelling it, a row of changes would leave nothing to see.
                 .conflate()
                 .collect { compute() }
@@ -166,9 +165,4 @@ class HomeViewModel @Inject constructor(
     fun setPeriod(kind: CardKind, period: PeriodOption, done: (HomeResult) -> Unit) = act(Action.HOME_CARD_PERIOD, { home.setPeriod(kind, period) }, done)
     fun select(accountId: String, done: (HomeResult) -> Unit) = act(Action.HOME_CARDS_CHANGED, { home.selectAccount(accountId) }, done)
     fun deselect(accountId: String, done: (HomeResult) -> Unit) = act(Action.HOME_CARDS_CHANGED, { home.deselectAccount(accountId) }, done)
-
-    private companion object {
-        /** The writes of one change, or of one page of a download, are computed together. */
-        const val TOGETHER_MS = 120L
-    }
 }

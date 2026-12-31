@@ -30,16 +30,15 @@ import com.yourfinanceapp.rules.goal.GoalProgress
 import com.yourfinanceapp.rules.money.NumberFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import com.yourfinanceapp.app.core.Reading.Key.reading
+import com.yourfinanceapp.app.core.settled
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -51,12 +50,12 @@ private fun text(format: NumberFormat, minor: Long) = format.format(minor).repla
 
 // ---------------------------------------------------------------- budgets
 
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class BudgetsViewModel @Inject constructor(db: AppDatabase, budgets: BudgetUseCases) : ViewModel() {
     /** FR-BUD-002, FR-BUD-003: recomputed when a budget or a transaction changes. */
     val rows: StateFlow<List<BudgetStatus>?> = combine(budgets.observe(), com.yourfinanceapp.app.core.db.DataChanges.observe(db)) { _, _ -> Unit }
-        .debounce(80).mapLatest { reading { budgets.list() } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .settled().mapLatest { reading { budgets.list() } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
 /** A budget as the form of UI-BUD-001 fills it. */
@@ -143,11 +142,11 @@ class EditBudgetViewModel @Inject constructor(
 /** A goal with its progress (FR-GOL-003), null while it cannot be computed yet; [missing] are the currencies it leaves out for lack of a rate (BR-CUR-008). */
 data class GoalRow(val goal: GoalEntity, val progress: GoalProgress?, val missing: List<String> = emptyList())
 
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class GoalsViewModel @Inject constructor(db: AppDatabase, goals: GoalUseCases) : ViewModel() {
     val rows: StateFlow<List<GoalRow>?> = combine(goals.observe(), com.yourfinanceapp.app.core.db.DataChanges.observe(db)) { list, _ -> list }
-        .debounce(80).mapLatest { list -> reading { list.map { GoalRow(it, goals.progress(it.id), goals.withoutRate(it.id)) } } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .settled().mapLatest { list -> reading { list.map { GoalRow(it, goals.progress(it.id), goals.withoutRate(it.id)) } } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
 /** A goal as the form of UI-GOL-001 fills it. */
