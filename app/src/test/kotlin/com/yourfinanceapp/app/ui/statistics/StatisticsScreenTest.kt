@@ -117,7 +117,7 @@ class StatisticsScreenTest {
         content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
         compose.onNodeWithTag("sta-explanation-cash_flow", useUnmergedTree = true).assertDoesNotExist()
         tap("sta-explain-cash_flow")
-        compose.onNodeWithText("What came in, what went out and what was left in the period").assertExists()
+        compose.onNodeWithText("What came in, what went out and what was left in the period. What you buy with a credit card counts on the day of the purchase").assertExists()
         tap("sta-share-cash_flow")
         assertEquals(listOf("share:cash_flow"), calls)
     }
@@ -228,7 +228,7 @@ class StatisticsScreenTest {
     @Test
     fun `FR-STA-019 the money flow table and an empty card`() {
         val cards = listOf(
-            StatCard(CardKind.MONEY_FLOW, PeriodOption.THIS_MONTH, StatContent.Table(MoneyFlowTable(FlowSummary(1, 300_000_00, 9_677_42, 300_000_00), FlowSummary(0, 0, null, null)), 31)),
+            StatCard(CardKind.MONEY_FLOW, PeriodOption.THIS_MONTH, StatContent.Table(MoneyFlowTable(FlowSummary(1, 300_000_00, 9_677_42, 300_000_00), FlowSummary(0, 0, null, null)))),
             StatCard(CardKind.INCOME_EXPENSE_LEDGER, PeriodOption.THIS_MONTH, StatContent.Ledger(0, emptyList(), 0, emptyList())),
             StatCard(CardKind.BALANCE_TREND, PeriodOption.THIS_MONTH, StatContent.Trend(emptyList())),
         )
@@ -251,6 +251,17 @@ class StatisticsScreenTest {
     }
 
     @Test
+    fun `AC-STA-009-04 the forecast of next month says that it starts from what is expected`() {
+        val forecast = com.yourfinanceapp.rules.statistics.Forecast(100_000, 20_000, 30_000, 10_000, 5_000, true)
+        var shown by androidx.compose.runtime.mutableStateOf(forecast)
+        content { StatCardBody(StatContent.ForecastBars(shown)) }
+        compose.onNodeWithText("Initial balance").assertExists()
+        shown = forecast.copy(initialExpected = true)
+        compose.onNodeWithText("Expected initial balance").assertExists()
+        compose.onNodeWithText("Initial balance").assertDoesNotExist()
+    }
+
+    @Test
     fun `UI-STA-001 the balance forecast colors each bar and shows its legend`() {
         content { StatCardBody(StatContent.ForecastBars(com.yourfinanceapp.rules.statistics.Forecast(100_000, 20_000, 30_000, 10_000, 5_000, true))) }
         compose.onNodeWithTag("sta-forecast-chart").assertExists()
@@ -264,6 +275,23 @@ class StatisticsScreenTest {
         compose.onNodeWithText("25", substring = true, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("sta-top-day", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("sta-vs-previous", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Net change from the previous period", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `AC-STA-010-04 a period that has not ended says that the same days are compared`() {
+        content { StatCardBody(StatContent.Flow(com.yourfinanceapp.rules.statistics.CashFlow(0, 150_000_00), previousNetMinor = -200_000_00, sameDays = true)) }
+        compose.onNodeWithText("Net change from the same days of the previous period", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("+50.000 COP", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `AC-CUR-006-05 the sections with balances say which currencies have no rate`() {
+        var section by androidx.compose.runtime.mutableStateOf(com.yourfinanceapp.app.ui.shell.StatisticsSection.ASSETS)
+        content { StatisticsScreen(section, emptyList(), StatisticsActions(), missing = listOf("EUR")) }
+        compose.onNodeWithText("Left out, without a stored rate: EUR").assertExists()
+        section = com.yourfinanceapp.app.ui.shell.StatisticsSection.SPENDING
+        compose.onNodeWithTag("missing-rates").assertDoesNotExist()
     }
 
     @Test

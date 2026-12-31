@@ -28,9 +28,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** A line of the history as the screen draws it (UI-TRX-002). */
@@ -92,6 +94,9 @@ suspend fun TransactionUseCases.undone(id: String): Pair<Int, Boolean> = delete(
 
 /** [id] is the movement that was recorded, which can be taken back. */
 data class HistoryResult(val text: Int, val error: Boolean, val id: String? = null)
+
+/** A detail without the names of its tags is better than none. */
+private const val CHOICES_MS = 1_000L
 
 private val REPEATABLE = setOf(TransactionOrigin.MANUAL.code, TransactionOrigin.PLANNED_PAYMENT.code)
 
@@ -172,13 +177,15 @@ class HistoryViewModel @Inject constructor(
             val seenFrom = if (accounts.isEmpty()) null else History.balanceAccount(t.accountId, t.sourceAccountId, t.destinationAccountId, accounts)
             HistoryLine.Recorded(rows.of(t, seenFrom), item.runningBalanceMinor)
         }
-        is HistoryItem.Planned -> HistoryLine.Planned(item.occurrence.id, item.payment.name, item.payment.type, item.occurrence.dueDate, item.payment.amountMinor, item.payment.currency,
+        is HistoryItem.Planned -> HistoryLine.Planned(item.occurrence.id, item.payment.name, item.payment.type, item.occurrence.dueDate, item.occurrence.amountMinor(item.payment), item.payment.currency,
             item.payment.categoryId?.let(rows.categories::get)?.icon)
     }
 
     fun update(change: (HistoryFilters) -> HistoryFilters) = state.update(change)
     fun openFromAccount(accountId: String) = state.openFromAccountDetail(accountId)
     fun leaveToAccount() = state.returnToAccountDetail()
+    fun openWeek(monday: LocalDate) = state.openWeek(monday, LocalDate.now())
+    fun leaveWeek() = state.leaveWeek()
 
     fun open(id: String, onOpened: (OpenedTransaction?) -> Unit) = viewModelScope.launch {
         val t = db.ledger().transaction(id) ?: return@launch onOpened(null)
@@ -210,7 +217,10 @@ class HistoryViewModel @Inject constructor(
             interestFree = t.interestFree, interestInOne = t.interestInOne,
             deferFrom = (t.accountId ?: t.sourceAccountId)?.takeIf { cardDebts.deferrable(it, id) != null },
         )
-        onOpened(OpenedTransaction(TransactionRows.of(db, names).of(t), t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
+        val row = TransactionRows.of(db, names).of(t)
+        // Its tags are named with the choices, which are read at the same time as the first one opened.
+        withTimeoutOrNull(CHOICES_MS) { _options.first { it.loaded } }
+        onOpened(OpenedTransaction(row, t.categoryId, db.ledger().tagIds(id), transactions.actions(id), facts))
     }
 
     fun reclassify(id: String, note: String?, categoryId: String?, tagIds: List<String>, done: (HistoryResult) -> Unit) = viewModelScope.launch {

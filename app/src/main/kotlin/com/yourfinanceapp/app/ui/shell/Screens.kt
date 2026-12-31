@@ -1,13 +1,12 @@
 package com.yourfinanceapp.app.ui.shell
 
 import androidx.compose.runtime.Composable
-import com.yourfinanceapp.app.ui.home.HomeRoute
 
-/** The screen of each route; the ones not built yet show what will be there. */
+/** The screen of each route; the ones not built yet show what will be there. [home] comes from who opens the app with it. */
 @Composable
-fun AppScreen(route: Route) {
+fun AppScreen(route: Route, home: @Composable () -> Unit) {
     when (route) {
-        Route.Home -> HomeRoute()
+        Route.Home -> home()
         Route.Settings -> com.yourfinanceapp.app.ui.settings.SettingsRoute()
         Route.Categories -> com.yourfinanceapp.app.ui.catalog.CategoriesRoute()
         is Route.CategoryDetail -> com.yourfinanceapp.app.ui.catalog.CategoryDetailRoute(route.categoryId)
@@ -51,6 +50,7 @@ fun AppScreen(route: Route) {
         is Route.UserProfile -> com.yourfinanceapp.app.ui.social.UserProfileRoute(route.userId)
         Route.Records -> com.yourfinanceapp.app.ui.transactions.HistoryRoute()
         is Route.AccountHistory -> com.yourfinanceapp.app.ui.transactions.HistoryRoute(route.accountId)
+        is Route.WeekHistory -> com.yourfinanceapp.app.ui.transactions.HistoryRoute(week = java.time.LocalDate.parse(route.monday))
         Route.Accounts -> com.yourfinanceapp.app.ui.accounts.AccountsRoute()
         is Route.AccountDetail -> com.yourfinanceapp.app.ui.accounts.AccountDetailRoute(route.accountId)
         is Route.Card -> com.yourfinanceapp.app.ui.accounts.CardRoute(route.cardId)

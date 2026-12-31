@@ -91,6 +91,7 @@ import java.time.Instant
 import java.time.LocalDate
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import com.yourfinanceapp.app.ui.catalog.TagMaker
 import com.yourfinanceapp.rules.ledger.TransactionType
 
@@ -239,7 +240,10 @@ private fun FilterPanel(filters: HistoryFilters, options: TransactionOptions, on
             Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outline))
         }
         if (!expanded) {
-            val pager = rememberPagerState(initialPage = when (filters.period) { is HistoryPeriod.Calendar -> 1; is HistoryPeriod.Custom -> 2; else -> 0 }) { 3 }
+            val bar = when (filters.period) { is HistoryPeriod.Calendar -> 1; is HistoryPeriod.Custom -> 2; else -> 0 }
+            val pager = rememberPagerState(initialPage = bar) { 3 }
+            // The bar of the period that is on, also when it was not chosen here (FR-NOT-011).
+            LaunchedEffect(bar) { if (pager.currentPage != bar) pager.scrollToPage(bar) }
             HorizontalPager(pager, Modifier.fillMaxWidth().height(56.dp).testTag("filter-bars"), contentPadding = PaddingValues(horizontal = Spacing.l), pageSpacing = Spacing.m) { page ->
                 when (page) {
                     0 -> RollingBar(filters.period, onFilters)
@@ -556,10 +560,14 @@ private fun ReclassifyDialog(opened: OpenedTransaction, options: TransactionOpti
 
 /** The history wired; opened from an account detail, it is filtered by that account until it returns (BR-TRX-016). */
 @Composable
-fun HistoryRoute(fromAccount: String? = null, model: HistoryViewModel = viewModel()) {
-    DisposableEffect(fromAccount) {
+fun HistoryRoute(fromAccount: String? = null, week: LocalDate? = null, model: HistoryViewModel = viewModel()) {
+    DisposableEffect(fromAccount, week) {
         if (fromAccount != null) model.openFromAccount(fromAccount)
-        onDispose { if (fromAccount != null) model.leaveToAccount() }
+        if (week != null) model.openWeek(week)
+        onDispose {
+            if (fromAccount != null) model.leaveToAccount()
+            if (week != null) model.leaveWeek()
+        }
     }
     val lines by model.lines.collectAsState()
     val filters by model.filters.collectAsState()

@@ -73,6 +73,7 @@ import com.yourfinanceapp.app.ui.components.BarRow
 import com.yourfinanceapp.app.ui.components.DonutChart
 import com.yourfinanceapp.app.ui.components.FittingText
 import com.yourfinanceapp.app.ui.components.HorizontalBars
+import com.yourfinanceapp.app.ui.components.late
 import com.yourfinanceapp.app.ui.components.LegendItem
 import com.yourfinanceapp.app.ui.components.LineChart
 import com.yourfinanceapp.app.ui.components.QuietButton
@@ -172,9 +173,12 @@ private fun palette(): List<Color> = com.yourfinanceapp.app.ui.theme.LocalThemeC
     com.yourfinanceapp.app.ui.theme.Palettes.series(choice.feminine, choice.dark, choice.darkIconColors).map { com.yourfinanceapp.app.ui.theme.hex(it) }
 }
 
+/** The sections whose figures come from what the accounts hold. */
+private val WITH_BALANCES = setOf(StatisticsSection.GAUGES, StatisticsSection.BALANCE, StatisticsSection.OUTLOOK, StatisticsSection.ASSETS)
+
 /** UI-STA-001: section chips over the cards of the chosen section, each with its period, explanation and share. */
 @Composable
-fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions: StatisticsActions, gauges: List<com.yourfinanceapp.rules.statistics.Gauge> = emptyList(), onGauge: (com.yourfinanceapp.rules.statistics.GaugeKind) -> Unit = {}, advice: AdviceView? = null) {
+fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions: StatisticsActions, gauges: List<com.yourfinanceapp.rules.statistics.Gauge> = emptyList(), onGauge: (com.yourfinanceapp.rules.statistics.GaugeKind) -> Unit = {}, advice: AdviceView? = null, missing: List<String> = emptyList()) {
     Column(Modifier.fillMaxSize().testTag("statistics")) {
         val chips = rememberScrollState()
         val sections = StatisticsSection.entries
@@ -188,6 +192,8 @@ fun StatisticsScreen(section: StatisticsSection, cards: List<StatCard>?, actions
             }
         }
         LazyColumn(Modifier.fillMaxSize().swipeSections(section.ordinal, sections.size) { actions.onSection(sections[it]) }.testTag("sta-content"), contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            // BR-CUR-008: over the figures that add up the balances.
+            if (section in WITH_BALANCES && missing.isNotEmpty()) item(key = "missing") { com.yourfinanceapp.app.ui.currencies.MissingRates(missing) }
             if (section == StatisticsSection.GAUGES) {
                 item(key = "gauges-intro") { Text(stringResource(R.string.sta_gauges_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(gauges, key = { it.kind.name }) { gauge -> GaugeCard(gauge, Modifier.animateItem()) { onGauge(gauge.kind) } }
@@ -366,7 +372,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             val f = content.forecast
             // Initial balance, planned, expected and final: green positive, red negative, blue forecast (UI-STA-001).
             val values = listOf(f.initialBalanceMinor, -f.plannedExpensesMinor, f.plannedIncomeMinor, -f.expectedExpensesMinor, f.expectedIncomeMinor, f.finalBalanceMinor)
-            val labels = listOf(R.string.sta_initial_balance, R.string.sta_planned_expenses, R.string.sta_planned_income, R.string.sta_expected_expenses, R.string.sta_expected_income, R.string.sta_final_balance)
+            val labels = listOf(if (f.initialExpected) R.string.sta_initial_expected else R.string.sta_initial_balance, R.string.sta_planned_expenses, R.string.sta_planned_income, R.string.sta_expected_expenses, R.string.sta_expected_income, R.string.sta_final_balance)
             val names = labels.map { stringResource(it) }
             // Balances in blue, expenses in red, income in green; each row below is the legend of its bar.
             val barColors = listOf(ForecastBlue, Expense, Income, Expense.copy(alpha = 0.7f), Income.copy(alpha = 0.7f), ForecastBlue)
@@ -422,11 +428,13 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             // One touch shows the three periods on that day; only the top line listens.
             androidx.compose.foundation.layout.Column {
                 val longest = content.lines.maxOfOrNull { it.size } ?: 0
+                // One scale for the three: a line is higher only when it is more money.
+                val all = content.lines.flatten()
                 val tipLine: (Int) -> String = { i -> "$day ${i + 1}\n" + content.lines.indices.joinToString(" · ") { l -> "${names[l]} ${content.lines[l].getOrNull(i)?.let { display.shown(it, local) } ?: "–"}" } }
                 androidx.compose.foundation.layout.Box {
                     content.lines.indices.reversed().forEach { i ->
                         val padded: List<Long?> = content.lines[i].map<Long, Long?> { it } + List(longest - content.lines[i].size) { null }
-                        LineChart(padded, color = lineColors[i], tip = if (i == 0) tipLine else null)
+                        LineChart(padded, color = lineColors[i], tip = if (i == 0) tipLine else null, scale = all)
                     }
                 }
             }
@@ -522,7 +530,10 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 val tips = content.trend.map { "${longDate(it.period.end.toString())}: ${display.shown(it.valueMinor, local)}" }
                 LineChart(content.trend.map { it.valueMinor }, tip = { tips[it] })
             }
-            if (content.byType.isNotEmpty()) HorizontalBars(colors = colors, rows = content.byType.map { (type, v) -> BarRow(stringResource(Labels.accountType(type)), v, display.shown(v, local)) })
+            if (content.byType.isNotEmpty()) HorizontalBars(colors = colors, rows = content.byType.map { (type, v) ->
+                // BR-STA-015: of a card, what it has in favor of the user.
+                BarRow(stringResource(if (type.isDebt) R.string.sta_card_in_favor else Labels.accountType(type)), v, display.shown(v, local))
+            })
             Row { Text(stringResource(R.string.sta_liquidity), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(content.liquidity, display::decimal)) }
         }
     }
@@ -713,7 +724,7 @@ private fun FlowExtras(content: StatContent.Flow) {
     content.previousNetMinor?.let { previous ->
         val change = content.flow.netMinor - previous
         Row(Modifier.testTag("sta-vs-previous")) {
-            Text(stringResource(R.string.sta_vs_previous), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(if (content.sameDays) R.string.sta_vs_previous_days else R.string.sta_vs_previous), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text((if (change > 0) "+" else "") + display.shown(change, local), style = MaterialTheme.typography.bodyMedium, color = if (change < 0) Expense else Income)
         }
     }
@@ -758,11 +769,14 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
     LaunchedEffect(byTag) { model.byTag(byTag) }
     LaunchedEffect(income) { model.income(income) }
     val computed by model.cards.collectAsState()
-    // While the cards of a section are computed they show as loading, never those of the section before.
+    // The cards of a section come whole, never those of the section before; only when they are late does each say that it is on its way.
     val kinds = SECTION_CARDS.getValue(current)
-    val cards = computed?.takeIf { all -> all.map { it.kind } == kinds } ?: kinds.map { StatCard(it, null, null) }
-    val gauges by model.gauges.collectAsState()
-    val advice by model.advice.collectAsState()
+    val late = late(current)
+    val cards = computed?.takeIf { all -> all.map { it.kind } == kinds } ?: if (late) kinds.map { StatCard(it, null, null) } else emptyList()
+    // Each section asks only for what it shows.
+    val gauges = if (current == StatisticsSection.GAUGES) model.gauges.collectAsState().value else emptyList()
+    val advice = if (current == StatisticsSection.ADVICE) model.advice.collectAsState().value else null
+    val missing = if (current in WITH_BALANCES) model.missing.collectAsState().value else emptyList()
     val navigator = com.yourfinanceapp.app.ui.common.LocalNavigator.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val notice = com.yourfinanceapp.app.ui.common.LocalNotice.current
@@ -779,7 +793,7 @@ fun StatisticsRoute(section: StatisticsSection, model: StatisticsViewModel = and
                 if (intent == null || runCatching { context.startActivity(intent) }.isFailure) notice.show(R.string.msg_c_share_failed, true)
             }
         },
-    ), gauges, onGauge = { navigator.open(com.yourfinanceapp.app.ui.home.gaugeRoute(it)) }, advice = advice)
+    ), gauges, onGauge = { navigator.open(com.yourfinanceapp.app.ui.home.gaugeRoute(it)) }, advice = advice, missing = missing)
 }
 
 /**

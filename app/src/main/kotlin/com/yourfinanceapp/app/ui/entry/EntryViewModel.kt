@@ -14,6 +14,7 @@ import com.yourfinanceapp.app.auth.PasswordAuth
 import com.yourfinanceapp.app.auth.PasswordAuthState
 import com.yourfinanceapp.app.auth.PasswordRecovery
 import com.yourfinanceapp.app.auth.SessionKeeper
+import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.sync.LiveSocket
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import com.yourfinanceapp.app.settings.domain.SettingsUseCases
@@ -23,6 +24,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 
 /** The entry flow with the real authentication layer; it lives as long as the activity, across configuration changes. */
 @HiltViewModel
@@ -35,6 +37,7 @@ class EntryViewModel @Inject constructor(
     settings: SettingsUseCases,
     session: SessionKeeper,
     socket: LiveSocket,
+    db: AppDatabase,
     saved: SavedStateHandle,
 ) : ViewModel() {
     val model = EntryModel(
@@ -60,6 +63,7 @@ class EntryViewModel @Inject constructor(
                 if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) socket.start()
                 return true
             }
+            override suspend fun arrived() { db.profile().observe().first { it != null } }
             override fun signOut() = identity.signOut()
             override fun now(): Instant = Instant.now()
         },

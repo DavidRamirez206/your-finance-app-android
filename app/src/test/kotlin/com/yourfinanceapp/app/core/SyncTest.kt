@@ -2,7 +2,9 @@ package com.yourfinanceapp.app.core
 
 import com.yourfinanceapp.app.core.db.OutboxEntity
 import com.yourfinanceapp.app.core.db.OutboxState
+import com.yourfinanceapp.app.core.db.SyncDao
 import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.core.db.SyncStateEntity
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.CommandResult
@@ -11,6 +13,7 @@ import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.sync.OutboxUploader
 import com.yourfinanceapp.app.core.sync.UploadOutcome
 import com.yourfinanceapp.app.core.time.ClockOffsets
+import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.support.DatabaseTest
 import com.yourfinanceapp.app.support.FakeCommandApi
 import com.yourfinanceapp.app.support.RecordingNotifier
@@ -133,6 +136,24 @@ class SyncTest : DatabaseTest() {
         uploader.upload()
         uploader.resumeTechnical()
         assertEquals(OutboxState.FAILED, outbox().first().state)
+    }
+
+    @Test
+    fun `DEC-187 several changes in a row while the server does not answer are not the five attempts of one of them`() = runBlocking {
+        val wallet = account("Wallet", balance = 10_000_000)
+        api.willAnswer(*Array(8) { CommandResult.TechnicalFailure("http_503") })
+        repeat(8) {
+            // Each change saved starts a sync of its own, with no wait between them.
+            uploader.resumeTechnical()
+            assertEquals(UploadOutcome.RETRY, uploader.upload())
+            expense(wallet, 1_000)
+        }
+        assertEquals(emptyList(), notifier.failed)
+        assertEquals(1, outbox().first().attempts)
+        // The server is back: everything goes up, once.
+        uploader.resumeTechnical()
+        assertEquals(UploadOutcome.DONE, uploader.upload())
+        assertEquals(emptyList(), outbox())
     }
 
     @Test
@@ -351,5 +372,18 @@ class SyncTest : DatabaseTest() {
         val queue = Outbox(db.outbox())
         assertEquals(false, queue.amendRejected("RecordTransaction", "t-x", kotlinx.serialization.json.buildJsonObject {}))
         assertEquals(3, db.outbox().count())
+    }
+
+    @Test
+    fun `ADR-0002 the time of an answer that comes in the middle of a download takes nothing back from it`() = runBlocking {
+        db.sync().save(SyncStateEntity(cursor = 40, offsetSamples = "1000"))
+        // A page is stored between the moment the measurements are read and the moment they are written.
+        val meanwhile = object : SyncDao by db.sync() {
+            override suspend fun get(): SyncStateEntity? = db.sync().get().also { db.sync().save(it!!.copy(cursor = 90, resyncNeeded = true)) }
+        }
+        ServerClock(meanwhile).measured(serverTime = Instant.parse("2026-03-10T14:00:03Z"), deviceTime = Instant.parse("2026-03-10T14:00:00Z"))
+        val kept = db.sync().get()!!
+        assertEquals(90L to true, kept.cursor to kept.resyncNeeded)
+        assertEquals("1000,3000", kept.offsetSamples)
     }
 }

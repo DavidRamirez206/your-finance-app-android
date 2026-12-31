@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The color the phone gives to the small icon and the answers of a notification. -->
+    <color name="notification">#00943E</color>
+    <!-- What is seen until the app draws: the background of its theme (DEC-322). -->
+    <color name="window">#F5F6F8</color>
+</resources>

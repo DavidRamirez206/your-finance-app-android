@@ -272,6 +272,11 @@ class MoneyWidgetsTest : SharedThingsTest() {
         val tall = shown(WidgetKind.PAYMENTS, size = WidgetSize(320, 300)).rows()
         assertEquals(listOf("Rent" to "Today", "Internet" to "Tomorrow", "Gym" to "Mar 20"), tall.map { it.text(R.id.widget_row_name) to it.text(R.id.widget_row_date) })
         assertEquals(listOf("Rent"), shown(WidgetKind.PAYMENTS, size = WidgetSize(320, 110)).rows().map { it.text(R.id.widget_row_name) })
+        // AC-HOM-011-04: an installment says its own amount, not that of the first one of its plan.
+        db.plans().upsertPayment(db.plans().payment(rent)!!.copy(id = "tv", name = "TV", installmentPlanId = "plan"))
+        db.plans().upsertOccurrence(com.yourfinanceapp.app.core.db.OccurrenceEntity("tv-2", "tv", "2026-03-09", principalMinor = 10_000_000, interestMinor = 2_200_000))
+        assertEquals("TV" to "122,000 COP", shown(WidgetKind.PAYMENTS).rows().first().let { it.text(R.id.widget_row_name) to it.text(R.id.widget_row_amount) })
+        db.plans().deleteOccurrence("tv-2")
         // Two days later the first ones are overdue, and still first.
         deviceNow = deviceNow.plusSeconds(2 * 86_400)
         prefer { copy(language = "es") }

@@ -11,11 +11,11 @@ import net.zetetic.database.sqlcipher.SQLiteDatabase
 object SchemaReset {
     private const val TAG = "SchemaReset"
 
-    fun warnIfChangesWillBeLost(context: Context, passphrase: ByteArray, currentVersion: Int = AppDatabase.VERSION) {
+    fun warnIfChangesWillBeLost(context: Context, password: ByteArray, currentVersion: Int = AppDatabase.VERSION) {
         val file = context.getDatabasePath(AppDatabase.NAME)
         if (!file.exists()) return
         try {
-            SQLiteDatabase.openDatabase(file.path, passphrase, null, SQLiteDatabase.OPEN_READONLY, null, null).use { database ->
+            SQLiteDatabase.openDatabase(file.path, password, null, SQLiteDatabase.OPEN_READONLY, null, null).use { database ->
                 val stored = database.version
                 if (stored == currentVersion) return
                 val waiting = database.rawQuery("select count(*) from outbox", emptyArray<String>()).use { if (it.moveToFirst()) it.getInt(0) else 0 }

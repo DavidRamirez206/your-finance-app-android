@@ -85,7 +85,11 @@ interface PlanningDao {
     @Query("delete from budget where id = :id") suspend fun deleteBudget(id: String)
 
     /** BR-ACC-023: the user's own transactions, never what others recorded in a joint account. */
-    @Query("select * from `transaction` where recordedBy is null") suspend fun ownTransactions(): List<TransactionEntity>
+    @Query(
+        "select id, type, origin, happenedAt, amountMinor, refundedMinor, grossAmountMinor, currency, localRate, accountId, categoryId, counterpartyId, installments " +
+            "from `transaction` where recordedBy is null and not deleted",
+    )
+    suspend fun ownTransactions(): List<CountedTransaction>
 
     /** FR-STA-025: every transaction that moved an account since [from], also what others recorded in a joint one. */
     @Query("select * from `transaction` where id in (select transactionId from account_entry where not deleted and recordedAt >= :from)")

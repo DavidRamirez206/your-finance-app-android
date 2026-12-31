@@ -43,6 +43,10 @@ class FakeEntryBackend : EntryBackend {
     var enters = true
     override suspend fun signedIn(userId: String) = enters.also { calls += "signedIn"; entered = userId }
     var entered: String? = null
+
+    /** While it is there, the account of who signed in is on its way to the phone. */
+    var account: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun arrived() { account?.await() }
     override fun signOut() { calls += "signOut" }
     override fun now(): Instant = Instant.parse("2026-12-09T12:00:00Z")
 }

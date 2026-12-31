@@ -163,6 +163,9 @@ interface LedgerDao {
 
     @Query("select * from `transaction` where id = :id") suspend fun transaction(id: String): TransactionEntity?
     @Query("select * from `transaction` where warrantyMonths is not null and not deleted and recordedBy is null") suspend fun warranties(): List<TransactionEntity>
+
+    /** BR-NOT-003: how many the user recorded from [from] and before [to]; what other members record in a joint account is not theirs. */
+    @Query("select count(*) from `transaction` where recordedAt >= :from and recordedAt < :to and recordedBy is null") suspend fun recordedBetween(from: Long, to: Long): Int
     @Query("select tagId from transaction_tag where transactionId = :transactionId order by tagId") suspend fun tagIds(transactionId: String): List<String>
     @Query("delete from transaction_tag where transactionId = :transactionId") suspend fun deleteTags(transactionId: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertOperatingCosts(costs: List<TransactionOperatingCostEntity>)
@@ -321,6 +324,17 @@ interface OutboxDao {
 interface SyncDao {
     @Query("select * from sync_state where id = 1") suspend fun get(): SyncStateEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(state: SyncStateEntity)
+
+    /** The single row, when there is none yet. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun start(state: SyncStateEntity = SyncStateEntity())
+
+    /** Only the measurements of the clock: they come with every answer, also in the middle of a download, whose progress is of the row too. */
+    @Query("update sync_state set offsetSamples = :samples where id = 1") suspend fun setOffsets(samples: String)
+
+    @Query("select * from sync_state where id = 1") fun observe(): Flow<SyncStateEntity?>
+
+    /** DEC-322: the first download is here, whole. */
+    @Query("update sync_state set complete = 1 where id = 1") suspend fun arrived()
 }
 
 @Dao

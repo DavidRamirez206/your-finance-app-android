@@ -45,6 +45,27 @@ class DownloadEdgesTest : SharedThingsTest() {
     }
 
     @Test
+    fun `DEC-311 the time of the reminders of a payment comes with it, and one changed here and not uploaded yet stays as it is`() = runBlocking {
+        me()
+        val wallet = account("Wallet")
+        db.outbox().deleteAll()
+        fun row(name: String, more: String) = """{"id":"p-1","type":"expense","name":"$name","category_id":"$restaurant","account_id":"$wallet","amount_minor":100,"currency":"COP","payment_method":"cash","payment_date":"2026-03-20",
+            "frequency":"one_time","reminder":"same_day"$more}"""
+        feed.row("planned_payment", row("Gym", ""","remind_at":"07:45:00","remind_set_at":"2026-03-09T12:00:00+00:00""""))
+        feed.row("transaction", """{"id":"t-1","user_id":"me","author_id":"me","type":"expense","amount_minor":100,"currency":"COP","account_id":"$wallet","category_id":"$restaurant","payment_method":"cash",
+            "recorded_at":"2026-03-01T12:00:00Z","recorded_zone":"America/Bogota","warranty_months":12,"warranty_set_at":"2026-03-09T12:00:00Z"}""")
+        download()
+        val set = java.time.Instant.parse("2026-03-09T12:00:00Z").toEpochMilli()
+        assertEquals("07:45" to set, db.plans().payment("p-1")!!.let { it.remindAt to it.remindSetAt })
+        assertEquals(set, db.ledger().transaction("t-1")!!.warrantySetAt)
+        // Changed here, waiting to be uploaded: what the server still has does not undo it.
+        db.outbox().insert(com.yourfinanceapp.app.core.db.OutboxEntity(commandId = "c-1", type = "UpdatePlannedPayment", entityId = "p-1", payload = "{}", recordedAt = 0, recordedZone = "UTC"))
+        feed.row("planned_payment", row("Gym of the server", ""))
+        download()
+        assertEquals("Gym" to "07:45", db.plans().payment("p-1")!!.let { it.name to it.remindAt })
+    }
+
+    @Test
     fun `ADR-0002 a row the device cannot read is skipped and the rest goes on`() = runBlocking {
         me()
         feed.row("account", """{"id":"a-bad","name":"Bad","type":"cash","currency":"COP","color":"#000000","initial_balance_minor":"many","balance_minor":0}""")

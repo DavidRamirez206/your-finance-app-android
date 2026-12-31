@@ -20,7 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.ui.components.QuietButton
-import com.yourfinanceapp.app.ui.components.StreakBadge
+import com.yourfinanceapp.app.ui.components.TurningNumber
 import com.yourfinanceapp.app.ui.components.StreakFlame
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -115,12 +115,12 @@ fun StreakFlamePreview() {
     val player = remember { CandidatePlayer(context) }
     var count by remember { mutableIntStateOf(3) }
     Row(Modifier.fillMaxWidth().padding(vertical = Spacing.m), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        StreakFlame(count, size = 96.dp, onRise = { player.playApproved(SoundEvent.STREAK_UP) })
+        StreakFlame(count, size = 96.dp, lively = true)
         StreakFlame(0, size = 96.dp)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        StreakBadge(count)
-        SecondaryButton("+1", { count++ }, Modifier.testTag("streak-up"))
+        TurningNumber(count, androidx.compose.material3.MaterialTheme.typography.titleMedium, androidx.compose.material3.MaterialTheme.colorScheme.onBackground)
+        SecondaryButton("+1", { count++; player.playApproved(SoundEvent.STREAK_UP) }, Modifier.testTag("streak-up"))
         QuietButton("Reset", { count = 0 }, Modifier.testTag("streak-reset"))
     }
 }

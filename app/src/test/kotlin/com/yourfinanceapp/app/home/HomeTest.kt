@@ -151,10 +151,13 @@ class HomeTest : SharedThingsTest() {
         db.plans().upsertPayment(PlannedPaymentEntity(id = "p-1", type = "expense", name = "Rent", categoryId = groceries, accountId = wallet, amountMinor = 100, currency = "COP", paymentMethod = "cash", paymentDate = "2026-03-15"))
         db.plans().upsertOccurrence(OccurrenceEntity("o-march", "p-1", "2026-03-15"))
         db.plans().upsertOccurrence(OccurrenceEntity("o-april", "p-1", "2026-04-01"))
-        db.plans().upsertOccurrence(OccurrenceEntity("o-past", "p-1", "2026-03-01"))
         assertEquals(listOf("o-march"), home.upcomingPlannedPayments().map { it.id })
         ok(home.setPeriod(CardKind.UPCOMING_PLANNED_PAYMENTS, PeriodOption.LAST_30_DAYS))
         assertEquals(listOf("o-march", "o-april"), home.upcomingPlannedPayments().map { it.id })
+        // AC-HOM-011-03: what is overdue still has to be paid, so it goes first; once it is paid or skipped, it leaves.
+        db.plans().upsertOccurrence(OccurrenceEntity("o-past", "p-1", "2026-03-02"))
+        db.plans().upsertOccurrence(OccurrenceEntity("o-paid", "p-1", "2026-03-01", state = "confirmed"))
+        assertEquals(listOf("o-past", "o-march", "o-april"), home.upcomingPlannedPayments().map { it.id })
     }
 
     @Test

@@ -46,12 +46,13 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.platform.LocalContext
 import com.yourfinanceapp.app.ui.common.LocalNavigator
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.ui.common.LocalNoticeHost
+import com.yourfinanceapp.app.ui.common.NoticeHost
+import com.yourfinanceapp.app.ui.common.NoticeVisuals
 import com.yourfinanceapp.app.ui.common.Navigator
 import com.yourfinanceapp.app.ui.common.Notice
 import androidx.compose.runtime.getValue
@@ -78,6 +79,11 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.HomeStreak
+import com.yourfinanceapp.app.ui.components.StreakInBar
+import com.yourfinanceapp.app.ui.components.StreakOverlay
+import com.yourfinanceapp.app.ui.components.StreakPlay
+import com.yourfinanceapp.app.ui.components.StreakStage
 import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -116,17 +122,31 @@ fun AppShell(
     onError: () -> Unit = {},
     /** ADR-0034: the sound of each message: saved, deleted, notice. Errors keep [onError]. */
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit = {},
-    /** Each streak that goes up, shown big over everything (UI-STK-001). */
-    streakRises: kotlinx.coroutines.flow.Flow<com.yourfinanceapp.app.streaks.domain.StreakRise> = kotlinx.coroutines.flow.emptyFlow(),
+    /** UI-STK-001: the personal streak, at the top of the home. */
+    streak: HomeStreak = HomeStreak(),
     /** DEC-140: how the last change of a shared thing went, and sending it again or giving it up. */
     onlineState: com.yourfinanceapp.app.core.sync.OnlineState = com.yourfinanceapp.app.core.sync.OnlineState.Idle,
     onRetryOnline: (suspend () -> com.yourfinanceapp.app.social.data.SocialAnswer<Unit>)? = null,
     onGiveUpOnline: () -> Unit = {},
     /** Wraps each screen; the app passes the transaction detail host (FR-TRX-024). */
     screenHost: @Composable (@Composable () -> Unit) -> Unit = { it() },
+    /** NFR-PERF-001: the first screen is whole and still, so the closed side menu can be made; asked for before, it is made then. */
+    settled: Boolean = true,
 ) {
-    var celebrating by remember { androidx.compose.runtime.mutableStateOf<com.yourfinanceapp.app.streaks.domain.StreakRise?>(null) }
-    androidx.compose.runtime.LaunchedEffect(streakRises) { streakRises.collect { celebrating = it } }
+    val stage = remember { StreakStage() }
+    val reading = androidx.compose.ui.platform.LocalAccessibilityManager.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    // A text that leaves by itself stays longer for who asked the phone for it.
+    val play = StreakPlay(!LocalThemeChoice.current.reduceMotion, { ms -> reading?.calculateRecommendedTimeoutMillis(ms, containsText = true, containsControls = true) ?: ms }) { sound ->
+        if (sound == com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_UP) view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+        onSound(sound)
+    }
+    val opening = rememberCoroutineScope()
+    fun openStreak() {
+        val standing = streak.standing ?: return
+        val rise = streak.rise
+        opening.launch { stage.open(standing, rise, play) { rise?.let { streak.onCelebrated(it.day) } } }
+    }
     androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.feedback.LocalSound provides onSound) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     // ADR-0034: every touch taken as a click on the screen sounds.
@@ -136,7 +156,7 @@ fun AppShell(
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); guard.touched() }
     }) {
         CompositionLocalProvider(LocalBackGuard provides guard) {
-            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost) { notice ->
+            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost, streak, stage, play, ::openStreak, settled) { notice ->
                 val retry = rememberCoroutineScope()
                 OnlineBanner(onlineState, onRetry = {
                     retry.launch {
@@ -146,16 +166,7 @@ fun AppShell(
             }
         }
     }
-    celebrating?.let { rise ->
-        val cheer = rememberCoroutineScope()
-        com.yourfinanceapp.app.ui.components.StreakCelebration(rise, onCheer = {
-            cheer.launch {
-                onSound(com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_UP)
-                kotlinx.coroutines.delay(550)
-                onSound(com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_CHEER)
-            }
-        }, onDismiss = { celebrating = null })
-    }
+    StreakOverlay(stage, ::openStreak)
     }
     }
 }
@@ -170,11 +181,29 @@ private fun ShellContent(
     onError: () -> Unit,
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit,
     screenHost: @Composable (@Composable () -> Unit) -> Unit,
+    streak: HomeStreak,
+    stage: StreakStage,
+    play: StreakPlay,
+    onOpenStreak: () -> Unit,
+    settled: Boolean,
     banner: @Composable (Notice) -> Unit,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    var menuMade by remember { mutableStateOf(settled) }
+    androidx.compose.runtime.LaunchedEffect(settled) { if (settled) menuMade = true }
     val scope = rememberCoroutineScope()
     val current = backStack.lastOrNull() as? Route ?: Route.Home
+    // DEC-317: the day that counted is celebrated when the home is seen; left before its number turns, the next time. With a
+    // sheet, a dialog or something of the phone over it, the window has no focus.
+    val home = streak.seen(home = current == Route.Home && drawer.isClosed && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused)
+    val latest by androidx.compose.runtime.rememberUpdatedState(streak)
+    val plays by androidx.compose.runtime.rememberUpdatedState(play)
+    androidx.compose.runtime.LaunchedEffect(home) {
+        if (home) androidx.compose.runtime.snapshotFlow { latest.rise }.collect { rise ->
+            val standing = latest.standing
+            if (rise != null && standing != null) stage.celebrate(rise, standing, plays) { latest.onCelebrated(rise.day) }
+        }
+    }
     fun replace(stack: List<Route>) {
         backStack.clear()
         backStack.addAll(stack)
@@ -207,7 +236,7 @@ private fun ShellContent(
                 sound(text, error)
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar(if (values.isEmpty()) context.getString(text) else context.getString(text, *values.toTypedArray()), withDismissAction = false, duration = SnackbarDuration.Short)
+                    snackbar.showSnackbar(NoticeVisuals(context.resources, text, values))
                 }
             }
 
@@ -215,7 +244,7 @@ private fun ShellContent(
                 sound(text, false)
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    val answer = snackbar.showSnackbar(context.getString(text), context.getString(R.string.action_undo), withDismissAction = false, duration = SnackbarDuration.Long)
+                    val answer = snackbar.showSnackbar(NoticeVisuals(context.resources, text, action = R.string.action_undo, duration = SnackbarDuration.Long))
                     if (answer == androidx.compose.material3.SnackbarResult.ActionPerformed) undo().let { (told, error) -> show(told, error) }
                 }
             }
@@ -226,7 +255,7 @@ private fun ShellContent(
         // Only the menu button opens it: a horizontal swipe on a screen never pulls it out; once open, a swipe closes it.
         gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            SideMenu(state, actions, current, drawer) { route ->
+            SideMenu(state, actions, current, drawer, menuMade) { route ->
                 replace(Navigation.fromMenu(route))
                 scope.launch { drawer.close() }
             }
@@ -238,7 +267,7 @@ private fun ShellContent(
                     title = { Text(stringResource(titleOf(current)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         if (current == Route.Home) {
-                            IconButton({ scope.launch { drawer.open() } }, Modifier.testTag("open-menu")) {
+                            IconButton({ menuMade = true; scope.launch { drawer.open() } }, Modifier.testTag("open-menu")) {
                                 AppIcon("act_menu", stringResource(R.string.menu_open), size = 26.dp)
                             }
                         } else {
@@ -248,6 +277,8 @@ private fun ShellContent(
                         }
                     },
                     actions = {
+                        val days = stage.number ?: streak.number
+                        if (current == Route.Home && days != null) StreakInBar(stage, days, onOpenStreak)
                         IconButton({ replace(Navigation.push(backStack.filterIsInstance<Route>(), Route.Notifications)) }, Modifier.testTag("bell")) {
                             Box {
                                 AppIcon("nav_notifications", stringResource(R.string.menu_notifications), size = 26.dp)
@@ -261,7 +292,7 @@ private fun ShellContent(
                 )
             },
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("notice")) },
+            snackbarHost = { NoticeHost(snackbar, Modifier.testTag("notice")) },
         ) { padding ->
             val reduce = LocalThemeChoice.current.reduceMotion
             Column(Modifier.padding(padding)) {
@@ -300,10 +331,12 @@ private fun backward(reduce: Boolean): ContentTransform =
 
 /** UI-XCT-003: profile on top, then every option with its icon, the two switches, and Settings. */
 @Composable
-private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, drawer: DrawerState, onOpen: (Route) -> Unit) {
+private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, drawer: DrawerState, made: Boolean, onOpen: (Route) -> Unit) {
     var statisticsOpen by rememberSaveable { mutableStateOf(current is Route.Statistics) }
     // Given its state, the open menu is what the phone's back closes, not the app.
     ModalDrawerSheet(drawer, drawerContainerColor = MaterialTheme.colorScheme.surface) {
+        // As wide as it will be, so it does not move when it is made.
+        if (!made) { Spacer(Modifier.fillMaxWidth()); return@ModalDrawerSheet }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.l)) {
             Row(Modifier.padding(Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {

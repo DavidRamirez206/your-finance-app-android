@@ -1,5 +1,14 @@
 package com.yourfinanceapp.app.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.ui.platform.LocalView
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.click
@@ -44,6 +53,48 @@ class ChartTouchTest {
     }
 
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `DEC-321 a line drawn with the scale of others is as high as its money`() {
+        var scale by mutableStateOf<List<Long?>>(listOf(0, 100))
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { LineChart(listOf(0, 10, null), color = Color.Red, scale = scale) }
+        }
+        /** How far from its top the line gets, from 0 to 1. */
+        fun top(): Float {
+            val chart = compose.onNodeWithTag("line-chart").fetchSemanticsNode().boundsInRoot
+            val drawn = drawn(view)
+            val first = (chart.top.toInt() until chart.bottom.toInt()).first { y -> (0 until drawn.width).any { x -> drawn.getPixel(x, y) == RED } }
+            return (first - chart.top) / chart.height
+        }
+        // A tenth of the largest one stays near the bottom; alone it would reach the top.
+        assertTrue(top() > 0.75f)
+        scale = listOf(0, 10)
+        assertTrue(top() < 0.1f)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `DEC-321 a line fills as far as zero, so one at zero fills nothing beside a period that lost money`() {
+        var values by mutableStateOf<List<Long?>>(listOf(0, 0))
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { LineChart(values, color = Color.Red, scale = listOf(0, -100)) }
+        }
+        fun middle() = compose.onNodeWithTag("line-chart").fetchSemanticsNode().boundsInRoot.let { drawn(view).getPixel(it.center.x.toInt(), it.center.y.toInt()) }
+        assertEquals(0, middle())
+        values = listOf(-100, -100)
+        assertTrue(middle() != 0)
+    }
+
+    private fun drawn(view: View): Bitmap {
+        compose.waitForIdle()
+        return Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { compose.runOnUiThread { view.draw(Canvas(it)) } }
+    }
+
+    @Test
     fun `UI-STA-001 a chart without details ignores touches`() {
         compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) {
             LineChart(listOf(1, 2, 3, 4))
@@ -78,5 +129,8 @@ class ChartTouchTest {
         compose.onNodeWithTag("bar-chart").performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
         compose.onNodeWithText("point 2 of 150").assertExists()
     }
-}
 
+    private companion object {
+        const val RED = 0xFFFF0000.toInt()
+    }
+}

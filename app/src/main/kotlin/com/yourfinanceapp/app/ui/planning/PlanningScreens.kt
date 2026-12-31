@@ -71,6 +71,8 @@ import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.components.inkOn
 import com.yourfinanceapp.app.ui.home.longDate
+import com.yourfinanceapp.app.ui.notifications.NotifyOff
+import com.yourfinanceapp.app.ui.notifications.canNotify
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.app.ui.transactions.TransactionOptions
@@ -79,6 +81,7 @@ import com.yourfinanceapp.rules.budget.BudgetPeriod
 import com.yourfinanceapp.rules.ledger.TransactionType
 import java.math.RoundingMode
 import java.time.LocalDate
+import com.yourfinanceapp.rules.notification.NotificationType
 
 @Composable
 private fun <T> ListWithNew(
@@ -181,8 +184,11 @@ fun EditBudgetScreen(form: BudgetForm, options: TransactionOptions, currencies: 
                 max = null, empty = all)
         }
         Section(R.string.bud_section_alerts) {
-            SwitchRow(stringResource(R.string.bud_tendency), form.tendency, { form.tendency = it }, Modifier.testTag("bud-tendency"), description = stringResource(R.string.bud_tendency_hint))
-            SwitchRow(stringResource(R.string.bud_exceeded), form.exceeded, { form.exceeded = it }, Modifier.testTag("bud-exceeded"), description = stringResource(R.string.bud_exceeded_hint))
+            // FR-NOT-008: an alert nobody would see cannot be set.
+            val can = canNotify(NotificationType.BUDGETS)
+            NotifyOff(NotificationType.BUDGETS)
+            SwitchRow(stringResource(R.string.bud_tendency), form.tendency, { form.tendency = it }, Modifier.testTag("bud-tendency"), description = stringResource(R.string.bud_tendency_hint), enabled = can)
+            SwitchRow(stringResource(R.string.bud_exceeded), form.exceeded, { form.exceeded = it }, Modifier.testTag("bud-exceeded"), description = stringResource(R.string.bud_exceeded_hint), enabled = can)
         }
         PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.fillMaxWidth().testTag("bud-save"), icon = "act_save")
         if (onDelete != null) SecondaryButton(stringResource(R.string.bud_delete), onDelete, Modifier.fillMaxWidth().testTag("bud-delete"), icon = "act_delete")
@@ -235,6 +241,7 @@ fun GoalsScreen(rows: List<GoalRow>?, onOpen: (String) -> Unit, onNew: () -> Uni
             row.progress?.let { p ->
                 LinearProgressIndicator({ (p.savedMinor.toFloat() / p.targetMinor.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = color)
                 Text(stringResource(R.string.gol_of, display.shown(p.savedMinor, g.currency), display.shown(p.targetMinor, g.currency)), style = MaterialTheme.typography.bodySmall)
+                com.yourfinanceapp.app.ui.currencies.MissingRates(row.missing)
                 // DEC-211: a reached goal can be shared.
                 if (p.reached) androidx.compose.material3.TextButton({ onAchievement(row) }, Modifier.testTag("goal-share-${g.id}")) { Text(stringResource(R.string.ach_share)) }
             }

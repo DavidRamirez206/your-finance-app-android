@@ -467,6 +467,32 @@ class MigrationsTest {
     }
 
     @Test
+    fun `DEC-311 ADR-0044 58 to 59 every planned payment keeps the general time, and this phone has told nothing yet`() {
+        helper.createDatabase(58).apply {
+            execSQL("INSERT INTO `planned_payment` (id, type, name, accountId, amountMinor, currency, paymentMethod, frequency, paymentDate, nameAuto, reminder, reminders, planFirstInterestFree, version) VALUES ('p-1', 'expense', 'Rent', 'a-1', 100, 'COP', 'cash', 'one_time', '2026-04-01', 0, 'one_day', 'one_day,same_day', 0, 7)")
+            execSQL("INSERT INTO `notification` (id, type, title, body, read, createdAt, version) VALUES ('n-1', 'budgets', 'T', 'B', 0, 5, 7)")
+            close()
+        }
+        val v59 = helper.runMigrationsAndValidate(59, Migrations.ALL.toList())
+        v59.prepare("select remindAt is null, remindSetAt is null, reminders from planned_payment").use { it.step(); assertEquals(Triple(1L, 1L, "one_day,same_day"), Triple(it.getLong(0), it.getLong(1), it.getText(2))) }
+        v59.prepare("select (select count(*) from notification), (select count(*) from raised_notification), (select count(*) from fired_alert), (select count(*) from notice_state)").use {
+            it.step(); assertEquals(listOf(1L, 0L, 0L, 0L), (0..3).map { i -> it.getLong(i) })
+        }
+        v59.close()
+    }
+
+    @Test
+    fun `AC-AUT-017-03 59 to 60 a phone in use has its data already, and never tells of a first download`() {
+        helper.createDatabase(59).apply {
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (1, 70, '12', 0, 3)")
+            close()
+        }
+        val v60 = helper.runMigrationsAndValidate(60, Migrations.ALL.toList())
+        v60.prepare("select `cursor`, generation, total, received, complete from sync_state").use { it.step(); assertEquals(listOf(70L, 3L, 0L, 0L, 1L), (0..4).map { i -> it.getLong(i) }) }
+        v60.close()
+    }
+
+    @Test
     fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
         helper.createDatabase(36).apply {
             execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")

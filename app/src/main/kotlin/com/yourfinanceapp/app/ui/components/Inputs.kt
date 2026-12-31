@@ -106,14 +106,14 @@ fun AppTextField(
 }
 
 /**
- * An amount that rolls to its new value (ADR-0033), masked while "hide amounts" is on (BR-SET-002). [text] is
- * already formatted with the user's number format.
+ * An amount that rolls to its new value (ADR-0033) and rises into its place when it comes in with its screen (DEC-322), masked
+ * while "hide amounts" is on (BR-SET-002). [text] is already formatted with the user's number format.
  */
 @Composable
 fun AmountText(text: String, hidden: Boolean, modifier: Modifier = Modifier, style: TextStyle = AmountStyle, color: Color = MaterialTheme.colorScheme.onSurface) {
     val reduce = LocalThemeChoice.current.reduceMotion
     AnimatedContent(
-        targetState = if (hidden) HIDDEN else text, modifier = modifier, label = "amount",
+        targetState = if (hidden) HIDDEN else text, modifier = modifier.rising(), label = "amount",
         transitionSpec = {
             if (reduce) fadeIn(androidx.compose.animation.core.snap()) togetherWith fadeOut(androidx.compose.animation.core.snap())
             else (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut())

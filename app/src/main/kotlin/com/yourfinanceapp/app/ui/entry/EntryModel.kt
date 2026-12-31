@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the entry screens need from the authentication layer; the app gives the real one, tests a fake. */
 interface EntryBackend {
@@ -43,6 +44,9 @@ interface EntryBackend {
      * False when the data of another account could not be removed from the phone (BR-AUT-017).
      */
     suspend fun signedIn(userId: String): Boolean
+
+    /** Waits until the account of who signed in is on this phone: whose it is, its language, its theme and its mode. */
+    suspend fun arrived()
     fun signOut()
     fun now(): Instant
 }
@@ -241,13 +245,15 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
     private suspend fun show(state: PasswordAuthState) {
         when (state) {
             is PasswordAuthState.SignedIn -> {
-                step = EntryStep.Preparing
                 if (!backend.signedIn(state.profile.id)) {
                     backend.signOut()
                     step = EntryStep.SignIn
                     message = EntryMessage(R.string.entry_previous_data, error = true)
                     return
                 }
+                // The next step comes as the account has it, and does not change its language and its colors halfway (AC-AUT-017-07).
+                withTimeoutOrNull(ACCOUNT_MS) { backend.arrived() }
+                step = EntryStep.Preparing
             }
             PasswordAuthState.VerificationSent, PasswordAuthState.NotVerified, is PasswordAuthState.TryLater -> {
                 step = EntryStep.Verify
@@ -332,6 +338,9 @@ class EntryModel(private val backend: EntryBackend, private val scope: Coroutine
         private const val RECOVER = "recover"
         private const val KEPT = 7
         private const val PASSWORD_PAGE = 1
+
+        /** The most that what was there while signing in stays for it: from then on the next step is better than waiting. */
+        private const val ACCOUNT_MS = 2_000L
 
         fun fieldOf(name: String): EntryField? = when (name) {
             "firstName" -> EntryField.FIRST_NAME

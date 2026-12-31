@@ -87,7 +87,7 @@ android {
         targetSdk = 36
         // The release workflow gives each version its own (README); this one is for the builds of a developer's machine.
         versionCode = setting("YFA_VERSION_CODE", "3").toInt()
-        versionName = "1.1.1"
+        versionName = "1.2.0"
         // ADR-0017: instrumented tests, on a phone or an emulator (see README).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The smoke test's account, from local.properties only (never in the repository).
@@ -147,6 +147,8 @@ android {
             applicationIdSuffix = PREVIEW_SUFFIX
             resValue("string", "app_name", "YourFinanceApp Test")
             isDebuggable = false
+            // The phone's own tools can say where its time goes (simpleperf, Perfetto).
+            isProfileable = true
             enableUnitTestCoverage = false
             enableAndroidTestCoverage = false
             signingConfig = signingConfigs.getByName("debug")

@@ -55,6 +55,8 @@ import com.yourfinanceapp.app.ui.components.ConfirmDialog
 import com.yourfinanceapp.app.ui.components.PrimaryButton
 import com.yourfinanceapp.app.ui.components.SecondaryButton
 import com.yourfinanceapp.app.ui.components.SwitchRow
+import com.yourfinanceapp.app.ui.notifications.NotifyOff
+import com.yourfinanceapp.app.ui.notifications.canNotify
 import com.yourfinanceapp.app.ui.theme.Spacing
 import com.yourfinanceapp.rules.RuleResult
 import com.yourfinanceapp.rules.account.CardBook
@@ -79,6 +81,7 @@ import java.math.BigDecimal
 import javax.inject.Inject
 import com.yourfinanceapp.rules.notification.AlertKind
 import com.yourfinanceapp.rules.notification.BalanceAlerts
+import com.yourfinanceapp.rules.notification.NotificationType
 
 /** The account as the user fills it (UI-ACC-002); amounts are typed in the user's number format. */
 class AccountForm(private val format: NumberFormat) {
@@ -470,12 +473,15 @@ fun EditAccountScreen(
             if (form.id == null) FeeFields(form.fee, form.currency.ifEmpty { null })
         }
         if (!form.disabled && form.hasMinAlert) Section(R.string.acc_section_notifications) {
+            // FR-NOT-008: an alert nobody would see cannot be set.
+            val can = canNotify(NotificationType.ACCOUNTS)
+            NotifyOff(NotificationType.ACCOUNTS)
             SwitchRow(stringResource(R.string.acc_min_alert), form.minAlert, { form.minAlert = it }, Modifier.testTag("acc-min-alert"),
                 // BR-ACC-006: the one of a card watches the credit left, not its balance.
-                description = stringResource(if (form.type == AccountType.CREDIT_CARD) R.string.acc_min_alert_card_hint else R.string.acc_min_alert_hint))
-            if (form.minAlert) AmountField(form.minThreshold, { form.minThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-min-threshold"))
-            if (form.hasMaxAlert) SwitchRow(stringResource(R.string.acc_max_alert), form.maxAlert, { form.maxAlert = it }, Modifier.testTag("acc-max-alert"), description = stringResource(R.string.acc_max_alert_hint))
-            if (form.hasMaxAlert && form.maxAlert) AmountField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"))
+                description = stringResource(if (form.type == AccountType.CREDIT_CARD) R.string.acc_min_alert_card_hint else R.string.acc_min_alert_hint), enabled = can)
+            if (form.minAlert) AmountField(form.minThreshold, { form.minThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-min-threshold"), enabled = can)
+            if (form.hasMaxAlert) SwitchRow(stringResource(R.string.acc_max_alert), form.maxAlert, { form.maxAlert = it }, Modifier.testTag("acc-max-alert"), description = stringResource(R.string.acc_max_alert_hint), enabled = can)
+            if (form.hasMaxAlert && form.maxAlert) AmountField(form.maxThreshold, { form.maxThreshold = it }, stringResource(R.string.acc_threshold), Modifier.fillMaxWidth().testTag("acc-max-threshold"), enabled = can)
         }
         if (!form.disabled) Section(R.string.acc_section_actions) {
             SwitchRow(stringResource(R.string.acc_excluded), form.excluded, { form.excluded = it }, Modifier.testTag("acc-excluded"), description = stringResource(R.string.acc_excluded_hint))

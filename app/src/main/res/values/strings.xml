@@ -1,7 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">YourFinanceApp</string>
-    <string name="notification_channel_name">Notifications</string>
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_reminders_about">Planned payments, debts and warranties</string>
+    <string name="channel_alerts">Alerts</string>
+    <string name="channel_alerts_about">Balances, budgets, goals and changes not uploaded</string>
+    <string name="channel_people">Other people</string>
+    <string name="channel_people_about">Friends, invitations and joint accounts</string>
+    <string name="channel_habit">Your day and your week</string>
+    <string name="channel_habit_about">The reminder of the days you record nothing and the weekly summary</string>
+    <string name="notify_ask_title">Turn on notifications</string>
+    <string name="notify_ask_body">Without them you do not get the reminders of your payments, debts and warranties, nor the alerts of your accounts and budgets</string>
+    <string name="notify_activate">Turn on</string>
+    <string name="notify_off">The app\'s notifications are off on this phone: turn them on to use these options</string>
+    <string name="notify_off_inbox">The app\'s notifications are off on this phone: you only see them here</string>
+    <string name="notify_off_row">Off on this phone</string>
+    <string name="notify_channel_off">This phone silences “%1$s”: turn it on in its settings to use these options</string>
+    <string name="notify_exact">Allow exact alarms so the reminders arrive right on time; without them they can take up to 10 minutes</string>
+    <string name="notify_exact_allow">Allow</string>
+    <string name="notify_restricted">This phone restricts the app while it is closed: its reminders may not arrive until you open it</string>
+    <string name="notify_battery">If they do not arrive with the app closed, remove its battery restrictions in the phone\'s settings</string>
+    <string name="notify_battery_open">Open the phone\'s settings</string>
+    <string name="notify_on">Notifications are on</string>
+    <string name="notify_on_body">Reminders and alerts appear here</string>
     <string name="notification_unsynced_title">Changes not uploaded</string>
     <string name="notification_unsynced_body">A change could not be uploaded. Open the app to review it; the changes after it wait until then</string>
     <string name="notification_unsynced_refused">A change was not accepted. %1$s Open the app to review it; the changes after it wait until then</string>
@@ -111,7 +132,7 @@
     <string name="msg_rule_gol_002">Only free savings accounts can be linked</string>
     <string name="msg_rule_gol_004">Choose a date after today</string>
     <string name="msg_rule_not_001">Update the app to use this</string>
-    <string name="msg_rule_not_005">Choose a time on the hour</string>
+    <string name="msg_rule_not_005">Choose a valid time</string>
     <string name="msg_rule_not_006">Only reminders have a time</string>
     <string name="msg_rule_pln_001">Check the planned payment: some data is missing</string>
     <string name="msg_rule_pln_002">Choose today or later</string>
@@ -322,6 +343,8 @@
     <string name="entry_complete_body">Your country and local currency are missing</string>
     <string name="entry_complete_continue">Continue</string>
     <string name="entry_preparing">Preparing your finances…</string>
+    <string name="entry_preparing_waiting">No answer for now. The rest of your data arrives when the connection is back</string>
+    <string name="entry_preparing_enter">Go in while it arrives</string>
     <string name="entry_first_name_missing">Type your first name</string>
     <string name="entry_last_name_missing">Type your last name</string>
     <string name="entry_name_too_long">50 characters at most</string>
@@ -418,7 +441,7 @@
     <string name="msg_c_card_on_home">Already on your home</string>
     <string name="msg_c_card_unknown">Unknown card</string>
     <string name="msg_c_update_app">Update the app to use this</string>
-    <string name="msg_c_time_on_hour">Choose a time on the hour</string>
+    <string name="msg_c_time_valid">Choose a valid time</string>
     <string name="msg_c_only_reminders_time">Only reminders have a time</string>
     <string name="msg_c_date_not_past">Choose today or a later date</string>
     <string name="msg_c_weekday_missing">Choose at least one weekday</string>
@@ -625,7 +648,7 @@
     <string name="acc_rate_hint">Confirm the rate and its type with your bank. From 0 to 100, up to 4 decimals</string>
     <string name="acc_term">Term, months</string>
     <string name="acc_min_alert">Minimum balance alert</string>
-    <string name="acc_min_alert_hint">Notifies you when the balance reaches this amount</string>
+    <string name="acc_min_alert_hint">Notifies you when the balance, without its pockets, reaches this amount</string>
     <string name="acc_min_alert_card_hint">Notifies you when the credit you have left reaches this amount</string>
     <string name="acc_max_alert">Maximum balance alert</string>
     <string name="acc_max_alert_hint">Notifies you when the balance reaches this amount</string>
@@ -893,7 +916,7 @@
     <string name="bud_spent">Spent %1$s</string>
     <string name="bud_left">%1$s left</string>
     <string name="bud_over">%1$s over</string>
-    <string name="bud_at_risk">Tends to exceed</string>
+    <string name="bud_at_risk">At this pace you would go over</string>
     <string name="bud_finished">Finished</string>
     <string name="bud_delete">Delete budget</string>
     <string name="bud_confirm_new">Create this budget?</string>
@@ -927,12 +950,12 @@
     <string name="sta_explain_balance_trend">Your net worth at the end of each part of the period: what you own minus what you owe. Loans and transfers between your accounts do not move it</string>
     <string name="sta_explain_balance_by_account">How much each account adds to your balance today. Debts subtract</string>
     <string name="sta_explain_balance_by_currency">Your money in each currency, and its value in your local currency</string>
-    <string name="sta_explain_planned_by_category">What your planned payments will cost in the period, by category</string>
-    <string name="sta_explain_planned_timeline">Your next planned payments in date order, with the running total below each amount</string>
-    <string name="sta_explain_balance_forecast">What you have today in general, cash, checking and savings accounts, pockets included, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period. What you buy in installments counts in its installments</string>
-    <string name="sta_explain_cash_flow">What came in, what went out and what was left in the period</string>
+    <string name="sta_explain_planned_by_category">What your planned payments will cost in the period, by category. What is overdue counts in the periods that start today</string>
+    <string name="sta_explain_planned_timeline">Your next planned payments in date order, with the running total below each amount. What is overdue goes first in the periods that start today</string>
+    <string name="sta_explain_balance_forecast">What you have today in general, cash, checking and savings accounts, pockets included, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period. Next month starts with what you would have at the end of this one. What you buy in installments counts in its installments</string>
+    <string name="sta_explain_cash_flow">What came in, what went out and what was left in the period. What you buy with a credit card counts on the day of the purchase</string>
     <string name="sta_explain_cash_flow_trend">Income and expenses of each part of the period; the line is what was left</string>
-    <string name="sta_explain_period_comparison">How this period goes day by day, against the previous one and the same one last year</string>
+    <string name="sta_explain_period_comparison">How this period goes day by day, up to today, against the previous one and the same one last year</string>
     <string name="sta_explain_spending_by_category">Where your money went: the five largest categories or tags of the period, what you spent in each part of it and your five largest expenses</string>
     <string name="sta_spending_trend">What you spent through the period</string>
     <string name="sta_largest_expenses">Largest expenses</string>
@@ -942,10 +965,11 @@
     <string name="sta_explain_utilization_by_card" formatted="false">How much of each card\'s limit you owe now, and how much you used in the period. Below 30 % is healthy; above 50 %, high</string>
     <string name="sta_explain_debt_to_income">Your recurring debt payments of the month against your income of that month</string>
     <string name="sta_explain_recurring_debt_payments">The installments and loan payments due in the period</string>
-    <string name="sta_explain_money_flow">How many transactions you recorded and their averages per day and per record</string>
+    <string name="sta_explain_money_flow">How many transactions you recorded and their averages per record and per day, counting only the days gone by</string>
     <string name="sta_explain_income_expense_ledger">Your income and your expenses of the period with their main categories</string>
     <string name="sta_explain_assets">What you own minus what you owe, how it changed, and how much of it is available or in pockets</string>
     <string name="sta_initial_balance">Initial balance</string>
+    <string name="sta_initial_expected">Expected initial balance</string>
     <string name="sta_planned_expenses">Planned expenses</string>
     <string name="sta_planned_income">Planned income</string>
     <string name="sta_expected_expenses">Expected expenses</string>
@@ -970,6 +994,7 @@
     <string name="sta_avg_record">Average (record)</string>
     <string name="sta_total">Total</string>
     <string name="sta_net_worth">Net worth</string>
+    <string name="sta_card_in_favor">In your favor on cards</string>
     <string name="sta_assets">What you own</string>
     <string name="sta_liabilities">What you owe</string>
     <string name="sta_liquidity">Available money and in pockets</string>
@@ -980,17 +1005,31 @@
     <string name="not_empty_title">No notifications</string>
     <string name="not_empty_body">Alerts and reminders appear here</string>
     <string name="not_time">Time %1$s</string>
+    <string name="not_time_monday">Mondays at %1$s</string>
     <string name="nt_usage_reminder">Daily reminder to record</string>
+    <string name="nt_usage_reminder_about">On the days you have recorded nothing</string>
+    <string name="nt_weekly_summary">Weekly summary</string>
+    <string name="nt_weekly_summary_about">What you spent last week and what is due in this one</string>
     <string name="nt_accounts">Account balance alerts</string>
+    <string name="nt_accounts_about">When a balance reaches the minimum or the maximum you set</string>
     <string name="nt_unsynced">Unsynced transactions</string>
+    <string name="nt_unsynced_about">When a change could not be uploaded</string>
     <string name="nt_budgets">Budgets</string>
+    <string name="nt_budgets_about">When one is at risk or is exceeded</string>
     <string name="nt_planned_payments">Planned payments</string>
-    <string name="nt_debts">Debts due</string>
+    <string name="nt_planned_payments_about">On the days you choose for each one, and the day after if it is still pending</string>
+    <string name="nt_debts">Overdue debts</string>
+    <string name="nt_debts_about">The day after their due date</string>
     <string name="nt_goals">Goals</string>
+    <string name="nt_goals_about">When you get to half of one and when you reach it</string>
     <string name="nt_sharing">Sharing</string>
+    <string name="nt_sharing_about">Invitations and changes in what you share</string>
     <string name="nt_joint_account_activity">Joint account activity</string>
+    <string name="nt_joint_account_activity_about">What the others record in your joint accounts</string>
     <string name="nt_friends">Friends</string>
+    <string name="nt_friends_about">Friend requests and their answers</string>
     <string name="nt_warranties">Warranties</string>
+    <string name="nt_warranties_about">Before they expire, on the days you choose</string>
     <string name="set_other">Other settings</string>
     <string name="set_notifications_hint">What to be notified about and when</string>
     <string name="set_security">Security</string>
@@ -1050,6 +1089,7 @@
     <string name="set_sign_in_again">Sign in again to continue</string>
     <string name="set_password">Password</string>
     <string name="not_time_confirm">Remind at %1$s?</string>
+    <string name="not_time_monday_confirm">Send it on Mondays at %1$s?</string>
     <string name="set_lock_on_confirm">Turn on the app lock?</string>
     <string name="set_emails_off_confirm">Turn off optional emails?</string>
     <string name="set_emails_on_confirm">Turn on optional emails?</string>
@@ -1083,11 +1123,11 @@
     <string name="sta_gauges_intro">Each gauge places a part of your finances in a low, medium or good zone. Tap one to see its section</string>
     <string name="gauge_explain_balance">Months of your usual expenses that your money covers: available money and in pockets ÷ average monthly expenses of the last 3 complete months. Low under 1 month, medium 1 to 3, good 3 or more. It starts after a complete month with expenses</string>
     <string name="gauge_explain_cash_flow">Share of this month\'s income left after expenses: (income − expenses) ÷ income. Low below 0 %, medium 0 to 20 %, good 20 % or more</string>
-    <string name="gauge_explain_outlook">How your money and planned income cover the planned expenses of the next 30 days: (available and in pockets + planned income) ÷ planned expenses. Low under 1, medium 1 to 1.2, good 1.2 or more</string>
+    <string name="gauge_explain_outlook">How your money and what you expect to receive cover what you expect to spend in the next 30 days: (available and in pockets + planned and usual income) ÷ planned and usual expenses. Low under 1, medium 1 to 1.2, good 1.2 or more. The usual counts after a complete month</string>
     <string name="gauge_explain_expenses">This month\'s spending pace against your usual month: spending so far ÷ the usual for the days gone by. Low above 110 %, medium 90 to 110 %, good under 90 %</string>
     <string name="gauge_explain_credit">How much of your credit card limits you owe: debt ÷ limits. Low above 50 %, medium 30 to 50 %, good under 30 %</string>
     <string name="gauge_explain_receivables">Share of what people owe you that is past its due date: overdue ÷ outstanding lent. Low above 25 %, medium above 0 up to 25 %, good 0 %</string>
-    <string name="gauge_explain_payables">Recurring debt payments of the month ÷ income of the month. Low above 43 %, medium 36 to 43 %, good under 36 %</string>
+    <string name="gauge_explain_payables">Recurring debt payments ÷ income of the last complete month, or of this one while there is none. Low above 43 %, medium 36 to 43 %, good under 36 %</string>
     <string name="set_lock_after">Ask again after leaving the app</string>
     <string name="set_lock_after_hint">The app always asks when it starts</string>
     <string name="lock_after_immediately">Immediately</string>
@@ -1201,9 +1241,22 @@
     <string name="stk_cheer">Woo-hoo!</string>
     <string name="stk_rise_keep">Come back tomorrow to keep your streak</string>
     <string name="stk_tap_to_close">Tap the screen to continue</string>
-    <plurals name="stk_rise_mine">
-        <item quantity="one">%1$d day streak!</item>
-        <item quantity="other">%1$d day streak!</item>
+    <string name="stk_first">Your streak starts today</string>
+    <string name="stk_out">Your streak is out</string>
+    <string name="stk_light">Open the app with a connection to light it up</string>
+    <string name="stk_not_yet">Today does not count yet: a connection is needed</string>
+    <string name="stk_how">Each day you open the app with a connection counts</string>
+    <plurals name="stk_days">
+        <item quantity="one">%1$d day in a row</item>
+        <item quantity="other">%1$d days in a row</item>
+    </plurals>
+    <plurals name="stk_next">
+        <item quantity="one">%1$d more day to reach %2$d</item>
+        <item quantity="other">%1$d more days to reach %2$d</item>
+    </plurals>
+    <plurals name="stk_best">
+        <item quantity="one">Best streak: %1$d day</item>
+        <item quantity="other">Best streak: %1$d days</item>
     </plurals>
     <string name="stuck_title">Change pending synchronization</string>
     <string name="stuck_what">Change</string>
@@ -1236,6 +1289,7 @@
     <string name="sta_savings_rate">Savings rate</string>
     <string name="sta_top_day">Highest spending day: %1$s</string>
     <string name="sta_vs_previous">Net change from the previous period</string>
+    <string name="sta_vs_previous_days">Net change from the same days of the previous period</string>
     <string name="trx_method_by_account">Set by the account type</string>
     <string name="acc_goal_locked_hint">The type and initial balance cannot be changed while a goal is linked to this account</string>
     <string name="upload_no_connection">No internet connection. The change will be sent automatically when the connection returns</string>
@@ -1360,7 +1414,8 @@
     <string name="rates_provider_down">The rates provider did not answer. The stored rates are kept</string>
     <string name="set_number_format_hint">How amounts are written and typed in the whole app: the first sign separates thousands and the second one the cents. The amounts stored do not change</string>
     <string name="set_month_start_example">For example, with day 25 the month of December runs from December 25 to January 24. In a month without that day, the month starts on its last day</string>
-    <string name="acc_total_local">Everything you have, in %1$s</string>
+    <string name="acc_total_local">Total of your accounts in %1$s</string>
+    <string name="acc_total_local_less">Total of your accounts in %1$s, less what you owe in them</string>
     <string name="acc_total_local_hint">The balance of every enabled account converted to your local currency at the latest stored rate. Debts on cards and loans are subtracted</string>
     <string name="acc_total_missing">Left out, without a stored rate: %1$s</string>
     <string name="acc_total_by_currency">Balance by currency</string>
@@ -1403,6 +1458,14 @@
     <string name="about_link_failed">No app on this phone can open the link</string>
     <string name="legal_copy_failed">The email could not be copied</string>
     <string name="pln_reminders_hint">Up to 3 reminders</string>
+    <string name="pln_remind_at">Reminder time</string>
+    <string name="pln_remind_at_general">general time</string>
+    <string name="pln_remind_general">Use the general one</string>
+    <string name="pln_next_reminder">Next reminder: %1$s</string>
+    <string name="pln_reminders_passed">The time of its reminders has already passed: none will arrive</string>
+    <string name="pln_reminders_off">The reminders of planned payments are off in the notification settings</string>
+    <string name="moment_today">today</string>
+    <string name="moment_tomorrow">tomorrow</string>
     <string name="entry_number_format_hint">How amounts are written and typed. You can change it in Settings</string>
     <string name="msg_rule_war_003">Up to 3 reminders, each with fewer days than the previous one</string>
     <string name="ach_share">Share achievement</string>
@@ -1544,8 +1607,6 @@
     <string name="not_clear_confirm">Clear the notification history?</string>
     <string name="not_clear_body">Every notification received until now is removed from all your devices</string>
     <string name="not_cleared">History cleared</string>
-    <string name="not_blocked">This phone blocks the app\'s notifications: you only see them inside the app</string>
-    <string name="not_blocked_open">Open the phone settings</string>
     <string name="not_blocked_unopened">The phone settings could not be opened</string>
     <string name="chl_need_goal_title">You need a goal</string>
     <string name="chl_need_goal_body">Join with a goal of your own that is not reached yet. Create one and come back to the challenge</string>
@@ -1952,6 +2013,7 @@
     <string name="adv_borrowing_why">In the last %1$d days you spent %2$s, earned %3$s and borrowed %4$s. What you borrow also has to be paid back: before borrowing again, look for an expense you can lower</string>
     <string name="adv_payments">You do not have enough for your next payments</string>
     <string name="adv_payments_why">Up to 30 days from now you have payments for %1$s and can count on %2$s, pockets included: %3$s are missing. If you expect an income, add it as a planned payment</string>
+    <string name="adv_payments_cards_why">Up to 30 days from now you have payments for %1$s and can count on %2$s, pockets included: %3$s are missing. Of those payments, your cards ask for %4$s for what is not in installments. If you expect an income, add it as a planned payment</string>
     <string name="adv_overspending">You spend more than you earn</string>
     <string name="adv_overspending_why">In the last %1$d days you spent %2$s more than you earned. If it goes on, you will use up your savings or have to borrow</string>
     <string name="adv_debt_load">Your debts take much of what you earn</string>
@@ -2197,6 +2259,7 @@
     <string name="pck_edit">Edit pocket</string>
     <string name="pck_available">Available</string>
     <string name="pck_in_pockets">In pockets</string>
+    <string name="pck_inside">In pockets: %1$s</string>
     <string name="pck_name_hint">What the money is for: a trip, the rent</string>
     <string name="pck_put">Put money in</string>
     <string name="pck_take">Take money out</string>
@@ -2386,6 +2449,9 @@
     <string name="msg_done_trx_undone">Transaction undone</string>
     <string name="push_pay">Pay</string>
     <string name="push_receive">Received</string>
+    <string name="push_later">In 2 hours</string>
+    <string name="push_later_done">It comes again at %1$s</string>
+    <string name="push_later_failed">It was not postponed. Try again</string>
     <string name="pln_answered_already">That payment was already answered</string>
     <string name="shp_item_quantity">Quantity</string>
     <string name="shp_item_quantity_hint">How many units, from 1 to 999. The price is for one</string>

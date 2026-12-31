@@ -67,6 +67,9 @@ sealed interface Route : NavKey {
     /** BR-TRX-016: the history opened from an account detail, filtered by that account until it returns. */
     @Serializable data class AccountHistory(val accountId: String) : Route
 
+    /** FR-NOT-011: the history of the week that starts on [monday] (yyyy-mm-dd), until it returns. */
+    @Serializable data class WeekHistory(val monday: String) : Route
+
     /** FR-CAT-002 to FR-CAT-006: the categories, one category, and its form. */
     @Serializable data object Categories : Route
     @Serializable data class CategoryDetail(val categoryId: String) : Route

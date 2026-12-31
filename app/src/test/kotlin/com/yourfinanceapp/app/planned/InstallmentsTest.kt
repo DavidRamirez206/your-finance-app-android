@@ -12,10 +12,12 @@ import com.yourfinanceapp.app.currencies.domain.Exchange
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
 import com.yourfinanceapp.app.core.sync.ChangePage
 import com.yourfinanceapp.app.core.sync.CommandResult
+import com.yourfinanceapp.app.core.sync.Outbox
 import com.yourfinanceapp.app.core.sync.OutboxUploader
 import com.yourfinanceapp.app.core.sync.RemoteChange
 import com.yourfinanceapp.app.core.sync.RemoteTombstone
 import com.yourfinanceapp.app.core.sync.UploadOutcome
+import com.yourfinanceapp.app.planned.domain.PlannedPaymentUseCases
 import com.yourfinanceapp.app.support.DatabaseTest
 import com.yourfinanceapp.app.support.FakeCommandApi
 import com.yourfinanceapp.app.support.RecordingNotifier
@@ -40,6 +42,7 @@ import kotlin.test.assertTrue
 /** Installments on the device, offline: plans, confirmation and deletion (FR-ACC-014, FR-ACC-015, FR-PLN-005). */
 class InstallmentsTest : DatabaseTest() {
     private val interestCategory = "cat-interest"
+    private val planned by lazy { PlannedPaymentUseCases(db, Outbox(db.outbox()), clock, transactions) }
 
     @Before
     fun categories() = runBlocking {
@@ -90,6 +93,21 @@ class InstallmentsTest : DatabaseTest() {
         // The name follows the note.
         ok(transactions.reclassify(id, "Work laptop", restaurant, emptyList()))
         assertEquals("Visa · Work laptop", db.plans().payment(payment.id)!!.name)
+    }
+
+    @Test
+    fun `AC-PLN-002-03 a plan shows the amount of its next installment`() = runBlocking {
+        val card = goesDown(visa())
+        val checking = account("Checking", AccountType.CHECKING, 200_000_000)
+        purchase(card)
+        suspend fun listed() = planned.list().single().let { it.nextDue.toString() to it.amountMinor }
+        assertEquals("2026-04-10" to 42_400_000L, listed())
+        ok(confirm(occurrences(card).first().id, checking))
+        assertEquals("2026-05-10" to 41_600_000L, listed())
+        // Each date has its own.
+        val payment = db.plans().paymentsOfAccount(card).single()
+        assertEquals(listOf(42_400_000L, 41_600_000L, 40_800_000L), occurrences(card).map { it.amountMinor(payment) })
+        assertEquals(42_400_000L, payment.amountMinor)
     }
 
     @Test

@@ -224,7 +224,7 @@ class MoneyWidgets(
                     setImageViewBitmap(R.id.widget_row_icon, scene.art.icon(icons[plan.categoryId] ?: "nav_planned_payments", color, 34f, faint(color)))
                     write(R.id.widget_row_name, plan.name, colors.text)
                     write(R.id.widget_row_date, dueText(scene, due, today), if (due < today) colors.figure(colors.expense) else colors.soft)
-                    write(R.id.widget_row_amount, scene.display.shown(plan.amountMinor, plan.currency), colors.text)
+                    write(R.id.widget_row_amount, scene.display.shown(occurrence.amountMinor(plan), plan.currency), colors.text)
                     setOnClickPendingIntent(R.id.widget_row, open(screen = WidgetScreens.payment(plan.id)))
                 })
             }

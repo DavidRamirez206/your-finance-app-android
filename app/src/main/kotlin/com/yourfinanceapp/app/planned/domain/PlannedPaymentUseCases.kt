@@ -27,6 +27,7 @@ import com.yourfinanceapp.rules.planned.PlanSplit
 import com.yourfinanceapp.rules.planned.SharedPlans
 import com.yourfinanceapp.rules.account.JointAccounts
 import com.yourfinanceapp.rules.notification.ReminderOffset
+import com.yourfinanceapp.rules.notification.ReminderTimes
 import com.yourfinanceapp.app.core.RuleStop as Rejection
 import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.OnlineWrite
@@ -42,6 +43,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 
@@ -65,6 +67,8 @@ data class PlannedPaymentInput(
     val recurrence: RecurrenceSpec? = null,
     /** DEC-206: one to three reminders, or none; null keeps the single [reminder]. */
     val reminders: List<String>? = null,
+    /** DEC-311: the time of its reminders; null, the one of planned payments in the notification settings. */
+    val remindAt: LocalTime? = null,
     /** FR-PLN-009: the split of a shared fixed expense charged to a joint account; null otherwise. */
     val split: PlanSplit? = null,
     /** BR-PLN-015: member id to amount, when [split] is per person. */
@@ -78,7 +82,7 @@ data class PlannedPaymentInput(
 )
 
 /** A planned payment as the list shows it, with its next pending date (FR-PLN-002). */
-data class PlannedListItem(val payment: PlannedPaymentEntity, val nextDue: LocalDate?)
+data class PlannedListItem(val payment: PlannedPaymentEntity, val nextDue: LocalDate?, val amountMinor: Long)
 
 /**
  * Planned payments on the device (FR-PLN-001, FR-PLN-003, FR-PLN-004, FR-PLN-005, FR-PLN-008): checked
@@ -138,7 +142,8 @@ class PlannedPaymentUseCases(
     /**
      * FR-PLN-009, BR-PLN-015 to BR-PLN-017: a shared fixed expense is an expense of the joint account's owner
      * in the account's currency, written online; its amounts per person add up; it stays shared and on its
-     * account. Returns the input as it is stored: its reminder reaches every member on the date (DEC-145).
+     * account. Returns the input as it is stored: its reminder reaches every member on the date, at the time each one
+     * chose for theirs (DEC-145, DEC-311).
      */
     private suspend fun shared(input: PlannedPaymentInput, current: PlannedPaymentEntity?): PlannedPaymentInput {
         if (current == null) return if (input.split == null) input else checkShared(input, creating = true)
@@ -157,7 +162,7 @@ class PlannedPaymentUseCases(
         if (currentCoroutineContext()[OnlineWrite.Key] == null) stop(JointAccounts.ONLINE_RULE, "online_only")
         val members = db.sharing().members("account", input.accountId).map { it.userId }.toSet()
         val perPerson = if (input.split == PlanSplit.PER_PERSON) SharedPlans.checkPerPerson(input.amountMinor, input.perPerson.orEmpty(), members).orStop() else null
-        return input.copy(perPerson = perPerson, reminder = ReminderOffset.SAME_DAY.code, reminders = null)
+        return input.copy(perPerson = perPerson, reminder = ReminderOffset.SAME_DAY.code, reminders = null, remindAt = null)
     }
 
     /** DEC-147: a shared fixed expense changes on the server first; any other planned payment, here. */
@@ -173,6 +178,13 @@ class PlannedPaymentUseCases(
         Cards.checkFee(input.type, input.paymentDate, input.recurrence, input.currency, account.currency).orStop()
     }
 
+    /** DEC-311: when its dates, its reminders or their time were last set: what had passed by then is not reminded. */
+    private fun PlannedPaymentEntity.remindersSet(current: PlannedPaymentEntity?, time: RecordedTime): PlannedPaymentEntity {
+        val same = current != null && paymentDate == current.paymentDate && recurrenceSpec() == current.recurrenceSpec() && reminder == current.reminder &&
+            reminders == current.reminders && remindAt == current.remindAt
+        return copy(remindSetAt = if (same) current!!.remindSetAt else time.instant.toEpochMilli())
+    }
+
     private suspend fun entity(input: PlannedPaymentInput, checked: CheckedPlanned, current: PlannedPaymentEntity?): PlannedPaymentEntity {
         val draft = checked.draft
         val r = draft.recurrence
@@ -181,7 +193,7 @@ class PlannedPaymentUseCases(
             amountMinor = draft.amountMinor, currency = input.currency, paymentMethod = draft.paymentMethod!!.code,
             frequency = if (r == null) "one_time" else "recurring", paymentDate = draft.paymentDate.toString(),
             description = draft.description, counterpartyId = input.counterpartyId, reminder = earliest(input) ?: draft.reminder, reminders = stored(input),
-            recUnit = r?.unit, recEvery = r?.every, recWeekdays = r?.weekdays, recMonthlyMode = r?.monthlyMode, recMonthDay = r?.monthDay,
+            remindAt = time(input), recUnit = r?.unit, recEvery = r?.every, recWeekdays = r?.weekdays, recMonthlyMode = r?.monthlyMode, recMonthDay = r?.monthDay,
             recOrdinal = r?.ordinal, recWeekday = r?.weekday, recEnd = r?.end, recUntil = r?.untilDate?.toString(), recCount = r?.count,
             version = current?.version ?: 0, cardId = if (current == null) input.cardId else current.cardId, destinationAccountId = input.destinationAccountId,
             debitCardId = db.cards().debitCard(input.debitCardId, input.accountId, draft.paymentMethod!!.code, kept = current?.takeIf { it.accountId == input.accountId }?.debitCardId), split = input.split?.code, perPerson = input.perPerson?.let { amounts -> JsonObject(amounts.mapValues { JsonPrimitive(it.value) }).toString() },
@@ -192,6 +204,9 @@ class PlannedPaymentUseCases(
     private fun stored(input: PlannedPaymentInput): String? = input.reminders?.let { codes ->
         com.yourfinanceapp.rules.notification.PlannedReminders.check(codes).orStop().joinToString(",") { it.code }
     }
+
+    /** DEC-311: the time of its own as it is stored, `HH:mm`. */
+    private fun time(input: PlannedPaymentInput): String? = input.remindAt?.let { ReminderTimes.check(it).orStop().toString() }
 
     /** DEC-206: the earliest reminder, also kept as the single one older app versions read. */
     private fun earliest(input: PlannedPaymentInput): String? = input.reminders?.let { stored(input)?.split(',')?.firstOrNull()?.ifEmpty { null } ?: "none" }
@@ -218,6 +233,7 @@ class PlannedPaymentUseCases(
         put("paymentDate", p.paymentDate)
         put("reminder", p.reminder)
         p.reminders?.let { list -> putJsonArray("reminders") { list.split(',').filter { it.isNotEmpty() }.forEach { add(JsonPrimitive(it)) } } }
+        put("remindAt", p.remindAt.orEmpty())
         put("split", p.split)
         put("cardId", p.cardId)
         put("destinationAccountId", p.destinationAccountId)
@@ -239,11 +255,11 @@ class PlannedPaymentUseCases(
     }
 
     /**
-     * FR-PLN-002: every planned payment by its next pending date, those without one last by name; searched
-     * by name, description, category, account or counterparty (BR-XCT-012).
+     * FR-PLN-002: every planned payment by its next pending date, with the amount of that date (BR-PLN-020), those without
+     * one last by name; searched by name, description, category, account or counterparty (BR-XCT-012).
      */
     suspend fun list(query: String = ""): List<PlannedListItem> = guardedSuspend("planned.list", emptyList()) {
-        val next = db.plans().pending().groupBy { it.plannedPaymentId }.mapValues { (_, o) -> LocalDate.parse(o.first().dueDate) }
+        val next = db.plans().pending().groupBy { it.plannedPaymentId }.mapValues { (_, o) -> o.first() }
         db.plans().payments()
             .filter { payment ->
                 val category = payment.categoryId?.let { db.ledger().category(it) }
@@ -257,7 +273,7 @@ class PlannedPaymentUseCases(
                     ),
                 )
             }
-            .map { PlannedListItem(it, next[it.id]) }
+            .map { PlannedListItem(it, next[it.id]?.let { o -> LocalDate.parse(o.dueDate) }, next[it.id]?.amountMinor(it) ?: it.amountMinor) }
             .sortedWith(compareBy<PlannedListItem>({ it.nextDue == null }, { it.nextDue }, { it.payment.name }))
     }
 
@@ -269,7 +285,7 @@ class PlannedPaymentUseCases(
         input.cardId?.let { checkFee(input, it, creating = true) }
         db.ledger().checkEnabled(input.accountId, input.destinationAccountId).orStop()
         val checked = check(input, today, paymentDateChanged = true)
-        val payment = entity(input, checked, null)
+        val payment = entity(input, checked, null).remindersSet(null, time)
         db.plans().upsertPayment(payment)
         replaceTags(input.id, checked.draft.tagIds)
         schedules.extend(payment, today)
@@ -302,8 +318,8 @@ class PlannedPaymentUseCases(
             ).orStop()
             val changed = current.copy(
                 name = name, nameAuto = current.nameAuto && name == current.name, description = description,
-                categoryId = input.categoryId, counterpartyId = input.counterpartyId, reminder = earliest(input) ?: input.reminder, reminders = stored(input),
-            )
+                categoryId = input.categoryId, counterpartyId = input.counterpartyId, reminder = earliest(input) ?: input.reminder, reminders = stored(input), remindAt = time(input),
+            ).remindersSet(current, time)
             db.plans().upsertPayment(changed)
             replaceTags(input.id, input.tagIds)
             outbox.enqueue("UpdatePlannedPayment", input.id, payload(changed, input.tagIds.distinct()), time)
@@ -311,7 +327,7 @@ class PlannedPaymentUseCases(
         }
         current.cardId?.let { checkFee(input, it, creating = false) }
         val checked = check(input, today, paymentDateChanged = input.paymentDate.toString() != current.paymentDate)
-        val payment = entity(input, checked, current)
+        val payment = entity(input, checked, current).remindersSet(current, time)
         db.plans().upsertPayment(payment)
         replaceTags(input.id, checked.draft.tagIds)
         if (scheduleChanged) schedules.extend(payment, today, regenerate = true)

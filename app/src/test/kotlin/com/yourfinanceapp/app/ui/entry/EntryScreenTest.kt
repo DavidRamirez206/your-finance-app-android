@@ -46,10 +46,10 @@ class EntryScreenTest {
     private var errors = 0
     private var language by mutableStateOf("en")
 
-    private fun show(dark: Boolean = false, feminine: Boolean = false) = compose.setContent {
+    private fun show(dark: Boolean = false, feminine: Boolean = false, waitingChanges: Int? = null) = compose.setContent {
         Localized(language) {
             AppTheme(ThemeChoice(feminine = feminine, dark = dark, reduceMotion = true)) {
-                EntryScreen(model, language, { GoogleSignInResult.Cancelled }) { errors++ }
+                EntryScreen(model, language, { GoogleSignInResult.Cancelled }, waitingChanges, { errors++ })
             }
         }
     }
@@ -200,5 +200,49 @@ class EntryScreenTest {
         type("email", "ana@example.com"); type("password", "secreto12")
         tap("sign-in")
         compose.onNodeWithTag("preparing").assertExists()
+        // Nothing has arrived yet (AC-AUT-017-02).
+        compose.onNodeWithTag("preparing-percent").assertTextEquals("0 %")
+    }
+
+    /** With the animations of the app, moment by moment. */
+    private fun moving(first: Download?): (Download?) -> Unit {
+        var download by mutableStateOf(first)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Localized("en") { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = false)) { EntryScreen(model, "en", { GoogleSignInResult.Cancelled }, download = download) } }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        return { download = it; compose.waitForIdle(); compose.mainClock.advanceTimeBy(32) }
+    }
+
+    @Test
+    fun `AC-AUT-017-02 who has just signed in sees the bar from 0, whatever the first part brings`() {
+        backend.signInAnswer = PasswordAuthState.SignedIn(ANA)
+        val arrives = moving(null)
+        compose.onNodeWithTag("sign-in").assertExists()
+        model.email = "ana@example.com"; model.password = "secreto12"
+        model.signIn()
+        arrives(Download(0.5f))
+        compose.onNodeWithTag("preparing-percent").assertTextEquals("0 %")
+        // The screen that leaves does not offer again what is already done.
+        compose.onNodeWithTag("sign-in").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithTag("preparing-percent").assertTextEquals("50 %")
+    }
+
+    @Test
+    fun `AC-AUT-017-05 who opens the app halfway sees the bar from where it was`() {
+        moving(Download(0.4f))
+        compose.onNodeWithTag("preparing-percent").assertTextEquals("40 %")
+    }
+
+    @Test
+    fun `AC-AUT-016-02 who comes back to their data has it on the phone, and is told of no download`() {
+        backend.signInAnswer = PasswordAuthState.SignedIn(ANA)
+        show(waitingChanges = 2)
+        type("email", "ana@example.com"); type("password", "secreto12")
+        tap("sign-in")
+        compose.onNodeWithTag("returning").assertExists()
+        compose.onNodeWithTag("preparing").assertDoesNotExist()
     }
 }

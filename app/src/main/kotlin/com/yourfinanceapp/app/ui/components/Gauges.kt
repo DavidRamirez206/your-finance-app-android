@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +55,11 @@ fun GaugeDial(gauge: Gauge, modifier: Modifier = Modifier, onClick: () -> Unit) 
     val reduce = LocalThemeChoice.current.reduceMotion
     val bands = bandColors(LocalThemeChoice.current.feminine)
     val target = when (gauge.band) { Band.LOW -> 1f / 6; Band.MEDIUM -> 0.5f; Band.GOOD -> 5f / 6; null -> 0f }
-    val position by animateFloatAsState(target, if (reduce) spring(stiffness = Spring.StiffnessHigh) else spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "needle")
+    // DEC-322: when the app opens the needle goes from zero to its place.
+    val arrival = arriving()
+    var aim by remember { androidx.compose.runtime.mutableFloatStateOf(if (arrival == null) target else 0f) }
+    androidx.compose.runtime.LaunchedEffect(target) { if (aim != target) arrival?.takeIf { !it.over }?.turn(); aim = target }
+    val position by animateFloatAsState(aim, if (reduce) spring(stiffness = Spring.StiffnessHigh) else spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "needle")
     val track = MaterialTheme.colorScheme.surfaceVariant
     val needle = MaterialTheme.colorScheme.onSurface
     val name = stringResource(Labels.gauge(gauge.kind))
@@ -85,7 +90,7 @@ fun GaugeDial(gauge: Gauge, modifier: Modifier = Modifier, onClick: () -> Unit) 
             }
         }
         androidx.compose.foundation.layout.Spacer(Modifier.height(Spacing.xs))
-        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(value, Modifier.rising(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         // Every name sits right under its own dial, centered, on up to two lines, so the rows line up.
         Text(name, Modifier.fillMaxWidth().heightIn(min = 32.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

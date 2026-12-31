@@ -6,6 +6,8 @@ import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.notifications.domain.DeviceMemo
 import com.yourfinanceapp.app.notifications.domain.LocalPush
+import com.yourfinanceapp.app.notifications.domain.Notice
+import com.yourfinanceapp.app.notifications.domain.PushHandler
 import com.yourfinanceapp.app.notifications.domain.PushIdentity
 import com.yourfinanceapp.app.settings.domain.DeviceLock
 import com.yourfinanceapp.app.settings.domain.SecretStore
@@ -39,7 +41,7 @@ class AccountSwitchTest : SharedThingsTest() {
 
     private class Shade : LocalPush {
         var cleared = 0
-        override fun show(id: String, title: String, body: String) = Unit
+        override fun show(notice: Notice) = true
         override fun clearAll() { cleared++ }
     }
 
@@ -144,14 +146,12 @@ class AccountSwitchTest : SharedThingsTest() {
     }
 
     @Test
-    fun `DEC-159 a push still on its way for a previous account is not shown after signing out`() {
+    fun `DEC-159 a push still on its way for a previous account is not shown after signing out`() = runBlocking {
         val shown = mutableListOf<String>()
-        val local = object : LocalPush {
-            override fun show(id: String, title: String, body: String) { shown += title }
-        }
+        val local = LocalPush { shown.add(it.title) }
         var signedIn = false
         var syncs = 0
-        val handler = com.yourfinanceapp.app.notifications.domain.PushHandler(local, signedIn = { signedIn }) { syncs++ }
+        val handler = PushHandler(local, signedIn = { signedIn }, raise = { local.show(it) }) { syncs++ }
         val push = com.yourfinanceapp.app.notifications.domain.IncomingPush(mapOf("notificationId" to "n-1"), "Wallet", "Below its minimum")
         handler.received(push)
         assertEquals(emptyList(), shown)
@@ -160,7 +160,7 @@ class AccountSwitchTest : SharedThingsTest() {
         handler.received(push)
         assertEquals(listOf("Wallet"), shown)
         // A check that fails counts as nobody signed in.
-        com.yourfinanceapp.app.notifications.domain.PushHandler(local, signedIn = { error("no auth") }) { syncs++ }.received(push)
+        PushHandler(local, signedIn = { error("no auth") }, raise = { local.show(it) }) { syncs++ }.received(push)
         assertEquals(1, shown.size)
     }
 }
