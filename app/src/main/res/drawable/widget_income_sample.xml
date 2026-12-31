@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only for the picker of the phone, before the widget is drawn: 2,400 of 2,400. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="280dp"
+    android:height="8dp"
+    android:viewportWidth="280"
+    android:viewportHeight="8">
+    <path
+        android:fillColor="#00943e"
+        android:pathData="M4,0 H276 a4,4 0 0,1 0,8 H4 a4,4 0 0,1 0,-8 z" />
+</vector>

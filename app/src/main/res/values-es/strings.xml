@@ -700,9 +700,9 @@
     <string name="cat_subcategories">Subcategorías</string>
     <string name="cat_no_subcategories">Sin subcategorías</string>
     <string name="cat_delete">Borrar categoría</string>
-    <string name="cat_choose_icon">Elegir icono</string>
+    <string name="cat_choose_icon">Elegir ícono</string>
     <string name="cat_under">En %1$s</string>
-    <string name="cat_default_hint">Una categoría predeterminada conserva su nombre y su importancia; puedes cambiar su icono</string>
+    <string name="cat_default_hint">Una categoría predeterminada conserva su nombre y su importancia; puedes cambiar su ícono</string>
     <string name="cat_name_hint">Hasta 30 caracteres</string>
     <string name="cat_serves">Úsala para</string>
     <string name="cat_serves_both">Ambos</string>
@@ -754,7 +754,7 @@
     <string name="set_general">General</string>
     <string name="set_accounts_hint">Crear, editar y borrar cuentas</string>
     <string name="set_categories">Categorías</string>
-    <string name="set_categories_hint">Nombres, importancia, iconos y cuáles se muestran</string>
+    <string name="set_categories_hint">Nombres, importancia, íconos y cuáles se muestran</string>
     <string name="set_tags">Etiquetas</string>
     <string name="set_tags_hint">Nombres y colores</string>
     <string name="set_people">Contactos</string>
@@ -1059,7 +1059,7 @@
     <string name="msg_done_aut_profile_saved">Perfil guardado</string>
     <string name="action_confirm">Confirmar</string>
     <string name="set_profile">Tu perfil</string>
-    <string name="set_profile_hint">Nombre, usuario, correo, ícono, idioma y tema</string>
+    <string name="set_profile_hint">Nombre, usuario, correo, ícono e idioma</string>
     <string name="set_privacy">Datos personales y privacidad</string>
     <string name="set_privacy_hint">Correos y borrar tus datos</string>
     <string name="set_first_name">Nombre</string>
@@ -1089,6 +1089,8 @@
     <string name="set_password">Contraseña</string>
     <string name="not_time_confirm">¿Recordar a las %1$s?</string>
     <string name="not_time_monday_confirm">¿Enviarlo los lunes a las %1$s?</string>
+    <string name="time_use_keyboard">Escribir la hora</string>
+    <string name="time_use_dial">Elegirla en el reloj</string>
     <string name="set_lock_on_confirm">¿Activar el bloqueo de la app?</string>
     <string name="set_emails_off_confirm">¿Desactivar los correos opcionales?</string>
     <string name="set_emails_on_confirm">¿Activar los correos opcionales?</string>
@@ -1316,7 +1318,7 @@
     <string name="cat_default_fixed">Categoría predeterminada: no se puede editar ni eliminar. Puedes ocultarla o agregarle subcategorías</string>
     <string name="acc_disabled_edit_hint">La cuenta está deshabilitada: solo se pueden cambiar su nombre y su descripción</string>
     <string name="set_appearance">Apariencia</string>
-    <string name="set_appearance_hint">Modo claro u oscuro, y sonidos</string>
+    <string name="set_appearance_hint">Modo claro u oscuro, tema y sonidos</string>
     <string name="set_mode">Modo</string>
     <string name="set_mode_hint">Automático sigue el modo claro u oscuro de tu celular</string>
     <string name="set_mode_light">Claro</string>
@@ -2367,7 +2369,7 @@
     <string name="acc_adjust_now">En la app: %1$s</string>
     <string name="acc_adjust_income">Falta un ingreso de %1$s</string>
     <string name="acc_adjust_expense">Falta un gasto de %1$s</string>
-    <string name="icon_named">%1$s, icono %2$d</string>
+    <string name="icon_named">%1$s, ícono %2$d</string>
     <string name="color_named">Color %1$d</string>
     <string name="color_other">Otro color</string>
     <string name="color_less">Ocultar</string>

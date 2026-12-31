@@ -9,6 +9,7 @@ import com.yourfinanceapp.app.core.sync.ChangeFeedApi
 import com.yourfinanceapp.app.core.sync.ChangePage
 import com.yourfinanceapp.app.core.sync.CommandApi
 import com.yourfinanceapp.app.core.sync.CommandResult
+import com.yourfinanceapp.app.core.sync.NobodyEntered
 import com.yourfinanceapp.app.core.sync.OnlineCommands
 import com.yourfinanceapp.app.core.sync.OutboxUploader
 import com.yourfinanceapp.app.core.sync.RemoteChange
@@ -24,7 +25,11 @@ class FakeFeed : ChangeFeedApi {
     val gone = mutableListOf<RemoteTombstone>()
     var reachable = true
 
+    /** False: nobody has signed in, or the registration is not finished. */
+    var entered = true
+
     override suspend fun changes(since: Long): ChangePage? {
+        if (!entered) throw NobodyEntered()
         if (!reachable) return null
         val versions = (rows.map { it.version } + gone.map { it.version }).filter { it > since }.sorted()
         return ChangePage(rows.filter { it.version > since }, gone.filter { it.version > since }, versions.lastOrNull() ?: since, false)

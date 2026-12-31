@@ -5,12 +5,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -65,6 +75,57 @@ class TimeDialogTest {
         tap("time-save")
         tap("time-cancel")
         assertEquals(listOf("20:00", "21:47", "closed"), calls)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `BR-NOT-005 back on the dial it starts by the hour, where its hand is`() {
+        open()
+        tap("time-mode")
+        touchAndType(1, "15")
+        tap("time-mode")
+        compose.onNodeWithContentDescription("Select hour", substring = true).assertIsSelected()
+        tap("time-save")
+        assertEquals(listOf("20:15"), calls)
+    }
+
+    @Test
+    fun `NFR-A11Y-001 the button that changes between the dial and the keyboard says what it does`() {
+        open("es")
+        val button = compose.onNodeWithTag("time-mode", useUnmergedTree = true)
+        button.assertContentDescriptionEquals("Escribir la hora").performTouchInput { click() }
+        compose.onNodeWithTag("time-input", useUnmergedTree = true).assertExists()
+        button.assertContentDescriptionEquals("Elegirla en el reloj").performTouchInput { click() }
+        compose.onNodeWithTag("time-dial", useUnmergedTree = true).assertExists()
+        button.assertContentDescriptionEquals("Escribir la hora")
+    }
+
+    /** Touches the hour (0) or the minutes (1) near its end, where a finger would, and types [digits] one by one. */
+    private fun touchAndType(field: Int, digits: String) {
+        fun typed() = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("time-input")), useUnmergedTree = true)[field]
+        // The one that is not being typed is a number to touch; its field is not on the screen yet.
+        val number = compose.onAllNodesWithContentDescription(listOf("Select hour", "Select minutes")[field], substring = true)
+        val seen = if (number.fetchSemanticsNodes().isNotEmpty()) number[0] else typed()
+        seen.assertIsDisplayed().performTouchInput { click(percentOffset(0.8f, 0.5f)) }
+        compose.waitForIdle()
+        digits.forEach { typed().performTextInput(it.toString()); compose.waitForIdle() }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `BR-NOT-005 what is typed after touching the hour or the minutes replaces what they had`() {
+        open()
+        tap("time-mode")
+        touchAndType(1, "15")
+        tap("time-save")
+        // Again over what was just typed.
+        touchAndType(1, "38")
+        touchAndType(0, "9")
+        tap("time-save")
+        touchAndType(0, "11")
+        touchAndType(1, "05")
+        tap("time-save")
+        assertEquals(listOf("20:15", "21:38", "23:05"), calls)
     }
 
     @Test

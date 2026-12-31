@@ -68,7 +68,7 @@
             android:layout_width="match_parent"
             android:layout_height="8dp"
             android:importantForAccessibility="no"
-            android:src="@drawable/widget_bar_sample"
+            android:src="@drawable/widget_expenses_sample"
             android:scaleType="fitXY"
             android:layout_marginTop="4dp" />
 

@@ -41,6 +41,7 @@ import com.yourfinanceapp.app.core.db.SyncStateEntity
 import com.yourfinanceapp.app.core.db.TagEntity
 import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.core.db.TransactionTagEntity
+import com.yourfinanceapp.app.core.net.ApiAnswer
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.rules.text.TextKey
 import kotlinx.coroutines.async
@@ -72,13 +73,30 @@ data class ChangePage(
 
 /** `GET /v1/changes?since=<cursor>`; null when the server could not be reached. */
 fun interface ChangeFeedApi {
+    /** The page after [since]; null when the server could not be reached. Throws [NobodyEntered]. */
     suspend fun changes(since: Long): ChangePage?
+}
+
+/** Nobody has entered the app: there is no session, or the email is still to be verified or the profile to be finished (BR-AUT-006). */
+class NobodyEntered : Exception()
+
+/** What a download ended in. */
+enum class Download {
+    /** The device has everything the server had. */
+    DONE,
+
+    /** The server could not be reached: it is tried again later. */
+    LATER,
+
+    /** Nobody has entered, so there is nothing to bring: entering starts a sync. */
+    NOBODY,
 }
 
 class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
     override suspend fun changes(since: Long): ChangePage? {
         // From the start, how many there are in all is asked too: the first download tells the user how much is here (DEC-322).
         val answer = api.get("/v1/changes?since=$since&limit=$PAGE" + if (since == 0L) "&count=true" else "")
+        if (answer.code == ApiAnswer.SIGNED_OUT || answer.code == 403 && NOT_YET.any { it in answer.body }) throw NobodyEntered()
         if (answer.code != 200) return null
         return try {
             val page = Json.parseToJsonElement(answer.body).jsonObject
@@ -101,6 +119,9 @@ class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
     private companion object {
         /** The most the server gives at once: a long download is a few answers, not many. */
         const val PAGE = 1_000
+
+        /** The refusals of the server to somebody who has not finished entering. Any other one may pass. */
+        val NOT_YET = listOf("\"profile_required\"", "\"email_not_verified\"")
     }
 }
 
@@ -123,10 +144,18 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
     /** The data of the account is here, whole: from now on the app shows it. */
     suspend fun arrived() = db.sync().arrived()
 
-    /** True when the device has everything the server had; false when the server could not be reached. */
-    suspend fun download(): Boolean = one.withLock { bring() }
+    /** True when the device has everything the server had. */
+    suspend fun download(): Boolean = bring() == Download.DONE
 
-    private suspend fun bring(): Boolean {
+    suspend fun bring(): Download = one.withLock {
+        try {
+            if (everything()) Download.DONE else Download.LATER
+        } catch (e: NobodyEntered) {
+            Download.NOBODY
+        }
+    }
+
+    private suspend fun everything(): Boolean {
         val reloading = db.withTransaction {
             val state = db.sync().get() ?: SyncStateEntity()
             val reload = state.resyncNeeded && db.outbox().count() == 0

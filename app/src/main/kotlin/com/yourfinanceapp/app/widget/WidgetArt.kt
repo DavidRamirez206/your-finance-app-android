@@ -9,9 +9,9 @@ import android.graphics.RectF
 import com.yourfinanceapp.app.ui.components.IconResources
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import com.yourfinanceapp.app.ui.theme.appColors
+import com.yourfinanceapp.app.ui.theme.reads
 import com.yourfinanceapp.app.ui.theme.schemeOf
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.ColorUtils
 import kotlin.math.roundToInt
 
 /** The colors of the theme in use, as the widgets need them. */
@@ -31,9 +31,7 @@ class WidgetColors(choice: ThemeChoice) {
     val iconAccent = app.iconAccent.toArgb()
 
     /** [color] for a figure, or the color of the texts when it would not be read on the card: the color stays in its bar and its icon. */
-    fun figure(color: Int): Int = if (ColorUtils.calculateContrast(color, card) >= READABLE) color else text
-
-    private companion object { const val READABLE = 3.5 }
+    fun figure(color: Int): Int = if (reads(color, card)) color else text
 }
 
 /** [color] with little strength, for what goes behind an icon. */

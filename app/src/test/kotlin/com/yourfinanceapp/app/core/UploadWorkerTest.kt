@@ -128,6 +128,16 @@ class UploadWorkerTest : SharedThingsTest() {
     }
 
     @Test
+    fun `ADR-0029 while nobody has entered the sync ends, and entering brings the data`() = runBlocking {
+        feed.entered = false
+        assertEquals(ListenableWorker.Result.success(), run())
+        assertTrue(downloader.isFirst())
+        feed.entered = true
+        assertEquals(ListenableWorker.Result.success(), run())
+        assertFalse(downloader.isFirst())
+    }
+
+    @Test
     fun `BR-XCT-005 a technical failure of the outbox tries again later`() = runBlocking {
         me()
         account("Wallet")

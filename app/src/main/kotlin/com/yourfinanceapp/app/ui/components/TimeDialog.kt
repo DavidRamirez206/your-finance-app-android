@@ -2,9 +2,13 @@ package com.yourfinanceapp.app.ui.components
 
 import android.content.Context
 import android.text.format.DateFormat
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,17 +17,33 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TimePickerDialogDefaults
 import androidx.compose.material3.TimePickerDisplayMode
+import androidx.compose.material3.TimePickerSelectionMode
+import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -46,6 +66,42 @@ fun timeText(context: Context, time: LocalTime, locale: Locale): String =
 /** What the dial, its title and its answers take, also with large letters. */
 private const val HEIGHT_FOR_DIAL = 600
 
+/** The two typed fields of Material and what is between them. */
+private val FIELD = DpSize(96.dp, 72.dp)
+private val BETWEEN_FIELDS = 24.dp
+
+/**
+ * The time typed. Material leaves the cursor where a field is touched and mixes what is typed there with the digits it had:
+ * 15 over 00 ended as 05. Here a touch starts its field again, so what is typed replaces it whole (BR-NOT-005).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TypedTime(state: TimePickerState) {
+    var touches by rememberSaveable { mutableIntStateOf(0) }
+    Box {
+        key(touches) { TimeInput(state, Modifier.testTag("time-input")) }
+        // Over the fields, which go from left to right in every language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.align(AbsoluteAlignment.TopLeft), Arrangement.spacedBy(BETWEEN_FIELDS)) {
+                listOf(TimePickerSelectionMode.Hour, TimePickerSelectionMode.Minute).forEach { field ->
+                    Box(Modifier.size(FIELD).pointerInput(field) { detectTapGestures { state.selection = field; touches++ } })
+                }
+            }
+        }
+    }
+}
+
+/** Changes between the dial and the keyboard. Material tells a screen reader each one in place of the other, so the words are put here (NFR-A11Y-001). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeButton(typing: Boolean, onChange: () -> Unit) {
+    val words = stringResource(if (typing) R.string.time_use_dial else R.string.time_use_keyboard)
+    TimePickerDialogDefaults.DisplayModeToggle(
+        onChange, if (typing) TimePickerDisplayMode.Input else TimePickerDisplayMode.Picker,
+        Modifier.testTag("time-mode").clearAndSetSemantics { contentDescription = words; role = Role.Button; onClick { onChange(); true } },
+    )
+}
+
 /**
  * The clock of the app: a time to the minute, touched on the dial or typed, as the one of an alarm. [other] is a second way
  * to answer, such as going back to the general time.
@@ -63,7 +119,15 @@ fun TimeDialog(title: String, initial: LocalTime, onPick: (LocalTime) -> Unit, o
         onDismissRequest = onDismiss, modifier = Modifier.testTag("time-dialog"),
         title = { keep { Text(title, Modifier.padding(bottom = Spacing.m), style = MaterialTheme.typography.titleMedium) } },
         modeToggleButton = if (!roomForDial) null else {
-            { keep { TimePickerDialogDefaults.DisplayModeToggle({ chose = !chose }, if (typing) TimePickerDisplayMode.Input else TimePickerDisplayMode.Picker, Modifier.testTag("time-mode")) } }
+            {
+                keep {
+                    ModeButton(typing) {
+                        // The dial of Material opens with its hand on the hour, so the hour is what it has to show.
+                        if (typing) state.selection = TimePickerSelectionMode.Hour
+                        chose = !chose
+                    }
+                }
+            }
         },
         // Both together, so with large letters they go one under the other: in the row of the dialog the last one would be left without room.
         confirmButton = {
@@ -76,7 +140,7 @@ fun TimeDialog(title: String, initial: LocalTime, onPick: (LocalTime) -> Unit, o
         },
     ) {
         keep {
-            if (typing) TimeInput(state, Modifier.testTag("time-input")) else TimePicker(state, Modifier.testTag("time-dial"))
+            if (typing) TypedTime(state) else TimePicker(state, Modifier.testTag("time-dial"))
             other?.let { (label, use) -> QuietButton(label, use, Modifier.testTag("time-other")) }
         }
     }

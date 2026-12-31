@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only for the picker of the phone, before the widget is drawn. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#00943e" />
-    <corners android:radius="6dp" />
-</shape>
+<!-- Only for the picker of the phone, before the widget is drawn: 65 %, as its text says. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="280dp"
+    android:height="12dp"
+    android:viewportWidth="280"
+    android:viewportHeight="12">
+    <path
+        android:fillColor="#eceef1"
+        android:pathData="M6,0 H274 a6,6 0 0,1 0,12 H6 a6,6 0 0,1 0,-12 z" />
+    <path
+        android:fillColor="#00943e"
+        android:pathData="M6,0 H176 a6,6 0 0,1 0,12 H6 a6,6 0 0,1 0,-12 z" />
+</vector>
