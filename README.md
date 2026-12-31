@@ -252,12 +252,23 @@ Room, Hilt workers, the push service). It is signed with the key of `keystore.pr
 `storePassword`, `keyAlias`, `keyPassword`), a file of the developer's machine ignored by git; without it the
 build is unsigned.
 
-- **Automatic release** (`.github/workflows/release.yml`): every push to `master` that passes the tests creates the tag
-  `v<versionName>-<versionCode>` and a GitHub release with the signed `.aab` (the file Google Play takes), the signed
-  `.apk` and the R8 mapping. The version code is the number of the workflow's run plus 2; the version name is that of
-  `app/build.gradle.kts`. Changes of documentation only release nothing.
+- **Versions** (ADR-0045) are standard ones (SemVer, `MAJOR.MINOR.PATCH`), in `versionName` of `app/build.gradle.kts`: the
+  patch goes up when there are only corrections, the minor when there is something new, the major when something stops
+  being compatible. The version code is the number of the workflow's run plus 2: it goes in the names of the files and in
+  the text of the release, for Google Play.
+- **Automatic release** (`.github/workflows/release.yml`): every push that passes the tests, with a version above the last
+  one released, creates a tag and a GitHub release with the signed `.aab` (the file Google Play takes), the signed `.apk`
+  and the R8 mapping. Its notes come from the commits (`feat`, `perf`, `fix`). Without a higher version, or with changes of
+  documentation only, nothing is released.
+
+  | Branch | Release | Tag |
+  |---|---|---|
+  | `master` | the final version | `v1.2.0` |
+  | `develop` | a pre-release of the version that comes, to try it | `v1.2.0-7`, with its version code |
+
+  The first three (`v1.0.0-4`, `v1.1.0-5` and `v1.1.1-6`) came from `master` before this and keep their tags.
 - The key, its passwords and `google-services.json` are secrets of the `release` environment of the repository, which only
-  `master` can use: `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` and
+  the branches allowed in it can use (`master`, and `develop` once it exists): `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` and
   `GOOGLE_SERVICES_BASE64`; the variable `YFA_RELEASE_API_URL` is the backend. GitHub never shows a secret again, so the
   key still needs a copy somewhere else.
 - Every release build copies its mapping file to `app/mappings/<versionName>-<versionCode>/mapping.txt`,
