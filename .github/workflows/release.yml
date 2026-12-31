@@ -98,7 +98,7 @@ jobs:
         run: ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
       # A package that lost what is created or looked for by its name opens all the same, and fails later.
       - name: Check what R8 left in the package
-        run: .github/scripts/check-package.sh app/build/outputs/apk/release/app-release.apk app/build/outputs/mapping/release/seeds.txt
+        run: .github/scripts/check-package.sh app/build/outputs/mapping/release/seeds.txt app/build/outputs/bundle/release/app-release.aab app/build/outputs/apk/release/app-release.apk
       # Both have to carry the upload key Google Play knows, or nothing is published.
       - name: Check the signature
         env:

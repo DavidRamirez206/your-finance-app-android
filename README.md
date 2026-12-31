@@ -275,8 +275,8 @@ build is unsigned.
   which is committed: crash reports of that version are read with it (`retrace`).
 - R8 removes what it sees nobody use, and what is created or looked for by its name is not seen: a class needs a rule that
   names its constructor (`app/proguard-rules.pro`), and a resource, its line in `app/src/main/res/raw/keep.xml`.
-  `KeptResourcesTest` watches over the second, and `.github/scripts/check-package.sh` looks for both in the package itself:
-  nothing is published without them.
+  `KeptResourcesTest` watches over the second, and `.github/scripts/check-package.sh` looks for both in the bundle for Google
+  Play and in the package to install: nothing is published without them.
 - The `minified` build is the release build signed with the debug key. Its smoke test runs on a phone, and before a version is
   uploaded to Google Play:
   `./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified`. It always checks that the app
