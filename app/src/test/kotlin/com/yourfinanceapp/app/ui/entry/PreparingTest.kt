@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,13 +35,16 @@ class PreparingTest {
     private var arriving by mutableStateOf<Float?>(null)
     private val idle = MutableStateFlow(false)
 
+    /** While it is there, what the app opens with is being read. */
+    private var reading: CompletableDeferred<Unit>? = null
+
     private fun show(arriving: Float?, still: Boolean = false, language: String = "en", feminine: Boolean = false, dark: Boolean = false) {
         this.arriving = arriving
         compose.mainClock.autoAdvance = false
         compose.setContent {
             Localized(language) {
                 AppTheme(ThemeChoice(feminine = feminine, dark = dark, reduceMotion = still)) {
-                    val download = firstDownload(this.arriving, idle)
+                    val download = firstDownload(this.arriving, idle, prepare = { reading?.await() })
                     if (download == null) Text(HOME) else Preparing(download)
                 }
             }
@@ -84,6 +88,29 @@ class PreparingTest {
         // It ended: a later synchronization brings nothing of this back.
         arriving = 0.2f
         after(100)
+        compose.onNodeWithText(HOME).assertExists()
+    }
+
+    @Test
+    fun `DEC-322 the full bar stays until the home has its data, 1,5 seconds at most`() {
+        reading = CompletableDeferred()
+        show(0.99f)
+        arriving = null
+        after(1_000)
+        told(100)
+        reading!!.complete(Unit)
+        after(100)
+        compose.onNodeWithText(HOME).assertExists()
+    }
+
+    @Test
+    fun `DEC-322 a home that takes longer is seen coming`() {
+        reading = CompletableDeferred()
+        show(0.99f)
+        arriving = null
+        after(1_400)
+        told(100)
+        after(200)
         compose.onNodeWithText(HOME).assertExists()
     }
 

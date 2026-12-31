@@ -62,6 +62,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The first download of an account on this phone (DEC-322): how much of it is here, from 0 to 1. */
 class Download(
@@ -77,10 +78,10 @@ class Download(
 /**
  * FR-AUT-017: the first download of the account on this phone, with how much of it is here ([arriving]), until the bar has filled
  * or the user goes in with a part of it; null from then on, and always on a phone that has the data already. [idle] tells when
- * nothing is being brought.
+ * nothing is being brought. Meanwhile [prepare] reads what the app opens with, so it comes whole and not in parts.
  */
 @Composable
-fun firstDownload(arriving: Float?, idle: Flow<Boolean>): Download? {
+fun firstDownload(arriving: Float?, idle: Flow<Boolean>, prepare: suspend () -> Unit = {}): Download? {
     var over by rememberSaveable { mutableStateOf(false) }
     var begun by remember { mutableStateOf(false) }
     if (over || (arriving == null && !begun)) return null
@@ -92,7 +93,16 @@ fun firstDownload(arriving: Float?, idle: Flow<Boolean>): Download? {
         if (still) delay(WAITING_AFTER_MS)
         waiting = still
     }
-    return Download(arriving ?: 1f, waiting && arriving != null, onEnter = { over = true }, onFull = { over = true })
+    val whole = arriving == null
+    var going by remember { mutableStateOf(false) }
+    var prepared by remember { mutableStateOf(false) }
+    LaunchedEffect(whole || going) {
+        if (!whole && !going) return@LaunchedEffect
+        withTimeoutOrNull(PREPARE_MS) { prepare() }
+        prepared = true
+    }
+    LaunchedEffect(prepared, going) { if (prepared && going) over = true }
+    return Download(arriving ?: 1f, waiting && !whole, onEnter = { going = true }, onFull = { going = true })
 }
 
 /**
@@ -100,9 +110,9 @@ fun firstDownload(arriving: Float?, idle: Flow<Boolean>): Download? {
  * another bar goes from 0 to 100 %. Without an answer it says so, and the user may go in with what is here.
  */
 @Composable
-internal fun Preparing(download: Download) {
+internal fun Preparing(download: Download, /** Where the bar starts. */ from: Float = download.fraction) {
     val still = LocalThemeChoice.current.reduceMotion
-    val bar = remember { Animatable(download.fraction) }
+    val bar = remember { Animatable(from) }
     LaunchedEffect(download.fraction) {
         val whole = download.fraction >= 1f
         if (still) bar.snapTo(download.fraction) else bar.animateTo(download.fraction, tween(if (whole) LAST_MS else FILL_MS, easing = LinearOutSlowInEasing))
@@ -147,6 +157,9 @@ private const val FILL_MS = 900
 private const val LAST_MS = 350
 
 private const val WAITING_AFTER_MS = 4_000L
+
+/** The longest the full bar waits for what the app opens with; the rest is seen coming. */
+private const val PREPARE_MS = 1_500L
 
 /** What 100 % is seen. */
 private const val FULL_MS = 200L

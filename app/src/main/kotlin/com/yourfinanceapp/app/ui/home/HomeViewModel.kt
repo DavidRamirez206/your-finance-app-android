@@ -28,9 +28,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** A change on the home ended: the text that tells it (BR-XCT-017), and whether it failed. */
@@ -57,6 +59,11 @@ class HomeViewModel @Inject constructor(
 
     /** The user signed out: the home comes in again for who signs in next. */
     fun left() { arrival = com.yourfinanceapp.app.ui.components.Arrival() }
+
+    /** Waits until the home has everything the phone has by now: whoever waits for it opens it whole. */
+    suspend fun ready() {
+        if (state.value.loading) state.first { !it.loading } else withContext(Dispatchers.Default) { compute() }
+    }
 
     /** One computation at a time: the last one to start is the last one to be shown. */
     private val computing = Mutex()

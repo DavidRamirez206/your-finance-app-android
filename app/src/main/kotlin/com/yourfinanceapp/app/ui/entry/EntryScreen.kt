@@ -94,6 +94,8 @@ fun EntryScreen(
     download: Download? = null,
 ) {
     val current = if (download != null) EntryStep.Preparing else model.step
+    // Who has just signed in sees the bar from 0; who opens the app halfway, from where it was (AC-AUT-017-05).
+    val halfway = remember { download != null }
     BackHandler(enabled = current != EntryStep.SignIn && current != EntryStep.Preparing) { model.back() }
     LaunchedEffect(model.message) { if (model.message?.error == true) onError() }
     val reduce = LocalThemeChoice.current.reduceMotion
@@ -126,7 +128,7 @@ fun EntryScreen(
                         EntryStep.Recover -> Recover(model)
                         EntryStep.Complete -> Complete(model, language)
                         // Whoever comes back to their own data has it here already.
-                        EntryStep.Preparing -> if (waitingChanges == null) Preparing(download ?: Download()) else Returning()
+                        EntryStep.Preparing -> if (waitingChanges == null) (download ?: Download()).let { Preparing(it, from = if (halfway) it.fraction else 0f) } else Returning()
                     }
                 }
             }
@@ -212,7 +214,8 @@ private fun errorOf(model: EntryModel, field: EntryField): String? =
 @Composable
 private fun Busy(model: EntryModel, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        if (model.busy) CircularProgressIndicator(Modifier.size(40.dp).testTag("entry-busy")) else content()
+        // While this leaves for the next step, what was asked for is not offered again.
+        if (model.busy || model.step == EntryStep.Preparing) CircularProgressIndicator(Modifier.size(40.dp).testTag("entry-busy")) else content()
     }
 }
 

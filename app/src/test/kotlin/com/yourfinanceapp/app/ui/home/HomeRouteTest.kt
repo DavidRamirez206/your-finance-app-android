@@ -29,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -88,6 +89,20 @@ class HomeRouteTest : RouteTest() {
         assertFalse(home.arrival.over)
         open(true)
         waitFor("they come in again") { compose.waitForIdle(); home.arrival.over }
+    }
+
+    @Test
+    fun `DEC-322 whoever waits for the home opens it with everything the phone has by then`() {
+        me()
+        account("Wallet", balance = 100_000_00)
+        lateinit var home: HomeViewModel
+        show { home = viewModel() }
+        // Just made, and later on, as when another account comes in without the app having been closed.
+        runBlocking { withTimeout(10_000) { home.ready() } }
+        assertEquals(listOf("Wallet"), home.state.value.ownAccounts.map { it.name })
+        account("Savings", balance = 50_000_00)
+        runBlocking { withTimeout(10_000) { home.ready() } }
+        assertEquals(setOf("Wallet", "Savings"), home.state.value.ownAccounts.map { it.name }.toSet())
     }
 
     @Test

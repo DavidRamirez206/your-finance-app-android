@@ -2,6 +2,8 @@ package com.yourfinanceapp.app.core
 
 import com.yourfinanceapp.app.core.db.OutboxState
 import com.yourfinanceapp.app.core.db.SyncState
+import com.yourfinanceapp.app.core.db.SyncStateEntity
+import com.yourfinanceapp.app.core.db.telling
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
@@ -121,6 +123,14 @@ class ChangeDownloadTest : DatabaseTest() {
         downloader.arrived()
         assertNull(arriving())
         assertFalse(downloader.isFirst())
+    }
+
+    @Test
+    fun `AC-AUT-017-01 an account that is here before anything is known of its download is told as nothing, never as whole`() {
+        assertEquals(0f, null.telling())
+        assertEquals(0f, SyncStateEntity().telling())
+        assertEquals(0.5f, SyncStateEntity(cursor = 5, total = 10, received = 5).telling())
+        assertNull(SyncStateEntity(cursor = 5, total = 10, received = 10, complete = true).telling())
     }
 
     @Test

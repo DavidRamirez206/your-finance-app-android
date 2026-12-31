@@ -451,6 +451,12 @@ data class SyncStateEntity(
     }
 }
 
+/**
+ * How much of the first download the app tells of an account it knows already; null once it is complete. The account and how much
+ * has come are stored together and read one after the other: until the second is read too, it is nothing and not all of it.
+ */
+fun SyncStateEntity?.telling(): Float? = if (this?.complete == true) null else this?.arriving() ?: 0f
+
 /** A currency the app offers (BR-CUR-003); [owned] marks the user's currencies and [isLocal] the local one. */
 @Entity(tableName = "currency")
 data class CurrencyEntity(

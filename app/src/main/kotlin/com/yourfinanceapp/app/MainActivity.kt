@@ -59,6 +59,7 @@ import com.yourfinanceapp.app.notifications.push.NotifyAccess
 import com.yourfinanceapp.app.notifications.push.PhoneSettings
 import com.yourfinanceapp.app.notifications.push.SystemNotifications
 import com.yourfinanceapp.app.core.db.PreferencesEntity
+import com.yourfinanceapp.app.core.db.telling
 import com.yourfinanceapp.app.auth.SignOut
 import com.yourfinanceapp.app.settings.domain.AccountDeletion
 import com.yourfinanceapp.app.settings.domain.DeletionScope
@@ -250,7 +251,7 @@ class MainActivity : FragmentActivity() {
             combine(
                 db.preferences().observe(), db.profile().observe(), db.notifications().observeUnreadCount(), db.currencies().observeOwned(), db.sync().observe(),
             ) { p, profile, unread, currencies, sync ->
-                Stored(p ?: PreferencesEntity(), profile, unread, currencies.firstOrNull { it.isLocal }?.code ?: RateTable.BASE, sync?.arriving())
+                Stored(p ?: PreferencesEntity(), profile, unread, currencies.firstOrNull { it.isLocal }?.code ?: RateTable.BASE, if (profile == null) null else sync.telling())
             }.distinctUntilChanged()
         }.collectAsState(null)
         // Until the database answers it is not known whether anyone is signed in: nothing is decided and only the
@@ -333,7 +334,7 @@ class MainActivity : FragmentActivity() {
         val notifyState by notifyAccess.state.collectAsState()
         val asked = notifyAsk.asking && !notifyState.allowed
         var homeLoaded by remember(profile?.userId) { mutableStateOf(false) }
-        val download = if (signedIn) firstDownload(arriving, remember { UploadWorker.observeIdle(this) }) else null
+        val download = if (signedIn) firstDownload(arriving, remember { UploadWorker.observeIdle(this) }, prepare = { homeModel.ready() }) else null
         // NFR-PERF-001: asked for here, the home reads its data while the frame around it is drawn, and not after it. There is none during the first download.
         val home = if (signedIn && download == null) homeModel else null
         var homeStill by remember(profile?.userId) { mutableStateOf(false) }
