@@ -3,7 +3,6 @@ package com.yourfinanceapp.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +20,7 @@ import com.yourfinanceapp.app.ui.shell.LockState
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.ShellActions
 import com.yourfinanceapp.app.ui.shell.ShellState
+import com.yourfinanceapp.app.ui.shell.drawBehindSystemBars
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import com.yourfinanceapp.app.ui.theme.systemReducesMotion
@@ -32,7 +32,7 @@ import com.yourfinanceapp.app.ui.theme.systemReducesMotion
 class ShellPreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        drawBehindSystemBars()
         val language = intent.getStringExtra("language") ?: "en"
         setContent {
             var dark by remember { mutableStateOf<Boolean?>(null) }

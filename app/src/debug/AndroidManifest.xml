@@ -16,7 +16,7 @@
             android:name=".ComponentsActivity"
             android:exported="true"
             android:label="Components"
-            android:theme="@android:style/Theme.Material.NoActionBar">
+            android:theme="@style/Theme.YourFinanceApp">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="${devToolsCategory}" />
@@ -27,7 +27,7 @@
             android:name=".ShellPreviewActivity"
             android:exported="true"
             android:label="Shell preview"
-            android:theme="@android:style/Theme.Material.NoActionBar">
+            android:theme="@style/Theme.YourFinanceApp">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="${devToolsCategory}" />

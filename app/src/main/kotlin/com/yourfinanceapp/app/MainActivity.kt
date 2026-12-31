@@ -18,7 +18,6 @@ import com.yourfinanceapp.app.ui.entry.EntryScreen
 import com.yourfinanceapp.app.ui.entry.EntryViewModel
 import com.yourfinanceapp.app.ui.feedback.Feedback
 import com.yourfinanceapp.app.ui.feedback.SoundEvent
-import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,9 +49,11 @@ import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.shell.LockExits
 import com.yourfinanceapp.app.ui.shell.LockScreen
 import com.yourfinanceapp.app.ui.shell.LockState
+import com.yourfinanceapp.app.ui.shell.NavigationBarScrim
 import com.yourfinanceapp.app.ui.shell.Route
 import com.yourfinanceapp.app.ui.shell.ShellActions
 import com.yourfinanceapp.app.ui.shell.ShellState
+import com.yourfinanceapp.app.ui.shell.drawBehindSystemBars
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
 import com.yourfinanceapp.app.ui.theme.systemReducesMotion
@@ -99,7 +100,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        drawBehindSystemBars()
         feedback.preload()
         openings.start(intent, savedInstanceState)
         setContent { App() }
@@ -283,6 +284,7 @@ class MainActivity : FragmentActivity() {
                             screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
                         ) } }
                     }
+                    NavigationBarScrim()
                 }
             }
         }
