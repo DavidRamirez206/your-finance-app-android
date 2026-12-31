@@ -12,11 +12,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.core.graphics.ColorUtils
 import com.yourfinanceapp.rules.settings.Appearance
 import com.yourfinanceapp.rules.settings.AppearanceMode
 import com.yourfinanceapp.rules.settings.DarkIconColors
@@ -169,6 +171,13 @@ val LocalAppColors = staticCompositionLocalOf { appColors(ThemeChoice(feminine =
 /** An income in a list: the green of the statistics; the feminine green is too pale for text, so its theme keeps the tertiary color. */
 val incomeText: Color
     @Composable get() = if (LocalThemeChoice.current.feminine) MaterialTheme.colorScheme.tertiary else LocalAppColors.current.income
+
+/** Whether a figure of [color] is read on a card of [card] color. Where it is not, the color stays in its bar, its dot or its icon (DEC-160). */
+fun reads(color: Int, card: Int): Boolean = ColorUtils.calculateContrast(color, card) >= 3.5
+
+/** [color] for a figure on a card, or the color of the texts where it would not be read, as in the light feminine theme (DEC-160). */
+@Composable
+fun figureColor(color: Color): Color = with(MaterialTheme.colorScheme) { if (reads(color.toArgb(), surface.toArgb())) color else onSurface }
 
 /** Whether the phone asks to remove animations (ADR-0033): motion becomes instant. */
 @Composable

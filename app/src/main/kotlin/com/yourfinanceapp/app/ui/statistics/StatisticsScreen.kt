@@ -83,6 +83,7 @@ import com.yourfinanceapp.app.ui.components.SheetRow
 import com.yourfinanceapp.app.ui.home.longDate
 import com.yourfinanceapp.app.ui.shell.StatisticsSection
 import com.yourfinanceapp.app.ui.theme.Spacing
+import com.yourfinanceapp.app.ui.theme.figureColor
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.statistics.Band
 import com.yourfinanceapp.rules.statistics.CashActivity
@@ -382,7 +383,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                     androidx.compose.foundation.layout.Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(barColors[i]).testTag("forecast-legend-$i"))
                     Spacer(Modifier.width(Spacing.s))
                     Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Money(v, local, style = MaterialTheme.typography.bodyMedium, color = if (v < 0) Expense else MaterialTheme.colorScheme.onSurface)
+                    Money(v, local, style = MaterialTheme.typography.bodyMedium, color = if (v < 0) figureColor(Expense) else MaterialTheme.colorScheme.onSurface)
                 }
             }
             if (!f.estimateAvailable) Text(stringResource(R.string.sta_no_estimate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -517,15 +518,15 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             TableRow(stringResource(R.string.sta_total), display.shown(t.income.totalMinor, local), display.shown(t.expenses.totalMinor, local))
         }
         is StatContent.Ledger -> {
-            LedgerBlock(R.string.sta_income, content.incomeMinor, content.income, Income)
+            LedgerBlock(R.string.sta_income, content.incomeMinor, content.income, figureColor(Income))
             HorizontalDivider()
-            LedgerBlock(R.string.sta_expenses, content.expensesMinor, content.expenses, Expense)
+            LedgerBlock(R.string.sta_expenses, content.expensesMinor, content.expenses, figureColor(Expense))
         }
         is StatContent.Assets -> {
             val w = content.worth
             Row { Text(stringResource(R.string.sta_net_worth), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Money(w.netMinor, local, Modifier.testTag("sta-net-worth")) }
             Row { Text(stringResource(R.string.sta_assets), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(w.assetsMinor, local, style = MaterialTheme.typography.bodyMedium) }
-            Row { Text(stringResource(R.string.sta_liabilities), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(w.liabilitiesMinor, local, style = MaterialTheme.typography.bodyMedium, color = Expense) }
+            Row { Text(stringResource(R.string.sta_liabilities), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(w.liabilitiesMinor, local, style = MaterialTheme.typography.bodyMedium, color = figureColor(Expense)) }
             if (content.trend.size >= 2) {
                 val tips = content.trend.map { "${longDate(it.period.end.toString())}: ${display.shown(it.valueMinor, local)}" }
                 LineChart(content.trend.map { it.valueMinor }, tip = { tips[it] })
@@ -659,13 +660,13 @@ private fun StatementBody(statement: Statement) {
         StatementRow(names.first(), cash.openingMinor, ForecastBlue, longDate(statement.period.start.toString()), Modifier.testTag("sta-statement-opening"))
         CashActivity.entries.forEachIndexed { i, activity ->
             HorizontalDivider()
-            StatementRow(names[i + 1], cash.net(activity), barColors[i + 1], stringResource(activityTexts(activity).second), Modifier.testTag("sta-statement-${activity.name.lowercase()}"), barColors[i + 1])
-            statement.lines.filter { it.first.activity == activity }.forEach { (line, row) -> StatementLine(lineText(line, row.name), row.amountMinor, signed(row.amountMinor)) }
+            StatementRow(names[i + 1], cash.net(activity), barColors[i + 1], stringResource(activityTexts(activity).second), Modifier.testTag("sta-statement-${activity.name.lowercase()}"), figureColor(barColors[i + 1]))
+            statement.lines.filter { it.first.activity == activity }.forEach { (line, row) -> StatementLine(lineText(line, row.name), row.amountMinor, figureColor(signed(row.amountMinor))) }
         }
         HorizontalDivider()
         // What moved the money without being an activity of the user appears only when there is some.
         listOf(R.string.sta_flow_added to cash.addedMinor, R.string.sta_flow_others to cash.othersMinor, R.string.sta_flow_exchange to cash.exchangeMinor)
-            .filter { it.second != 0L }.forEach { (label, amount) -> StatementLine(stringResource(label), amount, signed(amount)) }
+            .filter { it.second != 0L }.forEach { (label, amount) -> StatementLine(stringResource(label), amount, figureColor(signed(amount))) }
         StatementRow(names.last(), cash.closingMinor, ForecastBlue, longDate(statement.period.end.toString()), Modifier.testTag("sta-statement-closing"))
         if (cash.onCreditMinor > 0) Text(stringResource(R.string.sta_flow_on_credit, display.shown(cash.onCreditMinor, local)), Modifier.testTag("sta-statement-credit"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -698,8 +699,8 @@ private fun StatementLine(name: String, amount: Long, color: Color) {
 
 @Composable
 private fun FlowLines(income: Long, expenses: Long, net: Long) {
-    Row { Text(stringResource(R.string.sta_income), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(income, LocalDisplay.current.localCurrency, style = MaterialTheme.typography.bodyMedium, color = Income) }
-    Row { Text(stringResource(R.string.sta_expenses), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(expenses, LocalDisplay.current.localCurrency, style = MaterialTheme.typography.bodyMedium, color = Expense) }
+    Row { Text(stringResource(R.string.sta_income), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(income, LocalDisplay.current.localCurrency, style = MaterialTheme.typography.bodyMedium, color = figureColor(Income)) }
+    Row { Text(stringResource(R.string.sta_expenses), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Money(expenses, LocalDisplay.current.localCurrency, style = MaterialTheme.typography.bodyMedium, color = figureColor(Expense)) }
     Row { Text(stringResource(R.string.sta_net), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold); Money(net, LocalDisplay.current.localCurrency, Modifier.testTag("sta-net")) }
 }
 
@@ -712,20 +713,20 @@ private fun FlowExtras(content: StatContent.Flow) {
     com.yourfinanceapp.rules.statistics.Flows.savingsRate(content.flow)?.let { rate ->
         Row(Modifier.testTag("sta-savings-rate")) {
             Text(stringResource(R.string.sta_savings_rate), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text("${display.decimal(rate)} %", style = MaterialTheme.typography.bodyMedium, color = if (rate.signum() < 0) Expense else Income)
+            Text("${display.decimal(rate)} %", style = MaterialTheme.typography.bodyMedium, color = figureColor(if (rate.signum() < 0) Expense else Income))
         }
     }
     content.topDay?.let { (day, amount) ->
         Row(Modifier.testTag("sta-top-day")) {
             Text(stringResource(R.string.sta_top_day, longDate(day.toString())), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Money(amount, local, style = MaterialTheme.typography.bodyMedium, color = Expense)
+            Money(amount, local, style = MaterialTheme.typography.bodyMedium, color = figureColor(Expense))
         }
     }
     content.previousNetMinor?.let { previous ->
         val change = content.flow.netMinor - previous
         Row(Modifier.testTag("sta-vs-previous")) {
             Text(stringResource(if (content.sameDays) R.string.sta_vs_previous_days else R.string.sta_vs_previous), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text((if (change > 0) "+" else "") + display.shown(change, local), style = MaterialTheme.typography.bodyMedium, color = if (change < 0) Expense else Income)
+            Text((if (change > 0) "+" else "") + display.shown(change, local), style = MaterialTheme.typography.bodyMedium, color = figureColor(if (change < 0) Expense else Income))
         }
     }
 }

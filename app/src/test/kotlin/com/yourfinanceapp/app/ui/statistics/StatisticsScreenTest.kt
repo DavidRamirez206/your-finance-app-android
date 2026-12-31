@@ -30,6 +30,7 @@ import com.yourfinanceapp.app.ui.shell.Localized
 import com.yourfinanceapp.app.ui.shell.StatisticsSection
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
+import com.yourfinanceapp.app.ui.theme.hex
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.home.CardPeriods
 import com.yourfinanceapp.rules.statistics.CardUtilization
@@ -300,6 +301,37 @@ class StatisticsScreenTest {
         // C2 and C1 together, in the legend and as a bar.
         assertEquals(2, compose.onAllNodesWithText("Other", useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithText("5.000 COP", useUnmergedTree = true).assertExists()
+    }
+
+    /** The color a text is written in. */
+    private fun colorOf(text: String): androidx.compose.ui.graphics.Color {
+        val drawn = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(drawn) }
+        return drawn.single().layoutInput.style.color
+    }
+
+    @Test
+    fun `DEC-160 a figure takes the color of the texts where its own would not be read, and keeps it everywhere else`() {
+        var feminine by androidx.compose.runtime.mutableStateOf(true)
+        var dark by androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalDisplay provides Display(NumberFormat.DOT_COMMA, false, "COP", "en")) {
+                AppTheme(ThemeChoice(feminine = feminine, dark = dark, reduceMotion = true)) {
+                    StatCardBody(StatContent.Ledger(70_000_00, emptyList(), 45_000_00, emptyList()))
+                }
+            }
+        }
+        fun shown() = listOf("70.000 COP", "45.000 COP").map(::colorOf)
+        assertEquals(listOf("#3a2232", "#3a2232").map(::hex), shown())
+        dark = true
+        compose.waitForIdle()
+        assertEquals(listOf("#8fe1a1", "#fda19a").map(::hex), shown())
+        feminine = false
+        compose.waitForIdle()
+        assertEquals(listOf("#00943e", "#d73337").map(::hex), shown())
+        dark = false
+        compose.waitForIdle()
+        assertEquals(listOf("#00943e", "#d73337").map(::hex), shown())
     }
 
     @Test
