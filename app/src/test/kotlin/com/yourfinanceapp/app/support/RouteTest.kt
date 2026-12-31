@@ -306,6 +306,9 @@ abstract class RouteTest : SharedThingsTest() {
     }
 
     private val models = mutableListOf<ViewModel>()
+
+    /** Whether a view model of [type] was made, and so started to read. */
+    protected fun made(type: Class<out ViewModel>): Boolean = models.any(type::isInstance)
     private val owner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
         override val viewModelStore = ViewModelStore()
         override val defaultViewModelProviderFactory = object : ViewModelProvider.Factory {

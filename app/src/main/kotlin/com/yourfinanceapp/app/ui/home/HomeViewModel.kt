@@ -1,5 +1,8 @@
 package com.yourfinanceapp.app.ui.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfinanceapp.app.categories.domain.DefaultCategoryNames
@@ -17,6 +20,7 @@ import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.time.PeriodOption
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,8 +51,12 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
-    /** DEC-322: the figures come in once each time the app opens, not each time the user comes back to the home. */
-    val arrival = com.yourfinanceapp.app.ui.components.Arrival()
+    /** DEC-322: the figures come in once each time the app opens or somebody signs in, not each time the user comes back to the home. */
+    var arrival by mutableStateOf(com.yourfinanceapp.app.ui.components.Arrival())
+        private set
+
+    /** The user signed out: the home comes in again for who signs in next. */
+    fun left() { arrival = com.yourfinanceapp.app.ui.components.Arrival() }
 
     /** One computation at a time: the last one to start is the last one to be shown. */
     private val computing = Mutex()
@@ -66,7 +74,8 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { detailedFlow.observe().collect { on -> choice.value = choice.value.copy(detailed = on) } }
-        viewModelScope.launch {
+        // Away from the thread that draws: when the app opens, that one is busy with everything around the home.
+        viewModelScope.launch(Dispatchers.Default) {
             // Any write to the finance tables (the first download included) recomputes what the home shows.
             kotlinx.coroutines.flow.combine(com.yourfinanceapp.app.core.db.DataChanges.observe(db), choice) { _, c -> c }
                 // The writes of one change are computed together; what the phone already has when the app opens waits for nothing.

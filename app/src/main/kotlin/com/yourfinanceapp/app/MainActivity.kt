@@ -27,6 +27,8 @@ import com.yourfinanceapp.app.core.Opening
 import com.yourfinanceapp.app.ui.components.LocalInSight
 import com.yourfinanceapp.app.ui.entry.EntryScreen
 import com.yourfinanceapp.app.ui.entry.EntryViewModel
+import com.yourfinanceapp.app.ui.home.HomeRoute
+import com.yourfinanceapp.app.ui.home.HomeViewModel
 import com.yourfinanceapp.app.ui.entry.firstDownload
 import com.yourfinanceapp.app.ui.feedback.Feedback
 import com.yourfinanceapp.app.ui.feedback.SoundEvent
@@ -109,6 +111,7 @@ class MainActivity : FragmentActivity() {
 
     /** DEC-314: the question of each entry while the phone does not let the app notify. */
     private val notifyAsk: NotifyAsk by viewModels()
+    private val homeModel: HomeViewModel by viewModels()
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notifyAccess.refresh()
         if (notifyAsk.onlySettings(granted, refusesNotify())) openPhone { PhoneSettings.notifications(it) } else showActivated()
@@ -166,16 +169,19 @@ class MainActivity : FragmentActivity() {
     private fun keepIcon() {
         val content = findViewById<View>(android.R.id.content)
         val limit = SystemClock.uptimeMillis() + ICON_LIMIT_MS
+        // Before Android 12 the icon is gone once the app draws, and there is none when the phone makes the activity again, for another text size.
+        val gone = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lastNonConfigurationInstance == null) ICON_GONE_MS else 0L
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { icon ->
-            icon.animate().alpha(0f).setDuration(ICON_LEAVES_MS).withEndAction { icon.remove(); inSight.value = true }
+            icon.animate().alpha(0f).setDuration(ICON_LEAVES_MS).withEndAction { icon.remove() }
+            // By then what is behind it can be seen.
+            content.postDelayed({ inSight.value = true }, ICON_LEAVES_MS / 2)
         }
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 if (!ready && SystemClock.uptimeMillis() < limit) return false
                 content.viewTreeObserver.removeOnPreDrawListener(this)
                 content.post { drawn.value = true }
-                // Before Android 12 the icon is gone by now, and later there may be none, as from the recent apps.
-                content.postDelayed({ inSight.value = true }, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ICON_GONE_MS else 0)
+                content.postDelayed({ inSight.value = true }, gone)
                 return true
             }
         })
@@ -270,6 +276,7 @@ class MainActivity : FragmentActivity() {
             }
             else if (hadProfile) {
                 hadProfile = false
+                homeModel.left()
                 // An ended session waits for its own user, whose email is already written.
                 if (ended) entry.model.go(com.yourfinanceapp.app.ui.entry.EntryStep.SignIn) else entry.model.forget()
                 // DEC-222: a deletion ends the session, so the sign-in is where it is told.
@@ -327,11 +334,13 @@ class MainActivity : FragmentActivity() {
         val asked = notifyAsk.asking && !notifyState.allowed
         var homeLoaded by remember(profile?.userId) { mutableStateOf(false) }
         val download = if (signedIn) firstDownload(arriving, remember { UploadWorker.observeIdle(this) }) else null
+        // NFR-PERF-001: asked for here, the home reads its data while the frame around it is drawn, and not after it. There is none during the first download.
+        val home = if (signedIn && download == null) homeModel else null
         var homeStill by remember(profile?.userId) { mutableStateOf(false) }
         // Everything but the home is whole as soon as it is drawn; the home, when it has its data, and still when its figures are in their places.
-        val home = signedIn && download == null && !locked.value && backStack.lastOrNull() == Route.Home
-        val still = if (home) homeStill else inSight.value
-        if (homeLoaded || !home) SideEffect { ready = true }
+        val atHome = signedIn && download == null && !locked.value && backStack.lastOrNull() == Route.Home
+        val still = if (atHome) homeStill else inSight.value
+        if (homeLoaded || !atHome) SideEffect { ready = true }
         LaunchedEffect(homeLoaded, drawn.value) { if (homeLoaded && drawn.value) reportFullyDrawn() }
         LaunchedEffect(still) { if (still) Opening.app.end() }
         val notify = remember(notifyState) {
@@ -357,7 +366,7 @@ class MainActivity : FragmentActivity() {
                             waitLeft = lock::waitLeft,
                             exits = remember { lockExits() },
                         )
-                        profile == null || download != null -> EntryScreen(
+                        profile == null || home == null -> EntryScreen(
                             entry.model, prefs.language,
                             chooseGoogleAccount = { identity.signInWithGoogle(this@MainActivity) },
                             onError = { feedback.play(SoundEvent.ERROR) },
@@ -381,7 +390,7 @@ class MainActivity : FragmentActivity() {
                                 onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
                             ),
                             backStack,
-                            screen = { route -> AppScreen(route, onHome = { homeLoaded = true }, onHomeStill = { homeStill = true }) },
+                            screen = { route -> AppScreen(route) { HomeRoute(onLoaded = { homeLoaded = true }, onStill = { homeStill = true }, model = home) } },
                             onError = { feedback.play(SoundEvent.ERROR) },
                             onSound = feedback::play,
                             streak = com.yourfinanceapp.app.ui.components.HomeStreak(streakReporter.standing.collectAsState().value, streakReporter.celebration.collectAsState().value, ready = homeLoaded && still && !asked, onCelebrated = streakReporter::celebrated),
@@ -389,6 +398,7 @@ class MainActivity : FragmentActivity() {
                             onRetryOnline = online::retry,
                             onGiveUpOnline = online::giveUp,
                             screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
+                            settled = still,
                         )
                             // DEC-314: at each entry without the permission; closing it leaves the rest of the app to use.
                             if (asked && still) NotifyAskDialog(onActivate = { activateNotifications() }, onClose = notifyAsk::close)

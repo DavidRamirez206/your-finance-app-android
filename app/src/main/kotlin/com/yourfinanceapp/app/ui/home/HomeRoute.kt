@@ -22,7 +22,7 @@ fun HomeRoute(onLoaded: () -> Unit = {}, onStill: () -> Unit = {}, model: HomeVi
     val state by model.state.collectAsState()
     androidx.compose.runtime.LaunchedEffect(state.loading) { if (!state.loading) onLoaded() }
     val inSight = com.yourfinanceapp.app.ui.components.LocalInSight.current
-    androidx.compose.runtime.LaunchedEffect(state.loading, inSight) {
+    androidx.compose.runtime.LaunchedEffect(state.loading, inSight, model.arrival) {
         // Also when the user goes to another screen halfway: the figures are in their places from then on.
         if (!state.loading && inSight) try { model.arrival.begin() } finally { onStill() }
     }

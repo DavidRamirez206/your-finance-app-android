@@ -130,6 +130,8 @@ fun AppShell(
     onGiveUpOnline: () -> Unit = {},
     /** Wraps each screen; the app passes the transaction detail host (FR-TRX-024). */
     screenHost: @Composable (@Composable () -> Unit) -> Unit = { it() },
+    /** NFR-PERF-001: the first screen is whole and still, so the closed side menu can be made; asked for before, it is made then. */
+    settled: Boolean = true,
 ) {
     val stage = remember { StreakStage() }
     val reading = androidx.compose.ui.platform.LocalAccessibilityManager.current
@@ -154,7 +156,7 @@ fun AppShell(
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); guard.touched() }
     }) {
         CompositionLocalProvider(LocalBackGuard provides guard) {
-            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost, streak, stage, play, ::openStreak) { notice ->
+            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost, streak, stage, play, ::openStreak, settled) { notice ->
                 val retry = rememberCoroutineScope()
                 OnlineBanner(onlineState, onRetry = {
                     retry.launch {
@@ -183,9 +185,12 @@ private fun ShellContent(
     stage: StreakStage,
     play: StreakPlay,
     onOpenStreak: () -> Unit,
+    settled: Boolean,
     banner: @Composable (Notice) -> Unit,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    var menuMade by remember { mutableStateOf(settled) }
+    androidx.compose.runtime.LaunchedEffect(settled) { if (settled) menuMade = true }
     val scope = rememberCoroutineScope()
     val current = backStack.lastOrNull() as? Route ?: Route.Home
     // DEC-317: the day that counted is celebrated when the home is seen; left before its number turns, the next time. With a
@@ -250,7 +255,7 @@ private fun ShellContent(
         // Only the menu button opens it: a horizontal swipe on a screen never pulls it out; once open, a swipe closes it.
         gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            SideMenu(state, actions, current, drawer) { route ->
+            SideMenu(state, actions, current, drawer, menuMade) { route ->
                 replace(Navigation.fromMenu(route))
                 scope.launch { drawer.close() }
             }
@@ -262,7 +267,7 @@ private fun ShellContent(
                     title = { Text(stringResource(titleOf(current)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         if (current == Route.Home) {
-                            IconButton({ scope.launch { drawer.open() } }, Modifier.testTag("open-menu")) {
+                            IconButton({ menuMade = true; scope.launch { drawer.open() } }, Modifier.testTag("open-menu")) {
                                 AppIcon("act_menu", stringResource(R.string.menu_open), size = 26.dp)
                             }
                         } else {
@@ -326,10 +331,12 @@ private fun backward(reduce: Boolean): ContentTransform =
 
 /** UI-XCT-003: profile on top, then every option with its icon, the two switches, and Settings. */
 @Composable
-private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, drawer: DrawerState, onOpen: (Route) -> Unit) {
+private fun SideMenu(state: ShellState, actions: ShellActions, current: Route, drawer: DrawerState, made: Boolean, onOpen: (Route) -> Unit) {
     var statisticsOpen by rememberSaveable { mutableStateOf(current is Route.Statistics) }
     // Given its state, the open menu is what the phone's back closes, not the app.
     ModalDrawerSheet(drawer, drawerContainerColor = MaterialTheme.colorScheme.surface) {
+        // As wide as it will be, so it does not move when it is made.
+        if (!made) { Spacer(Modifier.fillMaxWidth()); return@ModalDrawerSheet }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.m, vertical = Spacing.l)) {
             Row(Modifier.padding(Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
