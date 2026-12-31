@@ -268,7 +268,7 @@ build is unsigned.
 
   The first three (`v1.0.0-4`, `v1.1.0-5` and `v1.1.1-6`) came from `master` before this and keep their tags.
 - The key, its passwords and `google-services.json` are secrets of the `release` environment of the repository, which only
-  the branches allowed in it can use (`master`, and `develop` once it exists): `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` and
+  the branches allowed in it can use (`master` and `develop`): `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` and
   `GOOGLE_SERVICES_BASE64`; the variable `YFA_RELEASE_API_URL` is the backend. GitHub never shows a secret again, so the
   key still needs a copy somewhere else.
 - Every release build copies its mapping file to `app/mappings/<versionName>-<versionCode>/mapping.txt`,
@@ -279,6 +279,19 @@ build is unsigned.
   for tests in `local.properties`, and the backend of `yfa.apiBaseUrl` running, it also signs in, syncs,
   writes a tag, removes it and signs out. It reaches the app only through `SmokeChecks`, kept by name.
   `app/proguard-minified-rules.pro` keeps the few libraries the test runner takes from the app's process.
+
+## Start-up profile
+
+`app/src/main/baseline-prof.txt` names the code that runs when the app opens and in its main screens. Google Play compiles that
+code when it installs or updates the app, so the first openings are as fast as the ones that follow (NFR-PERF-001); without it
+the phone interprets everything until it learns what is used. Every build carries it, and R8 follows the names it changes.
+
+It is made with the app itself, after a change in the opening, the home or the statistics: with the preview build installed on
+an emulator or a phone with Android 13 or later, signed in to an account with transactions,
+
+```bash
+scripts/startup-profile.sh
+```
 
 ## Local database versions
 
