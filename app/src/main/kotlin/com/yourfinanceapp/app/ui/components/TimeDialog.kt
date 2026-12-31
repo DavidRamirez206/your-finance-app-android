@@ -2,9 +2,13 @@ package com.yourfinanceapp.app.ui.components
 
 import android.content.Context
 import android.text.format.DateFormat
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,17 +17,28 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TimePickerDialogDefaults
 import androidx.compose.material3.TimePickerDisplayMode
+import androidx.compose.material3.TimePickerSelectionMode
+import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.shell.keepLanguage
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -45,6 +60,31 @@ fun timeText(context: Context, time: LocalTime, locale: Locale): String =
 
 /** What the dial, its title and its answers take, also with large letters. */
 private const val HEIGHT_FOR_DIAL = 600
+
+/** The two typed fields of Material and what is between them. */
+private val FIELD = DpSize(96.dp, 72.dp)
+private val BETWEEN_FIELDS = 24.dp
+
+/**
+ * The time typed. Material leaves the cursor where a field is touched and mixes what is typed there with the digits it had:
+ * 15 over 00 ended as 05. Here a touch starts its field again, so what is typed replaces it whole (BR-NOT-005).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TypedTime(state: TimePickerState) {
+    var touches by rememberSaveable { mutableIntStateOf(0) }
+    Box {
+        key(touches) { TimeInput(state, Modifier.testTag("time-input")) }
+        // Over the fields, which go from left to right in every language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.align(AbsoluteAlignment.TopLeft), Arrangement.spacedBy(BETWEEN_FIELDS)) {
+                listOf(TimePickerSelectionMode.Hour, TimePickerSelectionMode.Minute).forEach { field ->
+                    Box(Modifier.size(FIELD).pointerInput(field) { detectTapGestures { state.selection = field; touches++ } })
+                }
+            }
+        }
+    }
+}
 
 /**
  * The clock of the app: a time to the minute, touched on the dial or typed, as the one of an alarm. [other] is a second way
@@ -76,7 +116,7 @@ fun TimeDialog(title: String, initial: LocalTime, onPick: (LocalTime) -> Unit, o
         },
     ) {
         keep {
-            if (typing) TimeInput(state, Modifier.testTag("time-input")) else TimePicker(state, Modifier.testTag("time-dial"))
+            if (typing) TypedTime(state) else TimePicker(state, Modifier.testTag("time-dial"))
             other?.let { (label, use) -> QuietButton(label, use, Modifier.testTag("time-other")) }
         }
     }
