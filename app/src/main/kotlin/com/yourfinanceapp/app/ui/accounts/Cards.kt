@@ -257,22 +257,27 @@ private fun FeeSheet(card: CardView, model: CardsViewModel, onClose: () -> Unit)
 /** A debit card in a list: its name, the account it spends from and what is owed of its fee. */
 @Composable
 fun CardRow(card: CardView, modifier: Modifier = Modifier, onClick: () -> Unit) = AppCard(modifier.fillMaxWidth().testTag("card-row-${card.id}"), onClick = onClick) {
+    val credit = card.kind == CardKind.CREDIT
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconBadge(Labels.accountIcon("credit_card"), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
         Spacer(Modifier.width(Spacing.m))
         Column(Modifier.weight(1f)) {
             Text(card.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${stringResource(R.string.method_debit_card)} · ${card.account?.name.orEmpty()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val kind = stringResource(if (credit) R.string.method_credit_card else R.string.method_debit_card)
+            val rest = if (!credit) card.account?.name.orEmpty() else if (card.charged?.disabled == true) stringResource(R.string.acc_disabled_label) else null
+            Text(listOfNotNull(kind, rest).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val owed = card.owed?.totalMinor ?: 0
+        // A credit card says what it owes; a debit one, what is owed of its fee.
+        val debt = card.charged?.takeIf { credit }?.let { maxOf(0, -it.balanceMinor) } ?: 0
+        val owed = if (credit) debt else card.owed?.totalMinor ?: 0
         if (owed > 0) Column(horizontalAlignment = Alignment.End) {
-            Money(owed, card.fee!!.currency, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
-            Text(stringResource(R.string.card_fee), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Money(owed, card.charged!!.currency, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+            Text(stringResource(if (credit) R.string.dbt_you_owe else R.string.card_fee), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** In the detail of an account: how a credit card charges and its fee, or the debit cards that spend from it. */
+/** In the detail of an account: how a credit card charges and its fee, or the debit cards that spend from it and the credit cards paid from it (DEC-310). */
 @Composable
 fun AccountCardsRoute(accountId: String, model: CardsViewModel = viewModel()) {
     val cards by model.all.collectAsState()
@@ -282,10 +287,10 @@ fun AccountCardsRoute(accountId: String, model: CardsViewModel = viewModel()) {
         CardChargingRoute(accountId)
         return FeeRoute(credit, model)
     }
-    val mine = cards.orEmpty().filter { it.kind == CardKind.DEBIT && it.card.accountId == accountId }
+    val mine = cards.orEmpty().filter { it.card.accountId == accountId }
     if (mine.isNotEmpty()) Column(Modifier.testTag("account-cards"), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         Text(stringResource(R.string.card_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        mine.forEach { CardRow(it) { navigator.open(Route.Card(it.id)) } }
+        mine.forEach { CardRow(it) { navigator.open(if (it.kind == CardKind.CREDIT) Route.AccountDetail(it.id) else Route.Card(it.id)) } }
     }
 }
 

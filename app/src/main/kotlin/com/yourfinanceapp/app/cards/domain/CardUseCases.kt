@@ -80,7 +80,7 @@ class CardUseCases(private val db: AppDatabase, private val outbox: Outbox, priv
     private fun <T> RuleResult<T>.orStop(): T = when (this) { is RuleResult.Ok -> value; is RuleResult.Rejected -> throw Rejection(this) }
     private fun stop(rule: String, reason: String): Nothing = throw Rejection(RuleResult.rejected(rule, reason) as RuleResult.Rejected)
 
-    /** BR-ACC-027: a debit card needs a savings or checking account that is enabled; so does a newly chosen one of a credit card. */
+    /** BR-ACC-027: a debit card needs a savings, checking or general account that is enabled; so does a newly chosen one of a credit card. */
     private suspend fun checkAccount(kind: CardKind, accountId: String?, current: String?) {
         val account = accountId?.let { db.ledger().account(it) ?: stop("BR-XCT-008", "the account no longer exists") }
         Cards.checkAccount(kind, account?.let { AccountType.fromCode(it.type) }).orStop()

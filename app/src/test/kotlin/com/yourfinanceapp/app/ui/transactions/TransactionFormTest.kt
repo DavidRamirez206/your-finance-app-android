@@ -430,7 +430,7 @@ class TransactionFormTest {
     }
 
     @Test
-    fun `BR-ACC-027 a savings or checking account without a card of the user offers to register one, also a joint one`() {
+    fun `BR-ACC-027 a savings, checking or general account without a card of the user offers to register one, also a joint one`() {
         assertEquals(listOf("s"), withCards.accounts.filter { it.takesDebitCard }.map { it.id })
         // DEC-247: each person of a joint account has their own card.
         assertEquals(true, withCards.accounts.first { it.id == "s" }.copy(mine = false).takesDebitCard)

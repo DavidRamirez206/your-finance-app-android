@@ -58,7 +58,7 @@ fun DebitCardName(name: String, onChange: (String) -> Unit, tag: String) =
     AppTextField(name, onChange, stringResource(R.string.acc_debit_name), Modifier.fillMaxWidth().testTag(tag), hint = stringResource(R.string.acc_debit_name_hint), text = TextSpec.name())
 
 /**
- * DEC-247: a debit card, which has no money of its own, and the savings or checking account it takes it from: one of
+ * DEC-247: a debit card, which has no money of its own, and the savings, checking or general account it takes it from: one of
  * [accounts], or a new one with [onNewAccount], which gets its type and the name typed so far. Without any of them there
  * is nothing to save (BR-ACC-027). The sheet stays under the question: declining it, or a refusal, loses nothing typed.
  * With [editing], the name and the account of that card.
@@ -91,6 +91,7 @@ fun DebitCardSheet(
                     if (onNewAccount != null) {
                         AppChip("+ ${stringResource(R.string.acc_debit_new_savings)}", false, { onNewAccount(AccountType.SAVINGS, name) }, Modifier.testTag("debit-new-savings"))
                         AppChip("+ ${stringResource(R.string.acc_debit_new_checking)}", false, { onNewAccount(AccountType.CHECKING, name) }, Modifier.testTag("debit-new-checking"))
+                        AppChip("+ ${stringResource(R.string.acc_debit_new_general)}", false, { onNewAccount(AccountType.GENERAL, name) }, Modifier.testTag("debit-new-general"))
                     }
                 }
                 DebitCardName(name, { name = it }, "debit-card-name")

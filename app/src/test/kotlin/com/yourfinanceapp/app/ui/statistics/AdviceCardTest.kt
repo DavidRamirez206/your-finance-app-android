@@ -80,8 +80,8 @@ class AdviceCardTest {
     fun `AC-STA-027-08 the same in Spanish, each leading to where something can be done`() {
         all("es")
         reads("Pides prestado para cubrir tus gastos")
-        reads("De aquí a 30 días tienes pagos por 2.000.000 COP y cuentas con 1.850.000 COP: te faltan 150.000 COP. Si esperas un ingreso, agrégalo como pago planificado")
-        reads("Lo que tienes disponible cubre 10 días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: 900.000 COP")
+        reads("De aquí a 30 días tienes pagos por 2.000.000 COP y cuentas con 1.850.000 COP, incluidos tus bolsillos: te faltan 150.000 COP. Si esperas un ingreso, agrégalo como pago planificado")
+        reads("Lo que tienes disponible y en bolsillos cubre 10 días de tus gastos. Aparta algo cada vez que ganes, hasta juntar un mes de ellos: 900.000 COP")
         reads("En los últimos 30 días fueron 30 y sumaron 110.000 COP. A este ritmo son 1.290.000 COP en un año: prueba a quitar la mitad")
         every.forEach { tap("advice-go-${it.key}") }
         val spending = Route.Statistics(StatisticsSection.SPENDING)

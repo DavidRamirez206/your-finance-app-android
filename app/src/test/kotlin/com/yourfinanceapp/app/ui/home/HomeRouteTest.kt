@@ -52,6 +52,17 @@ class HomeRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-HOM-002-04 the available money counts a digital wallet, and not an investment, and says what it leaves out`() {
+        me()
+        account("Nequi", AccountType.GENERAL, balance = 200_000_00)
+        account("Bank", AccountType.SAVINGS, balance = 60_000_00)
+        account("Fund", AccountType.INVESTMENT, balance = 650_000_00)
+        show { HomeRoute() }
+        waitFor("the available money") { shown("260.000 COP") }
+        assertEquals(true, shown("What you keep in pockets is not included", substring = true))
+    }
+
+    @Test
     fun `AC-STA-027-09 the most pressing advice is on the home until it is hidden`() {
         me()
         val wallet = account("Wallet", balance = 100_000_000)

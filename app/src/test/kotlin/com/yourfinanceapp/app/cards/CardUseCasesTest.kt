@@ -30,7 +30,7 @@ class CardUseCasesTest : DatabaseTest() {
     private fun on(day: String) { deviceNow = LocalDate.parse(day).atTime(10, 0).atZone(ZoneId.of("America/Bogota")).toInstant() }
 
     @Test
-    fun `AC-ACC-022-06 BR-ACC-027 a debit card is refused without a savings or checking account that is enabled`() = runBlocking<Unit> {
+    fun `AC-ACC-022-06 BR-ACC-027 a debit card is refused without a savings, checking or general account that is enabled`() = runBlocking<Unit> {
         val wallet = account("Wallet"); val savings = account("Bank", AccountType.SAVINGS)
         assertEquals("BR-ACC-027" to "account_required", reason(cards.createDebit("Visa", null)))
         assertEquals("BR-ACC-027" to "not_offered", reason(cards.createDebit("Visa", wallet)))
@@ -63,10 +63,20 @@ class CardUseCasesTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-ACC-022-02 a digital wallet has its debit card, pays with it and pays a credit card`() = runBlocking<Unit> {
+        val wallet = account("Nequi", AccountType.GENERAL, 100_000_00); val credit = visa()
+        val debit = ok(cards.createDebit("Visa debit", wallet))
+        ok(cards.update(credit, "", wallet))
+        assertEquals(listOf("Nequi", "Nequi"), listOf(seen(debit), seen(credit)).map { it.account!!.name })
+        assertEquals("Visa debit", com.yourfinanceapp.app.ui.transactions.loadAccountOptions(db).single { it.id == wallet }.debitCards.single().name)
+    }
+
+    @Test
     fun `BR-ACC-027 the account of a card keeps its type, and its debit cards go with it`() = runBlocking<Unit> {
         val savings = account("Bank", AccountType.SAVINGS); val visa = ok(cards.createDebit("Visa", savings))
-        val input = AccountInput(id = savings, name = "Bank", description = "", type = AccountType.GENERAL, currency = "COP", color = "#2E7D32")
+        val input = AccountInput(id = savings, name = "Bank", description = "", type = AccountType.CASH, currency = "COP", color = "#2E7D32")
         assertEquals("BR-ACC-027" to "linked", reason(accounts.update(input)))
+        ok(accounts.update(input.copy(type = AccountType.GENERAL)))
         ok(accounts.update(input.copy(type = AccountType.CHECKING)))
         ok(accounts.delete(savings))
         assertNull(db.cards().card(visa))

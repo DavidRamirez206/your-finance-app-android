@@ -631,7 +631,7 @@
     <string name="acc_max_alert_hint">Notifies you when the balance reaches this amount</string>
     <string name="acc_threshold">Amount</string>
     <string name="acc_excluded">Leave out of statistics</string>
-    <string name="acc_excluded_hint">Its transactions do not count in statistics, budgets or gauges</string>
+    <string name="acc_excluded_hint">Its transactions do not count in statistics, budgets or gauges, and its balance is not in your available money</string>
     <string name="acc_delete">Delete account</string>
     <string name="acc_confirm_new">Create this account?</string>
     <string name="acc_confirm_edit">Save the changes?</string>
@@ -929,7 +929,7 @@
     <string name="sta_explain_balance_by_currency">Your money in each currency, and its value in your local currency</string>
     <string name="sta_explain_planned_by_category">What your planned payments will cost in the period, by category</string>
     <string name="sta_explain_planned_timeline">Your next planned payments in date order, with the running total below each amount</string>
-    <string name="sta_explain_balance_forecast">What you have today in cash, checking and savings, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period. What you buy in installments counts in its installments</string>
+    <string name="sta_explain_balance_forecast">What you have today in general, cash, checking and savings accounts, pockets included, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period. What you buy in installments counts in its installments</string>
     <string name="sta_explain_cash_flow">What came in, what went out and what was left in the period</string>
     <string name="sta_explain_cash_flow_trend">Income and expenses of each part of the period; the line is what was left</string>
     <string name="sta_explain_period_comparison">How this period goes day by day, against the previous one and the same one last year</string>
@@ -944,7 +944,7 @@
     <string name="sta_explain_recurring_debt_payments">The installments and loan payments due in the period</string>
     <string name="sta_explain_money_flow">How many transactions you recorded and their averages per day and per record</string>
     <string name="sta_explain_income_expense_ledger">Your income and your expenses of the period with their main categories</string>
-    <string name="sta_explain_assets">What you own minus what you owe, how it changed, and how much of it is available money</string>
+    <string name="sta_explain_assets">What you own minus what you owe, how it changed, and how much of it is available or in pockets</string>
     <string name="sta_initial_balance">Initial balance</string>
     <string name="sta_planned_expenses">Planned expenses</string>
     <string name="sta_planned_income">Planned income</string>
@@ -972,7 +972,7 @@
     <string name="sta_net_worth">Net worth</string>
     <string name="sta_assets">What you own</string>
     <string name="sta_liabilities">What you owe</string>
-    <string name="sta_liquidity">Available money</string>
+    <string name="sta_liquidity">Available money and in pockets</string>
     <string name="sta_overdue">Overdue</string>
     <string name="msg_c_share_failed">The image could not be shared</string>
     <string name="not_mark_all">Mark all as read</string>
@@ -1064,7 +1064,7 @@
     <string name="home_net_worth">Net worth</string>
     <string name="home_net_worth_hint">What you own minus what you owe, debts with people included</string>
     <string name="home_available">Available money</string>
-    <string name="home_available_hint">Cash, checking and savings accounts</string>
+    <string name="home_available_hint">General, cash, checking and savings accounts. What you keep in pockets is not included</string>
     <string name="home_sample">Example with data</string>
     <string name="sample_savings">Savings</string>
     <string name="sample_wallet">Wallet</string>
@@ -1081,9 +1081,9 @@
     <string name="sample_other">Other</string>
     <string name="menu_gauges">Gauges</string>
     <string name="sta_gauges_intro">Each gauge places a part of your finances in a low, medium or good zone. Tap one to see its section</string>
-    <string name="gauge_explain_balance">Months of your usual expenses that your available money covers: available money ÷ average monthly expenses of the last 3 complete months. Low under 1 month, medium 1 to 3, good 3 or more. It starts after a complete month with expenses</string>
+    <string name="gauge_explain_balance">Months of your usual expenses that your money covers: available money and in pockets ÷ average monthly expenses of the last 3 complete months. Low under 1 month, medium 1 to 3, good 3 or more. It starts after a complete month with expenses</string>
     <string name="gauge_explain_cash_flow">Share of this month\'s income left after expenses: (income − expenses) ÷ income. Low below 0 %, medium 0 to 20 %, good 20 % or more</string>
-    <string name="gauge_explain_outlook">How your available money and planned income cover the planned expenses of the next 30 days: (available + planned income) ÷ planned expenses. Low under 1, medium 1 to 1.2, good 1.2 or more</string>
+    <string name="gauge_explain_outlook">How your money and planned income cover the planned expenses of the next 30 days: (available and in pockets + planned income) ÷ planned expenses. Low under 1, medium 1 to 1.2, good 1.2 or more</string>
     <string name="gauge_explain_expenses">This month\'s spending pace against your usual month: spending so far ÷ the usual for the days gone by. Low above 110 %, medium 90 to 110 %, good under 90 %</string>
     <string name="gauge_explain_credit">How much of your credit card limits you owe: debt ÷ limits. Low above 50 %, medium 30 to 50 %, good under 30 %</string>
     <string name="gauge_explain_receivables">Share of what people owe you that is past its due date: overdue ÷ outstanding lent. Low above 25 %, medium above 0 up to 25 %, good 0 %</string>
@@ -1883,18 +1883,19 @@
     <string name="acc_debit_has_hint">What you buy with the card comes out of this account</string>
     <string name="acc_debit_name">Card name</string>
     <string name="acc_debit_name_hint">How you recognize it, up to 30 characters. For example: Everyday card</string>
-    <string name="acc_debit_what">It has no money of its own: what you buy with it comes out of a savings or checking account</string>
+    <string name="acc_debit_what">It has no money of its own: what you buy with it comes out of a savings, checking or general account</string>
     <string name="acc_debit_which">Which account does it use?</string>
     <string name="acc_debit_choose">Choose which account the card uses</string>
     <string name="acc_debit_new_savings">New savings account</string>
     <string name="acc_debit_new_checking">New checking account</string>
+    <string name="acc_debit_new_general">New general account</string>
     <string name="acc_debit_confirm">Add this debit card?</string>
     <string name="acc_debit_confirm_body">What you buy with it will come out of %1$s</string>
     <string name="acc_debit_added">Debit card added</string>
     <string name="msg_c_debit_card_missing">Type the name of the debit card</string>
-    <string name="msg_rule_acc_027">A debit card uses a savings or checking account</string>
-    <string name="msg_rule_trx_028">Only savings and checking accounts pay by debit card</string>
-    <string name="acc_about_general">Money that does not fit in another type</string>
+    <string name="msg_rule_acc_027">A debit card uses a savings, checking or general account</string>
+    <string name="msg_rule_trx_028">Only savings, checking and general accounts pay by debit card</string>
+    <string name="acc_about_general">Digital wallets and money that does not fit in another type. It can have a debit card</string>
     <string name="acc_about_cash">The bills and coins you carry or keep at home</string>
     <string name="acc_about_checking">A bank account to move money often. It can have a debit card</string>
     <string name="acc_about_credit_card">The bank lends you up to a limit and you pay it back. What you buy with it is a debt, not your money</string>
@@ -1950,7 +1951,7 @@
     <string name="adv_borrowing">You borrow to cover your expenses</string>
     <string name="adv_borrowing_why">In the last %1$d days you spent %2$s, earned %3$s and borrowed %4$s. What you borrow also has to be paid back: before borrowing again, look for an expense you can lower</string>
     <string name="adv_payments">You do not have enough for your next payments</string>
-    <string name="adv_payments_why">Up to 30 days from now you have payments for %1$s and can count on %2$s: %3$s are missing. If you expect an income, add it as a planned payment</string>
+    <string name="adv_payments_why">Up to 30 days from now you have payments for %1$s and can count on %2$s, pockets included: %3$s are missing. If you expect an income, add it as a planned payment</string>
     <string name="adv_overspending">You spend more than you earn</string>
     <string name="adv_overspending_why">In the last %1$d days you spent %2$s more than you earned. If it goes on, you will use up your savings or have to borrow</string>
     <string name="adv_debt_load">Your debts take much of what you earn</string>
@@ -1975,9 +1976,9 @@
         <item quantity="other">You have %1$s left for %2$d days: about %3$s a day</item>
     </plurals>
     <plurals name="adv_cushion_why">
-        <item quantity="one">What you have available covers %1$d day of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
-        <item quantity="many">What you have available covers %1$d days of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
-        <item quantity="other">What you have available covers %1$d days of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
+        <item quantity="one">What you have available and in pockets covers %1$d day of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
+        <item quantity="many">What you have available and in pockets covers %1$d days of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
+        <item quantity="other">What you have available and in pockets covers %1$d days of your expenses. Put something aside each time you earn until you have a month of them: %2$s</item>
     </plurals>
     <!-- DEC-239: widgets -->
     <string name="widget_section">On your phone\'s home screen</string>
@@ -2031,7 +2032,7 @@
     <string name="learn_intro">Short ideas to understand your money. Amounts are examples</string>
     <string name="learn_open">Go to %1$s</string>
     <string name="learn_available">The money you can use today</string>
-    <string name="learn_available_body">It is what you have in cash, checking and savings accounts, without what you set aside in pockets. The limit of a credit card is not your money: it is a loan</string>
+    <string name="learn_available_body">It is what you have in general, cash, checking and savings accounts, without what you set aside in pockets. The limit of a credit card is not your money: it is a loan</string>
     <string name="learn_available_example">Example: with 100 in cash, 400 in the bank and a card with a limit of 1,000, you can use 500</string>
     <string name="learn_transfer">Moving money is not spending it</string>
     <string name="learn_transfer_body">When you withdraw cash or pay your card, the money changes place. Record it as a transfer, so the same expense is not counted twice</string>
@@ -2097,7 +2098,7 @@
     <string name="shp_record_hint">It becomes your expense. Only whoever paid records it</string>
     <string name="card_section">Cards</string>
     <string name="card_section_credit">The card</string>
-    <string name="card_needs_account">A debit card needs a savings or checking account. Create one first</string>
+    <string name="card_needs_account">A debit card needs a savings, checking or general account. Create one first</string>
     <string name="card_see_account">See the account</string>
     <string name="card_updated">Card updated</string>
     <string name="card_deleted">Card deleted</string>

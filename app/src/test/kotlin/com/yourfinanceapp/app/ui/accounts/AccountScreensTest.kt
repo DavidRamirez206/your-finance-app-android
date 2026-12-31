@@ -158,18 +158,34 @@ class AccountScreensTest {
     }
 
     @Test
-    fun `AC-ACC-002-01 AC-ACC-011-04 AC-XCT-008-01 eight types offered, the card rate asks to check it with the bank, and leaving out of statistics is explained`() {
+    fun `AC-ACC-002-01 AC-ACC-011-04 AC-XCT-008-01 five types offered, the card rate asks to check it with the bank, and leaving out of statistics is explained`() {
         val form = AccountForm(NumberFormat.DOT_COMMA)
         val cop = com.yourfinanceapp.app.core.db.CurrencyEntity("COP", "$", "Colombian peso", "Peso colombiano", true, true, true)
         content { EditAccountScreen(form, listOf(cop), onSave = {}, onDelete = null) }
-        val offered = listOf("general", "cash", "checking", "credit_card", "savings", "bonus", "insurance", "investment")
+        val offered = listOf("general", "cash", "checking", "credit_card", "savings")
         offered.forEach { compose.onNodeWithTag("acc-type-$it").assertExists() }
-        // DEC-172: a loan or a mortgage is money borrowed from a bank.
+        // DEC-172, DEC-310: a loan or a mortgage is money borrowed from a bank, and what changes its value by itself is not offered.
         AccountType.entries.map { it.code }.filter { it !in offered }.forEach { compose.onNodeWithTag("acc-type-$it").assertDoesNotExist() }
         tap("acc-type-credit_card")
         tap("acc-rate-ea")
         compose.onNodeWithText("Confirm the rate and its type with your bank", substring = true, useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Its transactions do not count in statistics", substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `AC-ACC-002-01 an account that already is an investment can keep its type, also after trying another`() {
+        val form = AccountForm(NumberFormat.DOT_COMMA)
+        form.fill(account("a1", "Fund", "COP", 10_00).copy(type = "investment"), locked = false)
+        content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
+        tap("acc-type-general")
+        compose.onNodeWithTag("acc-type-bonus").assertDoesNotExist()
+        tap("acc-type-investment")
+        assertEquals(AccountType.INVESTMENT, form.type)
+        // With transactions only its own type is there (BR-ACC-008).
+        form.fill(account("a1", "Fund", "COP", 10_00).copy(type = "investment"), locked = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("acc-type-general").assertDoesNotExist()
+        compose.onNodeWithTag("acc-type-investment").assertExists()
     }
 
     @Test
@@ -277,12 +293,12 @@ class AccountScreensTest {
     }
 
     @Test
-    fun `AC-ACC-022-02 only a savings or checking account has a debit card in its form, and it needs a name`() {
+    fun `AC-ACC-022-02 only a savings, checking or general account has a debit card in its form, and it needs a name`() {
         val form = AccountForm(NumberFormat.DOT_COMMA).apply { name = "Bank"; currency = "COP" }
         content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null, onDebitCard = { calls += "card" }) }
         tap("acc-type-debit_card")
         assertEquals(listOf("card"), calls)
-        for (type in AccountType.entries.filterNot { it == AccountType.LOAN || it == AccountType.MORTGAGE }) {
+        for (type in AccountType.entries.filter { it.offered }) {
             tap("acc-type-${type.code}")
             compose.onNodeWithTag("acc-debit").run { if (type.acceptsDebitCard) assertExists() else assertDoesNotExist() }
         }
@@ -292,7 +308,7 @@ class AccountScreensTest {
         compose.onNodeWithTag("acc-debit-name").performTextInput("Visa debit")
         assertEquals("Visa debit", (form.cards("Fee") as RuleResult.Ok).value.debit)
         // Turned to another type, the card is not sent.
-        tap("acc-type-general")
+        tap("acc-type-cash")
         assertNull((form.cards("Fee") as RuleResult.Ok).value.debit)
     }
 
@@ -301,13 +317,14 @@ class AccountScreensTest {
         val form = AccountForm(NumberFormat.DOT_COMMA)
         content { EditAccountScreen(form, emptyList(), onSave = {}, onDelete = null) }
         val said = mutableSetOf<String>()
-        for (type in AccountType.entries.filterNot { it == AccountType.LOAN || it == AccountType.MORTGAGE }) {
+        for (type in AccountType.entries.filter { it.offered }) {
             tap("acc-type-${type.code}")
             said += compose.onNodeWithTag("acc-type-meaning").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
         }
-        assertEquals(8, said.size)
+        assertEquals(5, said.size)
         assertTrue(said.any { it.startsWith("The bank lends you up to a limit") })
-        // An older loan or mortgage account says it too.
+        // The accounts that already have another type say it too.
+        assertEquals(AccountType.entries.size, AccountType.entries.map { com.yourfinanceapp.app.ui.common.Labels.accountTypeMeaning(it) }.toSet().size)
         val kept = listOf(AccountType.LOAN, AccountType.MORTGAGE).map { com.yourfinanceapp.app.ui.common.Labels.accountTypeMeaning(it) }
         assertEquals(listOf(com.yourfinanceapp.app.R.string.acc_about_loan, com.yourfinanceapp.app.R.string.acc_about_mortgage), kept)
     }
