@@ -137,8 +137,6 @@ class HomeActions(
     val onHideSteps: () -> Unit = {},
     val onBudgets: () -> Unit = {},
     val onGoals: () -> Unit = {},
-    /** A touch on the streak shows its celebration again. */
-    val onStreak: () -> Unit = {},
     /** The choices inside a statistics card: by category or by tag, and the comparison view. */
     val onByTag: (Boolean) -> Unit = {},
     /** UI-HOM-007: the list of every account. */
@@ -157,20 +155,11 @@ class HomeActions(
 fun HomeScreen(state: HomeState, actions: HomeActions) {
     Box(Modifier.fillMaxSize().testTag("home")) {
         Summary(state, actions)
-        // UI-HOM-008: a new transaction from anywhere on the home, with the personal streak above it (DEC-168).
-        Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l), horizontalAlignment = Alignment.CenterHorizontally) {
-            state.streak?.let { count ->
-                Column(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = actions.onStreak).testTag("home-streak"), horizontalAlignment = Alignment.CenterHorizontally) {
-                    com.yourfinanceapp.app.ui.components.StreakFlame(count, size = 40.dp)
-                    Text("$count", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(Spacing.s))
-            }
-            FloatingActionButton(
-                actions.onNewTransaction, Modifier.testTag("new-transaction"),
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) { AppIcon("act_add", stringResource(R.string.home_new_transaction), tint = MaterialTheme.colorScheme.onPrimary) }
-        }
+        // UI-HOM-008: a new transaction from anywhere on the home.
+        FloatingActionButton(
+            actions.onNewTransaction, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Spacing.l).testTag("new-transaction"),
+            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+        ) { AppIcon("act_add", stringResource(R.string.home_new_transaction), tint = MaterialTheme.colorScheme.onPrimary) }
     }
 }
 

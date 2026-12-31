@@ -1227,9 +1227,22 @@
     <string name="stk_cheer">Woo-hoo!</string>
     <string name="stk_rise_keep">Come back tomorrow to keep your streak</string>
     <string name="stk_tap_to_close">Tap the screen to continue</string>
-    <plurals name="stk_rise_mine">
-        <item quantity="one">%1$d day streak!</item>
-        <item quantity="other">%1$d day streak!</item>
+    <string name="stk_first">Your streak starts today</string>
+    <string name="stk_out">Your streak is out</string>
+    <string name="stk_light">Open the app with a connection to light it up</string>
+    <string name="stk_not_yet">Today does not count yet: a connection is needed</string>
+    <string name="stk_how">Each day you open the app with a connection counts</string>
+    <plurals name="stk_days">
+        <item quantity="one">%1$d day in a row</item>
+        <item quantity="other">%1$d days in a row</item>
+    </plurals>
+    <plurals name="stk_next">
+        <item quantity="one">%1$d more day to reach %2$d</item>
+        <item quantity="other">%1$d more days to reach %2$d</item>
+    </plurals>
+    <plurals name="stk_best">
+        <item quantity="one">Best streak: %1$d day</item>
+        <item quantity="other">Best streak: %1$d days</item>
     </plurals>
     <string name="stuck_title">Change pending synchronization</string>
     <string name="stuck_what">Change</string>

@@ -52,6 +52,17 @@ class HomeRouteTest : RouteTest() {
     }
 
     @Test
+    fun `AC-STK-003-03 the home says that it is ready only when it shows what the user has`() {
+        me()
+        account("Wallet", balance = 100_000_00)
+        var ready = 0
+        show { HomeRoute(onLoaded = { ready++ }) }
+        waitFor("the home is ready") { compose.waitForIdle(); ready > 0 }
+        assertTrue(shown("100.000 COP"), "its money is on it by then")
+        assertEquals(1, ready, "it says it once")
+    }
+
+    @Test
     fun `AC-HOM-002-04 the available money counts a digital wallet, and not an investment, and says what it leaves out`() {
         me()
         account("Nequi", AccountType.GENERAL, balance = 200_000_00)

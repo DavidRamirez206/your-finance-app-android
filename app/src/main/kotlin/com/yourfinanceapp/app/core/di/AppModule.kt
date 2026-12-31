@@ -5,7 +5,6 @@ import com.yourfinanceapp.app.auth.DeviceAccountTraces
 import com.yourfinanceapp.app.auth.EndedSession
 import com.yourfinanceapp.app.auth.SessionKeeper
 import com.yourfinanceapp.app.auth.SessionTokens
-import com.yourfinanceapp.app.streaks.domain.StreakUseCases
 import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.streaks.data.HttpStreakApi
 import com.yourfinanceapp.app.core.sync.LiveSocket
@@ -444,16 +443,13 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun streaks(@ApplicationContext context: Context, api: ApiClient): StreakUseCases = StreakUseCases(HttpStreakApi(api)) { NetworkState.online(context) }
-
-    /** DEC-158: the only caller of the streak's opening; the application wires it to the foreground, the network and unlocking. */
-    @Provides
-    @Singleton
-    fun streakReporter(@ApplicationContext context: Context, api: ApiClient, identity: FirebaseIdentity, lock: DeviceLock): StreakReporter =
-        StreakReporter(HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }, com.yourfinanceapp.app.streaks.data.SharedStreakMemory(context)).also { reporter ->
-            // Unlocking with the PIN or the fingerprint tells the reporter (DEC-158).
-            lock.onUnlocked = { CoroutineScope(Dispatchers.IO).launch { guardedSuspend("streak unlock", Unit) { reporter.unlocked() } } }
-        }
+    fun streakReporter(@ApplicationContext context: Context, api: ApiClient, identity: FirebaseIdentity, lock: DeviceLock, clock: ServerClock): StreakReporter =
+        // DEC-158: the only caller of the streak's opening; the application wires it to the foreground, the network and unlocking.
+        StreakReporter(
+            HttpStreakApi(api), { NetworkState.online(context) }, identity::current, { lock.locked }, com.yourfinanceapp.app.streaks.data.SharedStreakMemory(context),
+            now = { clock.now().let { it.instant.atZone(java.time.ZoneId.of(it.zone)) } },
+            scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO.limitedParallelism(1)),
+        ).also { reporter -> lock.onUnlocked = reporter::unlocked }
 
     @Provides
     @Singleton

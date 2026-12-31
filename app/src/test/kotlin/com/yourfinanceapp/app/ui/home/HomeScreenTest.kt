@@ -73,7 +73,6 @@ class HomeScreenTest {
         addable = listOf(CardKind.ASSETS, CardKind.CASH_FLOW),
         netWorthMinor = 2_600_000_00,
         availableMinor = 1_200_000_00,
-        streak = 4,
     )
 
     private fun actions() = HomeActions(
@@ -88,7 +87,6 @@ class HomeScreenTest {
         onNewTransaction = { calls += "new transaction" },
         onShowMore = { calls += "more ${it.code}" },
         onGauge = { calls += "gauge ${it.name}" },
-        onStreak = { calls += "streak" },
         onByTag = { calls += "by tag $it" },
         onAllAccounts = { calls += "all accounts" },
         onShare = { kind, _ -> calls += "share ${kind.code}" },
@@ -116,12 +114,13 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `AC-HOM-002-01 AC-HOM-002-03 net worth first, then accounts and gauges, one section and the streak above the button`() {
+    fun `AC-HOM-002-01 AC-HOM-002-03 net worth first, then accounts and gauges, one section, and nothing over the figures but the button`() {
         show()
         compose.onNodeWithText("2.600.000 COP").assertExists()
         compose.onNodeWithText("1.200.000 COP").assertExists()
         compose.onNodeWithTag("home-tab-1").assertDoesNotExist()
-        compose.onNodeWithTag("home-streak").assertExists()
+        compose.onNodeWithTag("new-transaction").assertExists()
+        compose.onNodeWithTag("home-streak").assertDoesNotExist()
         val order = listOf("net-worth", "accounts-card", "gauges").map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(order.sorted(), order)
     }
@@ -375,15 +374,12 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `DEC-183 a spending card of the home switches between category and tag, and the streak replays its celebration`() {
+    fun `DEC-183 a spending card of the home switches between category and tag`() {
         val spending = HomeCard.Statistic(CardKind.SPENDING_BY_CATEGORY, PeriodOption.THIS_MONTH,
             com.yourfinanceapp.app.ui.statistics.StatContent.Spending(false, listOf(com.yourfinanceapp.app.ui.statistics.Named("Food", 50_000))))
-        show(full.copy(cards = listOf(spending), streak = 4))
+        show(full.copy(cards = listOf(spending)))
         tap("sta-by-tag")
-        compose.onNodeWithTag("home-streak").performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForIdle()
         assertTrue("by tag true" in calls)
-        assertTrue("streak" in calls)
     }
 
     @Test

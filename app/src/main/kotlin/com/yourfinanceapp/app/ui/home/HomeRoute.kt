@@ -13,10 +13,11 @@ import com.yourfinanceapp.app.ui.shell.StatisticsSection
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.statistics.GaugeKind
 
-/** The home wired to its data, the other screens and the result messages. */
+/** The home wired to its data, the other screens and the result messages. [onLoaded] once it shows what the user has. */
 @Composable
-fun HomeRoute(model: HomeViewModel = viewModel()) {
+fun HomeRoute(onLoaded: () -> Unit = {}, model: HomeViewModel = viewModel()) {
     val state by model.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(state.loading) { if (!state.loading) onLoaded() }
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     val told: (HomeResult) -> Unit = { notice.show(it.text, it.error) }
@@ -43,7 +44,6 @@ fun HomeRoute(model: HomeViewModel = viewModel()) {
             onHideSteps = { model.hideSteps(told) },
             onBudgets = { navigator.open(Route.Budgets) },
             onGoals = { navigator.open(Route.Goals) },
-            onStreak = model::celebrateStreak,
             onByTag = model::byTag,
             onAllAccounts = { navigator.open(Route.Accounts) },
             onComparison = model::comparison,

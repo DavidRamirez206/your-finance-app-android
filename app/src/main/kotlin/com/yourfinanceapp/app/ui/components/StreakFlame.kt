@@ -9,20 +9,14 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,13 +30,13 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
-import com.yourfinanceapp.app.ui.theme.Spacing
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The flame's colors (DEC-162): warm when lit, only black, white and gray when out; the same in every theme. */
 private object FlameColors {
@@ -54,33 +48,33 @@ private object FlameColors {
     val blush = Color(0x66FF6F91)
 }
 
+/** Whether a flame is lit. Who shows it says in words how the streak is. */
+val FlameLit = SemanticsPropertyKey<Boolean>("FlameLit")
+
 /**
- * The streak mascot (DEC-162, UI-STK-001): a friendly flame with eyes. Lit while [count] is above 0, with a
- * gentle sway and blinks; when [count] goes up while shown it jumps once and [onRise] is called (the caller plays
- * the streak sound). At 0 it is out: gray and sad. With reduce motion on it stays still and never jumps.
+ * The streak mascot (DEC-162, UI-STK-001): a friendly flame with eyes. Lit while [count] is above 0; when [count] goes up
+ * while shown it jumps once. [lively], it sways and breathes all the time; if not, it blinks and leans every few seconds,
+ * and between one and the next nothing is drawn. At 0 it is out: gray and sad. With reduce motion on it stays still.
  */
 @Composable
-fun StreakFlame(count: Int, modifier: Modifier = Modifier, size: Dp = 48.dp, onRise: () -> Unit = {}) {
+fun StreakFlame(count: Int, modifier: Modifier = Modifier, size: Dp = 48.dp, lively: Boolean = false) {
     val lit = count > 0
     val reduce = LocalThemeChoice.current.reduceMotion
     val jump = remember { Animatable(0f) }
     var previous by remember { mutableIntStateOf(count) }
-    val rise by rememberUpdatedState(onRise)
     LaunchedEffect(count) {
         val went = count > previous
         previous = count
-        if (!went) return@LaunchedEffect
-        rise()
-        if (!reduce) {
+        if (went && !reduce) {
             jump.snapTo(0f)
             jump.animateTo(1f, tween(650, easing = LinearEasing))
             jump.snapTo(0f)
         }
     }
-    val idle = if (lit && !reduce) idleMotion() else null
+    val idle = if (!lit || reduce) null else if (lively) idleMotion() else nowAndThen()
     Canvas(
         modifier.size(size, size * 1.2f).testTag("streak-flame")
-            .semantics { stateDescription = if (lit) "lit" else "out" }
+            .semantics { this[FlameLit] = lit }
             .graphicsLayer {
                 val p = jump.value
                 // Squash before take-off, stretch in the air, squash on landing.
@@ -110,18 +104,6 @@ fun StreakFlame(count: Int, modifier: Modifier = Modifier, size: Dp = 48.dp, onR
     }
 }
 
-/** A flame and its number, as the streaks are shown (FR-STK-001, FR-STK-002). */
-@Composable
-fun StreakBadge(count: Int, modifier: Modifier = Modifier, size: Dp = 32.dp, onRise: () -> Unit = {}) {
-    Row(
-        modifier.semantics(mergeDescendants = true) { contentDescription = "$count" },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-    ) {
-        StreakFlame(count, size = size, onRise = onRise)
-        Text("$count", style = MaterialTheme.typography.titleMedium, color = if (count > 0) Color(0xFFFF7A1A) else MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 private class Idle(val sway: State<Float>, val breath: State<Float>, val blink: State<Float>)
 
 @Composable
@@ -136,6 +118,27 @@ private fun idleMotion(): Idle {
     )
     return remember(t) { Idle(sway, breath, blink) }
 }
+
+/** A blink and a small lean every few seconds: a flame that is always on the screen does not keep the phone drawing. */
+@Composable
+private fun nowAndThen(): Idle {
+    val sway = remember { Animatable(0f) }
+    val breath = remember { Animatable(0f) }
+    val blink = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(BETWEEN_BLINKS_MS)
+            launch { blink.animateTo(0.1f, tween(110)); blink.animateTo(1f, tween(130)) }
+            launch { breath.animateTo(0.05f, tween(260)); breath.animateTo(0f, tween(340)) }
+            sway.animateTo(-5f, tween(220))
+            sway.animateTo(4f, tween(280))
+            sway.animateTo(0f, tween(220))
+        }
+    }
+    return remember { Idle(sway.asState(), breath.asState(), blink.asState()) }
+}
+
+private const val BETWEEN_BLINKS_MS = 4_000L
 
 /** The flame's outline: a round body with a tall tip and a smaller tongue on the left. */
 private fun flame(w: Float, h: Float) = Path().apply {

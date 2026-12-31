@@ -25,8 +25,6 @@ data class HomeState(
     val availableMinor: Long? = null,
     /** DEC-185: the latest transactions, a fixed card always on the home. */
     val latest: List<TransactionRow> = emptyList(),
-    /** The personal streak, when the server answered (FR-STK-001). */
-    val streak: Int? = null,
 )
 
 /** A movable card and what it shows. */

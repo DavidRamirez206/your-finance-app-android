@@ -67,8 +67,6 @@ import com.yourfinanceapp.app.statistics.domain.AdviceUseCases
 import com.yourfinanceapp.app.statistics.domain.HiddenAdvice
 import com.yourfinanceapp.app.statistics.domain.StatisticsSource
 import com.yourfinanceapp.app.statistics.domain.StatisticsUseCases
-import com.yourfinanceapp.app.streaks.data.StreakApi
-import com.yourfinanceapp.app.streaks.domain.StreakReporter
 import com.yourfinanceapp.app.tags.domain.TagUseCases
 import com.yourfinanceapp.app.transactions.domain.HistoryFilterState
 import com.yourfinanceapp.app.transactions.domain.TransactionHistory
@@ -295,8 +293,7 @@ abstract class RouteTest : SharedThingsTest() {
         SplitSharesViewModel::class.java -> SplitSharesViewModel(db, groups, names, categories)
         HomeViewModel::class.java -> HomeViewModel(
             db, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), names, statistics, StatCardLoader(db, statistics, names),
-            // Nobody asks the server for the streak here.
-            StreakReporter(unanswered(), { false }, { null }, { false }), advisor,
+            advisor,
             FirstSteps(ApplicationProvider.getApplicationContext(), db), choice(),
         )
         StatisticsViewModel::class.java -> StatisticsViewModel(db, StatCardLoader(db, statistics, names), statistics, HomeUseCases(db, Outbox(db.outbox()), clock, source, statistics), choice(),
@@ -307,8 +304,6 @@ abstract class RouteTest : SharedThingsTest() {
         SharedPlanViewModel::class.java -> SharedPlanViewModel(db, plans, names, categories)
         else -> error("no model for ${type.name}")
     }
-
-    private fun unanswered(): StreakApi = java.lang.reflect.Proxy.newProxyInstance(StreakApi::class.java.classLoader, arrayOf(StreakApi::class.java)) { _, method, _ -> error("${method.name} is not asked") } as StreakApi
 
     private val models = mutableListOf<ViewModel>()
     private val owner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {

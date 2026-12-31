@@ -78,6 +78,11 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import com.yourfinanceapp.app.R
 import com.yourfinanceapp.app.ui.components.AppIcon
 import com.yourfinanceapp.app.ui.components.EmptyState
+import com.yourfinanceapp.app.ui.components.HomeStreak
+import com.yourfinanceapp.app.ui.components.StreakInBar
+import com.yourfinanceapp.app.ui.components.StreakOverlay
+import com.yourfinanceapp.app.ui.components.StreakPlay
+import com.yourfinanceapp.app.ui.components.StreakStage
 import com.yourfinanceapp.app.ui.components.SwitchRow
 import com.yourfinanceapp.app.ui.theme.LocalThemeChoice
 import com.yourfinanceapp.app.ui.theme.Spacing
@@ -116,8 +121,8 @@ fun AppShell(
     onError: () -> Unit = {},
     /** ADR-0034: the sound of each message: saved, deleted, notice. Errors keep [onError]. */
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit = {},
-    /** Each streak that goes up, shown big over everything (UI-STK-001). */
-    streakRises: kotlinx.coroutines.flow.Flow<com.yourfinanceapp.app.streaks.domain.StreakRise> = kotlinx.coroutines.flow.emptyFlow(),
+    /** UI-STK-001: the personal streak, at the top of the home. */
+    streak: HomeStreak = HomeStreak(),
     /** DEC-140: how the last change of a shared thing went, and sending it again or giving it up. */
     onlineState: com.yourfinanceapp.app.core.sync.OnlineState = com.yourfinanceapp.app.core.sync.OnlineState.Idle,
     onRetryOnline: (suspend () -> com.yourfinanceapp.app.social.data.SocialAnswer<Unit>)? = null,
@@ -125,8 +130,20 @@ fun AppShell(
     /** Wraps each screen; the app passes the transaction detail host (FR-TRX-024). */
     screenHost: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
-    var celebrating by remember { androidx.compose.runtime.mutableStateOf<com.yourfinanceapp.app.streaks.domain.StreakRise?>(null) }
-    androidx.compose.runtime.LaunchedEffect(streakRises) { streakRises.collect { celebrating = it } }
+    val stage = remember { StreakStage() }
+    val reading = androidx.compose.ui.platform.LocalAccessibilityManager.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    // A text that leaves by itself stays longer for who asked the phone for it.
+    val play = StreakPlay(!LocalThemeChoice.current.reduceMotion, { ms -> reading?.calculateRecommendedTimeoutMillis(ms, containsText = true, containsControls = true) ?: ms }) { sound ->
+        if (sound == com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_UP) view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+        onSound(sound)
+    }
+    val opening = rememberCoroutineScope()
+    fun openStreak() {
+        val standing = streak.standing ?: return
+        val rise = streak.rise
+        opening.launch { stage.open(standing, rise, play) { rise?.let { streak.onCelebrated(it.day) } } }
+    }
     androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.feedback.LocalSound provides onSound) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     // ADR-0034: every touch taken as a click on the screen sounds.
@@ -136,7 +153,7 @@ fun AppShell(
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); guard.touched() }
     }) {
         CompositionLocalProvider(LocalBackGuard provides guard) {
-            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost) { notice ->
+            ShellContent(state, actions, backStack, screen, onError, onSound, screenHost, streak, stage, play, ::openStreak) { notice ->
                 val retry = rememberCoroutineScope()
                 OnlineBanner(onlineState, onRetry = {
                     retry.launch {
@@ -146,16 +163,7 @@ fun AppShell(
             }
         }
     }
-    celebrating?.let { rise ->
-        val cheer = rememberCoroutineScope()
-        com.yourfinanceapp.app.ui.components.StreakCelebration(rise, onCheer = {
-            cheer.launch {
-                onSound(com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_UP)
-                kotlinx.coroutines.delay(550)
-                onSound(com.yourfinanceapp.app.ui.feedback.SoundEvent.STREAK_CHEER)
-            }
-        }, onDismiss = { celebrating = null })
-    }
+    StreakOverlay(stage, ::openStreak)
     }
     }
 }
@@ -170,11 +178,26 @@ private fun ShellContent(
     onError: () -> Unit,
     onSound: (com.yourfinanceapp.app.ui.feedback.SoundEvent) -> Unit,
     screenHost: @Composable (@Composable () -> Unit) -> Unit,
+    streak: HomeStreak,
+    stage: StreakStage,
+    play: StreakPlay,
+    onOpenStreak: () -> Unit,
     banner: @Composable (Notice) -> Unit,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val current = backStack.lastOrNull() as? Route ?: Route.Home
+    // DEC-317: the day that counted is celebrated when the home is seen; left before its number turns, the next time. With a
+    // sheet, a dialog or something of the phone over it, the window has no focus.
+    val home = streak.seen(home = current == Route.Home && drawer.isClosed && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused)
+    val latest by androidx.compose.runtime.rememberUpdatedState(streak)
+    val plays by androidx.compose.runtime.rememberUpdatedState(play)
+    androidx.compose.runtime.LaunchedEffect(home) {
+        if (home) androidx.compose.runtime.snapshotFlow { latest.rise }.collect { rise ->
+            val standing = latest.standing
+            if (rise != null && standing != null) stage.celebrate(rise, standing, plays) { latest.onCelebrated(rise.day) }
+        }
+    }
     fun replace(stack: List<Route>) {
         backStack.clear()
         backStack.addAll(stack)
@@ -248,6 +271,8 @@ private fun ShellContent(
                         }
                     },
                     actions = {
+                        val days = stage.number ?: streak.number
+                        if (current == Route.Home && days != null) StreakInBar(stage, days, onOpenStreak)
                         IconButton({ replace(Navigation.push(backStack.filterIsInstance<Route>(), Route.Notifications)) }, Modifier.testTag("bell")) {
                             Box {
                                 AppIcon("nav_notifications", stringResource(R.string.menu_notifications), size = 26.dp)

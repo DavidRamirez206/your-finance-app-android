@@ -1227,10 +1227,25 @@
     <string name="stk_cheer">¡Ujuuu!</string>
     <string name="stk_rise_keep">Regresa mañana para mantener tu racha</string>
     <string name="stk_tap_to_close">Toca la pantalla para continuar</string>
-    <plurals name="stk_rise_mine">
-        <item quantity="one">¡Racha de %1$d día!</item>
-        <item quantity="many">¡Racha de %1$d días!</item>
-        <item quantity="other">¡Racha de %1$d días!</item>
+    <string name="stk_first">Tu racha empieza hoy</string>
+    <string name="stk_out">Tu racha está apagada</string>
+    <string name="stk_light">Abre la app con conexión para encenderla</string>
+    <string name="stk_not_yet">Hoy aún no cuenta: falta conexión</string>
+    <string name="stk_how">Cuenta cada día que abres la app con conexión</string>
+    <plurals name="stk_days">
+        <item quantity="one">%1$d día seguido</item>
+        <item quantity="many">%1$d días seguidos</item>
+        <item quantity="other">%1$d días seguidos</item>
+    </plurals>
+    <plurals name="stk_next">
+        <item quantity="one">%1$d día más para llegar a %2$d</item>
+        <item quantity="many">%1$d días más para llegar a %2$d</item>
+        <item quantity="other">%1$d días más para llegar a %2$d</item>
+    </plurals>
+    <plurals name="stk_best">
+        <item quantity="one">Mejor racha: %1$d día</item>
+        <item quantity="many">Mejor racha: %1$d días</item>
+        <item quantity="other">Mejor racha: %1$d días</item>
     </plurals>
     <string name="stuck_title">Cambio pendiente de sincronizar</string>
     <string name="stuck_what">Cambio</string>

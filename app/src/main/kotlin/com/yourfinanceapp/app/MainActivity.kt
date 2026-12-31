@@ -229,7 +229,7 @@ class MainActivity : FragmentActivity() {
             if (signedIn) {
                 hadProfile = true
                 // DEC-158: signing in in the foreground is an opening of the day.
-                com.yourfinanceapp.app.core.guardedSuspend("streak sign-in", Unit) { streakReporter.signedIn() }
+                guarded("streak sign-in", Unit) { streakReporter.signedIn() }
             }
             else if (hadProfile) {
                 hadProfile = false
@@ -287,6 +287,8 @@ class MainActivity : FragmentActivity() {
         }
         // FR-NOT-008: what the phone lets the app notify, for every screen with an option about notifications.
         val notifyState by notifyAccess.state.collectAsState()
+        val asked = notifyAsk.asking && !notifyState.allowed
+        var homeLoaded by remember(profile?.userId) { mutableStateOf(false) }
         val notify = remember(notifyState) {
             NotifyOptions(notifyState, activate = ::activateNotifications, allowExact = { openPhone(PhoneSettings::exactAlarms) }, allowBackground = { openPhone(PhoneSettings::page) },
                 test = { SystemNotifications(this).example(R.string.notify_test_title) })
@@ -334,17 +336,17 @@ class MainActivity : FragmentActivity() {
                                 onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
                             ),
                             backStack,
-                            screen = { route -> AppScreen(route) },
+                            screen = { route -> AppScreen(route) { homeLoaded = true } },
                             onError = { feedback.play(SoundEvent.ERROR) },
                             onSound = feedback::play,
-                            streakRises = streakReporter.rises,
+                            streak = com.yourfinanceapp.app.ui.components.HomeStreak(streakReporter.standing.collectAsState().value, streakReporter.celebration.collectAsState().value, ready = homeLoaded && !asked, onCelebrated = streakReporter::celebrated),
                             onlineState = online.state.collectAsState().value,
                             onRetryOnline = online::retry,
                             onGiveUpOnline = online::giveUp,
                             screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
                         )
                             // DEC-314: at each entry without the permission; closing it leaves the rest of the app to use.
-                            if (notifyAsk.asking && !notifyState.allowed) NotifyAskDialog(onActivate = { activateNotifications() }, onClose = notifyAsk::close)
+                            if (asked) NotifyAskDialog(onActivate = { activateNotifications() }, onClose = notifyAsk::close)
                         } }
                     }
                     NavigationBarScrim()

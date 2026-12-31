@@ -33,7 +33,6 @@ class HomeViewModel @Inject constructor(
     private val names: DefaultCategoryNames,
     private val statistics: com.yourfinanceapp.app.statistics.domain.StatisticsUseCases,
     private val cardsLoader: com.yourfinanceapp.app.ui.statistics.StatCardLoader,
-    private val streaks: com.yourfinanceapp.app.streaks.domain.StreakReporter,
     private val advisor: com.yourfinanceapp.app.statistics.domain.AdviceUseCases,
     private val firstSteps: com.yourfinanceapp.app.home.domain.FirstSteps,
     private val detailedFlow: com.yourfinanceapp.app.ui.statistics.DetailedFlowChoice,
@@ -66,14 +65,6 @@ class HomeViewModel @Inject constructor(
                     }
                 }
         }
-        // The streak comes from the reporter, which hears it when the opening is told (DEC-158).
-        viewModelScope.launch { streaks.current.collect { n -> if (n != null) _state.value = _state.value.copy(streak = n) } }
-        viewModelScope.launch { streaks.refresh() }
-    }
-
-    /** The streak touched: its celebration plays again with the current number. */
-    fun celebrateStreak() {
-        streaks.celebrate()
     }
 
     private suspend fun load(): HomeState {
@@ -112,7 +103,6 @@ class HomeViewModel @Inject constructor(
             latest = latest,
             netWorthMinor = attempt { statistics.netWorth().netMinor }.getOrNull(),
             availableMinor = attempt { statistics.available() }.getOrNull(),
-            streak = _state.value.streak,
         )
     }
 

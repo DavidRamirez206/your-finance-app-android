@@ -8,10 +8,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import com.yourfinanceapp.app.ui.components.StreakBadge
+import com.yourfinanceapp.app.ui.components.FlameLit
+import com.yourfinanceapp.app.ui.components.StreakFlame
 import com.yourfinanceapp.app.ui.theme.AppTheme
 import com.yourfinanceapp.app.ui.theme.ThemeChoice
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,29 +22,27 @@ class StreakFlameTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun state(value: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value)
-
-    private fun check(reduceMotion: Boolean) {
+    private fun check(reduceMotion: Boolean, lively: Boolean) {
         var count by mutableIntStateOf(0)
-        var rises = 0
-        compose.setContent {
-            AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = reduceMotion)) { StreakBadge(count, onRise = { rises++ }) }
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = reduceMotion)) { StreakFlame(count, lively = lively) } }
+        for ((value, lit) in listOf(0 to false, 1 to true, 2 to true, 0 to false)) {
+            count = value
+            compose.waitForIdle()
+            // Past the jump and more than one blink.
+            compose.mainClock.advanceTimeBy(10_000)
+            compose.onNodeWithTag("streak-flame").assert(SemanticsMatcher.expectValue(FlameLit, lit))
+                // Read aloud, it would be an English word in any language: who shows the flame says how the streak is.
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         }
-        compose.onNodeWithTag("streak-flame", useUnmergedTree = true).assert(state("out"))
-        count = 1
-        compose.waitForIdle()
-        compose.onNodeWithTag("streak-flame", useUnmergedTree = true).assert(state("lit"))
-        count = 2
-        compose.waitForIdle()
-        count = 0
-        compose.waitForIdle()
-        compose.onNodeWithTag("streak-flame", useUnmergedTree = true).assert(state("out"))
-        assertEquals(2, rises)
     }
 
     @Test
-    fun `DEC-162 the flame is out at 0, lit above, and each rise is announced`() = check(reduceMotion = false)
+    fun `DEC-162 the flame is out at 0 and lit above`() = check(reduceMotion = false, lively = true)
 
     @Test
-    fun `DEC-162 with reduce motion the rise is still announced`() = check(reduceMotion = true)
+    fun `DEC-162 at rest in the bar it is the same flame`() = check(reduceMotion = false, lively = false)
+
+    @Test
+    fun `DEC-162 with reduce motion it stays still`() = check(reduceMotion = true, lively = true)
 }
