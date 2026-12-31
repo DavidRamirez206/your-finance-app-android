@@ -1,8 +1,10 @@
 package com.yourfinanceapp.app.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.ui.platform.LocalView
 import kotlin.test.assertTrue
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -53,9 +55,18 @@ class ChartTouchTest {
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun `DEC-321 a line drawn with the scale of others is as high as its money`() {
         var scale by mutableStateOf<List<Long?>>(listOf(0, 100))
-        compose.setContent { AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { LineChart(listOf(0, 10, null), color = Color.Red, scale = scale) } }
-        fun top(): Float = compose.onNodeWithTag("line-chart").captureToImage().toPixelMap().let { image ->
-            (0 until image.height).first { y -> (0 until image.width).any { x -> image[x, y].let { it.red > 0.9f && it.green < 0.2f && it.blue < 0.2f } } } / image.height.toFloat()
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            AppTheme(ThemeChoice(feminine = false, dark = false, reduceMotion = true)) { LineChart(listOf(0, 10, null), color = Color.Red, scale = scale) }
+        }
+        /** How far from its top the line gets, from 0 to 1. */
+        fun top(): Float {
+            val chart = compose.onNodeWithTag("line-chart").fetchSemanticsNode().boundsInRoot
+            val drawn = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnUiThread { view.draw(Canvas(drawn)) }
+            val first = (chart.top.toInt() until chart.bottom.toInt()).first { y -> (0 until drawn.width).any { x -> drawn.getPixel(x, y) == RED } }
+            return (first - chart.top) / chart.height
         }
         // A tenth of the largest one stays near the bottom; alone it would reach the top.
         assertTrue(top() > 0.75f)
@@ -98,5 +109,8 @@ class ChartTouchTest {
         compose.onNodeWithTag("bar-chart").performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
         compose.onNodeWithText("point 2 of 150").assertExists()
     }
-}
 
+    private companion object {
+        const val RED = 0xFFFF0000.toInt()
+    }
+}

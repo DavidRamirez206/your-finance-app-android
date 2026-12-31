@@ -117,7 +117,7 @@ class StatisticsScreenTest {
         content { StatisticsScreen(StatisticsSection.CASH_FLOW, listOf(flow), actions) }
         compose.onNodeWithTag("sta-explanation-cash_flow", useUnmergedTree = true).assertDoesNotExist()
         tap("sta-explain-cash_flow")
-        compose.onNodeWithText("What came in, what went out and what was left in the period").assertExists()
+        compose.onNodeWithText("What came in, what went out and what was left in the period. What you buy with a credit card counts on the day of the purchase").assertExists()
         tap("sta-share-cash_flow")
         assertEquals(listOf("share:cash_flow"), calls)
     }
