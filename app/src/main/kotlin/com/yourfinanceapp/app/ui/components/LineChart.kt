@@ -57,7 +57,8 @@ fun LineChart(values: List<Long?>, modifier: Modifier = Modifier, height: Dp = 1
             lastX = x(i)
         }
         clipRect(right = size.width * progress.value) {
-            val fill = Path().apply { addPath(line); lineTo(lastX, size.height); lineTo(firstX, size.height); close() }
+            // As far as zero, above it or below: a line at zero fills nothing (DEC-321).
+            val fill = Path().apply { addPath(line); lineTo(lastX, y(0)); lineTo(firstX, y(0)); close() }
             drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0f))))
             drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             values.indexOfLast { it != null }.takeIf { it < values.lastIndex }?.let { drawCircle(color, 4.dp.toPx(), Offset(x(it), y(values[it]!!))) }
