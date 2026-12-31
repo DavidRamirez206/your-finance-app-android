@@ -663,7 +663,10 @@ private fun UpcomingContent(card: HomeCard.Upcoming) {
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
                 Text(row.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(longDate(row.dueDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (row.overdue) longDate(row.dueDate) + " · " + stringResource(R.string.pln_overdue) else longDate(row.dueDate), style = MaterialTheme.typography.bodySmall,
+                    color = if (row.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Money(row.amountMinor, row.currency, style = MaterialTheme.typography.bodyLarge, color = if (row.type == "income") com.yourfinanceapp.app.ui.theme.incomeText else MaterialTheme.colorScheme.onSurface)
         }

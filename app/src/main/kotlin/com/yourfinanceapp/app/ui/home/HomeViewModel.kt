@@ -72,6 +72,7 @@ class HomeViewModel @Inject constructor(
         val categories = rows.categories
         val accounts = db.ledger().observeAccountsOnce()
         val latest = home.latestTransactions().map { rows.of(it) }
+        val today = home.today()
         val view = home.view()
         val cards = view.cards.map { kind ->
             when (kind) {
@@ -84,7 +85,7 @@ class HomeViewModel @Inject constructor(
                     home.period(kind),
                     home.upcomingPlannedPayments().mapNotNull { o ->
                         val plan = db.plans().payment(o.plannedPaymentId) ?: return@mapNotNull null
-                        UpcomingRow(o.id, plan.name, plan.type, o.dueDate, plan.amountMinor, plan.currency, categories[plan.categoryId]?.icon)
+                        UpcomingRow(o.id, plan.name, plan.type, o.dueDate, o.amountMinor(plan), plan.currency, categories[plan.categoryId]?.icon, java.time.LocalDate.parse(o.dueDate) < today)
                     },
                 )
                 else -> HomeCard.Statistic(kind, home.period(kind), attempt { cardsLoader.content(kind, home.period(kind) ?: kind.defaultPeriod ?: com.yourfinanceapp.rules.time.PeriodOption.THIS_MONTH, choice.value) }.getOrNull())

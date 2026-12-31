@@ -82,7 +82,7 @@ data class PlannedPaymentInput(
 )
 
 /** A planned payment as the list shows it, with its next pending date (FR-PLN-002). */
-data class PlannedListItem(val payment: PlannedPaymentEntity, val nextDue: LocalDate?)
+data class PlannedListItem(val payment: PlannedPaymentEntity, val nextDue: LocalDate?, val amountMinor: Long)
 
 /**
  * Planned payments on the device (FR-PLN-001, FR-PLN-003, FR-PLN-004, FR-PLN-005, FR-PLN-008): checked
@@ -255,11 +255,11 @@ class PlannedPaymentUseCases(
     }
 
     /**
-     * FR-PLN-002: every planned payment by its next pending date, those without one last by name; searched
-     * by name, description, category, account or counterparty (BR-XCT-012).
+     * FR-PLN-002: every planned payment by its next pending date, with the amount of that date (BR-PLN-020), those without
+     * one last by name; searched by name, description, category, account or counterparty (BR-XCT-012).
      */
     suspend fun list(query: String = ""): List<PlannedListItem> = guardedSuspend("planned.list", emptyList()) {
-        val next = db.plans().pending().groupBy { it.plannedPaymentId }.mapValues { (_, o) -> LocalDate.parse(o.first().dueDate) }
+        val next = db.plans().pending().groupBy { it.plannedPaymentId }.mapValues { (_, o) -> o.first() }
         db.plans().payments()
             .filter { payment ->
                 val category = payment.categoryId?.let { db.ledger().category(it) }
@@ -273,7 +273,7 @@ class PlannedPaymentUseCases(
                     ),
                 )
             }
-            .map { PlannedListItem(it, next[it.id]) }
+            .map { PlannedListItem(it, next[it.id]?.let { o -> LocalDate.parse(o.dueDate) }, next[it.id]?.amountMinor(it) ?: it.amountMinor) }
             .sortedWith(compareBy<PlannedListItem>({ it.nextDue == null }, { it.nextDue }, { it.payment.name }))
     }
 

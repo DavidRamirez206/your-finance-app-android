@@ -50,7 +50,9 @@ fun adviceTexts(advice: Advice): Pair<String, String> {
     return when (advice) {
         is Advice.Borrowing -> stringResource(R.string.adv_borrowing) to
             stringResource(R.string.adv_borrowing_why, advice.days, money(advice.expensesMinor), money(advice.incomeMinor), money(advice.borrowedMinor))
-        is Advice.PaymentsShort -> stringResource(R.string.adv_payments) to stringResource(R.string.adv_payments_why, money(advice.paymentsMinor), money(advice.reachMinor), money(advice.missingMinor))
+        is Advice.PaymentsShort -> stringResource(R.string.adv_payments) to
+            if (advice.cardsMinor > 0) stringResource(R.string.adv_payments_cards_why, money(advice.paymentsMinor), money(advice.reachMinor), money(advice.missingMinor), money(advice.cardsMinor))
+            else stringResource(R.string.adv_payments_why, money(advice.paymentsMinor), money(advice.reachMinor), money(advice.missingMinor))
         is Advice.Overspending -> stringResource(R.string.adv_overspending) to stringResource(R.string.adv_overspending_why, advice.days, money(advice.excessMinor))
         is Advice.DebtLoad -> stringResource(R.string.adv_debt_load) to stringResource(R.string.adv_debt_load_why, display.decimal(advice.percent, 0))
         is Advice.CardUse -> stringResource(R.string.adv_card_use) to

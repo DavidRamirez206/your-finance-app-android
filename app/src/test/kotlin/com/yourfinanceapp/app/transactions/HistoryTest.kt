@@ -190,6 +190,17 @@ class HistoryTest : DatabaseTest() {
     }
 
     @Test
+    fun `AC-TRX-016-02 an installment shown with its own amount`() = runBlocking {
+        val wallet = account("Wallet", balance = 50_000_000)
+        val plan = PlannedPaymentEntity(id = "pp-tv", type = "expense", name = "TV", categoryId = groceries, accountId = wallet, amountMinor = 12_400_000, currency = "COP", paymentMethod = "cash", paymentDate = "2026-03-15", installmentPlanId = "plan")
+        db.plans().upsertPayment(plan)
+        db.plans().upsertOccurrence(OccurrenceEntity("oc-1", "pp-tv", "2026-03-15", principalMinor = 10_000_000, interestMinor = 2_400_000))
+        db.plans().upsertOccurrence(OccurrenceEntity("oc-2", "pp-tv", "2026-03-25", principalMinor = 10_000_000, interestMinor = 2_200_000, insuranceMinor = 100_000))
+        val shown = listed(HistoryFilters(period = com.yourfinanceapp.rules.ledger.HistoryPeriod.All, showPlannedPayments = true)).filterIsInstance<HistoryItem.Planned>()
+        assertEquals(setOf(12_400_000L, 12_300_000L), shown.map { it.occurrence.amountMinor(it.payment) }.toSet())
+    }
+
+    @Test
     fun `AC-TRX-017-01 last 7 days`() {
         val wallet = account("Wallet", balance = 50_000_000)
         at("2026-03-03")

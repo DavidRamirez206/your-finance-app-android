@@ -366,6 +366,9 @@ data class OccurrenceEntity(
 ) {
     /** What an installment costs: principal, interest and insurance; null for any other occurrence. */
     val installmentMinor: Long? get() = principalMinor?.let { it + (interestMinor ?: 0) + insuranceMinor }
+
+    /** BR-PLN-020: what it is for: an installment, its own amount; any other occurrence, that of its [payment]. */
+    fun amountMinor(payment: PlannedPaymentEntity): Long = installmentMinor ?: payment.amountMinor
 }
 
 /** One account's view of a transaction, in recording order (BR-TRX-009). */

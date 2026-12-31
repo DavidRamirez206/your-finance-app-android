@@ -172,7 +172,7 @@ class HistoryViewModel @Inject constructor(
             val seenFrom = if (accounts.isEmpty()) null else History.balanceAccount(t.accountId, t.sourceAccountId, t.destinationAccountId, accounts)
             HistoryLine.Recorded(rows.of(t, seenFrom), item.runningBalanceMinor)
         }
-        is HistoryItem.Planned -> HistoryLine.Planned(item.occurrence.id, item.payment.name, item.payment.type, item.occurrence.dueDate, item.payment.amountMinor, item.payment.currency,
+        is HistoryItem.Planned -> HistoryLine.Planned(item.occurrence.id, item.payment.name, item.payment.type, item.occurrence.dueDate, item.occurrence.amountMinor(item.payment), item.payment.currency,
             item.payment.categoryId?.let(rows.categories::get)?.icon)
     }
 

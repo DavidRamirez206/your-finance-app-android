@@ -251,6 +251,17 @@ class StatisticsScreenTest {
     }
 
     @Test
+    fun `AC-STA-009-04 the forecast of next month says that it starts from what is expected`() {
+        val forecast = com.yourfinanceapp.rules.statistics.Forecast(100_000, 20_000, 30_000, 10_000, 5_000, true)
+        var shown by androidx.compose.runtime.mutableStateOf(forecast)
+        content { StatCardBody(StatContent.ForecastBars(shown)) }
+        compose.onNodeWithText("Initial balance").assertExists()
+        shown = forecast.copy(initialExpected = true)
+        compose.onNodeWithText("Expected initial balance").assertExists()
+        compose.onNodeWithText("Initial balance").assertDoesNotExist()
+    }
+
+    @Test
     fun `UI-STA-001 the balance forecast colors each bar and shows its legend`() {
         content { StatCardBody(StatContent.ForecastBars(com.yourfinanceapp.rules.statistics.Forecast(100_000, 20_000, 30_000, 10_000, 5_000, true))) }
         compose.onNodeWithTag("sta-forecast-chart").assertExists()

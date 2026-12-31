@@ -191,7 +191,8 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
                 }
                 if (changeable) IconButton(actions.onEdit, Modifier.testTag("planned-edit")) { AppIcon("act_edit", stringResource(R.string.action_edit)) }
             }
-            Money(p.amountMinor, p.currency, style = MaterialTheme.typography.headlineSmall)
+            // BR-PLN-020: of a plan of installments, the next one.
+            Money(detail.pending.firstOrNull()?.amountMinor(p) ?: p.amountMinor, p.currency, style = MaterialTheme.typography.headlineSmall)
             Fact(if (detail.destination == null) R.string.trx_account else R.string.trx_from_account, detail.account)
             Fact(R.string.trx_to_account, detail.destination?.name)
             Fact(R.string.trx_category, detail.category)
@@ -214,6 +215,7 @@ fun PlannedDetailScreen(detail: PlannedDetail?, today: LocalDate, actions: Plann
                 Row(Modifier.fillMaxWidth().testTag("occurrence-${o.id}"), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(longDate(o.dueDate), style = MaterialTheme.typography.bodyLarge)
+                        o.installmentMinor?.let { Money(it, p.currency, Modifier.testTag("occurrence-amount-${o.id}"), MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (due.isBefore(today)) Text(stringResource(R.string.pln_overdue), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         else if (due == today) Text(stringResource(R.string.pln_due_today), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }

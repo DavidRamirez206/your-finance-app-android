@@ -5,6 +5,7 @@ import com.yourfinanceapp.app.ui.common.Notice
 import com.yourfinanceapp.app.ui.common.LocalNotice
 import com.yourfinanceapp.app.support.PlayedRates
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsOff
@@ -117,6 +118,16 @@ class PlannedScreensTest {
         tap("skip-o2")
         tap("planned-edit")
         assertEquals(listOf("confirm o1", "skip o2", "edit"), calls)
+    }
+
+    @Test
+    fun `AC-PLN-002-03 the detail of a plan says the next amount and that of each date`() {
+        val p = PlannedPaymentEntity("p2", "expense", "TV", "rent", "a1", 124_000_00, "COP", "bank_transfer", paymentDate = "2026-12-20", installmentPlanId = "plan")
+        val pending = listOf(122_000_00L to "2027-01-20", 120_000_00L to "2027-02-20").mapIndexed { i, (amount, due) -> OccurrenceEntity("o$i", "p2", due, principalMinor = 100_000_00, interestMinor = amount - 100_000_00) }
+        content { PlannedDetailScreen(PlannedDetail(p, null, null, "Visa", null, emptyList(), pending), today, PlannedDetailActions()) }
+        compose.onAllNodesWithText("122.000 COP", useUnmergedTree = true).assertCountEquals(2)
+        compose.onNodeWithText("120.000 COP", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("124.000 COP", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

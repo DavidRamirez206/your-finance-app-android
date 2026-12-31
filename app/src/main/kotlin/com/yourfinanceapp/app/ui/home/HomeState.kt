@@ -90,4 +90,4 @@ data class TransactionRow(
 /** A movement of a debt, money [lent] by the user or borrowed, with [person]. */
 data class DebtSide(val lent: Boolean, val person: String)
 
-data class UpcomingRow(val id: String, val name: String, val type: String, val dueDate: String, val amountMinor: Long, val currency: String, val icon: String?)
+data class UpcomingRow(val id: String, val name: String, val type: String, val dueDate: String, val amountMinor: Long, val currency: String, val icon: String?, val overdue: Boolean = false)

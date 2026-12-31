@@ -366,7 +366,7 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
             val f = content.forecast
             // Initial balance, planned, expected and final: green positive, red negative, blue forecast (UI-STA-001).
             val values = listOf(f.initialBalanceMinor, -f.plannedExpensesMinor, f.plannedIncomeMinor, -f.expectedExpensesMinor, f.expectedIncomeMinor, f.finalBalanceMinor)
-            val labels = listOf(R.string.sta_initial_balance, R.string.sta_planned_expenses, R.string.sta_planned_income, R.string.sta_expected_expenses, R.string.sta_expected_income, R.string.sta_final_balance)
+            val labels = listOf(if (f.initialExpected) R.string.sta_initial_expected else R.string.sta_initial_balance, R.string.sta_planned_expenses, R.string.sta_planned_income, R.string.sta_expected_expenses, R.string.sta_expected_income, R.string.sta_final_balance)
             val names = labels.map { stringResource(it) }
             // Balances in blue, expenses in red, income in green; each row below is the legend of its bar.
             val barColors = listOf(ForecastBlue, Expense, Income, Expense.copy(alpha = 0.7f), Income.copy(alpha = 0.7f), ForecastBlue)
@@ -522,7 +522,10 @@ fun StatCardBody(content: StatContent, actions: StatisticsActions = StatisticsAc
                 val tips = content.trend.map { "${longDate(it.period.end.toString())}: ${display.shown(it.valueMinor, local)}" }
                 LineChart(content.trend.map { it.valueMinor }, tip = { tips[it] })
             }
-            if (content.byType.isNotEmpty()) HorizontalBars(colors = colors, rows = content.byType.map { (type, v) -> BarRow(stringResource(Labels.accountType(type)), v, display.shown(v, local)) })
+            if (content.byType.isNotEmpty()) HorizontalBars(colors = colors, rows = content.byType.map { (type, v) ->
+                // BR-STA-015: of a card, what it has in favor of the user.
+                BarRow(stringResource(if (type.isDebt) R.string.sta_card_in_favor else Labels.accountType(type)), v, display.shown(v, local))
+            })
             Row { Text(stringResource(R.string.sta_liquidity), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(percentText(content.liquidity, display::decimal)) }
         }
     }

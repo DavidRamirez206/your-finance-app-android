@@ -66,7 +66,7 @@ class PlannedListViewModel @Inject constructor(db: AppDatabase, private val plan
         .mapLatest { q ->
             plans.list(q).map { item ->
                 val p = item.payment
-                PlannedRow(p.id, p.name, p.type, p.amountMinor, p.currency, p.categoryId?.let { db.ledger().category(it) }?.icon, listOfNotNull(p.accountId, p.destinationAccountId).mapNotNull { db.ledger().account(it)?.name }.joinToString(" → ").ifEmpty { null },
+                PlannedRow(p.id, p.name, p.type, item.amountMinor, p.currency, p.categoryId?.let { db.ledger().category(it) }?.icon, listOfNotNull(p.accountId, p.destinationAccountId).mapNotNull { db.ledger().account(it)?.name }.joinToString(" → ").ifEmpty { null },
                     item.nextDue, p.recUnit != null, p.installmentPlanId != null)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

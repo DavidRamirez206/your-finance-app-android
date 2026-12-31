@@ -947,9 +947,9 @@
     <string name="sta_explain_balance_trend">Tu patrimonio neto al final de cada parte del período: lo que tienes menos lo que debes. Los préstamos y las transferencias entre tus cuentas no lo mueven</string>
     <string name="sta_explain_balance_by_account">Cuánto aporta cada cuenta a tu saldo hoy. Las deudas restan</string>
     <string name="sta_explain_balance_by_currency">Tu dinero en cada moneda y su valor en tu moneda local</string>
-    <string name="sta_explain_planned_by_category">Lo que costarán tus pagos planificados en el período, por categoría</string>
-    <string name="sta_explain_planned_timeline">Tus próximos pagos planificados por fecha, con el total acumulado bajo cada monto</string>
-    <string name="sta_explain_balance_forecast">Lo que tienes hoy en cuentas generales, de efectivo, corrientes y de ahorros, con sus bolsillos, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del período. Lo que compras a cuotas cuenta en sus cuotas</string>
+    <string name="sta_explain_planned_by_category">Lo que costarán tus pagos planificados en el período, por categoría. Lo vencido sin pagar cuenta en los períodos que empiezan hoy</string>
+    <string name="sta_explain_planned_timeline">Tus próximos pagos planificados por fecha, con el total acumulado bajo cada monto. Lo vencido sin pagar va primero en los períodos que empiezan hoy</string>
+    <string name="sta_explain_balance_forecast">Lo que tienes hoy en cuentas generales, de efectivo, corrientes y de ahorros, con sus bolsillos, más lo planificado y lo que sueles ganar y gastar, da el saldo esperado al final del período. El próximo mes empieza con lo que tendrías al terminar este. Lo que compras a cuotas cuenta en sus cuotas</string>
     <string name="sta_explain_cash_flow">Lo que entró, lo que salió y lo que quedó en el período</string>
     <string name="sta_explain_cash_flow_trend">Ingresos y gastos de cada parte del período; la línea es lo que quedó</string>
     <string name="sta_explain_period_comparison">Cómo va este período día a día, frente al anterior y al mismo del año pasado</string>
@@ -966,6 +966,7 @@
     <string name="sta_explain_income_expense_ledger">Tus ingresos y tus gastos del período con sus categorías principales</string>
     <string name="sta_explain_assets">Lo que tienes menos lo que debes, cómo cambió y cuánto está disponible o en bolsillos</string>
     <string name="sta_initial_balance">Saldo inicial</string>
+    <string name="sta_initial_expected">Saldo esperado al empezar</string>
     <string name="sta_planned_expenses">Gastos planificados</string>
     <string name="sta_planned_income">Ingresos planificados</string>
     <string name="sta_expected_expenses">Gastos esperados</string>
@@ -990,6 +991,7 @@
     <string name="sta_avg_record">Promedio (registro)</string>
     <string name="sta_total">Total</string>
     <string name="sta_net_worth">Patrimonio</string>
+    <string name="sta_card_in_favor">A favor en tarjetas</string>
     <string name="sta_assets">Lo que tienes</string>
     <string name="sta_liabilities">Lo que debes</string>
     <string name="sta_liquidity">Dinero disponible y en bolsillos</string>
@@ -1118,7 +1120,7 @@
     <string name="sta_gauges_intro">Cada velocímetro ubica una parte de tus finanzas en zona baja, media o buena. Toca uno para ver su sección</string>
     <string name="gauge_explain_balance">Meses de tus gastos habituales que cubre tu dinero: disponible y en bolsillos ÷ gasto mensual promedio de los últimos 3 meses completos. Bajo menos de 1 mes, medio de 1 a 3, bueno 3 o más. Empieza tras un mes completo con gastos</string>
     <string name="gauge_explain_cash_flow">Parte de los ingresos del mes que queda tras los gastos: (ingresos − gastos) ÷ ingresos. Bajo menos de 0 %, medio de 0 a 20 %, bueno 20 % o más</string>
-    <string name="gauge_explain_outlook">Cómo tu dinero y los ingresos planificados cubren los gastos planificados de los próximos 30 días: (disponible y en bolsillos + ingresos planificados) ÷ gastos planificados. Bajo menos de 1, medio de 1 a 1,2, bueno 1,2 o más</string>
+    <string name="gauge_explain_outlook">Cómo tu dinero y lo que esperas recibir cubren lo que esperas gastar en los próximos 30 días: (disponible y en bolsillos + ingresos planificados y habituales) ÷ gastos planificados y habituales. Bajo menos de 1, medio de 1 a 1,2, bueno 1,2 o más. Lo habitual cuenta tras un mes completo</string>
     <string name="gauge_explain_expenses">Ritmo de gasto del mes frente a tu mes habitual: gasto hasta hoy ÷ lo habitual para los días transcurridos. Bajo más de 110 %, medio de 90 a 110 %, bueno menos de 90 %</string>
     <string name="gauge_explain_credit">Cuánto debes de los cupos de tus tarjetas: deuda ÷ cupos. Bajo más de 50 %, medio de 30 a 50 %, bueno menos de 30 %</string>
     <string name="gauge_explain_receivables">Parte de lo que te deben que ya venció: vencido ÷ total prestado pendiente. Bajo más de 25 %, medio más de 0 hasta 25 %, bueno 0 %</string>
@@ -2011,6 +2013,7 @@
     <string name="adv_borrowing_why">En los últimos %1$d días gastaste %2$s, ganaste %3$s y pediste prestado %4$s. Lo que pides también hay que devolverlo: antes de pedir otra vez, busca un gasto que puedas bajar</string>
     <string name="adv_payments">No te alcanza para tus próximos pagos</string>
     <string name="adv_payments_why">De aquí a 30 días tienes pagos por %1$s y cuentas con %2$s, incluidos tus bolsillos: te faltan %3$s. Si esperas un ingreso, agrégalo como pago planificado</string>
+    <string name="adv_payments_cards_why">De aquí a 30 días tienes pagos por %1$s y cuentas con %2$s, incluidos tus bolsillos: te faltan %3$s. De esos pagos, tus tarjetas piden %4$s por lo que no está en cuotas. Si esperas un ingreso, agrégalo como pago planificado</string>
     <string name="adv_overspending">Gastas más de lo que ganas</string>
     <string name="adv_overspending_why">En los últimos %1$d días gastaste %2$s más de lo que ganaste. Si sigue así, se acabarán tus ahorros o tendrás que pedir prestado</string>
     <string name="adv_debt_load">Tus deudas se llevan mucho de lo que ganas</string>

@@ -17,7 +17,6 @@ import com.yourfinanceapp.rules.statistics.MoneyHabits
 import com.yourfinanceapp.rules.statistics.Nature
 import com.yourfinanceapp.rules.statistics.Outlook
 import com.yourfinanceapp.rules.statistics.SmallExpenses
-import com.yourfinanceapp.rules.time.Period
 import com.yourfinanceapp.rules.time.PeriodOption
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -59,8 +58,8 @@ class AdviceUseCases(private val source: StatisticsSource, private val statistic
         val occurrences = source.occurrences()
         val first = transactions.minOfOrNull { it.date } ?: today
         val window = AdviceRules.window(today, first)
-        // What is already due and not paid still has to be paid.
-        val pending = Period(LocalDate.ofEpochDay(0), PeriodOption.NEXT_30_DAYS.resolve(today, calculator).end)
+        val next = PeriodOption.NEXT_30_DAYS.resolve(today, calculator)
+        val due = source.duePayments(next.end)
         val lately = PeriodOption.LAST_30_DAYS.resolve(today, calculator)
         return MoneyHabits(
             days = AdviceRules.daysOf(window),
@@ -71,8 +70,9 @@ class AdviceUseCases(private val source: StatisticsSource, private val statistic
             }.sumOf { Conversion.convert(it.deltaMinor, it.rateToLocal) },
             wantMinor = Flows.expensesByNature(transactions, window)[Nature.WANT] ?: 0,
             liquidMinor = Balances.liquidMinor(accounts),
-            paymentsMinor = Outlook.plannedTotalMinor(occurrences, pending, TransactionType.EXPENSE),
-            plannedIncomeMinor = Outlook.plannedTotalMinor(occurrences, pending, TransactionType.INCOME),
+            paymentsMinor = due.totalMinor,
+            cardsMinor = due.cardsMinor,
+            plannedIncomeMinor = Outlook.plannedTotalMinor(occurrences, next, today, TransactionType.INCOME),
             averageExpensesMinor = Flows.averageMonthly(transactions, Flows.completeMonths(today, calculator, first), TransactionType.EXPENSE),
             debtRatioPercent = statistics.debtToIncome().percent,
             credit = Credit.utilization(accounts),

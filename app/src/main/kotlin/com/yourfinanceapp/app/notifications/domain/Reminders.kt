@@ -154,7 +154,7 @@ class Reminders(
 
     private suspend fun plannedNotice(occurrence: OccurrenceEntity, payment: PlannedPaymentEntity, day: LocalDate, at: Instant, now: Now): Notice {
         val type = TransactionType.fromCode(payment.type)
-        val amount = writer.money(now.reader, occurrence.installmentMinor ?: payment.amountMinor, payment.currency)
+        val amount = writer.money(now.reader, occurrence.amountMinor(payment), payment.currency)
         return writer.notice(
             NotificationType.PLANNED_PAYMENTS, NotificationKeys.planned(day, occurrence.id),
             NotificationTexts.plannedReminder(now.reader, payment.name, amount, LocalDate.parse(occurrence.dueDate), type, day, occurrence.id),

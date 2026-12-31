@@ -12,9 +12,11 @@ import com.yourfinanceapp.rules.statistics.DebtDelta
 import com.yourfinanceapp.rules.statistics.CreditLimits
 import com.yourfinanceapp.rules.statistics.LimitChange
 import com.yourfinanceapp.rules.statistics.DebtPayment
+import com.yourfinanceapp.app.accounts.domain.CardBooks
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.core.db.CategoryEntity
+import com.yourfinanceapp.app.core.db.PlannedPaymentEntity
 import com.yourfinanceapp.app.core.time.ServerClock
 import com.yourfinanceapp.app.currencies.domain.DeviceRates
 import com.yourfinanceapp.rules.group.SharedExpenses
@@ -58,6 +60,9 @@ class OwnTransaction(
 
 /** The everyday money (BR-STA-016) at the start and at the end of a period, and all that moved it, in the local currency. */
 class EverydayMoney(val openingMinor: Long, val addedMinor: Long, val closingMinor: Long, val moves: List<CashMove>)
+
+/** What has to be paid until a day (BR-STA-018), in the local currency; [cardsMinor] of it is asked for by the credit cards and is no planned payment. */
+class DuePayments(val totalMinor: Long, val cardsMinor: Long)
 
 /** The user's debts still outstanding, in the local currency. */
 class DebtTotals(val lentMinor: Long, val overdueLentMinor: Long, val borrowedMinor: Long)
@@ -243,24 +248,64 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         }
     }
 
+    /** BR-STA-001: the planned payments and installments of the accounts included in statistics. */
+    private suspend fun plannedPayments(): Map<String, PlannedPaymentEntity> {
+        val excluded = db.planning().accounts().filter { it.excludedFromStatistics }.map { it.id }.toSet()
+        return db.planning().plannedPayments().filter { it.accountId !in excluded }.associateBy { it.id }
+    }
+
     /** The occurrences of the user's planned payments and installments, in the local currency. */
     suspend fun occurrences(): List<PlannedOccurrence> {
         val local = localCurrency() ?: return emptyList()
         val today = today()
-        val payments = db.planning().plannedPayments().associateBy { it.id }
+        val payments = plannedPayments()
         val categories = db.ledger().categories().associateBy { it.id }
         return db.planning().occurrences().mapNotNull { occurrence ->
             // BR-PLN-019: a planned transfer is neither an income nor an expense.
             val payment = payments[occurrence.plannedPaymentId]?.takeIf { it.type != TransactionType.TRANSFER.code } ?: return@mapNotNull null
             val rate = rates.rate(payment.currency, local, today)?.rate ?: return@mapNotNull null
-            // An installment is its principal, its interest and its insurance; any other occurrence, the planned amount.
-            val amount = occurrence.installmentMinor ?: payment.amountMinor
             val category = categories[payment.categoryId]
             PlannedOccurrence(
-                occurrence.id, TransactionType.fromCode(payment.type), OccurrenceState.fromCode(occurrence.state), LocalDate.parse(occurrence.dueDate), amount, rate,
+                occurrence.id, TransactionType.fromCode(payment.type), OccurrenceState.fromCode(occurrence.state), LocalDate.parse(occurrence.dueDate), occurrence.amountMinor(payment), rate,
                 category?.parentId ?: category?.id,
             )
         }
+    }
+
+    /**
+     * BR-STA-018: what has to be paid until [day], in the local currency: the planned payments, overdue ones included, and
+     * what the credit cards ask for (BR-ACC-038), with their installments and their handling fee. What is planned to be
+     * charged to a card is paid with its statement; in a card without its days, nobody knows when, so it counts on its date.
+     */
+    suspend fun duePayments(day: LocalDate): DuePayments {
+        val local = localCurrency() ?: return DuePayments(0, 0)
+        val now = clock.now()
+        val zone = ZoneId.of(now.zone)
+        val today = now.instant.atZone(zone).toLocalDate()
+        val payments = plannedPayments()
+        val cards = db.planning().accounts().filter { it.type == AccountType.CREDIT_CARD.code && !it.excludedFromStatistics }.associateBy { it.id }
+        var planned = 0L
+        // Of the cards, what the user already sees among the planned payments.
+        val listed = mutableMapOf<String, Long>()
+        for (occurrence in db.plans().pendingBetween(LocalDate.ofEpochDay(0).toString(), day.toString())) {
+            val payment = payments[occurrence.plannedPaymentId]?.takeIf { it.type == TransactionType.EXPENSE.code } ?: continue
+            val amount = rates.propose(occurrence.amountMinor(payment), payment.currency, local, today) ?: continue
+            val card = cards[payment.accountId]
+            val paidOn = card?.cycle?.let { it.paymentOf(it.cutOf(maxOf(today, LocalDate.parse(occurrence.dueDate)))) }
+            when {
+                card != null && (payment.installmentPlanId != null || payment.cardId == card.id) -> listed.merge(card.id, amount, Long::plus)
+                paidOn == null || paidOn <= day -> planned += amount
+            }
+        }
+        val books = CardBooks(db)
+        var asked = 0L
+        var besides = 0L
+        for (card in cards.values) {
+            val amount = rates.propose(books.of(card, today, zone)?.asksUntil(day) ?: 0, card.currency, local, today) ?: continue
+            asked += amount
+            besides += maxOf(0, amount - (listed[card.id] ?: 0))
+        }
+        return DuePayments(planned + asked, besides)
     }
 
     /**
@@ -271,14 +316,13 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
     suspend fun debtPayments(): List<DebtPayment> {
         val local = localCurrency() ?: return emptyList()
         val today = today()
-        val payments = db.planning().plannedPayments().associateBy { it.id }
+        val payments = plannedPayments()
         val categories = db.ledger().categories().associateBy { it.id }
         return db.planning().occurrences().mapNotNull { occurrence ->
             val payment = payments[occurrence.plannedPaymentId] ?: return@mapNotNull null
             val loanInterest = payment.frequency == "recurring" && categories[payment.categoryId]?.defaultKey == LOANS_INTEREST
             if (occurrence.state == "skipped" || (payment.installmentPlanId == null && !loanInterest)) return@mapNotNull null
-            val amount = occurrence.installmentMinor ?: payment.amountMinor
-            val converted = rates.propose(amount, payment.currency, local, today) ?: return@mapNotNull null
+            val converted = rates.propose(occurrence.amountMinor(payment), payment.currency, local, today) ?: return@mapNotNull null
             DebtPayment(payment.installmentPlanId ?: payment.id, LocalDate.parse(occurrence.dueDate), converted, recurring = true)
         }
     }

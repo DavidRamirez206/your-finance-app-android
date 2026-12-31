@@ -68,6 +68,40 @@ class AdviceTest : SharedThingsTest() {
     }
 
     @Test
+    fun `AC-STA-027-11 what the cards ask for counts once, on the day they ask for it`() = runBlocking {
+        me()
+        at("2026-01-10")
+        val savings = account("Savings", AccountType.SAVINGS, 50_000_000)
+        val card = visa().also { id -> db.ledger().updateAccount(db.ledger().account(id)!!.copy(cutoffDay = 25, paymentDay = 10)) }
+        suspend fun short() = advisor.view().advice.filterIsInstance<Advice.PaymentsShort>().singleOrNull()?.let { Triple(it.paymentsMinor, it.reachMinor, it.cardsMinor) }
+        suspend fun buy(amount: Long, installments: Int) =
+            ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amount, accountId = card, categoryId = restaurant, paymentMethod = PaymentMethod.CREDIT_CARD, installments = installments)))
+        suspend fun plan(id: String, account: String, amount: Long, due: String, type: String = "expense", to: String? = null) {
+            db.plans().upsertPayment(PlannedPaymentEntity(id = id, type = type, name = id, categoryId = null, accountId = account, amountMinor = amount, currency = "COP", paymentMethod = "cash", paymentDate = due, destinationAccountId = to))
+            db.plans().upsertOccurrence(OccurrenceEntity("o-$id", id, due))
+        }
+        buy(60_000_000, installments = 1)
+        at("2026-01-15")
+        // The statement of January 25 is paid on February 10, within the next 30 days.
+        assertEquals(Triple(60_000_000L, 50_000_000L, 60_000_000L), short())
+        // What is planned to pay the card is not one more payment.
+        plan("card", savings, 60_000_000, "2026-02-05", type = "transfer", to = card)
+        assertEquals(Triple(60_000_000L, 50_000_000L, 60_000_000L), short())
+        // A purchase in installments: its first one is already among the planned payments.
+        buy(30_000_000, installments = 3)
+        val first = db.plans().installmentsOf(card).first()
+        assertEquals("2026-02-10", first.dueDate)
+        assertEquals(Triple(60_000_000L + first.installmentMinor!!, 50_000_000L, 60_000_000L), short())
+        // What is planned to be charged to the card counts when it is paid: the first one on February 10, the other one in March.
+        plan("music", card, 2_000_000, "2026-01-20")
+        plan("cloud", card, 3_000_000, "2026-02-05")
+        assertEquals(Triple(62_000_000L + first.installmentMinor!!, 50_000_000L, 60_000_000L), short())
+        // Left out of the statistics, nothing of the card counts.
+        db.ledger().updateAccount(db.ledger().account(card)!!.copy(excludedFromStatistics = true))
+        assertNull(short())
+    }
+
+    @Test
     fun `AC-STA-027-04 a budget exceeded in its period`() = runBlocking {
         me()
         val wallet = account("Wallet", balance = 100_000_000)

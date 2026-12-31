@@ -948,9 +948,9 @@
     <string name="sta_explain_balance_trend">Your net worth at the end of each part of the period: what you own minus what you owe. Loans and transfers between your accounts do not move it</string>
     <string name="sta_explain_balance_by_account">How much each account adds to your balance today. Debts subtract</string>
     <string name="sta_explain_balance_by_currency">Your money in each currency, and its value in your local currency</string>
-    <string name="sta_explain_planned_by_category">What your planned payments will cost in the period, by category</string>
-    <string name="sta_explain_planned_timeline">Your next planned payments in date order, with the running total below each amount</string>
-    <string name="sta_explain_balance_forecast">What you have today in general, cash, checking and savings accounts, pockets included, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period. What you buy in installments counts in its installments</string>
+    <string name="sta_explain_planned_by_category">What your planned payments will cost in the period, by category. What is overdue counts in the periods that start today</string>
+    <string name="sta_explain_planned_timeline">Your next planned payments in date order, with the running total below each amount. What is overdue goes first in the periods that start today</string>
+    <string name="sta_explain_balance_forecast">What you have today in general, cash, checking and savings accounts, pockets included, plus what is planned and what you usually earn and spend, gives the balance expected at the end of the period. Next month starts with what you would have at the end of this one. What you buy in installments counts in its installments</string>
     <string name="sta_explain_cash_flow">What came in, what went out and what was left in the period</string>
     <string name="sta_explain_cash_flow_trend">Income and expenses of each part of the period; the line is what was left</string>
     <string name="sta_explain_period_comparison">How this period goes day by day, against the previous one and the same one last year</string>
@@ -967,6 +967,7 @@
     <string name="sta_explain_income_expense_ledger">Your income and your expenses of the period with their main categories</string>
     <string name="sta_explain_assets">What you own minus what you owe, how it changed, and how much of it is available or in pockets</string>
     <string name="sta_initial_balance">Initial balance</string>
+    <string name="sta_initial_expected">Expected initial balance</string>
     <string name="sta_planned_expenses">Planned expenses</string>
     <string name="sta_planned_income">Planned income</string>
     <string name="sta_expected_expenses">Expected expenses</string>
@@ -991,6 +992,7 @@
     <string name="sta_avg_record">Average (record)</string>
     <string name="sta_total">Total</string>
     <string name="sta_net_worth">Net worth</string>
+    <string name="sta_card_in_favor">In your favor on cards</string>
     <string name="sta_assets">What you own</string>
     <string name="sta_liabilities">What you owe</string>
     <string name="sta_liquidity">Available money and in pockets</string>
@@ -1119,7 +1121,7 @@
     <string name="sta_gauges_intro">Each gauge places a part of your finances in a low, medium or good zone. Tap one to see its section</string>
     <string name="gauge_explain_balance">Months of your usual expenses that your money covers: available money and in pockets ÷ average monthly expenses of the last 3 complete months. Low under 1 month, medium 1 to 3, good 3 or more. It starts after a complete month with expenses</string>
     <string name="gauge_explain_cash_flow">Share of this month\'s income left after expenses: (income − expenses) ÷ income. Low below 0 %, medium 0 to 20 %, good 20 % or more</string>
-    <string name="gauge_explain_outlook">How your money and planned income cover the planned expenses of the next 30 days: (available and in pockets + planned income) ÷ planned expenses. Low under 1, medium 1 to 1.2, good 1.2 or more</string>
+    <string name="gauge_explain_outlook">How your money and what you expect to receive cover what you expect to spend in the next 30 days: (available and in pockets + planned and usual income) ÷ planned and usual expenses. Low under 1, medium 1 to 1.2, good 1.2 or more. The usual counts after a complete month</string>
     <string name="gauge_explain_expenses">This month\'s spending pace against your usual month: spending so far ÷ the usual for the days gone by. Low above 110 %, medium 90 to 110 %, good under 90 %</string>
     <string name="gauge_explain_credit">How much of your credit card limits you owe: debt ÷ limits. Low above 50 %, medium 30 to 50 %, good under 30 %</string>
     <string name="gauge_explain_receivables">Share of what people owe you that is past its due date: overdue ÷ outstanding lent. Low above 25 %, medium above 0 up to 25 %, good 0 %</string>
@@ -2007,6 +2009,7 @@
     <string name="adv_borrowing_why">In the last %1$d days you spent %2$s, earned %3$s and borrowed %4$s. What you borrow also has to be paid back: before borrowing again, look for an expense you can lower</string>
     <string name="adv_payments">You do not have enough for your next payments</string>
     <string name="adv_payments_why">Up to 30 days from now you have payments for %1$s and can count on %2$s, pockets included: %3$s are missing. If you expect an income, add it as a planned payment</string>
+    <string name="adv_payments_cards_why">Up to 30 days from now you have payments for %1$s and can count on %2$s, pockets included: %3$s are missing. Of those payments, your cards ask for %4$s for what is not in installments. If you expect an income, add it as a planned payment</string>
     <string name="adv_overspending">You spend more than you earn</string>
     <string name="adv_overspending_why">In the last %1$d days you spent %2$s more than you earned. If it goes on, you will use up your savings or have to borrow</string>
     <string name="adv_debt_load">Your debts take much of what you earn</string>

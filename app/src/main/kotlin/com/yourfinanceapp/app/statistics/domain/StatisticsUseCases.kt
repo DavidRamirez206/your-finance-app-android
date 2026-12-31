@@ -156,29 +156,26 @@ class StatisticsUseCases(private val source: StatisticsSource) {
     // ---- outlook ----
 
     /** FR-STA-007. */
-    suspend fun plannedByCategory(option: PeriodOption): List<KeyAmount> = Outlook.plannedByCategory(source.occurrences(), period(option))
+    suspend fun plannedByCategory(option: PeriodOption): List<KeyAmount> = Outlook.plannedByCategory(source.occurrences(), period(option), source.today())
 
     /** FR-STA-008. */
-    suspend fun plannedTimeline(option: PeriodOption): List<TimelineEntry> = Outlook.timeline(source.occurrences(), period(option))
+    suspend fun plannedTimeline(option: PeriodOption): List<TimelineEntry> = Outlook.timeline(source.occurrences(), period(option), source.today())
 
     /**
      * FR-STA-009, BR-STA-005: where the balance will be at the end of the period: what is planned, plus what
      * is expected from the averages of up to three complete months; without a complete month there is no estimate.
      */
     suspend fun forecast(option: PeriodOption): Forecast {
-        val period = period(option)
+        val today = source.today()
         val transactions = source.transactions()
-        val occurrences = source.occurrences()
-        val months = Flows.completeMonths(source.today(), source.calculator(), transactions.minOfOrNull { it.date } ?: source.today())
-        return Outlook.forecast(
-            Balances.liquidMinor(source.accounts()),
-            Outlook.plannedTotalMinor(occurrences, period, TransactionType.EXPENSE),
-            Outlook.plannedTotalMinor(occurrences, period, TransactionType.INCOME),
-            Flows.averageMonthly(transactions, months, TransactionType.EXPENSE, excludePlanned = true),
-            Flows.averageMonthly(transactions, months, TransactionType.INCOME, excludePlanned = true),
-            ChronoUnit.DAYS.between(period.start, period.end).toInt() + 1,
-        )
+        return forecast(option, Balances.liquidMinor(source.accounts()), transactions, Flows.completeMonths(today, source.calculator(), transactions.minOfOrNull { it.date } ?: today))
     }
+
+    private suspend fun forecast(option: PeriodOption, liquidMinor: Long, transactions: List<StatTransaction>, months: List<Period>): Forecast = Outlook.forecast(
+        liquidMinor, source.occurrences(), period(option), source.today(),
+        Flows.averageMonthly(transactions, months, TransactionType.EXPENSE, excludePlanned = true),
+        Flows.averageMonthly(transactions, months, TransactionType.INCOME, excludePlanned = true),
+    )
 
     // ---- credit ----
 
@@ -220,7 +217,7 @@ class StatisticsUseCases(private val source: StatisticsSource) {
 
     /** FR-STA-021: assets by account type, largest first, and the liquidity indicator. */
     suspend fun assetsByType(): List<Pair<AccountType, Long>> =
-        Balances.included(source.accounts()).filter { !it.type.isDebt && it.balanceMinor > 0 }.groupBy { it.type }
+        Balances.owned(source.accounts()).groupBy { it.type }
             .map { (type, list) -> type to Balances.overallMinor(list) }.sortedByDescending { it.second }
 
     suspend fun liquidity(): java.math.BigDecimal? = Balances.liquidity(source.accounts(), source.debts().lentMinor)
@@ -236,18 +233,17 @@ class StatisticsUseCases(private val source: StatisticsSource) {
         val calculator = source.calculator()
         val accounts = source.accounts()
         val transactions = source.transactions()
-        val occurrences = source.occurrences()
         val liquid = Balances.liquidMinor(accounts)
         val months = Flows.completeMonths(today, calculator, transactions.minOfOrNull { it.date } ?: today)
         val month = Flows.cashFlow(transactions, PeriodOption.THIS_MONTH.resolve(today, calculator))
-        val next = PeriodOption.NEXT_30_DAYS.resolve(today, calculator)
+        val ahead = forecast(PeriodOption.NEXT_30_DAYS, liquid, transactions, months)
         val debts = source.debts()
         val monthNow = calculator.current(CalendarUnit.MONTH, today)
         val ratio = debtToIncome()
         return listOf(
             Gauges.balance(liquid, Flows.averageMonthly(transactions, months, TransactionType.EXPENSE)),
             Gauges.cashFlow(month.incomeMinor, month.expensesMinor),
-            Gauges.outlook(liquid, Outlook.plannedTotalMinor(occurrences, next, TransactionType.INCOME), Outlook.plannedTotalMinor(occurrences, next, TransactionType.EXPENSE)),
+            Gauges.outlook(liquid, ahead.plannedIncomeMinor + ahead.expectedIncomeMinor, ahead.plannedExpensesMinor + ahead.expectedExpensesMinor),
             Gauges.expenses(
                 Flows.cashFlow(transactions, Period(monthNow.start, today)).expensesMinor, Flows.averageMonthly(transactions, months, TransactionType.EXPENSE),
                 ChronoUnit.DAYS.between(monthNow.start, today).toInt() + 1, ChronoUnit.DAYS.between(monthNow.start, monthNow.end).toInt() + 1,
