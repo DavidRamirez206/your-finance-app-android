@@ -8,6 +8,7 @@ import com.yourfinanceapp.app.notifications.domain.LocalPush
 import com.yourfinanceapp.app.notifications.domain.Notice
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
 import java.io.File
+import net.zetetic.database.DatabaseErrorHandler
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
@@ -57,8 +58,9 @@ class LocalDatabase(
         if (reads(file, DatabaseKey.asKey(derived))) key.keep(derived)
     }
 
+    /** Only a question: a key that is not the one leaves the file as it is, whatever the library does with a database it cannot read. */
     private fun reads(file: File, password: ByteArray): Boolean = try {
-        SQLiteDatabase.openDatabase(file.path, password, null, SQLiteDatabase.OPEN_READWRITE, null, null).use { database ->
+        SQLiteDatabase.openDatabase(file.path, password, null, SQLiteDatabase.OPEN_READWRITE, DatabaseErrorHandler { }, null).use { database ->
             database.rawQuery("select count(*) from sqlite_master", emptyArray<String>()).use { it.moveToFirst() }
         }
     } catch (e: android.database.sqlite.SQLiteException) {
