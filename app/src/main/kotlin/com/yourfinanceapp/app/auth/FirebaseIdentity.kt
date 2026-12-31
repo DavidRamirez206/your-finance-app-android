@@ -121,6 +121,8 @@ class FirebaseIdentity(private val context: Context) : TokenSource, PasswordAcco
     override suspend fun refreshVerified(): Boolean? {
         val user = auth()?.currentUser ?: return null
         return try {
+            // Whoever has just signed in has a token that says it already: nothing else is asked for.
+            if (user.isEmailVerified && user.getIdToken(false).await().claims["email_verified"] == true) return true
             user.reload().await()
             // A new token carries email_verified, which the backend checks (BR-AUT-006).
             if (user.isEmailVerified) user.getIdToken(true).await()
