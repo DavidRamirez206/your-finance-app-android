@@ -119,7 +119,15 @@ fun TimeDialog(title: String, initial: LocalTime, onPick: (LocalTime) -> Unit, o
         onDismissRequest = onDismiss, modifier = Modifier.testTag("time-dialog"),
         title = { keep { Text(title, Modifier.padding(bottom = Spacing.m), style = MaterialTheme.typography.titleMedium) } },
         modeToggleButton = if (!roomForDial) null else {
-            { keep { ModeButton(typing) { chose = !chose } } }
+            {
+                keep {
+                    ModeButton(typing) {
+                        // The dial of Material opens with its hand on the hour, so the hour is what it has to show.
+                        if (typing) state.selection = TimePickerSelectionMode.Hour
+                        chose = !chose
+                    }
+                }
+            }
         },
         // Both together, so with large letters they go one under the other: in the row of the dialog the last one would be left without room.
         confirmButton = {

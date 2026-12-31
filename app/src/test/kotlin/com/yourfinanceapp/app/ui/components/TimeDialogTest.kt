@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -73,6 +75,18 @@ class TimeDialogTest {
         tap("time-save")
         tap("time-cancel")
         assertEquals(listOf("20:00", "21:47", "closed"), calls)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `BR-NOT-005 back on the dial it starts by the hour, where its hand is`() {
+        open()
+        tap("time-mode")
+        touchAndType(1, "15")
+        tap("time-mode")
+        compose.onNodeWithContentDescription("Select hour", substring = true).assertIsSelected()
+        tap("time-save")
+        assertEquals(listOf("20:15"), calls)
     }
 
     @Test
