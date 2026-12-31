@@ -127,7 +127,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
         val tags = db.planning().transactionTags().groupBy({ it.transactionId }, { it.tagId })
         val debts = debtRows()
         val owed = othersParts(debts)
-        val mine = db.planning().ownTransactions().filter { !it.deleted && !TransactionOrigin.fromCode(it.origin).givesBack }.mapNotNull { row ->
+        val mine = db.planning().ownTransactions().filter { !TransactionOrigin.fromCode(it.origin).givesBack }.mapNotNull { row ->
             // BR-TRX-031: what came back of an expense was not spent, on the day of the expense.
             val spent = SharedExpenses.ownPart(row.amountMinor, (owed[row.id] ?: 0) + row.refundedMinor)
             if (spent == 0L && (row.id in owed || row.refundedMinor > 0)) return@mapNotNull null

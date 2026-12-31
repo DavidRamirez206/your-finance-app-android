@@ -271,6 +271,23 @@ data class TransactionEntity(
     val happenedAt: Long = recordedAt,
 )
 
+/** What the statistics and the budgets take of a transaction: they read all of them, and a whole row is three times this (NFR-PERF-001). */
+data class CountedTransaction(
+    val id: String,
+    val type: String,
+    val origin: String,
+    val happenedAt: Long,
+    val amountMinor: Long,
+    val refundedMinor: Long,
+    val grossAmountMinor: Long?,
+    val currency: String,
+    val localRate: String?,
+    val accountId: String?,
+    val categoryId: String?,
+    val counterpartyId: String?,
+    val installments: Int,
+)
+
 @Entity(tableName = "transaction_tag", primaryKeys = ["transactionId", "tagId"])
 data class TransactionTagEntity(val transactionId: String, val tagId: String)
 
