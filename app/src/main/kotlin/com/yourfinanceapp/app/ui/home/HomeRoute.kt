@@ -15,14 +15,17 @@ import com.yourfinanceapp.rules.statistics.GaugeKind
 
 /**
  * The home wired to its data, the other screens and the result messages. [onLoaded] once it shows what the user has; its figures
- * rise into their places the first time it can be seen with them (DEC-322).
+ * rise into their places the first time it can be seen with them (DEC-322), and [onStill] tells that they are there.
  */
 @Composable
-fun HomeRoute(onLoaded: () -> Unit = {}, model: HomeViewModel = viewModel()) {
+fun HomeRoute(onLoaded: () -> Unit = {}, onStill: () -> Unit = {}, model: HomeViewModel = viewModel()) {
     val state by model.state.collectAsState()
     androidx.compose.runtime.LaunchedEffect(state.loading) { if (!state.loading) onLoaded() }
     val inSight = com.yourfinanceapp.app.ui.components.LocalInSight.current
-    androidx.compose.runtime.LaunchedEffect(state.loading, inSight) { if (!state.loading && inSight) model.arrival.begin() }
+    androidx.compose.runtime.LaunchedEffect(state.loading, inSight) {
+        // Also when the user goes to another screen halfway: the figures are in their places from then on.
+        if (!state.loading && inSight) try { model.arrival.begin() } finally { onStill() }
+    }
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     val told: (HomeResult) -> Unit = { notice.show(it.text, it.error) }

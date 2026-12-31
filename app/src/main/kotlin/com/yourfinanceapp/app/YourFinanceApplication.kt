@@ -11,6 +11,7 @@ import androidx.work.Configuration
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.yourfinanceapp.app.core.Opening
 import com.yourfinanceapp.app.core.guarded
 import com.yourfinanceapp.app.core.guardedSuspend
 import com.yourfinanceapp.app.core.sync.ForegroundSync
@@ -54,6 +55,20 @@ class YourFinanceApplication : Application(), Configuration.Provider {
         // Each start-up step on its own: one that fails is logged and retried at the next start, never a crash.
         // ADR-0012: every notification arrives on one of these channels.
         guarded("notification channels", Unit) { NoticeChannel.create(this) }
+        // DEC-158: only a real opening counts for the streak: the foreground, unlocking, or the connection coming back while open. It waits
+        // for nothing, so a glance at the app counts too.
+        guarded("streak openings", Unit) { StreakOpenings.watch(this) { streaks.get() } }
+        // ADR-0035: the launcher icon of the theme in use, and the mode the phone opens the app in, changed while the app is in the background.
+        guarded("opening", Unit) {
+            ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.ui.theme.OpeningKeeper(this) { database.get().preferences().get() })
+        }
+        // ADR-0041: the widgets show what changed as soon as the user leaves the app.
+        guarded("widgets", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.widget.WidgetKeeper { widgets.get() }) }
+        // NFR-PERF-001: the rest once the first screen is whole. What watches the app come and go is told where it is when it joins.
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { Opening.app.over(); besideTheScreens() }
+    }
+
+    private fun besideTheScreens() {
         // FR-AUT-016: an ended session takes the app to the sign-in, and the widgets stop showing figures.
         guarded("session watch", Unit) {
             val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -76,15 +91,7 @@ class YourFinanceApplication : Application(), Configuration.Provider {
         }
         // ADR-0024: occurrences up to the horizon, also when no occurrence was confirmed or skipped for a while.
         guarded("horizon schedule", Unit) { HorizonWorker.schedule(this) }
-        // DEC-158: only a real opening counts for the streak: the foreground, unlocking, or the connection coming back while open.
-        guarded("streak openings", Unit) { StreakOpenings.watch(this) { streaks.get() } }
         // ADR-0039: while the app is in the foreground, changes made by other people arrive at once.
         guarded("live socket", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(LiveSocketKeeper { liveSocket.get() }) }
-        // ADR-0041: the widgets show what changed as soon as the user leaves the app.
-        guarded("widgets", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.widget.WidgetKeeper { widgets.get() }) }
-        // ADR-0035: the launcher icon of the theme in use, and the mode the phone opens the app in, changed while the app is in the background.
-        guarded("opening", Unit) {
-            ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.ui.theme.OpeningKeeper(this) { database.get().preferences().get() })
-        }
     }
 }

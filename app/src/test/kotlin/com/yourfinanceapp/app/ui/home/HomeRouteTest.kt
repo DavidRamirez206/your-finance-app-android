@@ -56,10 +56,13 @@ class HomeRouteTest : RouteTest() {
         me()
         account("Wallet", balance = 100_000_00)
         var ready = 0
-        show { HomeRoute(onLoaded = { ready++ }) }
+        val still = mutableListOf<Int>()
+        show { HomeRoute(onLoaded = { ready++ }, onStill = { still += ready }) }
         waitFor("the home is ready") { compose.waitForIdle(); ready > 0 }
         assertTrue(shown("100.000 COP"), "its money is on it by then")
         assertEquals(1, ready, "it says it once")
+        waitFor("its figures are in their places") { compose.waitForIdle(); still.isNotEmpty() }
+        assertEquals(listOf(1), still, "after it is ready, and once")
     }
 
     @Test

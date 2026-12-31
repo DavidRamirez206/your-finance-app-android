@@ -3,11 +3,11 @@ package com.yourfinanceapp.app.ui.shell
 import androidx.compose.runtime.Composable
 import com.yourfinanceapp.app.ui.home.HomeRoute
 
-/** The screen of each route; the ones not built yet show what will be there. [onHome] once the home shows its data. */
+/** The screen of each route; the ones not built yet show what will be there. [onHome] once the home shows its data, [onHomeStill] once its figures are in their places. */
 @Composable
-fun AppScreen(route: Route, onHome: () -> Unit = {}) {
+fun AppScreen(route: Route, onHome: () -> Unit = {}, onHomeStill: () -> Unit = {}) {
     when (route) {
-        Route.Home -> HomeRoute(onHome)
+        Route.Home -> HomeRoute(onHome, onHomeStill)
         Route.Settings -> com.yourfinanceapp.app.ui.settings.SettingsRoute()
         Route.Categories -> com.yourfinanceapp.app.ui.catalog.CategoriesRoute()
         is Route.CategoryDetail -> com.yourfinanceapp.app.ui.catalog.CategoryDetailRoute(route.categoryId)

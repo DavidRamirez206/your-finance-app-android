@@ -3,6 +3,7 @@ package com.yourfinanceapp.app
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -22,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import com.yourfinanceapp.app.auth.FirebaseIdentity
+import com.yourfinanceapp.app.core.Opening
 import com.yourfinanceapp.app.ui.components.LocalInSight
 import com.yourfinanceapp.app.ui.entry.EntryScreen
 import com.yourfinanceapp.app.ui.entry.EntryViewModel
@@ -127,14 +129,15 @@ class MainActivity : FragmentActivity() {
     /** Recomputed when the app comes back and after each unlock: the lock is not observable by itself. */
     private val locked = mutableStateOf(false)
 
-    /** There is something whole to show, and the phone no longer covers it with the icon it opens the app with (DEC-322). */
+    /** DEC-322: there is something whole to show, it was drawn, and the phone no longer covers it with the icon it opens the app with. */
     private var ready = false
+    private val drawn = mutableStateOf(false)
     private val inSight = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Opening.app.begin()
         super.onCreate(savedInstanceState)
         drawBehindSystemBars()
-        feedback.preload()
         openings.start(intent, savedInstanceState)
         setContent { App() }
         keepIcon()
@@ -145,24 +148,34 @@ class MainActivity : FragmentActivity() {
                 com.yourfinanceapp.app.core.guarded("upload on change", Unit) { UploadWorker.schedule(this@MainActivity) }
             }
         }
-        // A debt closed or a goal reached sounds as a celebration (ADR-0034).
-        lifecycleScope.launch { com.yourfinanceapp.app.ui.feedback.Milestones(db, goals).watch().collect { feedback.play(it) } }
+        lifecycleScope.launch {
+            Opening.app.over()
+            feedback.preload()
+            // A debt closed or a goal reached sounds as a celebration (ADR-0034).
+            com.yourfinanceapp.app.ui.feedback.Milestones(db, goals).watch().collect { feedback.play(it) }
+        }
         // BR-CAT-007: default category names in the stored language from the first screen on.
         lifecycleScope.launch { settings.followLanguage() }
     }
 
     /**
      * DEC-322: the icon the phone opens the app with stays until there is something whole to show, so no empty screen is seen in
-     * between. Never longer than [ICON_LIMIT_MS]: then the app shows what it has.
+     * between. Never longer than [ICON_LIMIT_MS]: then the app shows what it has. The figures wait for it to leave: they would
+     * rise behind it.
      */
     private fun keepIcon() {
         val content = findViewById<View>(android.R.id.content)
         val limit = SystemClock.uptimeMillis() + ICON_LIMIT_MS
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { icon ->
+            icon.animate().alpha(0f).setDuration(ICON_LEAVES_MS).withEndAction { icon.remove(); inSight.value = true }
+        }
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 if (!ready && SystemClock.uptimeMillis() < limit) return false
                 content.viewTreeObserver.removeOnPreDrawListener(this)
-                content.post { inSight.value = true }
+                content.post { drawn.value = true }
+                // Before Android 12 the icon is gone by now, and later there may be none, as from the recent apps.
+                content.postDelayed({ inSight.value = true }, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ICON_GONE_MS else 0)
                 return true
             }
         })
@@ -314,9 +327,13 @@ class MainActivity : FragmentActivity() {
         val asked = notifyAsk.asking && !notifyState.allowed
         var homeLoaded by remember(profile?.userId) { mutableStateOf(false) }
         val download = if (signedIn) firstDownload(arriving, remember { UploadWorker.observeIdle(this) }) else null
-        // Everything but the home is whole as soon as it is drawn.
-        if (homeLoaded || !signedIn || download != null || locked.value || backStack.lastOrNull() != Route.Home) SideEffect { ready = true }
-        LaunchedEffect(homeLoaded, inSight.value) { if (homeLoaded && inSight.value) reportFullyDrawn() }
+        var homeStill by remember(profile?.userId) { mutableStateOf(false) }
+        // Everything but the home is whole as soon as it is drawn; the home, when it has its data, and still when its figures are in their places.
+        val home = signedIn && download == null && !locked.value && backStack.lastOrNull() == Route.Home
+        val still = if (home) homeStill else inSight.value
+        if (homeLoaded || !home) SideEffect { ready = true }
+        LaunchedEffect(homeLoaded, drawn.value) { if (homeLoaded && drawn.value) reportFullyDrawn() }
+        LaunchedEffect(still) { if (still) Opening.app.end() }
         val notify = remember(notifyState) {
             NotifyOptions(notifyState, activate = ::activateNotifications, allowExact = { openPhone(PhoneSettings::exactAlarms) }, allowBackground = { openPhone(PhoneSettings::page) })
         }
@@ -364,17 +381,17 @@ class MainActivity : FragmentActivity() {
                                 onHideAmounts = { on -> scope.launch { settings.setHideAmounts(on) } },
                             ),
                             backStack,
-                            screen = { route -> AppScreen(route) { homeLoaded = true } },
+                            screen = { route -> AppScreen(route, onHome = { homeLoaded = true }, onHomeStill = { homeStill = true }) },
                             onError = { feedback.play(SoundEvent.ERROR) },
                             onSound = feedback::play,
-                            streak = com.yourfinanceapp.app.ui.components.HomeStreak(streakReporter.standing.collectAsState().value, streakReporter.celebration.collectAsState().value, ready = homeLoaded && !asked, onCelebrated = streakReporter::celebrated),
+                            streak = com.yourfinanceapp.app.ui.components.HomeStreak(streakReporter.standing.collectAsState().value, streakReporter.celebration.collectAsState().value, ready = homeLoaded && still && !asked, onCelebrated = streakReporter::celebrated),
                             onlineState = online.state.collectAsState().value,
                             onRetryOnline = online::retry,
                             onGiveUpOnline = online::giveUp,
                             screenHost = { content -> com.yourfinanceapp.app.ui.transactions.TransactionDetailHost(content) },
                         )
                             // DEC-314: at each entry without the permission; closing it leaves the rest of the app to use.
-                            if (asked) NotifyAskDialog(onActivate = { activateNotifications() }, onClose = notifyAsk::close)
+                            if (asked && still) NotifyAskDialog(onActivate = { activateNotifications() }, onClose = notifyAsk::close)
                         } }
                     }
                     NavigationBarScrim()
@@ -423,5 +440,9 @@ class MainActivity : FragmentActivity() {
 
         /** Longer than any home takes to be ready on a phone of today, and short enough not to look stopped. */
         const val ICON_LIMIT_MS = 1_500L
+
+        /** What the icon takes to fade out, and when it is taken for gone if the phone says nothing of it. */
+        const val ICON_LEAVES_MS = 140L
+        const val ICON_GONE_MS = 600L
     }
 }
