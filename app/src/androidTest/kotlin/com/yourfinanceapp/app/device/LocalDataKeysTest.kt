@@ -135,15 +135,19 @@ class LocalDataKeysTest {
     @Test
     fun ADR_0046_an_older_install_keeps_its_data_and_from_the_next_start_opens_with_the_key_itself() {
         olderInstall()
+        // As the app does it: while the database is open and in use.
+        val now = open()
         local().prepareNextStart()
         assertTrue(ready.exists())
+        runBlocking { now.database.sync().save(SyncStateEntity(cursor = 43)) }
+        now.database.close()
         // With the passphrase out of reach: the key opens it by itself.
         passphrase.renameTo(File(passphrase.path + ".away"))
         val next = open()
         File(passphrase.path + ".away").renameTo(passphrase)
         assertFalse(next.startedAgain)
         assertEquals(1, waiting(next.database))
-        assertEquals(42L, runBlocking { next.database.sync().get()!!.cursor })
+        assertEquals(43L, runBlocking { next.database.sync().get()!!.cursor })
         next.database.close()
         // Prepared once.
         assertEquals(null, key().derived(context.getDatabasePath(name)))
@@ -164,6 +168,8 @@ class LocalDataKeysTest {
         assertFalse(another.startedAgain)
         assertEquals(1, waiting(another.database))
         another.database.close()
+        local().prepareNextStart()
+        assertTrue(ready.length() > 5, "a damaged one is made again")
     }
 
     @Test

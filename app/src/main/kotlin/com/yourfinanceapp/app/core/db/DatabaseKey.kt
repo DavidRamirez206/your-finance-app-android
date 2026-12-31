@@ -62,8 +62,8 @@ class DatabaseKey(
 
     /** The key SQLCipher derives from the passphrase of an older install for the [database] it has; null when there is none to derive. */
     fun derived(database: File): ByteArray? {
-        if (key.exists()) return null
         val from = older() ?: return null
+        if (unsealed(key) != null) return null
         val salt = ByteArray(SALT_BYTES)
         DataInputStream(database.inputStream()).use { it.readFully(salt) }
         return DerivedKey.of(from, salt)
