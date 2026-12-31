@@ -1089,6 +1089,8 @@
     <string name="set_password">Contraseña</string>
     <string name="not_time_confirm">¿Recordar a las %1$s?</string>
     <string name="not_time_monday_confirm">¿Enviarlo los lunes a las %1$s?</string>
+    <string name="time_use_keyboard">Escribir la hora</string>
+    <string name="time_use_dial">Elegirla en el reloj</string>
     <string name="set_lock_on_confirm">¿Activar el bloqueo de la app?</string>
     <string name="set_emails_off_confirm">¿Desactivar los correos opcionales?</string>
     <string name="set_emails_on_confirm">¿Activar los correos opcionales?</string>

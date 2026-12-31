@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -72,6 +73,17 @@ class TimeDialogTest {
         tap("time-save")
         tap("time-cancel")
         assertEquals(listOf("20:00", "21:47", "closed"), calls)
+    }
+
+    @Test
+    fun `NFR-A11Y-001 the button that changes between the dial and the keyboard says what it does`() {
+        open("es")
+        val button = compose.onNodeWithTag("time-mode", useUnmergedTree = true)
+        button.assertContentDescriptionEquals("Escribir la hora").performTouchInput { click() }
+        compose.onNodeWithTag("time-input", useUnmergedTree = true).assertExists()
+        button.assertContentDescriptionEquals("Elegirla en el reloj").performTouchInput { click() }
+        compose.onNodeWithTag("time-dial", useUnmergedTree = true).assertExists()
+        button.assertContentDescriptionEquals("Escribir la hora")
     }
 
     /** Touches the hour (0) or the minutes (1) near its end, where a finger would, and types [digits] one by one. */

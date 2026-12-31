@@ -1090,6 +1090,8 @@
     <string name="set_password">Password</string>
     <string name="not_time_confirm">Remind at %1$s?</string>
     <string name="not_time_monday_confirm">Send it on Mondays at %1$s?</string>
+    <string name="time_use_keyboard">Type the time</string>
+    <string name="time_use_dial">Choose it on the clock</string>
     <string name="set_lock_on_confirm">Turn on the app lock?</string>
     <string name="set_emails_off_confirm">Turn off optional emails?</string>
     <string name="set_emails_on_confirm">Turn on optional emails?</string>

@@ -36,6 +36,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -86,6 +91,17 @@ private fun TypedTime(state: TimePickerState) {
     }
 }
 
+/** Changes between the dial and the keyboard. Material tells a screen reader each one in place of the other, so the words are put here (NFR-A11Y-001). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeButton(typing: Boolean, onChange: () -> Unit) {
+    val words = stringResource(if (typing) R.string.time_use_dial else R.string.time_use_keyboard)
+    TimePickerDialogDefaults.DisplayModeToggle(
+        onChange, if (typing) TimePickerDisplayMode.Input else TimePickerDisplayMode.Picker,
+        Modifier.testTag("time-mode").clearAndSetSemantics { contentDescription = words; role = Role.Button; onClick { onChange(); true } },
+    )
+}
+
 /**
  * The clock of the app: a time to the minute, touched on the dial or typed, as the one of an alarm. [other] is a second way
  * to answer, such as going back to the general time.
@@ -103,7 +119,7 @@ fun TimeDialog(title: String, initial: LocalTime, onPick: (LocalTime) -> Unit, o
         onDismissRequest = onDismiss, modifier = Modifier.testTag("time-dialog"),
         title = { keep { Text(title, Modifier.padding(bottom = Spacing.m), style = MaterialTheme.typography.titleMedium) } },
         modeToggleButton = if (!roomForDial) null else {
-            { keep { TimePickerDialogDefaults.DisplayModeToggle({ chose = !chose }, if (typing) TimePickerDisplayMode.Input else TimePickerDisplayMode.Picker, Modifier.testTag("time-mode")) } }
+            { keep { ModeButton(typing) { chose = !chose } } }
         },
         // Both together, so with large letters they go one under the other: in the row of the dialog the last one would be left without room.
         confirmButton = {
