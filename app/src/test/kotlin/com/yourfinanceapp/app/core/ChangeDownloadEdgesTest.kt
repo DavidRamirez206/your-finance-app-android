@@ -5,6 +5,7 @@ import com.yourfinanceapp.app.core.net.ApiEndpoint
 import com.yourfinanceapp.app.core.sync.ChangeDownloader
 import com.yourfinanceapp.app.core.sync.ChangeFeedApi
 import com.yourfinanceapp.app.core.sync.ChangePage
+import com.yourfinanceapp.app.core.sync.Download
 import com.yourfinanceapp.app.core.sync.HttpChangeFeedApi
 import com.yourfinanceapp.app.core.sync.RemoteChange
 import com.yourfinanceapp.app.core.sync.RemoteTombstone
@@ -164,6 +165,26 @@ class ChangeDownloadEdgesTest : DatabaseTest() {
         assertNull(http.changes(0))
         assertNull(http.changes(0))
         assertNull(http.changes(0))
+        server.shutdown()
+    }
+
+    @Test
+    fun `BR-AUT-006 without a session, a verified email or a finished profile there is nobody to bring data for`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"email_not_verified"}"""))
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"profile_required"}"""))
+        server.enqueue(MockResponse().setResponseCode(403).setBody("<html>Sign in to this Wi-Fi</html>"))
+        server.start()
+        val endpoint = ApiEndpoint(server.url("/").toString().trimEnd('/'))
+        val waiting = ChangeDownloader(db, HttpChangeFeedApi(ApiClient(OkHttpClient(), endpoint, { "token-1" }, clock)))
+        assertEquals(Download.NOBODY, waiting.bring())
+        assertEquals(Download.NOBODY, waiting.bring())
+        // A refusal of something in between passes: it is tried again.
+        assertEquals(Download.LATER, waiting.bring())
+        // Without a session nothing is asked.
+        assertEquals(Download.NOBODY, ChangeDownloader(db, HttpChangeFeedApi(ApiClient(OkHttpClient(), endpoint, { null }, clock))).bring())
+        assertEquals(3, server.requestCount)
+        assertTrue(waiting.isFirst())
         server.shutdown()
     }
 

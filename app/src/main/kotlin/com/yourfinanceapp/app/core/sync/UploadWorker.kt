@@ -67,20 +67,25 @@ class UploadWorker @AssistedInject constructor(
         // Then the user's currencies and their latest rates, kept for offline conversions (FR-CUR-004), the
         // notification settings, and this device's registration for pushes (ADR-0012). The search keys of the
         // default categories follow their names in the app's language (BR-XCT-012).
-        UploadOutcome.DONE, UploadOutcome.BLOCKED ->
-            if (bring() && notifications.refreshPreferences() && notifications.registerDevice()) Result.success() else Result.retry()
+        UploadOutcome.DONE, UploadOutcome.BLOCKED -> when (bring()) {
+            Download.DONE -> if (notifications.refreshPreferences() && notifications.registerDevice()) Result.success() else Result.retry()
+            Download.LATER -> Result.retry()
+            // Trying again would wake the phone for nothing (ADR-0029).
+            Download.NOBODY -> Result.success()
+        }
     }
 
-    private suspend fun bring(): Boolean = coroutineScope {
+    private suspend fun bring(): Download = coroutineScope {
         val first = downloader.isFirst()
         // DEC-322: the first time on this phone the rates come beside the data, so the home is whole when it is shown.
         val rates = if (first) async { currencies.refresh() } else null
-        if (!downloader.download()) return@coroutineScope false
+        val brought = downloader.bring()
+        if (brought != Download.DONE) return@coroutineScope brought
         val named = guardedSuspend("names in the language", false) { settings.restore(); settings.refreshNames(); true }
         val converted = rates?.await() ?: currencies.refresh()
         // What the user has is here, also when the rates could not come yet.
         if (first) downloader.arrived()
-        named && converted
+        if (named && converted) Download.DONE else Download.LATER
     }
 
     companion object {
