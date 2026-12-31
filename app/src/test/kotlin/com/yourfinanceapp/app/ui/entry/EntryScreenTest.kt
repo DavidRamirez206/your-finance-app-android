@@ -46,10 +46,10 @@ class EntryScreenTest {
     private var errors = 0
     private var language by mutableStateOf("en")
 
-    private fun show(dark: Boolean = false, feminine: Boolean = false) = compose.setContent {
+    private fun show(dark: Boolean = false, feminine: Boolean = false, waitingChanges: Int? = null) = compose.setContent {
         Localized(language) {
             AppTheme(ThemeChoice(feminine = feminine, dark = dark, reduceMotion = true)) {
-                EntryScreen(model, language, { GoogleSignInResult.Cancelled }) { errors++ }
+                EntryScreen(model, language, { GoogleSignInResult.Cancelled }, waitingChanges, { errors++ })
             }
         }
     }
@@ -200,5 +200,17 @@ class EntryScreenTest {
         type("email", "ana@example.com"); type("password", "secreto12")
         tap("sign-in")
         compose.onNodeWithTag("preparing").assertExists()
+        // Nothing has arrived yet (AC-AUT-017-02).
+        compose.onNodeWithTag("preparing-percent").assertTextEquals("0 %")
+    }
+
+    @Test
+    fun `AC-AUT-016-02 who comes back to their data has it on the phone, and is told of no download`() {
+        backend.signInAnswer = PasswordAuthState.SignedIn(ANA)
+        show(waitingChanges = 2)
+        type("email", "ana@example.com"); type("password", "secreto12")
+        tap("sign-in")
+        compose.onNodeWithTag("returning").assertExists()
+        compose.onNodeWithTag("preparing").assertDoesNotExist()
     }
 }

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.ui.theme
 
+import android.app.UiModeManager
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
@@ -31,5 +32,14 @@ class LauncherIconTest {
         LauncherIcon.apply(context, "neutral")
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state(LauncherIcon.NEUTRAL))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(LauncherIcon.FEMININE))
+    }
+
+    @Test
+    fun `DEC-322 the phone opens the app in the mode of the app, and in its own one while it is automatic`() {
+        assertEquals(UiModeManager.MODE_NIGHT_NO, OpeningMode.of("light"))
+        assertEquals(UiModeManager.MODE_NIGHT_YES, OpeningMode.of("dark"))
+        assertEquals(UiModeManager.MODE_NIGHT_AUTO, OpeningMode.of("automatic"))
+        assertEquals(UiModeManager.MODE_NIGHT_AUTO, OpeningMode.of(null))
+        for (mode in listOf("dark", "light", null)) OpeningMode.apply(context, mode)
     }
 }

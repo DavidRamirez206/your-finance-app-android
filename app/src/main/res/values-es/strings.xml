@@ -342,6 +342,8 @@
     <string name="entry_complete_body">Faltan tu país y tu moneda local</string>
     <string name="entry_complete_continue">Continuar</string>
     <string name="entry_preparing">Preparando tus finanzas…</string>
+    <string name="entry_preparing_waiting">Sin respuesta por ahora. El resto de tus datos llega cuando vuelva la conexión</string>
+    <string name="entry_preparing_enter">Entrar mientras llega</string>
     <string name="entry_first_name_missing">Escribe tu nombre</string>
     <string name="entry_last_name_missing">Escribe tu apellido</string>
     <string name="entry_name_too_long">Máximo 50 caracteres</string>

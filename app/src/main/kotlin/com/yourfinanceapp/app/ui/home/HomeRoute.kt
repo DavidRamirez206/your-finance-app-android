@@ -13,18 +13,23 @@ import com.yourfinanceapp.app.ui.shell.StatisticsSection
 import com.yourfinanceapp.rules.home.CardKind
 import com.yourfinanceapp.rules.statistics.GaugeKind
 
-/** The home wired to its data, the other screens and the result messages. [onLoaded] once it shows what the user has. */
+/**
+ * The home wired to its data, the other screens and the result messages. [onLoaded] once it shows what the user has; its figures
+ * rise into their places the first time it can be seen with them (DEC-322).
+ */
 @Composable
 fun HomeRoute(onLoaded: () -> Unit = {}, model: HomeViewModel = viewModel()) {
     val state by model.state.collectAsState()
     androidx.compose.runtime.LaunchedEffect(state.loading) { if (!state.loading) onLoaded() }
+    val inSight = com.yourfinanceapp.app.ui.components.LocalInSight.current
+    androidx.compose.runtime.LaunchedEffect(state.loading, inSight) { if (!state.loading && inSight) model.arrival.begin() }
     val navigator = LocalNavigator.current
     val notice = LocalNotice.current
     val told: (HomeResult) -> Unit = { notice.show(it.text, it.error) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val shareTitle = androidx.compose.ui.res.stringResource(com.yourfinanceapp.app.R.string.sta_share)
-    HomeScreen(
+    androidx.compose.runtime.CompositionLocalProvider(com.yourfinanceapp.app.ui.components.LocalArrival provides model.arrival) { HomeScreen(
         state,
         HomeActions(
             onAdd = { model.add(it, told) },
@@ -58,7 +63,7 @@ fun HomeRoute(onLoaded: () -> Unit = {}, model: HomeViewModel = viewModel()) {
                 }
             },
         ),
-    )
+    ) }
 }
 
 /** UI-HOM-004: "Show more" opens the full list, or the statistics section the card belongs to. */

@@ -5,6 +5,7 @@ import com.yourfinanceapp.app.core.guardedSuspend
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 
@@ -22,10 +23,17 @@ class NoticeWatch(
     private val access: Flow<Any>,
 ) {
     @OptIn(FlowPreview::class)
-    suspend fun run() = merge(db.invalidationTracker.createFlow(*TABLES, emitInitialState = true).map { }, access.map { }).debounce(TOGETHER_MS).collect { look() }
+    suspend fun run() = merge(
+        db.invalidationTracker.createFlow(*TABLES, emitInitialState = true).map { }, access.map { },
+        db.sync().observe().map { it?.arriving() != null }.distinctUntilChanged().map { },
+    ).debounce(TOGETHER_MS).collect { look() }
 
-    /** What could not be shown before is shown, what came due is raised, what the last changes made true is told, and the alarm of the next reminder is set. */
+    /**
+     * What could not be shown before is shown, what came due is raised, what the last changes made true is told, and the alarm of
+     * the next reminder is set. While the data of the account is still arriving nothing is told of the part that is here (DEC-322).
+     */
     suspend fun look() {
+        if (guardedSuspend("first download", null) { db.sync().get() }?.arriving() != null) return
         guardedSuspend("waiting notifications", Unit) { board.showWaiting() }
         guardedSuspend("reminders", Unit) { reminders.refresh() }
         guardedSuspend("alerts", Unit) { alerts.look() }

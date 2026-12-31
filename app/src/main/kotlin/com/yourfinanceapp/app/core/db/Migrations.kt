@@ -232,6 +232,14 @@ object Migrations {
             "CREATE TABLE IF NOT EXISTS `fired_alert` (`key` TEXT NOT NULL, PRIMARY KEY(`key`))",
             "CREATE TABLE IF NOT EXISTS `notice_state` (`id` INTEGER NOT NULL, `remindedUntil` INTEGER, `alertedUntil` INTEGER, PRIMARY KEY(`id`))",
         ),
+        // DEC-322: how much of the first download has come. A phone in use has its data already.
+        migration(
+            59, 60,
+            "ALTER TABLE `sync_state` ADD COLUMN `total` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `sync_state` ADD COLUMN `received` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `sync_state` ADD COLUMN `complete` INTEGER NOT NULL DEFAULT 0",
+            "UPDATE `sync_state` SET `complete` = 1",
+        ),
     )
 
     /** A migration made of SQL statements, the same on the app's database and on the test driver. */

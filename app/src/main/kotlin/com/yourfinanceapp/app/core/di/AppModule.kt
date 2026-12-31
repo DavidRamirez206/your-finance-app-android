@@ -111,6 +111,7 @@ import com.yourfinanceapp.rules.notification.WeeklySummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -119,20 +120,26 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+    /** The start-up is over by then, on any phone. */
+    private const val AFTER_START_MS = 10_000L
 
     /** The encrypted local database (ADR-0011). */
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase {
-        val opened = LocalDatabase(context, configure = { builder, passphrase ->
+        val local = LocalDatabase(context, configure = { builder, password ->
             // Only a debug build, and only from a schema older than the beta, may start again from an empty
             // database; from the beta on every version migrates (Migrations), in every build (see README).
             if (BuildConfig.DEBUG) {
-                SchemaReset.warnIfChangesWillBeLost(context, passphrase)
+                SchemaReset.warnIfChangesWillBeLost(context, password)
                 // Only the tables of the schema: dropping every table trips on the table named `transaction`.
                 builder.fallbackToDestructiveMigrationFrom(false, *Migrations.BEFORE_BETA)
             }
-        }).open()
+        })
+        val opened = local.open()
+        val later = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // ADR-0046: once, when the start-up of an older install is over.
+        later.launch { guardedSuspend("database key", Unit) { delay(AFTER_START_MS); local.prepareNextStart() } }
         if (opened.startedAgain) {
             // BR-XCT-021: the user is told, and everything is downloaded again.
             val texts = context.inAppLanguage()
@@ -141,7 +148,7 @@ object AppModule {
                 texts.getString(R.string.notification_data_restart_title), texts.getString(R.string.notification_data_restart_body),
                 sync = { UploadWorker.schedule(context) },
             )
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { guardedSuspend("data restart", Unit) { restart.announce() } }
+            later.launch { guardedSuspend("data restart", Unit) { restart.announce() } }
         }
         return opened.database
     }

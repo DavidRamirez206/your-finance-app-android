@@ -13,6 +13,7 @@ import com.yourfinanceapp.rules.statistics.CreditLimits
 import com.yourfinanceapp.rules.statistics.LimitChange
 import com.yourfinanceapp.rules.statistics.DebtPayment
 import com.yourfinanceapp.app.accounts.domain.CardBooks
+import com.yourfinanceapp.app.core.Reading.Key.once
 import com.yourfinanceapp.app.core.db.AppDatabase
 import com.yourfinanceapp.app.core.db.pocketedByAccount
 import com.yourfinanceapp.app.core.db.CategoryEntity
@@ -71,7 +72,8 @@ class DebtTotals(val lentMinor: Long, val overdueLentMinor: Long, val borrowedMi
  * What statistics and budgets read from the device database (STA, BUD), with or without a connection.
  * Only the user's own transactions count (BR-ACC-023): what other members recorded in a joint account is
  * in the account's history and balance, never in the user's spending, cash flow or budgets. Amounts in
- * another currency use the rate of their date (BR-CUR-005); what has no rate yet is left out.
+ * another currency use the rate of their date (BR-CUR-005); what has no rate yet is left out. What several figures of one
+ * reading ask for is read once.
  */
 class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRates, private val clock: ServerClock) {
     private companion object {
@@ -91,7 +93,7 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
 
     suspend fun calculator(): PeriodCalculator = PeriodCalculator(monthStartDay())
 
-    suspend fun localCurrency(): String? = db.currencies().local()?.code
+    suspend fun localCurrency(): String? = once("local") { db.currencies().local()?.code }
 
     /** BR-STA-017: the limit of small expenses the user chose; null while it is the suggested one or was chosen in another local currency. */
     suspend fun smallExpenseLimit(): Long? = db.preferences().get()?.let { p -> p.smallExpenseMinor?.takeIf { p.smallExpenseCurrency == localCurrency() } }
@@ -100,7 +102,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
      * BR-ACC-023, BR-GRP-006: the user's own transactions. Of an expense shared with others only their part counts, and
      * their part of an expense somebody else paid is an expense of theirs too, on credit until they pay it back.
      */
-    suspend fun ownTransactions(): List<OwnTransaction> {
+    suspend fun ownTransactions(): List<OwnTransaction> = once("own") { readOwnTransactions() }
+
+    private suspend fun readOwnTransactions(): List<OwnTransaction> {
         val zone = zone()
         val accounts = db.planning().accounts().associateBy { it.id }
         val categories = db.ledger().categories().associateBy { it.id }
@@ -145,7 +149,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
     }
 
     /** The user's own transactions in the local currency, for the statistics rules. */
-    suspend fun transactions(): List<StatTransaction> {
+    suspend fun transactions(): List<StatTransaction> = once("transactions") { readTransactions() }
+
+    private suspend fun readTransactions(): List<StatTransaction> {
         val local = localCurrency() ?: return emptyList()
         return ownTransactions().mapNotNull { own ->
             val rate = own.storedLocalRate?.let(::BigDecimal) ?: rates.rate(own.currency, local, own.date)?.rate ?: return@mapNotNull null
@@ -163,7 +169,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
      * to them or took from them. An account created in the period adds what it had then. An account without a rate at
      * those days is left out whole.
      */
-    suspend fun everydayMoney(period: Period): EverydayMoney {
+    suspend fun everydayMoney(period: Period): EverydayMoney = once("everyday" to period) { readEverydayMoney(period) }
+
+    private suspend fun readEverydayMoney(period: Period): EverydayMoney {
         val local = localCurrency() ?: return EverydayMoney(0, 0, 0, emptyList())
         val zone = zone()
         fun dayOf(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
@@ -218,7 +226,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
      * balance counts in every member's total (BR-ACC-023), at the latest rate. Accounts a group only shows
      * are never here (FR-GRP-004).
      */
-    suspend fun accounts(): List<StatAccount> {
+    suspend fun accounts(): List<StatAccount> = once("accounts") { readAccounts() }
+
+    private suspend fun readAccounts(): List<StatAccount> {
         val local = localCurrency() ?: return emptyList()
         val today = today()
         val inPockets = db.pockets().pocketedByAccount()
@@ -243,7 +253,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
      * what was recorded after that day, at that day's rate (BR-CUR-006). An account created after that
      * day is not there yet.
      */
-    suspend fun accountsAt(day: LocalDate): List<StatAccount> {
+    suspend fun accountsAt(day: LocalDate): List<StatAccount> = once("accounts" to day) { readAccountsAt(day) }
+
+    private suspend fun readAccountsAt(day: LocalDate): List<StatAccount> {
         val local = localCurrency() ?: return emptyList()
         val zone = zone()
         fun dayOf(millis: Long) = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
@@ -256,13 +268,17 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
     }
 
     /** BR-STA-001: the planned payments and installments of the accounts included in statistics. */
-    private suspend fun plannedPayments(): Map<String, PlannedPaymentEntity> {
+    private suspend fun plannedPayments(): Map<String, PlannedPaymentEntity> = once("planned") { readPlannedPayments() }
+
+    private suspend fun readPlannedPayments(): Map<String, PlannedPaymentEntity> {
         val excluded = db.planning().accounts().filter { it.excludedFromStatistics }.map { it.id }.toSet()
         return db.planning().plannedPayments().filter { it.accountId !in excluded }.associateBy { it.id }
     }
 
     /** The occurrences of the user's planned payments and installments, in the local currency. */
-    suspend fun occurrences(): List<PlannedOccurrence> {
+    suspend fun occurrences(): List<PlannedOccurrence> = once("occurrences") { readOccurrences() }
+
+    private suspend fun readOccurrences(): List<PlannedOccurrence> {
         val local = localCurrency() ?: return emptyList()
         val today = today()
         val payments = plannedPayments()
@@ -359,7 +375,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
      * BR-STA-015, DEC-165: the debts with people, linked ones included, as they stood at the end of [day], in
      * the local currency at that day's rate (BR-CUR-006); a debt without that rate is left out.
      */
-    suspend fun debtsAt(day: LocalDate): DebtTotals {
+    suspend fun debtsAt(day: LocalDate): DebtTotals = once("debts" to day) { readDebtsAt(day) }
+
+    private suspend fun readDebtsAt(day: LocalDate): DebtTotals {
         val local = localCurrency() ?: return DebtTotals(0, 0, 0)
         val zone = zone()
         var lent = 0L
@@ -382,7 +400,9 @@ class StatisticsSource(private val db: AppDatabase, private val rates: DeviceRat
     }
 
     /** Debts with people still outstanding (BR-STA-007); a lent debt past its due date is overdue. */
-    suspend fun debts(): DebtTotals {
+    suspend fun debts(): DebtTotals = once("debts") { readDebts() }
+
+    private suspend fun readDebts(): DebtTotals {
         val local = localCurrency() ?: return DebtTotals(0, 0, 0)
         val today = today()
         var lent = 0L

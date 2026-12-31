@@ -415,7 +415,24 @@ data class SyncStateEntity(
     val resyncNeeded: Boolean = false,
     /** Number of the current download round (see [AccountEntryEntity.generation]). */
     val generation: Int = 1,
-)
+    /** Rows and deletions of the first download: how many there are, 0 while it is not known, and how many are here (DEC-322). */
+    val total: Long = 0,
+    val received: Long = 0,
+    /** The data of the account arrived whole once; until then this phone has only a part of it (DEC-322). */
+    val complete: Boolean = false,
+) {
+    /** DEC-322: how much of the first download is here, from 0 to 1 and never the whole of it; null before its first rows and once it is complete. */
+    fun arriving(): Float? = when {
+        complete || cursor == 0L -> null
+        total == 0L -> 0f
+        else -> (received.toFloat() / total).coerceIn(0f, ALMOST)
+    }
+
+    private companion object {
+        /** What is left when every row is here: the rates, and the names in the language of the app. */
+        const val ALMOST = 0.99f
+    }
+}
 
 /** A currency the app offers (BR-CUR-003); [owned] marks the user's currencies and [isLocal] the local one. */
 @Entity(tableName = "currency")

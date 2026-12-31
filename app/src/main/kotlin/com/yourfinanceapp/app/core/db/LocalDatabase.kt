@@ -7,6 +7,8 @@ import androidx.room.RoomDatabase
 import com.yourfinanceapp.app.notifications.domain.LocalPush
 import com.yourfinanceapp.app.notifications.domain.Notice
 import com.yourfinanceapp.app.notifications.domain.UnsyncedNotifier
+import java.io.File
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /** The local database and whether it had to start again empty (BR-XCT-021). */
@@ -27,24 +29,48 @@ class LocalDatabase(
     fun open(): OpenedDatabase {
         System.loadLibrary("sqlcipher")
         val existed = context.getDatabasePath(name).exists()
-        val passphrase = key.passphrase()
-        if (passphrase.replaced) context.deleteDatabase(name)
-        val first = build(passphrase.bytes)
-        if (opens(first)) return OpenedDatabase(first, startedAgain = existed && passphrase.replaced)
-        Log.w(TAG, "the local database does not open with its key and starts again")
+        val secret = key.secret()
+        if (secret.replaced) context.deleteDatabase(name)
+        val first = build(secret.password)
+        if (opens(first)) return OpenedDatabase(first, startedAgain = existed && secret.replaced)
         first.close()
+        // The passphrase of an older install opens its database when the key derived from it does not (ADR-0046).
+        key.older()?.takeUnless { it.contentEquals(secret.password) }?.let { passphrase ->
+            val older = build(passphrase)
+            if (opens(older)) return OpenedDatabase(older, startedAgain = false).also { key.forgetDerived() }
+            older.close()
+        }
+        Log.w(TAG, "the local database does not open with its key and starts again")
         context.deleteDatabase(name)
-        val fresh = build(passphrase.bytes)
+        val fresh = build(key.renew().password)
         fresh.openHelper.writableDatabase
         return OpenedDatabase(fresh, startedAgain = true)
     }
 
-    private fun build(passphrase: ByteArray): AppDatabase {
+    /**
+     * ADR-0046: an install older than the key without rounds keeps the one its passphrase comes out as, once it is proved to open
+     * the database; the next start opens at once. It takes a second or more, so never on the thread that draws nor while starting.
+     */
+    fun prepareNextStart() {
+        val file = context.getDatabasePath(name)
+        val derived = key.derived(file) ?: return
+        if (reads(file, DatabaseKey.asKey(derived))) key.keep(derived)
+    }
+
+    private fun reads(file: File, password: ByteArray): Boolean = try {
+        SQLiteDatabase.openDatabase(file.path, password, null, SQLiteDatabase.OPEN_READWRITE, null, null).use { database ->
+            database.rawQuery("select count(*) from sqlite_master", emptyArray<String>()).use { it.moveToFirst() }
+        }
+    } catch (e: android.database.sqlite.SQLiteException) {
+        false
+    }
+
+    private fun build(password: ByteArray): AppDatabase {
         val builder = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
+            .openHelperFactory(SupportOpenHelperFactory(password.copyOf()))
             // Every build migrates from the beta on; nothing is deleted on a version change.
             .addMigrations(*Migrations.ALL)
-        configure(builder, passphrase.copyOf())
+        configure(builder, password.copyOf())
         return builder.build()
     }
 

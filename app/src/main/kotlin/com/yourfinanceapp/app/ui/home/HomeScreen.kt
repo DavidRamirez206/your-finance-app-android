@@ -342,10 +342,14 @@ private fun LatestCard(rows: List<TransactionRow>, loading: Boolean, actions: Ho
 
 // ---------------------------------------------------------------- net worth (DEC-168)
 
-/** A figure that is not known yet, or could not be computed, is a dash: a zero would say that there is no money. */
+/**
+ * A figure that is not known yet, or could not be computed, is a dash: a zero would say that there is no money. When the figure
+ * comes, the dash rolls to it.
+ */
 @Composable
 private fun KnownMoney(minor: Long?, currency: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle) {
-    if (minor == null) Text("—", modifier, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant) else Money(minor, currency, modifier, style = style)
+    val display = LocalDisplay.current
+    com.yourfinanceapp.app.ui.components.AmountText(minor?.let { display.money(it, currency) } ?: "—", minor != null && display.hideAmounts, modifier, style)
 }
 
 @Composable

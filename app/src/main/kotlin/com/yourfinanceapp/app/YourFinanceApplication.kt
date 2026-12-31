@@ -49,6 +49,8 @@ class YourFinanceApplication : Application(), Configuration.Provider {
         super.onCreate()
         // ADR-0019: first, so every later failure is reported, scrubbed.
         guarded("crash reporting", Unit) { CrashReporting(CrashlyticsSink(this)).install(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.DEBUG) }
+        // NFR-PERF-001: the encrypted database opens while the rest starts, away from the thread that draws.
+        guarded("database", Unit) { CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { guardedSuspend("database", Unit) { database.get() } } }
         // Each start-up step on its own: one that fails is logged and retried at the next start, never a crash.
         // ADR-0012: every notification arrives on one of these channels.
         guarded("notification channels", Unit) { NoticeChannel.create(this) }
@@ -80,9 +82,9 @@ class YourFinanceApplication : Application(), Configuration.Provider {
         guarded("live socket", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(LiveSocketKeeper { liveSocket.get() }) }
         // ADR-0041: the widgets show what changed as soon as the user leaves the app.
         guarded("widgets", Unit) { ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.widget.WidgetKeeper { widgets.get() }) }
-        // ADR-0035: the launcher icon of the theme in use, changed while the app is in the background.
-        guarded("launcher icon", Unit) {
-            ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.ui.theme.LauncherIconKeeper(this) { database.get().preferences().get()?.theme })
+        // ADR-0035: the launcher icon of the theme in use, and the mode the phone opens the app in, changed while the app is in the background.
+        guarded("opening", Unit) {
+            ProcessLifecycleOwner.get().lifecycle.addObserver(com.yourfinanceapp.app.ui.theme.OpeningKeeper(this) { database.get().preferences().get() })
         }
     }
 }

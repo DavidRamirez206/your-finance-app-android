@@ -324,6 +324,17 @@ interface OutboxDao {
 interface SyncDao {
     @Query("select * from sync_state where id = 1") suspend fun get(): SyncStateEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(state: SyncStateEntity)
+
+    /** The single row, when there is none yet. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun start(state: SyncStateEntity = SyncStateEntity())
+
+    /** Only the measurements of the clock: they come with every answer, also in the middle of a download, whose progress is of the row too. */
+    @Query("update sync_state set offsetSamples = :samples where id = 1") suspend fun setOffsets(samples: String)
+
+    @Query("select * from sync_state where id = 1") fun observe(): Flow<SyncStateEntity?>
+
+    /** DEC-322: the first download is here, whole. */
+    @Query("update sync_state set complete = 1 where id = 1") suspend fun arrived()
 }
 
 @Dao

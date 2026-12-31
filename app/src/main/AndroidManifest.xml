@@ -36,8 +36,10 @@
 
         <!-- Phase 6: the app's only activity (ADR-0036). -->
         <!-- DEC-287: always upright; the property keeps it so on tablets with Android 16, which would ignore it. -->
+        <!-- Light or dark is drawn by the app itself, so a change of it, by the phone or by the app (OpeningMode), starts nothing again. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.YourFinanceApp"

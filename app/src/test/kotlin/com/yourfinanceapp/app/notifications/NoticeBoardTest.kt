@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.yourfinanceapp.app.core.LanguageMemo
 import com.yourfinanceapp.app.core.db.DebtEntity
 import com.yourfinanceapp.app.core.db.NotificationEntity
+import com.yourfinanceapp.app.core.db.SyncStateEntity
 import com.yourfinanceapp.app.notifications.domain.LocalPush
 import com.yourfinanceapp.app.notifications.domain.MoneyAlerts
 import com.yourfinanceapp.app.notifications.domain.Notice
@@ -269,6 +270,21 @@ class NoticeBoardTest : NoticeTest() {
         alarm(moment("2026-03-11T09:00"))
         assertEquals(listOf("n-waiting"), told.map { it.id })
         watching.cancel()
+    }
+
+    @Test
+    fun `AC-AUT-017-06 while the data of the account arrives nothing is told of the part that is here`() = runBlocking {
+        val alarms = Channel<Instant?>(Channel.UNLIMITED)
+        val reminders = Reminders(db, board, { alarms.trySend(it) }, ReminderFigures(), { true }, { deviceNow }, { zone })
+        val watch = NoticeWatch(db, board, reminders, MoneyAlerts(db, board, { emptyList() }, { null }, { true }, { deviceNow }), MutableStateFlow(true))
+        ok(settings.setEnabled("usage_reminder", false))
+        plan("2026-03-11", "same_day")
+        db.sync().save(SyncStateEntity(cursor = 5, received = 400, total = 1_000))
+        watch.look()
+        assertTrue(alarms.tryReceive().isFailure)
+        db.sync().arrived()
+        watch.look()
+        assertEquals(moment("2026-03-11T09:00"), alarms.tryReceive().getOrNull())
     }
 
     @Test

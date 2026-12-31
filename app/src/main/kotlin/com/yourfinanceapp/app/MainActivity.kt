@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import com.yourfinanceapp.app.core.sync.UploadWorker
 import androidx.lifecycle.lifecycleScope
@@ -19,8 +22,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import com.yourfinanceapp.app.auth.FirebaseIdentity
+import com.yourfinanceapp.app.ui.components.LocalInSight
 import com.yourfinanceapp.app.ui.entry.EntryScreen
 import com.yourfinanceapp.app.ui.entry.EntryViewModel
+import com.yourfinanceapp.app.ui.entry.firstDownload
 import com.yourfinanceapp.app.ui.feedback.Feedback
 import com.yourfinanceapp.app.ui.feedback.SoundEvent
 import androidx.biometric.BiometricPrompt
@@ -35,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.core.app.ActivityCompat
@@ -78,6 +84,7 @@ import com.yourfinanceapp.rules.auth.ProfileIcons
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** The app's only activity: theme and language from the preferences, the app lock, and the shell (phase 6). */
@@ -121,12 +128,17 @@ class MainActivity : FragmentActivity() {
     /** Recomputed when the app comes back and after each unlock: the lock is not observable by itself. */
     private val locked = mutableStateOf(false)
 
+    /** There is something whole to show, and the phone no longer covers it with the icon it opens the app with (DEC-322). */
+    private var ready = false
+    private val inSight = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         drawBehindSystemBars()
         feedback.preload()
         openings.start(intent, savedInstanceState)
         setContent { App() }
+        keepIcon()
         // A change saved on this phone goes up at once when there is a connection: each new command in the
         // queue starts the upload (the counting is after the commit, so the upload always finds it).
         lifecycleScope.launch {
@@ -144,6 +156,23 @@ class MainActivity : FragmentActivity() {
         })
         // BR-CAT-007: default category names in the stored language from the first screen on.
         lifecycleScope.launch { settings.followLanguage() }
+    }
+
+    /**
+     * DEC-322: the icon the phone opens the app with stays until there is something whole to show, so no empty screen is seen in
+     * between. Never longer than [ICON_LIMIT_MS]: then the app shows what it has.
+     */
+    private fun keepIcon() {
+        val content = findViewById<View>(android.R.id.content)
+        val limit = SystemClock.uptimeMillis() + ICON_LIMIT_MS
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!ready && SystemClock.uptimeMillis() < limit) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                content.post { inSight.value = true }
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -206,13 +235,15 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun App() {
         val stored by remember(db) {
-            combine(db.preferences().observe(), db.profile().observe(), db.notifications().observeUnreadCount(), db.currencies().observeOwned()) { p, profile, unread, currencies ->
-                Stored(p ?: PreferencesEntity(), profile, unread, currencies.firstOrNull { it.isLocal }?.code ?: RateTable.BASE)
-            }
+            combine(
+                db.preferences().observe(), db.profile().observe(), db.notifications().observeUnreadCount(), db.currencies().observeOwned(), db.sync().observe(),
+            ) { p, profile, unread, currencies, sync ->
+                Stored(p ?: PreferencesEntity(), profile, unread, currencies.firstOrNull { it.isLocal }?.code ?: RateTable.BASE, sync?.arriving())
+            }.distinctUntilChanged()
         }.collectAsState(null)
         // Until the database answers it is not known whether anyone is signed in: nothing is decided and only the
         // window's background shows, so a restored app neither flashes the entry nor forgets its screens.
-        val (prefs, profile, unread, localCurrency) = stored ?: return
+        val (prefs, profile, unread, localCurrency, arriving) = stored ?: return
         // FR-AUT-016: the data of an ended session stays on the phone, behind the sign-in, until its user is back.
         val ended = endedSession.userId.collectAsState().value != null
         val signedIn = profile != null && !ended
@@ -289,6 +320,10 @@ class MainActivity : FragmentActivity() {
         val notifyState by notifyAccess.state.collectAsState()
         val asked = notifyAsk.asking && !notifyState.allowed
         var homeLoaded by remember(profile?.userId) { mutableStateOf(false) }
+        val download = if (signedIn) firstDownload(arriving, remember { UploadWorker.observeIdle(this) }) else null
+        // Everything but the home is whole as soon as it is drawn.
+        if (homeLoaded || !signedIn || download != null || locked.value || backStack.lastOrNull() != Route.Home) SideEffect { ready = true }
+        LaunchedEffect(homeLoaded, inSight.value) { if (homeLoaded && inSight.value) reportFullyDrawn() }
         val notify = remember(notifyState) {
             NotifyOptions(notifyState, activate = ::activateNotifications, allowExact = { openPhone(PhoneSettings::exactAlarms) }, allowBackground = { openPhone(PhoneSettings::page) })
         }
@@ -312,13 +347,14 @@ class MainActivity : FragmentActivity() {
                             waitLeft = lock::waitLeft,
                             exits = remember { lockExits() },
                         )
-                        profile == null -> EntryScreen(
+                        profile == null || download != null -> EntryScreen(
                             entry.model, prefs.language,
                             chooseGoogleAccount = { identity.signInWithGoogle(this@MainActivity) },
                             onError = { feedback.play(SoundEvent.ERROR) },
+                            download = download,
                         )
                         // Around the whole shell: what opens over a screen, such as a transaction's detail, shows figures too (BR-SET-002, BR-SET-003).
-                        else -> CompositionLocalProvider(LocalDisplay provides display, LocalRates provides storedRates, LocalNotify provides notify) { shown.SaveableStateProvider(SHELL) { AppShell(
+                        else -> CompositionLocalProvider(LocalDisplay provides display, LocalRates provides storedRates, LocalNotify provides notify, LocalInSight provides inSight.value) { shown.SaveableStateProvider(SHELL) { AppShell(
                             ShellState(
                                 name = listOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { profile.username },
                                 profileIcon = profile.profileIcon.ifBlank { ProfileIcons.DEFAULT },
@@ -383,9 +419,16 @@ class MainActivity : FragmentActivity() {
     }
 
     /** What the whole app is drawn from; nothing shows until the device answers. */
-    private data class Stored(val preferences: PreferencesEntity, val profile: com.yourfinanceapp.app.core.db.ProfileEntity?, val unread: Int, val localCurrency: String)
+    private data class Stored(
+        val preferences: PreferencesEntity, val profile: com.yourfinanceapp.app.core.db.ProfileEntity?, val unread: Int, val localCurrency: String,
+        /** How much of the account's first download is here; null when it is not under way (DEC-322). */
+        val arriving: Float?,
+    )
 
     private companion object {
         const val SHELL = "shell"
+
+        /** Longer than any home takes to be ready on a phone of today, and short enough not to look stopped. */
+        const val ICON_LIMIT_MS = 1_500L
     }
 }

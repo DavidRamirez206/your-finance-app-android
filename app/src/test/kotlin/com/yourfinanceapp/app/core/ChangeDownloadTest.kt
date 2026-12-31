@@ -19,6 +19,9 @@ import com.yourfinanceapp.app.support.RecordingNotifier
 import com.yourfinanceapp.app.transactions.domain.TransactionInput
 import com.yourfinanceapp.rules.ledger.PaymentMethod
 import com.yourfinanceapp.rules.ledger.TransactionType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -40,14 +43,18 @@ class ChangeDownloadTest : DatabaseTest() {
         val gone = mutableListOf<RemoteTombstone>()
         val asked = mutableListOf<Long>()
         var reachable = true
+        /** What happens when a page is asked for, before it is answered. */
+        var onAsked: suspend (Long) -> Unit = { }
 
         override suspend fun changes(since: Long): ChangePage? {
             asked += since
+            onAsked(since)
             if (!reachable) return null
             val versions = (rows.map { it.version } + gone.map { it.version }).filter { it > since }.sorted()
             val taken = versions.take(pageSize)
             val last = taken.lastOrNull() ?: since
-            return ChangePage(rows.filter { it.version in taken }, gone.filter { it.version in taken }, last, versions.size > pageSize)
+            val left = (versions.size - taken.size).toLong()
+            return ChangePage(rows.filter { it.version in taken }, gone.filter { it.version in taken }, last, left > 0, if (since == 0L) left else null)
         }
 
         fun row(table: String, version: Long, json: String) {
@@ -87,6 +94,82 @@ class ChangeDownloadTest : DatabaseTest() {
     private fun expense(accountId: String, amount: Long): String = runBlocking {
         later()
         ok(transactions.record(TransactionInput(type = TransactionType.EXPENSE, amountMinor = amount, accountId = accountId, categoryId = restaurant, paymentMethod = PaymentMethod.CASH)))
+    }
+
+    /** So many counterparties, each a change of its own, after the first [from]. */
+    private fun people(count: Int, from: Int = 0) = (from until from + count).forEach {
+        feed.row("counterparty", it + 1L, """{"id":"cp-$it","first_name":"P$it","last_name":"X","linked_username":null,"version":${it + 1}}""")
+    }
+
+    private suspend fun arriving() = db.sync().get()?.arriving()
+
+    @Test
+    fun `AC-AUT-017-01 AC-AUT-017-02 the first download tells how much is here, and ends when it is here whole`() = runBlocking {
+        people(10)
+        feed.pageSize = 2
+        val told = mutableListOf<Float?>()
+        feed.onAsked = { told += arriving() }
+        assertTrue(downloader.isFirst())
+        assertTrue(downloader.download())
+        // Each page is asked for while the one before is written: what is told follows what is stored.
+        assertEquals(5, told.size)
+        assertNull(told.first())
+        assertEquals(told.drop(2).map { it!! }, told.drop(2).map { it!! }.sorted())
+        assertEquals(10L to 10L, db.sync().get()!!.let { it.received to it.total })
+        assertEquals(0.99f, arriving(), "the rates are still to come")
+        assertTrue(downloader.isFirst())
+        downloader.arrived()
+        assertNull(arriving())
+        assertFalse(downloader.isFirst())
+    }
+
+    @Test
+    fun `AC-AUT-017-03 later downloads tell nothing, however long they are`() = runBlocking {
+        people(4)
+        assertTrue(downloader.download())
+        downloader.arrived()
+        people(6, from = 4)
+        feed.pageSize = 2
+        feed.onAsked = { assertNull(arriving()) }
+        assertTrue(downloader.download())
+        assertNotNull(db.counterparties().counterparty("cp-9"))
+        assertNull(arriving())
+    }
+
+    @Test
+    fun `AC-AUT-017-04 AC-AUT-017-05 a download that stops goes on from where it was`() = runBlocking {
+        people(10)
+        feed.pageSize = 2
+        feed.onAsked = { if (it == 4L) feed.reachable = false }
+        assertFalse(downloader.download())
+        assertEquals(0.4f, arriving())
+        assertNotNull(db.counterparties().counterparty("cp-3"))
+        // The app was closed: another downloader, on what the phone kept.
+        feed.asked.clear()
+        feed.reachable = true
+        feed.onAsked = { }
+        assertEquals(0.4f, arriving())
+        assertTrue(ChangeDownloader(db, feed).download())
+        assertEquals(listOf(4L, 6L, 8L), feed.asked)
+        assertEquals(0.99f, arriving())
+    }
+
+    @Test
+    fun `AC-AUT-017-02 more data recorded meanwhile is never told as more than all of it`() = runBlocking {
+        people(4)
+        feed.pageSize = 2
+        feed.onAsked = { if (it == 2L) people(5, from = 4) }
+        assertTrue(downloader.download())
+        assertTrue(db.sync().get()!!.let { it.received > it.total })
+        assertEquals(0.99f, arriving())
+    }
+
+    @Test
+    fun `NFR-PERF-006 one download at a time, and the second one asks only for what is new`() = runBlocking {
+        people(6)
+        feed.pageSize = 2
+        assertEquals(listOf(true, true), List(2) { async(Dispatchers.IO) { downloader.download() } }.awaitAll())
+        assertEquals(listOf(0L, 2L, 4L, 6L), feed.asked)
     }
 
     @Test
@@ -327,17 +410,24 @@ class ChangeDownloadTest : DatabaseTest() {
             ),
         )
         server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(MockResponse().setBody("""{"changes":[],"tombstones":[{"table":"account","id":"acc-9","version":12}],"cursor":12,"more":true,"remaining":2400}"""))
         server.start()
         val http = HttpChangeFeedApi(ApiClient(OkHttpClient(), ApiEndpoint(server.url("/").toString().trimEnd('/')), { "token-1" }, clock))
         val page = http.changes(7)!!
         val request = server.takeRequest()
-        assertEquals("/v1/changes?since=7", request.path)
+        assertEquals("/v1/changes?since=7&limit=1000", request.path)
         assertEquals("Bearer token-1", request.getHeader("Authorization"))
         assertEquals("tag", page.changes.single().table)
         assertEquals(RemoteTombstone("account", "acc-9", 12), page.tombstones.single())
         assertEquals(12L, page.cursor)
         assertTrue(page.more)
+        assertNull(page.remaining)
         assertNull(http.changes(12))
+        server.takeRequest()
+        // From the start it also asks how many there are, to tell how much of them has come (AC-AUT-017-01).
+        val first = http.changes(0)!!
+        assertEquals("/v1/changes?since=0&limit=1000&count=true", server.takeRequest().path)
+        assertEquals(1 to 2_400L, first.items to first.remaining)
         server.shutdown()
     }
 }

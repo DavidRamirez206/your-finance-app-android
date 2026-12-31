@@ -36,7 +36,7 @@ class EncryptedWipeTest {
     @After
     fun clean() {
         context.deleteDatabase(name)
-        File(context.noBackupFilesDir, keyFile).delete()
+        listOf(keyFile, "$keyFile.ready").forEach { File(context.noBackupFilesDir, it).delete() }
         KeyStore.getInstance(DatabaseKey.KEYSTORE).apply { load(null) }.deleteEntry(alias)
     }
 

@@ -1,5 +1,6 @@
 package com.yourfinanceapp.app.currencies.domain
 
+import com.yourfinanceapp.app.core.Reading.Key.once
 import com.yourfinanceapp.app.core.guardedSuspend
 import androidx.room.withTransaction
 import com.yourfinanceapp.app.core.db.AppDatabase
@@ -55,13 +56,14 @@ class DeviceRates(private val db: AppDatabase) {
      * Units of [to] per unit of [from] for a transaction of [date]: that day's rate or the latest earlier one, and
      * for a date before every stored rate the earliest (BR-CUR-005); null while a currency has no stored rate.
      */
-    suspend fun rate(from: String, to: String, date: LocalDate): DatedRate? = find(from, to, date) { db.currencies().firstRate(it) }
+    suspend fun rate(from: String, to: String, date: LocalDate): DatedRate? =
+        if (from == to) SAME else once(Triple(from, to, date)) { find(from, to, date) { db.currencies().firstRate(it) } }
 
     /** The same for a balance as it stood on [date] (BR-CUR-006): without a rate of that day or an earlier one there is none (DEC-165). */
-    suspend fun rateOfDay(from: String, to: String, date: LocalDate): DatedRate? = find(from, to, date) { null }
+    suspend fun rateOfDay(from: String, to: String, date: LocalDate): DatedRate? =
+        if (from == to) SAME else once(listOf(from, to, date)) { find(from, to, date) { null } }
 
     private suspend fun find(from: String, to: String, date: LocalDate, otherwise: suspend (String) -> ExchangeRateEntity?): DatedRate? = guardedSuspend("rates.rate", null) {
-        if (from == to) return@guardedSuspend DatedRate(BigDecimal.ONE, null)
         val day = date.toString()
         val rows = listOf(from, to).filter { it != RateTable.BASE }
             .map { db.currencies().rateOn(it, day) ?: otherwise(it) ?: return@guardedSuspend null }
@@ -86,5 +88,10 @@ class DeviceRates(private val db: AppDatabase) {
         storedLocalRate?.let { return@guardedSuspend Conversion.convert(amountMinor, BigDecimal(it)) }
         val local = db.currencies().local()?.code ?: return@guardedSuspend null
         return@guardedSuspend propose(amountMinor, currency, local, date)
+    }
+
+    private companion object {
+        /** A currency in itself. */
+        val SAME = DatedRate(BigDecimal.ONE, null)
     }
 }

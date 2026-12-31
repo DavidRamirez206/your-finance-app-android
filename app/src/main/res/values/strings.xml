@@ -343,6 +343,8 @@
     <string name="entry_complete_body">Your country and local currency are missing</string>
     <string name="entry_complete_continue">Continue</string>
     <string name="entry_preparing">Preparing your finances…</string>
+    <string name="entry_preparing_waiting">No answer for now. The rest of your data arrives when the connection is back</string>
+    <string name="entry_preparing_enter">Go in while it arrives</string>
     <string name="entry_first_name_missing">Type your first name</string>
     <string name="entry_last_name_missing">Type your last name</string>
     <string name="entry_name_too_long">50 characters at most</string>

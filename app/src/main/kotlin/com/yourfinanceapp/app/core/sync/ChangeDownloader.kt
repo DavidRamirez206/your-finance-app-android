@@ -43,6 +43,10 @@ import com.yourfinanceapp.app.core.db.TransactionEntity
 import com.yourfinanceapp.app.core.db.TransactionTagEntity
 import com.yourfinanceapp.app.core.net.ApiClient
 import com.yourfinanceapp.rules.text.TextKey
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -50,6 +54,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.time.OffsetDateTime
 
 /** A row of the server created or changed after the cursor; [row] has the columns of its table. */
@@ -57,7 +62,13 @@ data class RemoteChange(val table: String, val version: Long, val row: JsonObjec
 
 data class RemoteTombstone(val table: String, val id: String, val version: Long)
 
-data class ChangePage(val changes: List<RemoteChange>, val tombstones: List<RemoteTombstone>, val cursor: Long, val more: Boolean)
+data class ChangePage(
+    val changes: List<RemoteChange>, val tombstones: List<RemoteTombstone>, val cursor: Long, val more: Boolean,
+    /** How many rows and deletions come after this page, when it was asked for. */
+    val remaining: Long? = null,
+) {
+    val items: Int get() = changes.size + tombstones.size
+}
 
 /** `GET /v1/changes?since=<cursor>`; null when the server could not be reached. */
 fun interface ChangeFeedApi {
@@ -66,7 +77,8 @@ fun interface ChangeFeedApi {
 
 class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
     override suspend fun changes(since: Long): ChangePage? {
-        val answer = api.get("/v1/changes?since=$since")
+        // From the start, how many there are in all is asked too: the first download tells the user how much is here (DEC-322).
+        val answer = api.get("/v1/changes?since=$since&limit=$PAGE" + if (since == 0L) "&count=true" else "")
         if (answer.code != 200) return null
         return try {
             val page = Json.parseToJsonElement(answer.body).jsonObject
@@ -79,10 +91,16 @@ class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
                 },
                 cursor = page.getValue("cursor").jsonPrimitive.content.toLong(),
                 more = page.getValue("more").jsonPrimitive.content.toBoolean(),
+                remaining = page["remaining"]?.jsonPrimitive?.longOrNull,
             )
         } catch (e: RuntimeException) {
             null
         }
+    }
+
+    private companion object {
+        /** The most the server gives at once: a long download is a few answers, not many. */
+        const val PAGE = 1_000
     }
 }
 
@@ -91,12 +109,24 @@ class HttpChangeFeedApi(private val api: ApiClient) : ChangeFeedApi {
  * waiting in the outbox is left as the user has it: it comes again when that change is accepted. After
  * the user discards a rejected change, and once nothing is waiting, everything is downloaded again and
  * whatever only this device had is removed.
+ *
+ * One download at a time. Each page is asked for while the one before is written, so a long download, such as the first one
+ * on a phone, waits for the network or for the writing and not for both (NFR-PERF-006).
  */
 class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedApi) {
     private val shared = SharedChanges(db)
+    private val one = Mutex()
+
+    /** DEC-322: nothing of the account has arrived whole on this phone yet. */
+    suspend fun isFirst(): Boolean = db.sync().get()?.complete != true
+
+    /** The data of the account is here, whole: from now on the app shows it. */
+    suspend fun arrived() = db.sync().arrived()
 
     /** True when the device has everything the server had; false when the server could not be reached. */
-    suspend fun download(): Boolean {
+    suspend fun download(): Boolean = one.withLock { bring() }
+
+    private suspend fun bring(): Boolean {
         val reloading = db.withTransaction {
             val state = db.sync().get() ?: SyncStateEntity()
             val reload = state.resyncNeeded && db.outbox().count() == 0
@@ -106,15 +136,7 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
             reload
         }
-        while (true) {
-            val state = db.sync().get() ?: SyncStateEntity()
-            val page = api.changes(state.cursor) ?: return false
-            db.withTransaction {
-                apply(page, state.generation)
-                db.sync().save((db.sync().get() ?: state).copy(cursor = page.cursor))
-            }
-            if (!page.more) break
-        }
+        if (!pages()) return false
         db.sharing().deleteMembersOfUnshared()
         db.ledger().orderSameInstant()
         if (reloading) {
@@ -128,6 +150,28 @@ class ChangeDownloader(private val db: AppDatabase, private val api: ChangeFeedA
             }
         }
         return true
+    }
+
+    /** Every page the server has after the cursor; false when one did not come. What was written stays, and the next download goes on from it. */
+    private suspend fun pages(): Boolean = coroutineScope {
+        var page = api.changes(db.sync().get()?.cursor ?: 0) ?: return@coroutineScope false
+        do {
+            val current = page
+            val next = if (current.more) async { api.changes(current.cursor) } else null
+            db.withTransaction {
+                val state = db.sync().get() ?: SyncStateEntity()
+                apply(current, state.generation)
+                db.sync().save((db.sync().get() ?: state).after(current))
+            }
+            if (next != null) page = next.await() ?: return@coroutineScope false
+        } while (next != null)
+        true
+    }
+
+    private fun SyncStateEntity.after(page: ChangePage): SyncStateEntity {
+        if (complete) return copy(cursor = page.cursor)
+        val items = page.items.toLong()
+        return copy(cursor = page.cursor, received = received + items, total = page.remaining?.let { received + items + it } ?: total)
     }
 
     private suspend fun apply(page: ChangePage, generation: Int) {

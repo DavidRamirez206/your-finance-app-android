@@ -482,6 +482,17 @@ class MigrationsTest {
     }
 
     @Test
+    fun `AC-AUT-017-03 59 to 60 a phone in use has its data already, and never tells of a first download`() {
+        helper.createDatabase(59).apply {
+            execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (1, 70, '12', 0, 3)")
+            close()
+        }
+        val v60 = helper.runMigrationsAndValidate(60, Migrations.ALL.toList())
+        v60.prepare("select `cursor`, generation, total, received, complete from sync_state").use { it.step(); assertEquals(listOf(70L, 3L, 0L, 0L, 1L), (0..4).map { i -> it.getLong(i) }) }
+        v60.close()
+    }
+
+    @Test
     fun `ADR-0011 the published release, version 36, updates with its rows and downloads everything again`() {
         helper.createDatabase(36).apply {
             execSQL("INSERT INTO `sync_state` (id, `cursor`, offsetSamples, resyncNeeded, generation) VALUES (0, 70, '', 0, 3)")
