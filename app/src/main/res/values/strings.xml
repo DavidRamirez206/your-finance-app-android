@@ -1060,7 +1060,7 @@
     <string name="msg_done_aut_profile_saved">Profile saved</string>
     <string name="action_confirm">Confirm</string>
     <string name="set_profile">Your profile</string>
-    <string name="set_profile_hint">Name, username, email, icon, language and theme</string>
+    <string name="set_profile_hint">Name, username, email, icon and language</string>
     <string name="set_privacy">Personal data and privacy</string>
     <string name="set_privacy_hint">Emails and deleting your data</string>
     <string name="set_first_name">Name</string>
@@ -1312,7 +1312,7 @@
     <string name="cat_default_fixed">Default category: it cannot be edited or deleted. You can hide it or add subcategories to it</string>
     <string name="acc_disabled_edit_hint">The account is disabled: only its name and description can be changed</string>
     <string name="set_appearance">Appearance</string>
-    <string name="set_appearance_hint">Light or dark mode, and sounds</string>
+    <string name="set_appearance_hint">Light or dark mode, theme and sounds</string>
     <string name="set_mode">Mode</string>
     <string name="set_mode_hint">Automatic follows the light or dark mode of your phone</string>
     <string name="set_mode_light">Light</string>

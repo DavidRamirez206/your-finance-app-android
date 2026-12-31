@@ -1059,7 +1059,7 @@
     <string name="msg_done_aut_profile_saved">Perfil guardado</string>
     <string name="action_confirm">Confirmar</string>
     <string name="set_profile">Tu perfil</string>
-    <string name="set_profile_hint">Nombre, usuario, correo, ícono, idioma y tema</string>
+    <string name="set_profile_hint">Nombre, usuario, correo, ícono e idioma</string>
     <string name="set_privacy">Datos personales y privacidad</string>
     <string name="set_privacy_hint">Correos y borrar tus datos</string>
     <string name="set_first_name">Nombre</string>
@@ -1316,7 +1316,7 @@
     <string name="cat_default_fixed">Categoría predeterminada: no se puede editar ni eliminar. Puedes ocultarla o agregarle subcategorías</string>
     <string name="acc_disabled_edit_hint">La cuenta está deshabilitada: solo se pueden cambiar su nombre y su descripción</string>
     <string name="set_appearance">Apariencia</string>
-    <string name="set_appearance_hint">Modo claro u oscuro, y sonidos</string>
+    <string name="set_appearance_hint">Modo claro u oscuro, tema y sonidos</string>
     <string name="set_mode">Modo</string>
     <string name="set_mode_hint">Automático sigue el modo claro u oscuro de tu celular</string>
     <string name="set_mode_light">Claro</string>
