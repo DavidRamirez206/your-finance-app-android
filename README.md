@@ -273,9 +273,14 @@ build is unsigned.
   key still needs a copy somewhere else.
 - Every release build copies its mapping file to `app/mappings/<versionName>-<versionCode>/mapping.txt`,
   which is committed: crash reports of that version are read with it (`retrace`).
-- The `minified` build is the release build signed with the debug key. Its smoke test runs on a phone:
+- R8 removes what it sees nobody use, and what is created or looked for by its name is not seen: a class needs a rule that
+  names its constructor (`app/proguard-rules.pro`), and a resource, its line in `app/src/main/res/raw/keep.xml`.
+  `KeptResourcesTest` watches over the second, and `.github/scripts/check-package.sh` looks for both in the package itself:
+  nothing is published without them.
+- The `minified` build is the release build signed with the debug key. Its smoke test runs on a phone, and before a version is
+  uploaded to Google Play:
   `./gradlew connectedMinifiedAndroidTest -Pyfa.testBuildType=minified`. It always checks that the app
-  starts and opens its encrypted database; with `yfa.smoke.email` and `yfa.smoke.password` of an account
+  starts, opens its encrypted database and works in the background; with `yfa.smoke.email` and `yfa.smoke.password` of an account
   for tests in `local.properties`, and the backend of `yfa.apiBaseUrl` running, it also signs in, syncs,
   writes a tag, removes it and signs out. It reaches the app only through `SmokeChecks`, kept by name.
   `app/proguard-minified-rules.pro` keeps the few libraries the test runner takes from the app's process.

@@ -34,6 +34,11 @@
 # Hilt workers are created by name by WorkManager.
 -keep class * extends androidx.work.ListenableWorker { <init>(...); }
 
+# WorkManager creates by its name what gives each one-time work its input. The rule it ships keeps that class and does not
+# name its constructor, which R8 removes since version 9 of the Android plugin: every one-time work then ends as failed
+# before it starts, and the synchronization is one.
+-keep class * extends androidx.work.InputMerger { <init>(); }
+
 # Firebase Messaging service, declared in the manifest.
 -keep class com.yourfinanceapp.app.notifications.push.PushService { <init>(); }
 
