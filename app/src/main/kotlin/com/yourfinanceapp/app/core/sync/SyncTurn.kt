@@ -22,6 +22,12 @@ class SyncTurn {
         asked = false
     }
 
+    /** The one under way has read nothing yet, neither here nor from the server: whatever was asked for until now is in it too. */
+    @Synchronized
+    fun covers() {
+        asked = false
+    }
+
     /** One ends, well or not; true when another was asked for meanwhile and has to be started. */
     @Synchronized
     fun end(): Boolean {

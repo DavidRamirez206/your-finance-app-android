@@ -32,6 +32,18 @@ class SyncTurnTest {
     }
 
     @Test
+    fun `FR-XCT-012 what asks before the one under way has read anything is in it, and what asks later is not`() {
+        turn.begin()
+        assertTrue(turn.ask(), "the start of the app asks twice while the database opens")
+        turn.covers()
+        assertFalse(turn.end())
+        turn.begin()
+        turn.covers()
+        assertTrue(turn.ask())
+        assertTrue(turn.end())
+    }
+
+    @Test
     fun `FR-XCT-012 with two of them overlapping, the last one that ends starts the next`() {
         turn.begin()
         turn.begin()

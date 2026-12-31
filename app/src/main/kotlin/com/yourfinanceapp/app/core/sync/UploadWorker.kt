@@ -56,6 +56,8 @@ class UploadWorker @AssistedInject constructor(
         // DEC-187: a fresh start (the app opened, a new change, the connection back), not a back-off retry,
         // gives a change stopped by technical failures another round of attempts.
         if (runAttemptCount == 0) guardedSuspend("resume stopped uploads", Unit) { uploader.resumeTechnical() }
+        // Starting the app asks for a sync more than once while the database opens: one is enough.
+        turn.covers()
         sync()
     }
 
